@@ -52,6 +52,7 @@ struct Dynamic {
     std::uint64_t flags = 0;    // DT_FLAGS
     std::uint64_t flags_1 = 0;  // DT_FLAGS_1
 
+    ProgramHeader table_segment{};  // the loadable segment without PF_X
     Table strtab, symtab, hash, rela, relr, modules, needed_modules;
     std::uint64_t syment = 0, relaent = 0, relrent = 0;
 

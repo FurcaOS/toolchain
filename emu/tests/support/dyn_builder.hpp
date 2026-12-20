@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -54,5 +55,33 @@ public:
         return DynFile{std::move(b), vaddr, tab_off};
     }
 };
+
+}  // namespace test
+
+namespace test {
+
+inline void uleb(ByteBuffer& b, std::uint64_t v) {
+    do {
+        std::uint8_t byte = v & 0x7f;
+        v >>= 7;
+        if (v != 0) byte |= 0x80;
+        b.u8(byte);
+    } while (v != 0);
+}
+
+inline void fstr(ByteBuffer& b, std::string_view s) {
+    uleb(b, s.size());
+    b.str(s);
+}
+
+inline void dynsym(ByteBuffer& b, std::uint32_t name, std::uint8_t bind, std::uint8_t type,
+                   std::uint16_t shndx, std::uint64_t value) {
+    b.u32(name);
+    b.u8(static_cast<std::uint8_t>((bind << 4) | type));
+    b.u8(0);
+    b.u16(shndx);
+    b.u64(value);
+    b.u64(0);
+}
 
 }  // namespace test

@@ -66,9 +66,9 @@
 
 ## 12. ELF: dynamic tables
 
-- [ ] 12.1 Parse `.dynsym` with `.dynstr`, including `STT_UFORK_ATOM` and `STT_UFORK_TAGS`
-- [ ] 12.2 Parse `.rela.dyn` entries (offset, type, symbol, addend)
-- [ ] 12.3 Parse `.furca.modules` and `.furca.needed` as addendum §8 defines them
+- [x] 12.1 Parse `.dynsym` with `.dynstr`, including `STT_UFORK_ATOM` and `STT_UFORK_TAGS`
+- [x] 12.2 Parse `.rela.dyn` entries (offset, type, symbol, addend)
+- [x] 12.3 Parse `.furca.modules` and `.furca.needed` as addendum §8 defines them
 
 ## 13. ELF: RELR
 
