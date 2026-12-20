@@ -1,0 +1,87 @@
+# Builds and tests the Furca emulator (emu/) on Linux (x86-64 and AArch64)
+# and macOS. Forgejo and Gitea Actions read this directory too.
+name: emulator
+
+on:
+  push:
+    paths:
+      - "emu/**"
+      - ".github/workflows/emulator.yml"
+  pull_request:
+    paths:
+      - "emu/**"
+      - ".github/workflows/emulator.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: emulator-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: emu
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.arch }} (${{ matrix.compiler }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # GCC 12 and Clang 16 are the oldest compilers the design supports
+          # (P8). Clang 16 builds with libc++, because libstdc++ hides
+          # std::expected from compilers whose __cpp_concepts is below 202002.
+          - { arch: x86-64, runner: ubuntu-24.04, compiler: gcc-12,
+              cxx: g++-12, packages: "g++-12", flags: "" }
+          - { arch: x86-64, runner: ubuntu-24.04, compiler: clang-16,
+              cxx: clang++-16, packages: "clang-16 libc++-16-dev libc++abi-16-dev",
+              flags: "-stdlib=libc++" }
+          - { arch: aarch64, runner: ubuntu-24.04-arm, compiler: gcc-12,
+              cxx: g++-12, packages: "g++-12", flags: "" }
+    env:
+      CXX: ${{ matrix.cxx }}
+      CXXFLAGS: ${{ matrix.flags }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build ${{ matrix.packages }}
+      # AddressSanitizer fails on kernels with high-entropy mmap randomization.
+      - run: sudo sysctl vm.mmap_rnd_bits=28
+      - run: cmake --preset dev
+      - run: cmake --build --preset dev
+      - run: ctest --preset dev
+
+  aarch64-qemu:
+    name: Linux aarch64 (cross, qemu-user)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build g++-aarch64-linux-gnu qemu-user
+      - run: cmake --preset aarch64-cross
+      - run: cmake --build --preset aarch64-cross
+      - run: ctest --preset aarch64-cross
+
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: brew install ninja
+      - run: cmake --preset dev
+      - run: cmake --build --preset dev
+      - run: ctest --preset dev
+
+  lint:
+    name: Format and clang-tidy
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build clang-18 clang-format-18 clang-tidy-18
+      - name: clang-format
+        run: find include src tests fuzz -name '*.hpp' -o -name '*.cpp' | xargs clang-format-18 --dry-run --Werror
+      - name: clang-tidy
+        env:
+          CXX: clang++-18
+        run: |
+          cmake --preset release -DFURCA_EMU_TESTS=OFF
+          find src -name '*.cpp' | xargs clang-tidy-18 -p build/release --warnings-as-errors='*' --quiet

@@ -1,0 +1,20 @@
+---
+# The C++ Core Guidelines checks, with the few that conflict with the design
+# switched off: the machine indexes fixed arrays by decoded fields, defines
+# its constants by the numbers of uFork's specification, and uses
+# `switch` over op-codes on the hot path.
+Checks: >
+  -*,
+  bugprone-*,
+  cppcoreguidelines-*,
+  performance-*,
+  -bugprone-easily-swappable-parameters,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-pro-bounds-constant-array-index,
+  -cppcoreguidelines-avoid-do-while,
+  -cppcoreguidelines-non-private-member-variables-in-classes,
+  -cppcoreguidelines-avoid-const-or-ref-data-members
+WarningsAsErrors: ''
+HeaderFilterRegex: '.*/emu/(include|src)/.*'
+FormatStyle: file
+...

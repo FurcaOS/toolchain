@@ -12,9 +12,9 @@
 
 ## 3. CI and style
 
-- [ ] 3.1 Add `emu/.clang-format` and `emu/.clang-tidy` with the `cppcoreguidelines-*`, `bugprone-*` and `performance-*` checks
-- [ ] 3.2 Add `.github/workflows/emulator.yml`: build and test with the `dev` preset on x86-64 Linux, AArch64 Linux and macOS, plus a format check and `clang-tidy`
-- [ ] 3.3 Add the AArch64 fallback job: cross-build with `aarch64-cross` and run the tests under `qemu-user`
+- [x] 3.1 Add `emu/.clang-format` and `emu/.clang-tidy` with the `cppcoreguidelines-*`, `bugprone-*` and `performance-*` checks
+- [x] 3.2 Add `.github/workflows/emulator.yml`: build and test with the `dev` preset on x86-64 Linux, AArch64 Linux and macOS, plus a format check and `clang-tidy`
+- [x] 3.3 Add the AArch64 fallback job: cross-build with `aarch64-cross` and run the tests under `qemu-user`
 
 ## 4. Words
 
