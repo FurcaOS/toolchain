@@ -160,18 +160,18 @@ extension Parser {
         case .keyword(.mixin):
             guard let decl = parseMixin() else { return nil }
             kind = .mixin(decl)
-        case .keyword(let keyword) where Self.laterDeclarations.contains(keyword):
-            // Parsed by the task group 16.
-            error("'\(keyword.rawValue)' declarations are not supported by the parser yet", at: current.range)
-            return nil
+        case .keyword(.boot) where topLevel:
+            guard let decl = parseBoot() else { return nil }
+            kind = .boot(decl)
+        case .keyword(.test) where topLevel:
+            guard let decl = parseTest() else { return nil }
+            kind = .test(decl)
         default:
             errorExpected("a declaration")
             return nil
         }
         return Decl(id: id, range: range(from: start), kind: kind)
     }
-
-    static let laterDeclarations: Set<Keyword> = [.boot, .test]
 
     /// `'const' ( LowerId | UpperId ) TypeAnnotation? '=' Expression`
     mutating func parseConst() -> ConstDecl? {

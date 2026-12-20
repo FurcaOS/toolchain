@@ -92,10 +92,10 @@
 
 ## 16. Parser: statements and entry points
 
-- [ ] 16.1 Parse `let`, `var`, assignments, `return`, `break`, `continue`, `while` and `for`
-- [ ] 16.2 Parse `send … to … via`, `emit`, `become`, `abort`, `assert` and `await … else`
-- [ ] 16.3 Parse `boot` and `test`
-- [ ] 16.4 Test with golden dumps, including grammar §5 rule 10
+- [x] 16.1 Parse `let`, `var`, assignments, `return`, `break`, `continue`, `while` and `for`
+- [x] 16.2 Parse `send … to … via`, `emit`, `become`, `abort`, `assert` and `await … else`
+- [x] 16.3 Parse `boot` and `test`
+- [x] 16.4 Test with golden dumps, including grammar §5 rule 10
 
 ## 17. Parser: recovery and conformance
 

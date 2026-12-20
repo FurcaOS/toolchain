@@ -190,6 +190,9 @@ extension Parser {
             return parseLambda()
         } else if at(.actor) {
             return parseBehavior()
+        } else if at(.await) {
+            error("'await' begins a 'let', 'var' or expression statement, and nothing else", at: current.range)
+            return parseAwait()
         } else {
             errorExpected("an expression")
             kind = .error
