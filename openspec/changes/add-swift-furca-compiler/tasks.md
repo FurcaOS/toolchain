@@ -111,9 +111,9 @@
 
 ## 19. Semantic analysis: prelude and subset
 
-- [ ] 19.1 Build the predefined names of grammar §4.10 into the prelude
-- [ ] 19.2 Reject constructs outside the core subset with "not supported yet" at their positions
-- [ ] 19.3 Test the unsupported-construct scenario for each excluded construct
+- [x] 19.1 Build the predefined names of grammar §4.10 into the prelude
+- [x] 19.2 Reject constructs outside the core subset with "not supported yet" at their positions
+- [x] 19.3 Test the unsupported-construct scenario for each excluded construct
 
 ## 20. Semantic analysis: type model
 
