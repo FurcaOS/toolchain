@@ -88,6 +88,31 @@ inline constexpr Word FWD_REF_T = Word::rom(0xE);
 inline constexpr Word FREE_T = Word::rom(0xF);
 inline constexpr Raw ROM_BASE_OFS = 0x10;  // ROM offsets below this are reserved
 
+// The contents of the reserved ROM quads 0 to 15, as uFork core.rs builds
+// them: the literals, the empty deque, and the types with their field counts.
+[[nodiscard]] constexpr std::array<Quad, ROM_BASE_OFS> reserved_rom() noexcept {
+    const auto type_t = [](Word n) { return Quad{TYPE_T, n, UNDEF, UNDEF}; };
+    const Quad literal{UNDEF, UNDEF, UNDEF, UNDEF};
+    return {
+        literal,                        // #?
+        literal,                        // #nil
+        literal,                        // #f
+        literal,                        // #t
+        Quad{PAIR_T, NIL, NIL, UNDEF},  // EMPTY_DQ
+        type_t(Word::from_fix(1)),      // #type_t
+        type_t(UNDEF),                  // #fixnum_t
+        type_t(Word::from_fix(3)),      // #sponsor_t
+        type_t(Word::from_fix(2)),      // #actor_t
+        type_t(Word::from_fix(2)),      // PROXY_T
+        type_t(Word::from_fix(2)),      // STUB_T
+        type_t(Word::from_fix(3)),      // #instr_t
+        type_t(Word::from_fix(2)),      // #pair_t
+        type_t(Word::from_fix(3)),      // #dict_t
+        type_t(Word::from_fix(-1)),     // FWD_REF_T
+        type_t(Word::from_fix(0)),      // FREE_T
+    };
+}
+
 // Op-codes, the X field of an instruction (uFork any.rs).
 enum class Op : Num {
     debug = 0x00,

@@ -82,9 +82,9 @@
 
 ## 15. Golden static image
 
-- [ ] 15.1 Build the 45 quads of the hello image of base §10.4 in a test fixture, from base §10.2 and §10.4
-- [ ] 15.2 Test the segment offset 0xc0, size 0x5a0, notes at 0x660, `e_entry` 0x200, and the bytes of the entry quad and q6
-- [ ] 15.3 Add the variant with an empty devices note
+- [x] 15.1 Build the 45 quads of the hello image of base §10.4 in a test fixture, from base §10.2 and §10.4
+- [x] 15.2 Test the segment offset 0xc0, size 0x5a0, notes at 0x660, `e_entry` 0x200, and the bytes of the entry quad and q6
+- [x] 15.3 Add the variant with an empty devices note
 
 ## 16. Test writer: dynamic objects
 
