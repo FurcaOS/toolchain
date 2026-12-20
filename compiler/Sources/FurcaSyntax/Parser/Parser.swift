@@ -12,6 +12,8 @@ public struct Parser {
     /// The start of the token of the last error, so that one bad token
     /// gives one error and not one per rule that trips over it.
     var lastErrorStart = -1
+    /// The token index where the last recovery stopped.
+    var recoveredAt = -1
 
     init(file: SourceFile, diagnostics: DiagnosticEngine) {
         self.file = file
@@ -198,7 +200,13 @@ public struct Parser {
     /// statement has opened before the error, such as the `{` of an import
     /// list. A body in braces that opens and closes here ends the skip, for
     /// a declaration such as `fn f() { … }` with no `;` after it.
+    ///
+    /// A second call at the position where the last one stopped does
+    /// nothing, so a rule that recovers by itself and its caller do not
+    /// both skip a statement.
     mutating func synchronize(openBrackets: Int = 0) {
+        guard index != recoveredAt else { return }
+        defer { recoveredAt = index }
         var depth = openBrackets
         while !atEnd {
             switch current.kind {

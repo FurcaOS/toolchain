@@ -80,9 +80,9 @@
 
 ## 14. Parser: protocols
 
-- [ ] 14.1 Parse protocols with `at`, handler, method and event members, and default bodies
-- [ ] 14.2 Parse projections `protocol P = Q { a, b }`
-- [ ] 14.3 Test with golden dumps
+- [x] 14.1 Parse protocols with `at`, handler, method and event members, and default bodies
+- [x] 14.2 Parse projections `protocol P = Q { a, b }`
+- [x] 14.3 Test with golden dumps
 
 ## 15. Parser: actors and mixins
 
