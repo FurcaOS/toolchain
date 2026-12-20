@@ -12,10 +12,10 @@
 
 ## 3. Source text
 
-- [ ] 3.1 Implement `SourceFile` with strict UTF-8 decoding into `[Unicode.Scalar]`, reporting the byte offset of invalid sequences
-- [ ] 3.2 Reject control characters and the bidirectional characters of grammar §3.1
-- [ ] 3.3 Implement the line table from code-point offsets to lines and columns
-- [ ] 3.4 Test invalid UTF-8, U+202E in a comment, and columns after multi-byte code points
+- [x] 3.1 Implement `SourceFile` with strict UTF-8 decoding into `[Unicode.Scalar]`, reporting the byte offset of invalid sequences
+- [x] 3.2 Reject control characters and the bidirectional characters of grammar §3.1
+- [x] 3.3 Implement the line table from code-point offsets to lines and columns
+- [x] 3.4 Test invalid UTF-8, U+202E in a comment, and columns after multi-byte code points
 
 ## 4. Diagnostics
 
