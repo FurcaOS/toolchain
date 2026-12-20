@@ -117,9 +117,9 @@
 
 ## 20. Semantic analysis: type model
 
-- [ ] 20.1 Implement `FType`: built-in, nominal, tuple, list, dict, optional, function and type-parameter types
-- [ ] 20.2 Implement subtyping through declared conformances, with the variance rules of grammar §4.10
-- [ ] 20.3 Test subtyping and variance with unit tests
+- [x] 20.1 Implement `FType`: built-in, nominal, tuple, list, dict, optional, function and type-parameter types
+- [x] 20.2 Implement subtyping through declared conformances, with the variance rules of grammar §4.10
+- [x] 20.3 Test subtyping and variance with unit tests
 
 ## 21. Type checking: expressions
 
