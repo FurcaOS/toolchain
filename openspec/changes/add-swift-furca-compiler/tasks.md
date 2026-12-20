@@ -245,9 +245,9 @@
 
 ## 41. Interfaces
 
-- [ ] 41.1 Implement the canonical printer for exported declarations, mixin and default bodies, and hidden names
-- [ ] 41.2 Emit `.furca.interface` with origins and its SHA-256 hash (§5.7)
-- [ ] 41.3 Test the stable-hash and changed-hash scenarios
+- [x] 41.1 Implement the canonical printer for exported declarations, mixin and default bodies, and hidden names
+- [x] 41.2 Emit `.furca.interface` with origins and its SHA-256 hash (§5.7)
+- [x] 41.3 Test the stable-hash and changed-hash scenarios
 
 ## 42. Interfaces: reading
 
