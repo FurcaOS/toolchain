@@ -93,9 +93,9 @@
 
 ## 17. Machine memory
 
-- [ ] 17.1 Implement `Machine` with `Config`, ROM and RAM as `std::vector<Quad>`, the reserved ROM quads and the reserved RAM of `vm.md`
-- [ ] 17.2 Implement the bounds-checked accessors that give `E_BOUNDS`, and a ROM write interface used only by loaders
-- [ ] 17.3 Test the reserved quads and an out-of-bounds read
+- [x] 17.1 Implement `Machine` with `Config`, ROM and RAM as `std::vector<Quad>`, the reserved ROM quads and the reserved RAM of `vm.md`
+- [x] 17.2 Implement the bounds-checked accessors that give `E_BOUNDS`, and a ROM write interface used only by loaders
+- [x] 17.3 Test the reserved quads and an out-of-bounds read
 
 ## 18. Allocation
 

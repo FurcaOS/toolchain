@@ -1,2 +1,112 @@
-// Placeholder; replaced as the library grows.
-namespace ufork {}
+#include "ufork/core/machine.hpp"
+
+#include <algorithm>
+
+namespace ufork {
+
+namespace {
+constexpr Quad UNDEF_QUAD{UNDEF, UNDEF, UNDEF, UNDEF};
+}
+
+Machine::Machine(const Config& config) : config_{config} {
+    const auto reserved = reserved_rom();
+    rom_.assign(reserved.begin(), reserved.end());
+    ram_.assign(std::max<std::uint64_t>(config_.ram_init, RAM_BASE_OFS), UNDEF_QUAD);
+    init_reserved_ram();
+}
+
+Machine::~Machine() = default;
+
+void Machine::init_reserved_ram() {
+    ram_[MEMORY.ofs()] = Quad{Word::ram(RAM_BASE_OFS), NIL, fix(0), NIL};  // top, next, free, root
+    ram_[DDEQUE.ofs()] = Quad{NIL, NIL, NIL, NIL};  // no events, no continuations
+    for (std::int64_t key = 0; key < static_cast<std::int64_t>(DEVICE_MAX); ++key) {
+        ram_[device_cap(key).ofs()] = Quad{ACTOR_T, fix(key), NIL, UNDEF};
+    }
+    ram_[QUOTA.ofs()] = Quad{fix(config_.quota_memory), fix(config_.quota_events),
+                             fix(config_.quota_cycles), UNDEF};
+    ram_[SPONSOR.ofs()] = Quad{SPONSOR_T, QUOTA, UNDEF, NIL};  // root sponsor, runnable
+}
+
+// --- Memory -----------------------------------------------------------------
+
+Quad Machine::get(Word p) const noexcept {
+    if (p.is_cap()) p = cap_to_ptr(p);
+    if (p.is_rom()) {
+        if (p.ofs() < rom_.size()) return rom_[p.ofs()];
+    } else if (p.is_ram()) {
+        if (p.ofs() < ram_top()) return ram_[p.ofs()];
+    }
+    record(E_BOUNDS);
+    return UNDEF_QUAD;
+}
+
+void Machine::put(Word p, const Quad& q) noexcept {
+    if (p.is_cap()) p = cap_to_ptr(p);
+    if (p.is_ram() && p.ofs() < ram_top()) {
+        ram_[p.ofs()] = q;
+        return;
+    }
+    record(E_BOUNDS);
+}
+
+void Machine::set_field(Word p, Field f, Word v) noexcept {
+    if (p.is_cap()) p = cap_to_ptr(p);
+    if (p.is_ram() && p.ofs() < ram_top()) {
+        ram_[p.ofs()][f] = v;
+        return;
+    }
+    record(E_BOUNDS);
+}
+
+Raw Machine::ram_top() const noexcept {
+    return ram_[MEMORY.ofs()][T].ofs();
+}
+
+Error Machine::rom_write(Raw base, std::span<const Quad> quads) {
+    if (base > config_.rom_max || quads.size() > config_.rom_max - base) return E_NO_MEM;
+    const Raw end = base + quads.size();
+    if (end > rom_.size()) rom_.resize(end, UNDEF_QUAD);
+    std::ranges::copy(quads, rom_.begin() + static_cast<std::ptrdiff_t>(base));
+    return E_OK;
+}
+
+void Machine::rom_clear(Raw base, Raw count) {
+    if (base >= rom_.size()) return;
+    const Raw end = std::min<Raw>(base + count, rom_.size());
+    std::fill(rom_.begin() + static_cast<std::ptrdiff_t>(base),
+              rom_.begin() + static_cast<std::ptrdiff_t>(end), UNDEF_QUAD);
+    while (rom_.size() > ROM_BASE_OFS && rom_.back() == UNDEF_QUAD)
+        rom_.pop_back();
+}
+
+// --- Allocation -------------------------------------------------------------
+
+std::optional<Word> Machine::reserve(const Quad&) noexcept {
+    return std::nullopt;
+}
+
+void Machine::release(Word) noexcept {}
+
+std::int64_t Machine::free_count() const noexcept {
+    return ram_[MEMORY.ofs()][Y].fix();
+}
+
+// --- Typed helpers ----------------------------------------------------------
+
+bool Machine::typeq(Word type, Word value) const noexcept {
+    if (type == FIXNUM_T) return value.is_fix();
+    if (type == ACTOR_T || type == PROXY_T) return value.is_cap();
+    if (value.is_ptr()) return get(value)[T] == type;
+    return false;
+}
+
+Word Machine::car(Word pair) const noexcept {
+    return typeq(PAIR_T, pair) ? x(pair) : UNDEF;
+}
+
+Word Machine::cdr(Word pair) const noexcept {
+    return typeq(PAIR_T, pair) ? y(pair) : UNDEF;
+}
+
+}  // namespace ufork
