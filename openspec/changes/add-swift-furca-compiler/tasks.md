@@ -153,10 +153,10 @@
 
 ## 26. Type checking: actors
 
-- [ ] 26.1 Check that effects occur only in handlers, actor functions, `boot` and `test` (rule 3)
-- [ ] 26.2 Check `var` field assignments, `send`, `create` and `become` with the behavior types of rules 6, 25 and 26
-- [ ] 26.3 Give `boot` its message type `Dict<Fixnum, Actor>`
-- [ ] 26.4 Test, including the effect-in-a-pure-function scenario
+- [x] 26.1 Check that effects occur only in handlers, actor functions, `boot` and `test` (rule 3)
+- [x] 26.2 Check `var` field assignments, `send`, `create` and `become` with the behavior types of rules 6, 25 and 26
+- [x] 26.3 Give `boot` its message type `Dict<Fixnum, Actor>`
+- [x] 26.4 Test, including the effect-in-a-pure-function scenario
 
 ## 27. Semantic analysis: constants
 

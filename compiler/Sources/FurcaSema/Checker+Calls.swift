@@ -194,7 +194,8 @@ extension Checker {
     /// follow `send` (grammar §6 rule 6; `await` is not supported yet).
     private mutating func selectorMessage(_ expr: Expr, targetType: FType, target: Expr, name: Ident,
                                           args: [Argument]) -> FType {
-        if pendingSelectorMessage != expr.id {
+        let sent = pendingSelectorMessage == expr.id
+        if !sent {
             error("a selector message such as '\(name.name)(…)' to an actor follows 'send'", at: expr.range)
         }
         let handlers = selectorHandlers(of: targetType, named: name.name)
@@ -211,7 +212,7 @@ extension Checker {
         }
         guard let chosen else { return .error }
         model.targets[expr.id] = chosen
-        return .undef
+        return sent ? .undef : .error
     }
 
     // MARK: Functions and overloads
