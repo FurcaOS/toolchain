@@ -29,3 +29,38 @@ func parseType(_ text: String) -> (dump: String, errors: [String]) {
 func parsePattern(_ text: String) -> (dump: String, errors: [String]) {
     parse(text) { $0.parsePattern() }
 }
+
+func parseExpression(_ text: String) -> (dump: String, errors: [String]) {
+    parse(text) { $0.parseExpression() }
+}
+
+/// Parses `text` as one expression and writes its operators as an
+/// S-expression, such as `(+ a (* b c))`; leaves and types are written as
+/// their source text, so precedence tests stay one line each.
+func shape(_ text: String) -> (shape: String, errors: [String]) {
+    let file = SourceFile(name: "t.furca", text: text)
+    var tree = ""
+    let result = parse(text) { parser in
+        let expr = parser.parseExpression()
+        tree = sExpression(expr, in: file)
+        return expr
+    }
+    return (tree, result.errors)
+}
+
+private func sExpression(_ expr: Expr, in file: SourceFile) -> String {
+    let s = { sExpression($0, in: file) }
+    switch expr.kind {
+    case .binary(let op, let left, let right): return "(\(op.rawValue) \(s(left)) \(s(right)))"
+    case .unary(let op, let operand): return "(\(op.rawValue) \(s(operand)))"
+    case .is(let value, let type): return "(is \(s(value)) \(file.text(type.range.range)))"
+    case .paren(let inner): return "(paren \(s(inner)))"
+    case .tuple(let elements): return "(tuple \(elements.map(s).joined(separator: " ")))"
+    case .list(let elements, let rest):
+        return "[" + (elements.map(s) + (rest.map { ["..." + s($0)] } ?? [])).joined(separator: " ") + "]"
+    case .dict(let entries):
+        return entries.isEmpty ? "[:]" : "[" + entries.map { "\(s($0.key)): \(s($0.value))" }.joined(separator: " ") + "]"
+    case .error: return "<error>"
+    default: return file.text(expr.range.range)
+    }
+}

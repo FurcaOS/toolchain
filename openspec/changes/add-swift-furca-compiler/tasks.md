@@ -62,9 +62,9 @@
 
 ## 11. Parser: operator expressions
 
-- [ ] 11.1 Parse primary expressions: literals, names, grouping and tuples, lists and dicts
-- [ ] 11.2 Parse binary and unary operators with a Pratt parser for the precedences of grammar §4.8, rejecting chained comparisons
-- [ ] 11.3 Test precedences, the grouping-and-tuples scenario and the chained-comparison scenario
+- [x] 11.1 Parse primary expressions: literals, names, grouping and tuples, lists and dicts
+- [x] 11.2 Parse binary and unary operators with a Pratt parser for the precedences of grammar §4.8, rejecting chained comparisons
+- [x] 11.3 Test precedences, the grouping-and-tuples scenario and the chained-comparison scenario
 
 ## 12. Parser: postfix and compound expressions
 
