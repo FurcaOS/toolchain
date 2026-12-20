@@ -257,9 +257,9 @@
 
 ## 43. Objects: golden and format tests
 
-- [ ] 43.1 Test the whole 32-bit object of object format §10.1 against §10.2: sections, sizes and symbols
-- [ ] 43.2 Test the 16-bit and 64-bit objects with `llvm-readelf` or `readelf` when available, and the test reader otherwise
-- [ ] 43.3 Test reproducibility across two build directories
+- [x] 43.1 Test the whole 32-bit object of object format §10.1 against §10.2: sections, sizes and symbols
+- [x] 43.2 Test the 16-bit and 64-bit objects with `llvm-readelf` or `readelf` when available, and the test reader otherwise
+- [x] 43.3 Test reproducibility across two build directories
 
 ## 44. Driver
 
