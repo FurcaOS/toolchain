@@ -147,9 +147,9 @@
 
 ## 25. Type checking: records, enums and protocols
 
-- [ ] 25.1 Check conformances and required members (rules 21 and 22)
-- [ ] 25.2 Resolve overloads by signature (rule 27)
-- [ ] 25.3 Test
+- [x] 25.1 Check conformances and required members (rules 21 and 22)
+- [x] 25.2 Resolve overloads by signature (rule 27)
+- [x] 25.3 Test
 
 ## 26. Type checking: actors
 

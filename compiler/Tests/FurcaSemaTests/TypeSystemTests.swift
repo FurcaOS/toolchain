@@ -12,8 +12,11 @@ struct TypeSystemTests {
             protocol HasArea { fn area() -> Fixnum }
             protocol Named { fn name() -> String }
             protocol Shape2: HasArea { }
-            enum Shape: HasArea { case Circle(r: Fixnum) }
-            record Square(side: Fixnum): Shape2, Named
+            enum Shape: HasArea { case Circle(r: Fixnum)\n fn area() -> Fixnum = 3 }
+            record Square(side: Fixnum): Shape2, Named {
+                fn area() -> Fixnum = side * side
+                fn name() -> String = "square"
+            }
             record Plain(x: Fixnum)
             record Box<T>(value: T)
             protocol Store<T> { on get() -> T }

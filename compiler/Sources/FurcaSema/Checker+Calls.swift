@@ -231,7 +231,10 @@ extension Checker {
         if ids.count == 1 {
             chosen = ids[0]
         } else {
-            chosen = chooseOverload(expr, ids, args: args, name: name, params: paramsOf)
+            chosen = chooseOverload(expr, ids, args: args, name: name, params: paramsOf) { checker, id in
+                guard case .function(_, let result) = checker.functionType(id) else { return nil }
+                return expected.map { checker.types.isSubtype(result, $0) } ?? true
+            }
             guard chosen != nil else { return .error }
         }
         let id = chosen!
@@ -249,7 +252,8 @@ extension Checker {
 
     /// Picks the one overload whose parameters fit the arguments (rule 27).
     private mutating func chooseOverload(_ expr: Expr, _ ids: [SymbolID], args: [Argument], name: String,
-                                         params: (inout Checker, SymbolID) -> [ParamInfo]) -> SymbolID? {
+                                         params: (inout Checker, SymbolID) -> [ParamInfo],
+                                         fitsExpected: (inout Checker, SymbolID) -> Bool? = { _, _ in nil }) -> SymbolID? {
         if ids.count == 1 {
             let infos = params(&self, ids[0])
             _ = applyArguments(expr, args, infos, result: .undef, typeParams: [], name: "'\(name)'", expected: nil)
@@ -264,6 +268,24 @@ extension Checker {
                 arg.map { types.isSubtype(argTypes[$0], infos[index].type) } ?? true
             }
             if fits { fitting.append((id, order)) }
+        }
+        // The expected type picks among overloads that differ in results.
+        if fitting.count > 1 {
+            let byResult = fitting.filter { fitsExpected(&self, $0.0) ?? true }
+            if !byResult.isEmpty { fitting = byResult }
+        }
+        // The most specific overload wins: one whose parameter types fit
+        // those of every other.
+        if fitting.count > 1 {
+            let infos = fitting.map { params(&self, $0.0) }
+            let best = infos.indices.filter { i in
+                infos.indices.allSatisfy { j in
+                    i == j || (infos[i].count == infos[j].count
+                               && zip(infos[i], infos[j]).allSatisfy { types.isSubtype($0.type, $1.type) }
+                               && !zip(infos[j], infos[i]).allSatisfy { types.isSubtype($0.type, $1.type) })
+                }
+            }
+            if best.count == 1 { fitting = [fitting[best[0]]] }
         }
         switch fitting.count {
         case 1:
