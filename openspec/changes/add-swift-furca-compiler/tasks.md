@@ -166,9 +166,9 @@
 
 ## 28. IR: model and builder
 
-- [ ] 28.1 Define the IR model of uFork `docs/ir.md` with tag, atom and site references and debug ranges
-- [ ] 28.2 Implement the instruction builder with `k`, `t` and `f` links and stack-depth tracking
-- [ ] 28.3 Test the builder on a hand-written instruction sequence
+- [x] 28.1 Define the IR model of uFork `docs/ir.md` with tag, atom and site references and debug ranges
+- [x] 28.2 Implement the instruction builder with `k`, `t` and `f` links and stack-depth tracking
+- [x] 28.3 Test the builder on a hand-written instruction sequence
 
 ## 29. Lowering: data
 

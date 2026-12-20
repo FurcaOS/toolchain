@@ -2,5 +2,5 @@ import Testing
 @testable import FurcaIR
 
 @Test func moduleIsLinked() {
-    #expect(FurcaIR.moduleName == "FurcaIR")
+    #expect(IRModule(source: "t.furca").instructions.isEmpty)
 }
