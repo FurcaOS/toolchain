@@ -6,9 +6,9 @@
 
 ## 2. Toolchain presets and test framework
 
-- [ ] 2.1 Add `emu/cmake/aarch64-linux-gnu.cmake` and the presets `aarch64-cross` and `fuzz` (Clang, libFuzzer)
-- [ ] 2.2 Fetch Catch2 v3 with `FetchContent`, add one test executable per library under `emu/tests/`, registered with `ctest`
-- [ ] 2.3 Add a smoke test and verify that `ctest --preset dev` passes
+- [x] 2.1 Add `emu/cmake/aarch64-linux-gnu.cmake` and the presets `aarch64-cross` and `fuzz` (Clang, libFuzzer)
+- [x] 2.2 Fetch Catch2 v3 with `FetchContent`, add one test executable per library under `emu/tests/`, registered with `ctest`
+- [x] 2.3 Add a smoke test and verify that `ctest --preset dev` passes
 
 ## 3. CI and style
 

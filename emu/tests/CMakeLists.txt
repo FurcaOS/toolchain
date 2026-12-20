@@ -1,1 +1,25 @@
-# Tests are added per library.
+include(FetchContent)
+
+# Catch2 v3: an installed package is used if CMake finds one, otherwise it is fetched.
+FetchContent_Declare(Catch2
+    GIT_REPOSITORY https://github.com/catchorg/Catch2.git
+    GIT_TAG v3.7.1
+    GIT_SHALLOW TRUE
+    FIND_PACKAGE_ARGS 3)
+FetchContent_MakeAvailable(Catch2)
+include(Catch)
+
+# furca_emu_test(<name> LIBS <targets...> SOURCES <files...>)
+function(furca_emu_test name)
+    cmake_parse_arguments(T "" "" "LIBS;SOURCES" ${ARGN})
+    add_executable(${name} ${T_SOURCES})
+    target_link_libraries(${name} PRIVATE ${T_LIBS} ufork_options Catch2::Catch2WithMain)
+    target_include_directories(${name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    catch_discover_tests(${name} DISCOVERY_MODE PRE_TEST)
+endfunction()
+
+furca_emu_test(word_tests    LIBS ufork_word    SOURCES word/smoke_test.cpp)
+furca_emu_test(elf_tests     LIBS ufork_elf     SOURCES elf/smoke_test.cpp)
+furca_emu_test(core_tests    LIBS ufork_core    SOURCES core/smoke_test.cpp)
+furca_emu_test(loader_tests  LIBS ufork_loader  SOURCES loader/smoke_test.cpp)
+furca_emu_test(devices_tests LIBS ufork_devices SOURCES devices/smoke_test.cpp)
