@@ -233,9 +233,9 @@
 
 ## 39. Objects: symbols, tag blocks and atoms
 
-- [ ] 39.1 Emit the symbols of object format §5.2 for both profiles
-- [ ] 39.2 Emit tag blocks (§5.3), and atoms and `symbol_t` as COMDAT groups (§5.4)
-- [ ] 39.3 Test the release-object and atom-group scenarios
+- [x] 39.1 Emit the symbols of object format §5.2 for both profiles
+- [x] 39.2 Emit tag blocks (§5.3), and atoms and `symbol_t` as COMDAT groups (§5.4)
+- [x] 39.3 Test the release-object and atom-group scenarios
 
 ## 40. Objects: notes and imports
 
