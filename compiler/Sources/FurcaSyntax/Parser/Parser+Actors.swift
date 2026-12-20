@@ -95,7 +95,7 @@ extension Parser {
             head = .pattern(parsePattern())
         }
         let guardExpr = parseGuardIfPresent()
-        let body = parseBlock("'{' and the body of the handler")
+        let body = bodiesOptional && !at(.leftBrace) ? nil : parseBlock("'{' and the body of the handler")
         return Handler(id: id, range: range(from: start), head: head, guardExpr: guardExpr, body: body)
     }
 

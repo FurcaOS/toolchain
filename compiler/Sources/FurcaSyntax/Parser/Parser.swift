@@ -6,6 +6,8 @@ public struct Parser {
     var tokens: [Token]
     var index = 0
     var ids = NodeIDGenerator()
+    /// Interface mode (object format §5.7): functions, methods and handlers may omit their bodies.
+    var bodiesOptional = false
     var diagnostics: DiagnosticEngine
     /// The end of the last token taken, for node ranges.
     var lastEnd = 0
@@ -23,10 +25,11 @@ public struct Parser {
 
     /// Parses a source file as a module (grammar §4.1). Its node IDs start
     /// at `nodeIDBase`.
-    public static func parse(_ file: SourceFile, nodeIDBase: UInt32 = 0,
+    public static func parse(_ file: SourceFile, nodeIDBase: UInt32 = 0, bodiesOptional: Bool = false,
                              diagnostics: inout DiagnosticEngine) -> Module {
         var parser = Parser(file: file, diagnostics: diagnostics)
         parser.ids = NodeIDGenerator(base: nodeIDBase)
+        parser.bodiesOptional = bodiesOptional
         let module = parser.parseModule()
         diagnostics = parser.diagnostics
         return module

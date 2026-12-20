@@ -251,9 +251,9 @@
 
 ## 42. Interfaces: reading
 
-- [ ] 42.1 Parse interface text in the mode where bodies may be omitted
-- [ ] 42.2 Enter its declarations into semantic analysis as an imported module
-- [ ] 42.3 Test the import-from-a-compiled-module scenario at the library level
+- [x] 42.1 Parse interface text in the mode where bodies may be omitted
+- [x] 42.2 Enter its declarations into semantic analysis as an imported module
+- [x] 42.3 Test the import-from-a-compiled-module scenario at the library level
 
 ## 43. Objects: golden and format tests
 

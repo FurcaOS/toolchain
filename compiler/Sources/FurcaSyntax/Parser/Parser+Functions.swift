@@ -54,7 +54,7 @@ extension Parser {
             body = .expr(parseExpression())
         } else if at(.leftBrace) {
             body = .block(parseBlock())
-        } else if bodyRequired {
+        } else if bodyRequired && !bodiesOptional {
             errorExpected("'{' or '=' and the body of the function")
             return nil
         } else {
