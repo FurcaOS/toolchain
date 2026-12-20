@@ -1,0 +1,67 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(furca_emu
+    VERSION 0.1.0
+    DESCRIPTION "Furca emulator: an interpreter for uFork ELF files with 64-bit words"
+    LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+option(FURCA_EMU_WERROR "Treat warnings as errors" OFF)
+option(FURCA_EMU_SANITIZE "Build with AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(FURCA_EMU_TESTS "Build the tests" ON)
+option(FURCA_EMU_FUZZ "Build the libFuzzer targets (Clang only)" OFF)
+
+# Compile options shared by every target of the project.
+add_library(ufork_options INTERFACE)
+target_compile_options(ufork_options INTERFACE -Wall -Wextra -Wpedantic)
+if(FURCA_EMU_WERROR)
+    target_compile_options(ufork_options INTERFACE -Werror)
+endif()
+if(FURCA_EMU_SANITIZE)
+    target_compile_options(ufork_options INTERFACE
+        -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
+    target_link_options(ufork_options INTERFACE -fsanitize=address,undefined)
+endif()
+
+# Words and quads: header only.
+add_library(ufork_word INTERFACE)
+target_include_directories(ufork_word INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(ufork_word INTERFACE ufork_options)
+
+# Reading and writing uFork ELF files.
+add_library(ufork_elf STATIC
+    src/elf/elf.cpp)
+target_link_libraries(ufork_elf PUBLIC ufork_word)
+
+# The machine: memory, sponsors, scheduler, interpreter, collector, devices.
+add_library(ufork_core STATIC
+    src/core/machine.cpp)
+target_link_libraries(ufork_core PUBLIC ufork_word)
+
+# The static and the dynamic loader.
+add_library(ufork_loader STATIC
+    src/loader/loader.cpp)
+target_link_libraries(ufork_loader PUBLIC ufork_core ufork_elf)
+
+# The core devices on a POSIX host.
+add_library(ufork_devices STATIC
+    src/devices/devices.cpp)
+target_link_libraries(ufork_devices PUBLIC ufork_core)
+
+# The command-line tool.
+add_executable(furca-emu
+    src/cli/main.cpp)
+target_link_libraries(furca-emu PRIVATE ufork_loader ufork_devices)
+
+if(FURCA_EMU_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
+
+if(FURCA_EMU_FUZZ)
+    add_subdirectory(fuzz)
+endif()
