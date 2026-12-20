@@ -25,10 +25,10 @@
 
 ## 5. Lexer: names and punctuation
 
-- [ ] 5.1 Define `Token` with kind, range and a "follows a line break" flag
-- [ ] 5.2 Lex identifiers (`LowerId`, `UpperId`), keywords, `_` and quoted identifiers
-- [ ] 5.3 Lex operators and punctuators by longest match, line comments and nested block comments
-- [ ] 5.4 Test the nested-comment scenario and longest match for `>>>=`
+- [x] 5.1 Define `Token` with kind, range and a "follows a line break" flag
+- [x] 5.2 Lex identifiers (`LowerId`, `UpperId`), keywords, `_` and quoted identifiers
+- [x] 5.3 Lex operators and punctuators by longest match, line comments and nested block comments
+- [x] 5.4 Test the nested-comment scenario and longest match for `>>>=`
 
 ## 6. Lexer: literals
 
