@@ -1,6 +1,6 @@
 # Furca object format
 
-Status: draft 1.1 (2026-12-18). Written against the uFork sources and documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>, draft 1.1 of the [Furca grammar](grammar.md), the [ELF specification][elf] of the System V gABI and version 5 of [DWARF][dwarf].
+Status: draft 1.2 (2026-12-20). Draft 1.2 resolves the gaps that the first compiler found (§11). Written against the uFork sources and documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>, draft 1.2 of the [Furca grammar](grammar.md), the [ELF specification][elf] of the System V gABI and version 5 of [DWARF][dwarf].
 
 This document defines the files that the Furca toolchain writes: the object file that the compiler makes from one module, and the image that the linker makes from the objects of a program and that a uFork virtual machine boots. Both are ELF files, and their debug information is DWARF. The document specifies what is particular to uFork: the values in the ELF headers, the encoding of quads, the relocations, the sections and symbols, what the linker does, what DWARF means on a machine of actors and linked stacks, and how debug and release builds differ. How the compiler chooses instructions is out of scope, except for the conventions that the debug information has to describe. §11 records the decisions.
 
@@ -169,6 +169,18 @@ The limits of ROM pointers follow from the four bits that the Rust virtual machi
 
 The compiler writes two kinds of words directly, because they are the same in every image: fixnums, which include op-codes and qualifiers, and the pointers to the reserved quads 0 to 15, in the order of [vm.md]: `#?`, `#nil`, `#f`, `#t`, `EMPTY_DQ`, `#type_t`, `#fixnum_t`, `#sponsor_t`, `#actor_t`, `PROXY_T`, `STUB_T`, `#instr_t`, `#pair_t`, `#dict_t`, `FWD_REF_T` and `FREE_T`. The instruction `end commit`, the quad `[#instr_t, +15, +1, #?]` ([vm.md]), is the words 0x0000000B, 0x8000000F, 0x80000001 and 0x00000000, which a little-endian file holds as the bytes `0B 00 00 00  0F 00 00 80  01 00 00 80  00 00 00 00`. With 64-bit words, the same quad is 0x000000000000000B, 0x800000000000000F, 0x8000000000000001 and 0.
 
+The qualifiers of the qualified op-codes are these fixnums, as uFork's `ufork.js` defines them:
+
+| Op-code | Qualifiers |
+|---|---|
+| `sponsor` | `new` 0, `memory` 1, `events` 2, `cycles` 3, `reclaim` 4, `start` 5, `stop` 6 |
+| `actor` | `send` 0, `post` 1, `create` 2, `become` 3, `self` 4 |
+| `dict` | `has` 0, `get` 1, `add` 2, `set` 3, `del` 4 |
+| `deque` | `new` 0, `empty` 1, `push` 2, `pop` 3, `put` 4, `pull` 5, `len` 6 |
+| `alu` | `not` 0, `and` 1, `or` 2, `xor` 3, `add` 4, `sub` 5, `mul` 6, `div` 7, `lsl` 8, `lsr` 9, `asr` 10, `rol` 11, `ror` 12 |
+| `cmp` | `eq` 0, `ge` 1, `gt` 2, `lt` 3, `le` 4, `ne` 5 |
+| `end` | `abort` −1, `stop` 0, `commit` +1 |
+
 Relocations fill in all other words (§4.2). In an object, a word that a relocation fills in holds 0, because the addend is in the relocation.
 
 There are no RAM pointers and capabilities in objects and images, because nothing in ROM refers to RAM: a program gets its device capabilities from the message of the bootstrap actor (grammar §4.6).
@@ -247,7 +259,7 @@ The names of the declarations that a module exports:
 | method `m` of a record or an enum `T` | `T.m` | the first instruction of the method |
 | `actor A` | `A` | the first instruction of its behavior |
 | `record R` | `R` | its custom type |
-| `case C` of `enum E` | `E.C` | the custom type of the case |
+| `case C` of `enum E` | `E.C.type`, and `E.C` for a case without fields | the custom type of the case; `E.C` is the value of a case without fields, a quad of that type |
 | `protocol P` | `P#tags` | its tag block (§5.3) |
 | `boot` | `boot` | the behavior of the bootstrap actor (grammar §4.6) |
 | `test` | `test` | the behavior that runs the tests of the module (grammar §4.6) |
@@ -320,7 +332,7 @@ The interface lets the compiler compile the modules that import this one without
 | hidden | `vec(str)` | the names in `text` that importing modules may not use |
 | origins | `vec(origin)` | where the bodies in `text` come from |
 
-The text is a module in the syntax of grammar §4, with one relaxation: functions, handlers and actors may omit their bodies, as protocol members do. It contains:
+The text is a module in the syntax of grammar §4, with one relaxation: functions, handlers and actors may omit their bodies, as protocol members do. The compiler prints it canonically, so that its hash changes only when the declarations do: the tokens of each declaration, separated by one space, or by one line break where the source breaks the line, without comments; the bodies that importing modules do not compile and the fields of actors are left out. It contains:
 
 - the imports that the declarations below need;
 - the exported declarations with their complete signatures: type parameters and bounds, parameters with types and default values, and return types; records and enums with their fields and method signatures; protocols with their members in tag order and their `at`; actors with their state parameters, conformances, mixins, and handler and event signatures; constants that are aliases, with their targets;
@@ -655,7 +667,7 @@ The symbol table also holds the section symbols of `.text.boot`, `.rodata.boot`,
 0x00  reason  [#pair_t, #pattern, q6, #?]     the reason #pattern,q6
 ```
 
-`q6` pushes the reason of the abort, the pair of the kind `#pattern` and the site `q6` (§8.7). In the object, its words are `0B 00 00 00  02 00 00 80  00 00 00 00  00 00 00 00`: `#instr_t`, the op-code +2 of `push`, and two words that relocations fill in. All 14 relocations of `.text.boot` have the type `R_UFORK_VALUE32`:
+The compiler's own translation of the module copies with `pick` and clears the stack before `end commit`; it has 17 instructions and 19 relocations in `.text.boot`, which refer as the table below says. `q6` pushes the reason of the abort, the pair of the kind `#pattern` and the site `q6` (§8.7). In the object, its words are `0B 00 00 00  02 00 00 80  00 00 00 00  00 00 00 00`: `#instr_t`, the op-code +2 of `push`, and two words that relocations fill in. All 14 relocations of `.text.boot` have the type `R_UFORK_VALUE32`:
 
 | Offset | Word | Symbol and addend | Refers to |
 |---|---|---|---|
@@ -775,10 +787,13 @@ In the debug build, `.symtab` holds `examples.hello::boot` at 0x110 with the siz
 
 ## 11. Decisions
 
-The decisions were taken on 2026-12-18: the approach and the open questions of draft 0.1, the machine number, the file extensions and the DWARF vendor codes of draft 0.3, with draft 1.0 the other choices, which were proposals until then, and with draft 1.1 the 64-bit word format. The sections above follow the decisions.
+The decisions were taken on 2026-12-18: the approach and the open questions of draft 0.1, the machine number, the file extensions and the DWARF vendor codes of draft 0.3, with draft 1.0 the other choices, which were proposals until then, with draft 1.1 the 64-bit word format, and on 2026-12-20 with draft 1.2 the details that the first compiler needed. The sections above follow the decisions.
 
 | Question | Decision | Where |
 |---|---|---|
+| Qualifiers (draft 1.2) | The numbers of uFork's `ufork.js` | §4.1 |
+| Symbols of enum cases (draft 1.2) | `E.C.type` for the custom type, `E.C` for the value of a case without fields | §5.2 |
+| Interface text (draft 1.2) | Canonical: tokens separated by one space or line break, without comments, bodies that importers do not compile, and actor fields | §5.7 |
 | Approach | ELF for objects and images, and DWARF version 5 for debug information, rather than uFork's IR or an own container | §1 |
 | Optimizations of debug builds | Only those that keep the debug information exact, as GCC's `-Og` does; release builds apply all | §9 |
 | Debug information of release builds | None: release objects and images have no DWARF, and no separate debug file exists | §8.1, §9 |

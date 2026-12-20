@@ -1,7 +1,11 @@
 # Specification feedback
 
 Gaps and contradictions that the implementation found in `docs/dev/grammar.md`
-and `docs/dev/object-format.md`. Task group 46 resolves them in the documents.
+and `docs/dev/object-format.md`. Task group 46 resolved them in draft 1.2 of
+both documents: G1–G4, G6 and G7 in grammar §4.8 and §6 rules 1, 7 and 9; I1 in
+grammar §7; I2 in object format §4.1; I3 in §10.2; I5 in §5.2. G5 needed no
+change. I4 concerns a test, not the documents, and stays open until the test
+runs against a uFork checkout. The interface text is canonical (§5.7).
 
 ## Grammar
 

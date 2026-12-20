@@ -1,6 +1,6 @@
 # Furca grammar
 
-Status: draft 1.1 (2026-12-18). Written against the uFork documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>.
+Status: draft 1.2 (2026-12-20). Draft 1.2 resolves the gaps that the first compiler found (§9). Written against the uFork documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>.
 
 This document defines the concrete syntax of Furca in EBNF: how characters form tokens (§3) and how tokens form a module (§4). It explains semantics only where they motivate the syntax; §7 summarises how each construct maps to the uFork intermediate representation (IR). Type checking, the standard library, the package manifest and the binary format are out of scope, apart from the decisions about them that shape the language (§4.10, §8.8, §9). §9 records the design decisions taken so far.
 
@@ -438,12 +438,12 @@ Bitwise operators bind tighter than comparisons, as in Rust and Go, so `flags & 
 - `==` and `!=` compare raw values (`cmp eq`): numbers and symbols by value, and pairs, dicts, records and actors by identity. Structural comparison is a library function.
 - Arithmetic is fixnum arithmetic. It wraps around on overflow and yields `undef` for operands that are not fixnums ([errors.md]). `/` and `%` are Euclidean division and remainder (`-17 / 5 == -4`, `-17 % 5 == 3`), because that is what `alu div` computes ([vm.md]).
 - `>>` shifts arithmetically and `>>>` logically, as in Java and JavaScript. The uFork instruction table writes them the other way round; Furca follows the more common convention.
-- `x |> f(a)` means `f(x, a)`.
+- `x |> f(a)` means `f(x, a)`, and `x |> f` means `f(x)`. The right operand of `|>` is a function, a member that names one, or a call; any other `BitOrExpr` there is an error.
 - `x is T` tests the type of `x` (`typeq`); for a list, tuple or dict type it also tests the elements (§4.10).
 - `x[k]` looks up `k` in a dict (`dict get`) and gives `undef` when there is no such entry. On a list, it gets element `k`, counting from 0, and aborts the transaction when the list is shorter, as Swift traps on an index out of range.
 - `match x { p => e, … }` gives the value of the first arm whose pattern matches `x` and whose guard is truthy. The arms cover every value of the type of `x` (§4.10).
 - `(a, b, c)` is the pair chain `a,(b,c)`, and `(a)` is just `a`. There is no empty and no one-element tuple.
-- `[a, b]` is `a,b,nil`, `[a, ...rest]` is `a,rest`, and `[]` is `nil`. `[k: v]` is a dict and `[:]` is the empty dict.
+- `[a, b]` is `a,b,nil`, `[a, ...rest]` is `a,rest`, and `[]` is `nil`. As in patterns, `...` follows at least one element: `[...rest]` is an error, because it is `rest` itself. `[k: v]` is a dict and `[:]` is the empty dict.
 - `target.name(args)` calls a method when `target` is a record or enum value. When `target` is an actor, it is a selector message, which may only follow `send` or `await`. When `target` is a protocol, `target.name` is the tag of one of its members (§4.4).
 
 ### 4.9 Patterns
@@ -520,15 +520,15 @@ TypeArgs       ::= '<' Type ( ',' Type )* '>'
 
 The compiler enforces these rules after parsing.
 
-1. Types, records, enum cases, protocols, mixins and actor behaviors are named with `UpperId`s. Variables, parameters, fields, functions, modules, selectors and events are named with `LowerId`s. Constants may use either.
+1. Types, records, enum cases, protocols, mixins and actor behaviors are named with `UpperId`s. Variables, parameters, fields, functions, modules, selectors and events are named with `LowerId`s. Constants may use either. Where §4 writes `UpperId` or `LowerId` for the name of a declaration, a parser may read any identifier and leave the case to this rule, so that a wrongly cased name is reported as such and parsing goes on.
 2. The value of a `const` is a compile-time constant: literals, collections and records of constants, and references to constants, functions and behaviors.
 3. Effects are allowed only in handler bodies (anonymous behaviors included), in functions declared inside an actor, and in `boot` and `test`. The effects are `send`, `emit`, `become`, `create`, `await`, assignments to fields, and the use of `self` as a capability. Top-level functions and the methods of records and enums are pure. This keeps a functional core apart from the actors, as uFork's Scheme dialect does ([scheme.md]).
 4. After an `await`, the handler continues in a continuation actor. There, fields are read-only copies taken at the `await`, `become` and field assignments are errors, and `self` still denotes the original actor.
 5. `return e` with a value is allowed in functions and in handlers that declare a reply type. Other handlers use `return` without a value.
 6. `send x` without `to` requires `x` to be a selector message `target.name(args)`. `await x` requires `x` to be a call `callee(args)` of a requestor or service, or a selector message `target.name(args)` whose handler declares a reply type. The operand of `create` and `become` must be a behavior value.
-7. Only local `var`s and the `var` fields of the current actor can be assigned. A closure copies the variables it captures when it is created.
+7. Only local `var`s and the `var` fields of the current actor can be assigned, and the target of an assignment is a name: `a.b = 1` is an error. `var` and `let` mark only the state parameters of actors (§4.5), not the parameters of functions, records, lambdas or handlers. A closure copies the variables it captures when it is created.
 8. The alternatives of an or-pattern bind the same names. A pattern that does not match in `let`, `for`, `boot` or `test` aborts the transaction.
-9. A name is declared once per scope. Several handlers may use the same selector; they are tried in order (§4.5).
+9. A name is declared once per scope, except that functions of one name in one scope form an overload set (rule 27). Several handlers may use the same selector; they are tried in order (§4.5).
 10. Literals must fit the target (§3.5).
 11. The `else` block of an `await` does not complete normally: it ends with `return` or `abort`.
 12. The source of an event handler is an immutable state parameter or `let` field, and its protocol declares the event, unless the event is one of the implicit events `refused` and `ended` (§4.4). No protocol declares an event of either name.
@@ -551,6 +551,8 @@ The compiler enforces these rules after parsing.
 ## 7. Mapping to the uFork IR
 
 The compiler lowers each construct as follows. Entries marked "proposed" are details that the decisions of §9 leave open.
+
+uFork's `ir.md` does not give the stack effect of every instruction. The compiler assumes these, which uFork's `vm.md` describes and object format §10.2 shows for `actor send`: `quad n` takes Z, Y, X and T with T on top, and `quad -n` is its inverse; `actor send` takes the message and then the target on top; `actor post` takes the message, the target and the sponsor; `actor create` and `actor become` take the state and then the code on top; `dict set` takes the dict, the key and the value; `part n` leaves the tail and then the heads with the first on top; `msg n` and `state n` index the message and the state as `nth` indexes a list. The test of a list type, as in `x is [Fixnum]`, looks at the first pair only, and `a % b` is computed as `a - (a / b) * b`.
 
 | Furca | uFork |
 |---|---|
@@ -1030,11 +1032,16 @@ export fn package(env: BuildEnv) -> Package {
 
 ## 9. Decisions
 
-The open questions of drafts 0.1 and 0.2 were decided on 2026-12-15, those of drafts 0.3 to 0.6 on 2026-12-17, and those of drafts 0.7 to 0.10 on 2026-12-18; the sections above follow the decisions. Details that the decisions leave open are proposals and are marked "proposed" where they appear.
+The open questions of drafts 0.1 and 0.2 were decided on 2026-12-15, those of drafts 0.3 to 0.6 on 2026-12-17, those of drafts 0.7 to 0.10 on 2026-12-18, and the gaps that the first compiler found on 2026-12-20 (draft 1.2); the sections above follow the decisions. Details that the decisions leave open are proposals and are marked "proposed" where they appear.
 
 | Question | Decision | Where |
 |---|---|---|
 | Typing discipline | Static checking, as in Swift | §4.10 |
+| Right operand of `\|>` (draft 1.2) | A function, a member that names one, or a call | §4.8 |
+| `[...xs]` (draft 1.2) | An error in expressions as in patterns | §4.8 |
+| Assignment targets and `var` parameters (draft 1.2) | A name only; `var` and `let` mark only actor state parameters | §6 rule 7 |
+| Overloads and rule 9 (draft 1.2) | Functions of one name in one scope form an overload set | §6 rules 9, 27 |
+| Stack effects assumed of uFork (draft 1.2) | As §7 lists them | §7 |
 | Type annotations | Parameters and the fields of records and enum cases carry types; other fields, local variables, lambda parameters and return values are inferred | §4.2, §4.10, §6 |
 | Type inference | Local and bidirectional: signatures flow into bodies and expected types into lambdas; type arguments are inferred from the arguments, from left to right | §4.10 |
 | Subtyping | Nominal: only a declared conformance makes a subtype, and the type of an actor includes the protocols of its mixins' own handlers; every capability type is an `Actor`, and every type an `Any` | §4.10, §6 |

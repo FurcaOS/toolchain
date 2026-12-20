@@ -275,5 +275,5 @@
 
 ## 46. Specification feedback
 
-- [ ] 46.1 Fix the gaps and contradictions recorded in groups 17 to 45 in `docs/dev/grammar.md` and `docs/dev/object-format.md`
-- [ ] 46.2 Update the status lines and decisions tables of the documents that changed
+- [x] 46.1 Fix the gaps and contradictions recorded in groups 17 to 45 in `docs/dev/grammar.md` and `docs/dev/object-format.md`
+- [x] 46.2 Update the status lines and decisions tables of the documents that changed
