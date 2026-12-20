@@ -42,9 +42,9 @@
 
 ## 8. ELF: header and program headers
 
-- [ ] 8.1 Parse and check the ELF header: class, data, version, machine 0x5546, flags, `ET_EXEC` or `ET_DYN`, with errors for `ET_REL` and `ELFCLASS32`
-- [ ] 8.2 Parse the program header table with bounds checks
-- [ ] 8.3 Test the header scenarios of the `ufork-elf-reading` spec and a file truncated inside the program headers
+- [x] 8.1 Parse and check the ELF header: class, data, version, machine 0x5546, flags, `ET_EXEC` or `ET_DYN`, with errors for `ET_REL` and `ELFCLASS32`
+- [x] 8.2 Parse the program header table with bounds checks
+- [x] 8.3 Test the header scenarios of the `ufork-elf-reading` spec and a file truncated inside the program headers
 
 ## 9. ELF: notes
 
