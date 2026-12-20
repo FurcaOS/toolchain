@@ -72,8 +72,8 @@
 
 ## 13. ELF: RELR
 
-- [ ] 13.1 Implement 64-bit `DT_RELR` decoding into a list of offsets
-- [ ] 13.2 Test the example entries 0x18 and 0x0000811101991111, a leading bitmap, and an empty table
+- [x] 13.1 Implement 64-bit `DT_RELR` decoding into a list of offsets
+- [x] 13.2 Test the example entries 0x18 and 0x0000811101991111, a leading bitmap, and an empty table
 
 ## 14. Test writer: static images
 
