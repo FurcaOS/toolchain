@@ -171,7 +171,7 @@ extension Checker {
         return result
     }
 
-    private func localName(_ expr: Expr) -> (SymbolID, FType)? {
+    func localName(_ expr: Expr) -> (SymbolID, FType)? {
         guard case .name = expr.kind, let id = model.references[expr.id]?.first, model.references[expr.id]?.count == 1
         else { return nil }
         switch model[id].kind {

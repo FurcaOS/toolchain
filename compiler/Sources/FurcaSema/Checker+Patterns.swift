@@ -167,6 +167,8 @@ extension Checker {
         }
         if !hasFields {
             error("'\(model[target].name)' has no fields; write it without '(…)'", at: pattern.range)
+            for arg in args { checkPattern(arg.pattern, against: .error) }
+            return result
         }
         var position = 0
         var used = Set<Int>()
@@ -196,10 +198,17 @@ extension Checker {
     mutating func checkMatch(_ expr: Expr, subject: Expr, arms: [MatchArm], expected: FType?) -> FType {
         let subjectType = checkExpr(subject, expected: nil)
         var result: FType = .never
-        let saved = context
+        var saved = context
+        var armType = subjectType
         for arm in arms {
-            checkPattern(arm.pattern, against: subjectType)
-            if let guardExpr = arm.guardExpr { checkExpr(guardExpr, expected: nil) }
+            checkPattern(arm.pattern, against: armType)
+            if let guardExpr = arm.guardExpr { checkExpr(guardExpr, expected: .bool) }
+            // The arms after one that matches `undef` see a `T` (§4.10).
+            if arm.guardExpr == nil, case .optional(let inner) = armType, case .undef = space(arm.pattern) {
+                armType = inner
+                if let (id, _) = localName(subject) { saved.narrowed[id] = inner }
+                context.narrowed = saved.narrowed
+            }
             let body = checkHinted(arm.body, expected: expected)
             result = types.join(result, body)
             let returns = context.returns
@@ -223,6 +232,8 @@ indirect enum Space {
     case cons(Space, Space)
     case tuple([Space])
     case or([Space])
+    /// The values of a type, from `x is T`.
+    case instance(FType)
     /// A literal or a test that covers only some values.
     case some
 }
@@ -232,14 +243,10 @@ extension Checker {
         switch pattern.kind {
         case .wildcard, .binding: return .any
         case .as(let inner, _): return space(inner)
-        case .typed(let inner, _):
-            // `x is T` covers the values of the matched type only when the
-            // type checker narrowed nothing.
-            if let matched = model.types[pattern.id], let innerType = model.types[inner.id], matched == innerType,
-               types.isSubtype(innerType, matched) {
-                return space(inner)
-            }
-            return .some
+        case .typed(let inner, let typeExpr):
+            // `x is T` covers the values of type `T`.
+            guard case .any = space(inner) else { return .some }
+            return .instance(types.type(of: typeExpr, report: nil))
         case .literal(.bool(let value)): return .bool(value)
         case .literal(.undef): return .undef
         case .literal(.nil): return .empty
@@ -308,8 +315,12 @@ extension Checker {
 
     /// Whether the rows of spaces cover every tuple of values of `types`.
     mutating func covers(_ rows: [[Space]], _ columnTypes: [FType]) -> Bool {
-        let rows = rows.flatMap(expandOr)
         guard let first = columnTypes.first else { return !rows.isEmpty }
+        let rows = rows.flatMap(expandOr).map { row -> [Space] in
+            // `x is T` over a column whose values are all `T`s is a name.
+            guard case .instance(let t) = row[0], types.isSubtype(first, t) else { return row }
+            return [.any] + row.dropFirst()
+        }
         if rows.contains(where: { $0.allSatisfy { if case .any = $0 { true } else { false } } }) { return true }
         guard let ctors = constructors(of: first) else {
             let rest = rows.compactMap { row -> [Space]? in
@@ -362,6 +373,20 @@ extension Checker {
         if case .optional = type, !rows.flatMap(expandOr).contains(where: { if case .undef = $0[0] { true } else { false } }) {
             error("the match is not exhaustive: 'undef' is not covered (rule 20)", at: range)
             return
+        }
+        if case .list(let element) = type {
+            let all = rows.flatMap(expandOr)
+            let empty = all.compactMap { specialize($0[0], .empty, arity: 0, optional: false) }
+            if empty.isEmpty {
+                error("the match is not exhaustive: '[]' is not covered (rule 20)", at: range)
+                return
+            }
+            let cons = all.compactMap { specialize($0[0], .cons(.any, .any), arity: 2, optional: false) }
+            if !covers(cons, [element, type]) {
+                error("the match is not exhaustive: some lists of the form '[x, ...rest]' are not covered (rule 20)",
+                      at: range)
+                return
+            }
         }
         error("the match does not cover every value of type '\(describe(type))'; add an arm such as '_' (rule 20)",
               at: range)

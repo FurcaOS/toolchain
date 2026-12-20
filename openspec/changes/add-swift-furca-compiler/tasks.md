@@ -135,9 +135,9 @@
 
 ## 23. Type checking: patterns and match
 
-- [ ] 23.1 Check patterns and their bindings, including or-patterns (rule 8) and narrowing with `is` and `if let`
-- [ ] 23.2 Check `match` exhaustiveness over enums, optionals and `Bool` (rule 20)
-- [ ] 23.3 Test, including the non-exhaustive-match scenario
+- [x] 23.1 Check patterns and their bindings, including or-patterns (rule 8) and narrowing with `is` and `if let`
+- [x] 23.2 Check `match` exhaustiveness over enums, optionals and `Bool` (rule 20)
+- [x] 23.3 Test, including the non-exhaustive-match scenario
 
 ## 24. Type checking: generics
 
