@@ -94,7 +94,7 @@ struct Resolver {
     mutating func resolve(_ name: Ident, at node: NodeID, wantType: Bool = false) -> [SymbolID] {
         guard let (ids, depth) = lookup(name.name) else {
             let what = wantType ? "type" : "name"
-            diagnostics.error("cannot find the \(what) '\(name.name)' in scope", in: file, at: name.range.range)
+            diagnostics.error("undeclared \(what) '\(name.name)'", in: file, at: name.range.range)
             return []
         }
         if wantType && !model[ids[0]].kind.isType {

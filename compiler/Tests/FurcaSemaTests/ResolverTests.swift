@@ -22,12 +22,12 @@ struct ResolverTests {
     @Test("An undeclared name is reported at its position")
     func undeclaredName() {
         #expect(rendered("fn next() -> Fixnum {\n    count + 1\n}\n") == """
-            t.furca:2:5: error: cannot find the name 'count' in scope
+            t.furca:2:5: error: undeclared name 'count'
                 count + 1
                 ^~~~~
 
             """)
-        #expect(analyze("const x: Fixnumm = 1").errors == ["cannot find the type 'Fixnumm' in scope"])
+        #expect(analyze("const x: Fixnumm = 1").errors == ["undeclared type 'Fixnumm'"])
         #expect(analyze("const X = 1\nconst y: X = 2").errors == ["'X' is not a type"])
     }
 

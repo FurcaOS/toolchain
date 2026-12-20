@@ -269,9 +269,9 @@
 
 ## 45. Command line
 
-- [ ] 45.1 Implement `furca compile` with `--target`, `--profile`, `--output`, `--emit-ir`, `--module` and `-I`
-- [ ] 45.2 Implement the exit statuses 0, 1 and 2
-- [ ] 45.3 Test the scenarios of the `furca-compiler-cli` spec, including a two-module program compiled in dependency order
+- [x] 45.1 Implement `furca compile` with `--target`, `--profile`, `--output`, `--emit-ir`, `--module` and `-I`
+- [x] 45.2 Implement the exit statuses 0, 1 and 2
+- [x] 45.3 Test the scenarios of the `furca-compiler-cli` spec, including a two-module program compiled in dependency order
 
 ## 46. Specification feedback
 
