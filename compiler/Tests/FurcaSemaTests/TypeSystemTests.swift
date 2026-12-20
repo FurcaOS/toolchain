@@ -110,7 +110,7 @@ struct TypeSystemTests {
     func conversion() {
         let (dump, _) = (types.describe(.list(.tuple([t("Shape"), .optional(.fixnum)]))), 0)
         #expect(dump == "[(Shape, Fixnum?)]")
-        #expect(types.describe(.list(.fixnum)) == "String")
+        #expect(types.describe(.list(.fixnum)) == "[Fixnum]")
         #expect(types.describe(.dict(.symbol, .function([.fixnum], .bool))) == "[Symbol: fn(Fixnum) -> Bool]")
         let text = "record Shape(x: Fixnum)\ntype Pairs<K> = [(K, Fixnum)]\ntype A = Pairs<Bool>\ntype B = Char\ntype C = List<Fixnum, Bool>\ntype D = Behavior\ntype E = (fn() -> Shape)?"
         let (model, errors) = analyze(text)

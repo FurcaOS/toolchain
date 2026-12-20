@@ -141,9 +141,9 @@
 
 ## 24. Type checking: generics
 
-- [ ] 24.1 Check generic declarations against the bounds of their type parameters (rule 17)
-- [ ] 24.2 Infer type arguments at calls from left to right, giving lambdas their parameter types
-- [ ] 24.3 Test, including the missing-conformance scenario
+- [x] 24.1 Check generic declarations against the bounds of their type parameters (rule 17)
+- [x] 24.2 Infer type arguments at calls from left to right, giving lambdas their parameter types
+- [x] 24.3 Test, including the missing-conformance scenario
 
 ## 25. Type checking: records, enums and protocols
 

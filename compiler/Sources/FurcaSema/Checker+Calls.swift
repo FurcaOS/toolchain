@@ -350,7 +350,12 @@ extension Checker {
             }
         }
         guard !generic.isEmpty else { return result }
-        if let expected { unify(result, expected, &map, generic) }
+        // The expected type gives only what the arguments left open.
+        if let expected {
+            var fromExpected: [SymbolID: FType] = [:]
+            unify(result, expected, &fromExpected, generic)
+            map.merge(fromExpected) { fromArguments, _ in fromArguments }
+        }
         var typeArgs: [FType] = []
         for param in typeParams {
             guard let inferred = map[param] else {
@@ -360,7 +365,7 @@ extension Checker {
             }
             typeArgs.append(inferred)
             for bound in types.bounds(of: param) where !types.isSubtype(inferred, types.substitute(bound, map)) {
-                error("'\(describe(inferred))' does not conform to '\(describe(bound))', the bound of '\(model[param].name)'",
+                error("\(types.subject(inferred)) does not conform to '\(describe(bound))', the bound of '\(model[param].name)'",
                       at: expr.range)
             }
         }

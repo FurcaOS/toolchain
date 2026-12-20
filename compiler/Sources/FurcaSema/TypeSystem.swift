@@ -28,7 +28,6 @@ struct TypeSystem {
         case .behavior(let p): p == .actor ? "Behavior" : "Behavior<\(describe(p))>"
         case .pair(let h, let t): "Pair<\(describe(h)), \(describe(t))>"
         case .tuple(let elements): "(\(elements.map(describe).joined(separator: ", ")))"
-        case .list(.fixnum): "String"
         case .list(let element): "[\(describe(element))]"
         case .dict(let key, let value): "[\(describe(key)): \(describe(value))]"
         case .optional(let inner):
@@ -152,11 +151,34 @@ struct TypeSystem {
                   case .typeAlias(let alias) = decl.kind else { return .error }
             return substitute(type(of: alias.type, report: report), Dictionary(uniqueKeysWithValues: zip(params, args)))
         case .record, .enumType, .protocolType, .projection, .actorType, .mixin:
-            guard arity(typeParams(of: id).count) else { return .error }
+            let params = typeParams(of: id)
+            guard arity(params.count) else { return .error }
+            // Rule 17: the arguments conform to the bounds.
+            let map = Dictionary(uniqueKeysWithValues: zip(params, args))
+            for (param, arg) in zip(params, args) where arg != .error {
+                for bound in bounds(of: param) where !isSubtype(arg, substitute(bound, map)) {
+                    report?("\(subject(arg)) does not conform to '\(describe(bound))', the bound of '\(model[param].name)'",
+                            named.range)
+                }
+            }
             return .nominal(id, args)
         default:
             return .error
         }
+    }
+
+    /// A type for the start of a message: "the record 'R'" for a
+    /// declared type, "'Fixnum'" for others.
+    func subject(_ type: FType) -> String {
+        guard case .nominal(let id, _) = type else { return "'\(describe(type))'" }
+        let kind = switch model[id].kind {
+        case .record: "the record "
+        case .enumType: "the enum "
+        case .actorType: "the actor "
+        case .protocolType: "the protocol "
+        default: ""
+        }
+        return "\(kind)'\(describe(type))'"
     }
 
     /// Replaces type parameters by types.
