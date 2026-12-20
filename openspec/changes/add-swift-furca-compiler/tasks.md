@@ -19,9 +19,9 @@
 
 ## 4. Diagnostics
 
-- [ ] 4.1 Implement `Diagnostic` (severity, message, source range) and a collecting `DiagnosticEngine`
-- [ ] 4.2 Implement the renderer `file:line:column: error: message` with the source line and a caret
-- [ ] 4.3 Test the rendering, including a caret after multi-byte code points
+- [x] 4.1 Implement `Diagnostic` (severity, message, source range) and a collecting `DiagnosticEngine`
+- [x] 4.2 Implement the renderer `file:line:column: error: message` with the source line and a caret
+- [x] 4.3 Test the rendering, including a caret after multi-byte code points
 
 ## 5. Lexer: names and punctuation
 
