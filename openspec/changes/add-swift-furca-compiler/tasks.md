@@ -239,9 +239,9 @@
 
 ## 40. Objects: notes and imports
 
-- [ ] 40.1 Emit the module note (§5.5)
-- [ ] 40.2 Emit `.furca.imports` with modules, interface hashes, typed names and aliases (§5.6)
-- [ ] 40.3 Test the import-from-assembly scenario at the object level
+- [x] 40.1 Emit the module note (§5.5)
+- [x] 40.2 Emit `.furca.imports` with modules, interface hashes, typed names and aliases (§5.6)
+- [x] 40.3 Test the import-from-assembly scenario at the object level
 
 ## 41. Interfaces
 
