@@ -227,9 +227,9 @@
 
 ## 38. Objects: sections and relocations
 
-- [ ] 38.1 Assign quads to `.text.<name>` and `.rodata.<name>` per declaration, in order of execution
-- [ ] 38.2 Emit relocations against section symbols, imports, tag blocks and atoms, with zero words
-- [ ] 38.3 Test the 14 + 2 relocations of object format §10.2
+- [x] 38.1 Assign quads to `.text.<name>` and `.rodata.<name>` per declaration, in order of execution
+- [x] 38.2 Emit relocations against section symbols, imports, tag blocks and atoms, with zero words
+- [x] 38.3 Test the 14 + 2 relocations of object format §10.2
 
 ## 39. Objects: symbols, tag blocks and atoms
 

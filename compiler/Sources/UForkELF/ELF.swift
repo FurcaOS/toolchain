@@ -79,12 +79,20 @@ public struct ELFHeader: Sendable, Hashable {
 /// A section, by its index in the section header table.
 public struct SectionID: Hashable, Sendable {
     public let index: Int
+
+    public init(index: Int) {
+        self.index = index
+    }
 }
 
 /// A symbol, by the order in which it was added; the writer puts the
 /// local symbols first and renumbers the others.
 public struct SymbolID: Hashable, Sendable {
     public let index: Int
+
+    public init(index: Int) {
+        self.index = index
+    }
 }
 
 public enum SymbolSection: Hashable, Sendable {

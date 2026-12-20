@@ -85,7 +85,7 @@ public enum IRDumper {
             return "quad(" + ([describe(t)] + fields.map(describe)).joined(separator: ", ") + ")"
         case .ref(let ref): return ref.module.map { "\($0).\(ref.name)" } ?? ref.name
         case .instr(let id): return "@\(id)"
-        case .tag(let tag): return "tag(\(tag.block)+\(tag.position))"
+        case .tag(let tag): return "tag(\(tag.module.map { "\($0)." } ?? "")\(tag.block)+\(tag.position))"
         case .atom(let name): return "atom(\(name))"
         case .site(let id): return "site(\(id))"
         case .symbolType: return "#symbol_t"

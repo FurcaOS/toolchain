@@ -41,10 +41,13 @@ public struct IRRef: Hashable, Sendable {
 /// format §4.3). The block's base is chosen when the program is linked,
 /// unless `at` fixes it.
 public struct TagRef: Hashable, Sendable {
+    /// The import key of the module that owns the block, `nil` for this module.
+    public var module: String?
     public var block: String
     public var position: Int
 
-    public init(block: String, position: Int) {
+    public init(module: String? = nil, block: String, position: Int) {
+        self.module = module
         self.block = block
         self.position = position
     }

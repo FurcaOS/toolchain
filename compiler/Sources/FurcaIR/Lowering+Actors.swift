@@ -40,7 +40,7 @@ extension Lowering {
             return tags.first.map { .tag($0) } ?? .undef
         }
         let position = taggedMembers(owner).firstIndex(of: member) ?? 0
-        return .tag(TagRef(block: tagBlockName(owner), position: position))
+        return .tag(TagRef(module: originKey(owner), block: tagBlockName(owner), position: position))
     }
 
     /// The protocols and actors in the type of `actor`, transitively.
@@ -73,12 +73,12 @@ extension Lowering {
             case .protocolType:
                 for (position, member) in taggedMembers(supertype).enumerated() {
                     guard let handler = handlers.first(where: { implements($0, member) }) else { continue }
-                    result[handler, default: []].append(TagRef(block: tagBlockName(supertype), position: position))
+                    result[handler, default: []].append(TagRef(module: originKey(supertype), block: tagBlockName(supertype), position: position))
                 }
             case .actorType:
                 for (position, member) in ownTagged(supertype).enumerated() {
                     guard let handler = handlers.first(where: { implements($0, member) }) else { continue }
-                    result[handler, default: []].append(TagRef(block: tagBlockName(supertype), position: position))
+                    result[handler, default: []].append(TagRef(module: originKey(supertype), block: tagBlockName(supertype), position: position))
                 }
             default:
                 break
