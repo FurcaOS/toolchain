@@ -110,6 +110,7 @@ private:
         if (fault_ == E_OK) fault_ = e;
     }
     void init_reserved_ram();
+    void drop_proxy(Word proxy) noexcept;  // tells the proxy's device
 
     Config config_;
     std::vector<Quad> rom_;

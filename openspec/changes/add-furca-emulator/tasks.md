@@ -99,9 +99,9 @@
 
 ## 18. Allocation
 
-- [ ] 18.1 Implement allocation from the free list of the memory descriptor, with RAM growth up to `ram_max` and `E_NO_MEM`
-- [ ] 18.2 Test growth with `ram_init` 32 and exhaustion at `ram_max`
-- [ ] 18.3 Add a test-only mode that grows RAM on every allocation, for the sanitizer build
+- [x] 18.1 Implement allocation from the free list of the memory descriptor, with RAM growth up to `ram_max` and `E_NO_MEM`
+- [x] 18.2 Test growth with `ram_init` 32 and exhaustion at `ram_max`
+- [x] 18.3 Add a test-only mode that grows RAM on every allocation, for the sanitizer build
 
 ## 19. Test builder and stacks
 

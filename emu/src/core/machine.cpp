@@ -82,11 +82,46 @@ void Machine::rom_clear(Raw base, Raw count) {
 
 // --- Allocation -------------------------------------------------------------
 
-std::optional<Word> Machine::reserve(const Quad&) noexcept {
-    return std::nullopt;
+std::optional<Word> Machine::reserve(const Quad& init) noexcept {
+    Quad& memory = ram_[MEMORY.ofs()];
+    Word ptr = memory[X];  // the head of the free list
+    if (ptr.is_ram() && ptr.ofs() < ram_top() && ram_[ptr.ofs()][T] == FREE_T) {
+        memory[Y] = fix(memory[Y].fix() - 1);  // one free quad fewer
+        memory[X] = ram_[ptr.ofs()][Z];        // the rest of the free list
+    } else {
+        // Extend the top of memory, growing RAM if needed.
+        const Raw top = ram_top();
+        if (top + 1 > ram_.size()) {
+            if (top + 1 > config_.ram_max) return std::nullopt;
+            const Raw grown =
+                std::min<Raw>(std::max<Raw>(ram_.size() * 2, top + 1), config_.ram_max);
+            ram_.resize(grown, UNDEF_QUAD);
+        }
+        ptr = Word::ram(top);
+        ram_[MEMORY.ofs()][T] = Word::ram(top + 1);
+    }
+    ram_[ptr.ofs()] = init;
+    if (config_.move_ram_on_alloc) {
+        std::vector<Quad> moved(ram_);
+        ram_.swap(moved);
+    }
+    return ptr;
 }
 
-void Machine::release(Word) noexcept {}
+void Machine::release(Word p) noexcept {
+    if (!p.is_ram() || p.ofs() < RAM_BASE_OFS || p.ofs() >= ram_top()) {
+        record(E_BOUNDS);
+        return;
+    }
+    if (ram_[p.ofs()][T] == FREE_T) return;  // already free; core.rs panics here
+    if (ram_[p.ofs()][T] == PROXY_T) drop_proxy(p);
+    Quad& memory = ram_[MEMORY.ofs()];
+    ram_[p.ofs()] = Quad{FREE_T, UNDEF, UNDEF, memory[X]};
+    memory[X] = p;
+    memory[Y] = fix(memory[Y].fix() + 1);
+}
+
+void Machine::drop_proxy(Word) noexcept {}
 
 std::int64_t Machine::free_count() const noexcept {
     return ram_[MEMORY.ofs()][Y].fix();
