@@ -209,9 +209,9 @@
 
 ## 35. ELF writer: structure
 
-- [ ] 35.1 Implement the ELF header and section header table for `ELFCLASS32` and `ELFCLASS64` in both byte orders
-- [ ] 35.2 Implement string tables and `PROGBITS` sections with alignment
-- [ ] 35.3 Test by reading the file back with a test reader
+- [x] 35.1 Implement the ELF header and section header table for `ELFCLASS32` and `ELFCLASS64` in both byte orders
+- [x] 35.2 Implement string tables and `PROGBITS` sections with alignment
+- [x] 35.3 Test by reading the file back with a test reader
 
 ## 36. ELF writer: symbols and relocations
 
