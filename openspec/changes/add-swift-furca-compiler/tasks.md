@@ -74,9 +74,9 @@
 
 ## 13. Parser: functions, records and enums
 
-- [ ] 13.1 Parse functions with type parameters and bounds, parameters with defaults, return types and `=` bodies
-- [ ] 13.2 Parse records and enums with fields, methods and conformances
-- [ ] 13.3 Test with golden dumps
+- [x] 13.1 Parse functions with type parameters and bounds, parameters with defaults, return types and `=` bodies
+- [x] 13.2 Parse records and enums with fields, methods and conformances
+- [x] 13.3 Test with golden dumps
 
 ## 14. Parser: protocols
 

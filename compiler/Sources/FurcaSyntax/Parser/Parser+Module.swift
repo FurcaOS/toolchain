@@ -142,8 +142,17 @@ extension Parser {
         case .keyword(.type):
             guard let decl = parseTypeAlias() else { return nil }
             kind = .typeAlias(decl)
+        case .keyword(.fn):
+            guard let decl = parseFnDecl() else { return nil }
+            kind = .fn(decl)
+        case .keyword(.record):
+            guard let decl = parseRecord() else { return nil }
+            kind = .record(decl)
+        case .keyword(.enum):
+            guard let decl = parseEnum() else { return nil }
+            kind = .enum(decl)
         case .keyword(let keyword) where Self.laterDeclarations.contains(keyword):
-            // Parsed by the task groups 13 to 16.
+            // Parsed by the task groups 14 to 16.
             error("'\(keyword.rawValue)' declarations are not supported by the parser yet", at: current.range)
             return nil
         default:
@@ -153,7 +162,7 @@ extension Parser {
         return Decl(id: id, range: range(from: start), kind: kind)
     }
 
-    static let laterDeclarations: Set<Keyword> = [.fn, .record, .enum, .protocol, .mixin, .actor, .boot, .test]
+    static let laterDeclarations: Set<Keyword> = [.protocol, .mixin, .actor, .boot, .test]
 
     /// `'const' ( LowerId | UpperId ) TypeAnnotation? '=' Expression`
     mutating func parseConst() -> ConstDecl? {

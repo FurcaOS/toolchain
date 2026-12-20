@@ -142,10 +142,10 @@ struct ParserModuleTests {
     }
 
     @Test func recoveryAtNextDeclaration() {
-        // The unsupported declaration is skipped up to its closing brace,
-        // and the constant after it parses.
-        let (dump, errors) = parse("fn f() { g(1); h() }\nconst a = 1\n")
-        #expect(errors == ["'fn' declarations are not supported by the parser yet"])
+        // A broken declaration is skipped up to its closing brace, and the
+        // constant after it parses.
+        let (dump, errors) = parse("fn F() { g(1); h() }\nconst a = 1\n")
+        #expect(errors == ["expected the name of the function, found name 'F'"])
         #expect(dump.contains("Decl.const"))
         let (dump2, errors2) = parse("const x 1\nconst y = 2\n")
         #expect(errors2.count == 1)
