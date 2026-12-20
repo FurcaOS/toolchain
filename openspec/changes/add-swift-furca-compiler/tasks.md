@@ -263,9 +263,9 @@
 
 ## 44. Driver
 
-- [ ] 44.1 Implement the pipeline in `FurcaDriver`: read, parse, check, lower, write
-- [ ] 44.2 Implement the import search (`a.b.c` → `a/b/c.o` in the `-I` directories) and the interface-hash check
-- [ ] 44.3 Test the missing-import scenario
+- [x] 44.1 Implement the pipeline in `FurcaDriver`: read, parse, check, lower, write
+- [x] 44.2 Implement the import search (`a.b.c` → `a/b/c.o` in the `-I` directories) and the interface-hash check
+- [x] 44.3 Test the missing-import scenario
 
 ## 45. Command line
 
