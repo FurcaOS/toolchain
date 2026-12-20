@@ -34,6 +34,7 @@ target_link_libraries(ufork_word INTERFACE ufork_options)
 
 # Reading and writing uFork ELF files.
 add_library(ufork_elf STATIC
+    src/elf/dynamic.cpp
     src/elf/header.cpp
     src/elf/load_error.cpp
     src/elf/notes.cpp

@@ -60,9 +60,9 @@
 
 ## 11. ELF: dynamic section
 
-- [ ] 11.1 Parse `PT_DYNAMIC` entries: `DT_NEEDED`, `DT_HASH`, `DT_SYMTAB`, `DT_STRTAB`, `DT_STRSZ`, `DT_SYMENT`, `DT_RELA*`, `DT_RELR*`, `DT_FLAGS`, `DT_FLAGS_1`, `DT_UFORK_MODULES*` and the needed-modules entries
-- [ ] 11.2 Map dynamic addresses to file offsets through the non-executable `PT_LOAD`, and check that each table lies inside it
-- [ ] 11.3 Test a `DT_RELA` past the end of its segment
+- [x] 11.1 Parse `PT_DYNAMIC` entries: `DT_NEEDED`, `DT_HASH`, `DT_SYMTAB`, `DT_STRTAB`, `DT_STRSZ`, `DT_SYMENT`, `DT_RELA*`, `DT_RELR*`, `DT_FLAGS`, `DT_FLAGS_1`, `DT_UFORK_MODULES*` and the needed-modules entries
+- [x] 11.2 Map dynamic addresses to file offsets through the non-executable `PT_LOAD`, and check that each table lies inside it
+- [x] 11.3 Test a `DT_RELA` past the end of its segment
 
 ## 12. ELF: dynamic tables
 
