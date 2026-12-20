@@ -178,9 +178,9 @@
 
 ## 30. Lowering: functions
 
-- [ ] 30.1 Lower functions and calls with return addresses, and operators to `alu`, `cmp`, `typeq` and `if`
-- [ ] 30.2 Lower lambdas with captured variables, called with `jump`
-- [ ] 30.3 Test with IR dumps
+- [x] 30.1 Lower functions and calls with return addresses, and operators to `alu`, `cmp`, `typeq` and `if`
+- [x] 30.2 Lower lambdas with captured variables, called with `jump`
+- [x] 30.3 Test with IR dumps
 
 ## 31. Lowering: control flow and patterns
 

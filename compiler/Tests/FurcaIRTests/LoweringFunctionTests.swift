@@ -1,0 +1,126 @@
+import Testing
+@testable import FurcaIR
+
+@Suite("Lowering: functions")
+struct LoweringFunctionTests {
+    @Test("A call pushes the arguments and the return address; the function returns with 'jump'")
+    func call() {
+        #expect(dump("fn sq(x: Fixnum) -> Fixnum = x * x\nfn f() -> Fixnum = sq(3) + 1") == """
+            define sq = @i0
+            define f = @i7
+            i0 [2] pick 2 → i1
+            i1 [3] pick 3 → i2
+            i2 [4] alu mul → i3
+            i3 [3] roll -3 → i4
+            i4 [3] roll -2 → i5
+            i5 [3] drop 1 → i6
+            i6 [2] jump
+            i7 [1] push 3 → i8
+            i8 [2] push @i9 → sq
+            i9 [2] push 1 → i10
+            i10 [3] alu add → i11
+            i11 [2] roll -2 → i12
+            i12 [2] jump
+
+            """)
+    }
+
+    @Test("'&&' and '||' short-circuit with 'if'; '!' compares with #f")
+    func logic() {
+        let ops = lower("fn f(a: Fixnum, b: Fixnum) -> Bool = a < b && b != 0 || !(a == 1)").module.instructions.map(\.op)
+        #expect(ops.prefix(5) == [.pick(3), .pick(3), .cmp(.lt), .dup(1), .if])
+        #expect(ops.contains(.cmp(.ne)))
+        #expect(ops.contains(.eq(.false)))
+    }
+
+    @Test("Operators map to alu and cmp", arguments: [
+        ("+", AluOp.add), ("-", .sub), ("*", .mul), ("/", .div), ("&", .and), ("|", .or), ("^", .xor),
+        ("<<", .lsl), (">>", .asr), (">>>", .lsr),
+    ])
+    func alu(_ op: String, _ alu: AluOp) {
+        let ops = lower("fn f(a: Fixnum, b: Fixnum) -> Fixnum = a \(op) b").module.instructions.map(\.op)
+        #expect(ops[2] == .alu(alu))
+    }
+
+    @Test("'is' tests the type with 'typeq'")
+    func typeTest() {
+        let ops = lower("fn f(x: Any) -> Bool = x is Fixnum").module.instructions.map(\.op)
+        #expect(ops.prefix(2) == [.pick(2), .typeq(.type(.fixnum))])
+    }
+
+    @Test("A lambda is a closure 'code,env'; a call of a function value enters it with 'jump'")
+    func lambda() {
+        let text = "fn apply(g: fn(Fixnum) -> Fixnum, x: Fixnum) -> Fixnum = g(x)\n"
+            + "fn f(k: Fixnum) -> Fixnum = apply(fn (y) => y + k, 2)"
+        #expect(dump(text) == """
+            define apply = @i0
+            define f = @i9
+            i0 [3] pick 2 → i1
+            i1 [4] push @i5 → i2
+            i2 [5] pick 5 → i3
+            i3 [6] part 1 → i4
+            i4 [7] jump
+            i5 [4] roll -4 → i6
+            i6 [4] roll -3 → i7
+            i7 [4] drop 2 → i8
+            i8 [2] jump
+            i9 [2] pick 2 → i10
+            i10 [3] push #nil → i11
+            i11 [4] roll 2 → i12
+            i12 [4] pair 1 → i22
+            i13 [3] part 1 → i14
+            i14 [4] pick 4 → i15
+            i15 [5] pick 2 → i16
+            i16 [6] alu add → i17
+            i17 [5] roll -5 → i18
+            i18 [5] drop 2 → i19
+            i19 [3] roll -2 → i20
+            i20 [3] drop 1 → i21
+            i21 [2] jump
+            i22 [3] push @i13 → i23
+            i23 [4] pair 1 → i24
+            i24 [3] push 2 → i25
+            i25 [4] push @i26 → apply
+            i26 [3] roll -3 → i27
+            i27 [3] roll -2 → i28
+            i28 [3] drop 1 → i29
+            i29 [2] jump
+
+            """)
+    }
+
+    @Test("A named function as a value is a closure that drops its environment")
+    func functionValue() {
+        let text = "fn inc(x: Fixnum) -> Fixnum = x + 1\nfn apply(g: fn(Fixnum) -> Fixnum) -> Fixnum = g(1)\n"
+            + "fn f() -> Fixnum = apply(inc)"
+        let (module, errors) = lower(text)
+        #expect(errors == [])
+        guard case .pair(.instr(let entry), .nil)? = module.definition(named: "inc.closure")?.value else {
+            Issue.record("no closure of inc")
+            return
+        }
+        #expect(module[entry].op == .drop(1))
+        #expect(module[entry].k == .value(.ref(IRRef(name: "inc"))))
+    }
+
+    @Test("Pipes and locals")
+    func pipesAndLocals() {
+        let pipe = lower("fn twice(x: Fixnum) -> Fixnum = 2 * x\nfn f() -> Fixnum = 3 |> twice").module
+        #expect(pipe.instructions[8].k == .value(.ref(IRRef(name: "twice"))))
+        #expect(dump("fn f(a: Fixnum) -> Fixnum { let b = a + 1\n return b * 2 }") == """
+            define f = @i0
+            i0 [2] pick 2 → i1
+            i1 [3] push 1 → i2
+            i2 [4] alu add → i3
+            i3 [3] pick 1 → i4
+            i4 [4] push 2 → i5
+            i5 [5] alu mul → i6
+            i6 [4] roll -4 → i7
+            i7 [4] drop 1 → i8
+            i8 [3] roll -2 → i9
+            i9 [3] drop 1 → i10
+            i10 [2] jump
+
+            """)
+    }
+}

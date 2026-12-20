@@ -181,7 +181,7 @@ extension Lowering {
     // MARK: Behaviors
 
     mutating func lowerBehavior(_ actor: ActorDecl, id: SymbolID, range: SourceRange) {
-        let saved = (scopes, frame, receiver, builder.flow)
+        let saved = (scopes, frame, receiver, builder.state)
         builder.begin()
         let entry = InstrID(builder.module.instructions.count)
         builder.define(names[id]!, .instr(entry), debug: range)
@@ -201,7 +201,7 @@ extension Lowering {
             if case .method(let fn) = method { queueFunction(fn) }
         }
         (scopes, frame, receiver) = (saved.0, saved.1, saved.2)
-        builder.resume(saved.3)
+        builder.restore(saved.3)
     }
 
     /// Tests whether the message is for `handler`; on a match runs it,
@@ -389,7 +389,7 @@ extension Lowering {
     /// `boot` and `test`: behaviors that receive the capabilities of the
     /// program as a `Dict<Fixnum, Actor>` (grammar §4.6).
     mutating func lowerEntryPoint(name: String, parameter: Pattern?, body: Block, range: SourceRange) {
-        let saved = (scopes, frame, receiver, builder.flow)
+        let saved = (scopes, frame, receiver, builder.state)
         builder.begin()
         let entry = InstrID(builder.module.instructions.count)
         builder.define(name, .instr(entry), debug: range)
@@ -401,6 +401,6 @@ extension Lowering {
         lowerBlock(body, value: true)
         if builder.isReachable { lowerCommit(debug: range) }
         (scopes, frame, receiver) = (saved.0, saved.1, saved.2)
-        builder.resume(saved.3)
+        builder.restore(saved.3)
     }
 }

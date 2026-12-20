@@ -16,7 +16,7 @@ extension Lowering {
 
     mutating func lowerFunction(_ fn: FnDecl, id: SymbolID) {
         guard let body = fn.body else { return }
-        let saved = (scopes, frame, receiver, builder.flow)
+        let saved = (scopes, frame, receiver, builder.state)
         let hasReceiver = takesReceiver(id)
         let arguments = fn.params.count + (hasReceiver ? 1 : 0)
         scopes = [[:]]
@@ -31,7 +31,7 @@ extension Lowering {
         builder.define(names[id]!, .instr(entry), debug: fn.range)
         lowerFunctionBody(body)
         (scopes, frame, receiver) = (saved.0, saved.1, saved.2)
-        builder.resume(saved.3)
+        builder.restore(saved.3)
     }
 
     mutating func lowerFunctionBody(_ body: FnBody) {
@@ -151,12 +151,12 @@ extension Lowering {
     mutating func lowerFunctionValue(_ id: SymbolID, debug range: SourceRange?) {
         let name = "\(names[id] ?? model[id].name).closure"
         if builder.module.definition(named: name) == nil {
-            let saved = builder.flow
+            let saved = builder.state
             builder.begin(depth: fnParams(id).count + 2)
             let entry = builder.emit(.drop(1), debug: range)
             builder.link(to: ref(id))
             builder.define(name, .pair(.instr(entry), .nil))
-            builder.resume(saved)
+            builder.restore(saved)
         }
         builder.emit(.push(.ref(IRRef(name: name))), debug: range)
     }
@@ -171,7 +171,7 @@ extension Lowering {
         builder.emit(.push(.nil), debug: range)
         if !captured.isEmpty { buildPairs(captured.count + 1, debug: range) }
         // The code: arguments, return address, environment.
-        let saved = (scopes, frame, receiver, builder.flow)
+        let saved = (scopes, frame, receiver, builder.state)
         scopes = [[:]]
         receiver = nil
         frame = Frame(kind: .function(arguments: params.count))
@@ -192,7 +192,7 @@ extension Lowering {
         }
         lowerFunctionBody(body)
         (scopes, frame, receiver) = (saved.0, saved.1, saved.2)
-        builder.resume(saved.3)
+        builder.restore(saved.3)
         builder.emit(.push(.instr(entry)), debug: range)
         builder.emit(.pair(1), debug: range)
     }

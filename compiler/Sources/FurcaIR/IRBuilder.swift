@@ -89,6 +89,22 @@ public struct IRBuilder {
                 Flow(holes: [Hole(instr: id, slot: .f)], depth: flow.depth))
     }
 
+    /// Everything that says where the next instruction goes, to lower
+    /// other code in between and come back.
+    public struct State {
+        fileprivate let flow: Flow
+        fileprivate let atEntry: Bool
+        fileprivate let entryFixups: [InstrID]
+    }
+
+    public var state: State { State(flow: flow, atEntry: atEntry, entryFixups: entryFixups) }
+
+    public mutating func restore(_ state: State) {
+        flow = state.flow
+        atEntry = state.atEntry
+        entryFixups = state.entryFixups
+    }
+
     /// Continues building at `flow`.
     public mutating func resume(_ flow: Flow) {
         self.flow = flow
