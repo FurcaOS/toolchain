@@ -4,8 +4,8 @@
 /// engine, and the lexer continues after them.
 public struct Lexer {
     public let file: SourceFile
-    private let text: [Unicode.Scalar]
-    private var position = 0
+    let text: [Unicode.Scalar]
+    var position = 0
     /// Offsets of `file.issues`, which `DiagnosticEngine.report(issuesOf:)`
     /// reports, so the lexer does not report them again.
     private let issueOffsets: Set<Int>
@@ -33,6 +33,8 @@ public struct Lexer {
         switch token.kind {
         case .quotedId:
             file.text((token.range.lowerBound + 1)..<(token.range.upperBound - 1))
+        case .symbol:
+            file.text((token.range.lowerBound + 1)..<token.range.upperBound)
         default:
             file.text(token.range)
         }
@@ -53,8 +55,14 @@ public struct Lexer {
             kind = .upperId
         case "`":
             kind = lexQuotedIdentifier(diagnostics: &diagnostics)
-        case "0"..."9", "'", "\"", "#":
-            kind = lexLiteral(diagnostics: &diagnostics)
+        case "0"..."9":
+            kind = lexInteger(diagnostics: &diagnostics)
+        case "'":
+            kind = lexCharacter(diagnostics: &diagnostics)
+        case "\"":
+            kind = lexString(diagnostics: &diagnostics)
+        case "#":
+            kind = lexSymbol(diagnostics: &diagnostics)
         default:
             kind = lexOperatorOrPunctuator()
                 ?? unexpectedCharacter(c, diagnostics: &diagnostics)
@@ -142,16 +150,6 @@ public struct Lexer {
         return .quotedId
     }
 
-    // MARK: Literals
-
-    /// Literals come with grammar §3.5 (task group 6).
-    private mutating func lexLiteral(diagnostics: inout DiagnosticEngine) -> TokenKind {
-        let start = position
-        position += 1
-        diagnostics.error("literals are not supported yet", in: file, at: start..<position)
-        return .invalid
-    }
-
     // MARK: Operators and punctuators
 
     /// The spellings of operators and punctuators, longest first, so the
@@ -188,20 +186,20 @@ public struct Lexer {
 
     // MARK: Scanning
 
-    private func peek(_ ahead: Int = 0) -> Unicode.Scalar? {
+    func peek(_ ahead: Int = 0) -> Unicode.Scalar? {
         position + ahead < text.count ? text[position + ahead] : nil
     }
 
-    private func matches(_ spelling: [Unicode.Scalar]) -> Bool {
+    func matches(_ spelling: [Unicode.Scalar]) -> Bool {
         guard position + spelling.count <= text.count else { return false }
         return text[position..<(position + spelling.count)].elementsEqual(spelling)
     }
 
-    private mutating func advanceWhile(_ predicate: (Unicode.Scalar) -> Bool) {
+    mutating func advanceWhile(_ predicate: (Unicode.Scalar) -> Bool) {
         while let c = peek(), predicate(c) { position += 1 }
     }
 
-    private func isIdentChar(_ c: Unicode.Scalar) -> Bool {
+    func isIdentChar(_ c: Unicode.Scalar) -> Bool {
         switch c {
         case "a"..."z", "A"..."Z", "0"..."9", "_": true
         default: false

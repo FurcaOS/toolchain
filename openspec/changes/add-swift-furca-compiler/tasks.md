@@ -32,10 +32,10 @@
 
 ## 6. Lexer: literals
 
-- [ ] 6.1 Lex decimal and radix integer literals, checking radix range, digits, `_` placement and leading zeros
-- [ ] 6.2 Lex character and string literals with all escapes, and reject line breaks inside them
-- [ ] 6.3 Lex symbol literals, and reject `#t`, `#f`, `#nil` and `#?` with a hint to `true`, `false`, `nil` and `undef`
-- [ ] 6.4 Test the literal scenarios of the `furca-parsing` spec
+- [x] 6.1 Lex decimal and radix integer literals, checking radix range, digits, `_` placement and leading zeros
+- [x] 6.2 Lex character and string literals with all escapes, and reject line breaks inside them
+- [x] 6.3 Lex symbol literals, and reject `#t`, `#f`, `#nil` and `#?` with a hint to `true`, `false`, `nil` and `undef`
+- [x] 6.4 Test the literal scenarios of the `furca-parsing` spec
 
 ## 7. Semicolon insertion
 

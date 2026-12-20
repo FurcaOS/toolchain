@@ -23,6 +23,15 @@ public enum TokenKind: Hashable, Sendable {
     /// `` `name` ``; the name is the text between the backticks.
     case quotedId
     case keyword(Keyword)
+    /// A decimal or radix literal (grammar §3.5). Whether the value fits
+    /// the fixnums of the target is checked later, after unary minus.
+    case integer(UInt64)
+    /// `'A'`: the code point.
+    case character(Unicode.Scalar)
+    /// `"hi"`: the code points, escapes resolved.
+    case string([Unicode.Scalar])
+    /// `#name`; the name is the text after `#`.
+    case symbol
     case op(Operator)
     case punct(Punctuator)
     case endOfFile
