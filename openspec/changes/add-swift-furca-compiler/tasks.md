@@ -184,9 +184,9 @@
 
 ## 31. Lowering: control flow and patterns
 
-- [ ] 31.1 Lower `if`, `while`, `for`, `break` and `continue`
-- [ ] 31.2 Lower patterns, `match` and failures with the generated reason `kind,site` and `end abort`
-- [ ] 31.3 Test the failed-pattern scenario
+- [x] 31.1 Lower `if`, `while`, `for`, `break` and `continue`
+- [x] 31.2 Lower patterns, `match` and failures with the generated reason `kind,site` and `end abort`
+- [x] 31.3 Test the failed-pattern scenario
 
 ## 32. Lowering: actor behaviors
 
