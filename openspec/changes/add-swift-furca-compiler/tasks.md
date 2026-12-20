@@ -202,10 +202,10 @@
 
 ## 34. IR JSON
 
-- [ ] 34.1 Implement the JSON writer with fixed key order, module-local tag placement, atoms as private definitions and the `"furca"` property
-- [ ] 34.2 Write `debug` objects with `src`, `start` and `end`
-- [ ] 34.3 Test the debug-range and deterministic-output scenarios
-- [ ] 34.4 Add the optional test that loads the IR JSON with uFork's JavaScript loader when `UFORK_SRC` is set
+- [x] 34.1 Implement the JSON writer with fixed key order, module-local tag placement, atoms as private definitions and the `"furca"` property
+- [x] 34.2 Write `debug` objects with `src`, `start` and `end`
+- [x] 34.3 Test the debug-range and deterministic-output scenarios
+- [x] 34.4 Add the optional test that loads the IR JSON with uFork's JavaScript loader when `UFORK_SRC` is set
 
 ## 35. ELF writer: structure
 
