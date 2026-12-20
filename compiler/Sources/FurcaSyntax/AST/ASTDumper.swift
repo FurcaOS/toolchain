@@ -123,7 +123,7 @@ public enum ASTDumper {
             let label = child.label.flatMap { $0.hasPrefix(".") ? nil : $0 }
             parts.append(label.map { "\($0): \(leaf)" } ?? leaf)
         }
-        return parts.joined(separator: " ")
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 
     /// The name and associated values of an enum case.

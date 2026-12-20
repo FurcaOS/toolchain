@@ -1,13 +1,76 @@
-/// Types (grammar §4.10). Task group 9 parses named types with type
-/// arguments and type parameters; group 10 adds the other forms.
+/// Types (grammar §4.10).
 extension Parser {
-    /// `Type`
+    /// `Type ::= FunctionType | OptionalType`
     mutating func parseType() -> TypeExpr {
         let start = start
-        guard let named = parseNamedType() else {
-            return TypeExpr(id: makeID(), range: range(from: start), kind: .error)
+        if at(.fn) {
+            return parseFunctionType()
         }
-        return TypeExpr(id: makeID(), range: named.range, kind: .named(named))
+        let primary = parsePrimaryType()
+        if eat(.question) != nil {
+            return TypeExpr(id: makeID(), range: range(from: start), kind: .optional(primary))
+        }
+        return primary
+    }
+
+    /// `'fn' '(' ( Type ( ',' Type )* )? ')' '->' Type`. An optional
+    /// function type needs parentheses: `(fn(A) -> B)?`.
+    mutating func parseFunctionType() -> TypeExpr {
+        let start = start
+        let id = makeID()
+        advance()  // 'fn'
+        var params: [TypeExpr] = []
+        guard expect(.leftParen) != nil else {
+            return TypeExpr(id: id, range: range(from: start), kind: .error)
+        }
+        if !at(.rightParen) {
+            repeat {
+                params.append(parseType())
+            } while eat(.comma) != nil
+        }
+        guard expect(.rightParen) != nil,
+              expect(.punct(.arrow), "'->' and the result type of the function type") != nil else {
+            return TypeExpr(id: id, range: range(from: start), kind: .error)
+        }
+        let result = parseType()
+        return TypeExpr(id: id, range: range(from: start), kind: .function(params: params, result: result))
+    }
+
+    /// `NamedType | '(' Type ( ',' Type )* ')' | '[' Type ( ':' Type )? ']'`.
+    /// `(T)` is `T` itself.
+    mutating func parsePrimaryType() -> TypeExpr {
+        let start = start
+        switch current.kind {
+        case .punct(.leftParen):
+            let id = makeID()
+            advance()
+            var elements: [TypeExpr] = [parseType()]
+            while eat(.comma) != nil {
+                elements.append(parseType())
+            }
+            guard expect(.rightParen) != nil else {
+                return TypeExpr(id: id, range: range(from: start), kind: .error)
+            }
+            if elements.count == 1 { return elements[0] }
+            return TypeExpr(id: id, range: range(from: start), kind: .tuple(elements))
+        case .punct(.leftBracket):
+            let id = makeID()
+            advance()
+            let element = parseType()
+            var kind: TypeExpr.Kind = .list(element)
+            if eat(.colon) != nil {
+                kind = .dict(key: element, value: parseType())
+            }
+            guard expect(.rightBracket) != nil else {
+                return TypeExpr(id: id, range: range(from: start), kind: .error)
+            }
+            return TypeExpr(id: id, range: range(from: start), kind: kind)
+        default:
+            guard let named = parseNamedType() else {
+                return TypeExpr(id: makeID(), range: range(from: start), kind: .error)
+            }
+            return TypeExpr(id: makeID(), range: named.range, kind: .named(named))
+        }
     }
 
     /// `( LowerId '.' )* UpperId TypeArgs?`

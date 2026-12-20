@@ -65,13 +65,14 @@ public struct Parser {
     }
 
     /// Takes the current token if it is of `kind`.
+    @discardableResult
     mutating func eat(_ kind: TokenKind) -> Token? {
         at(kind) ? advance() : nil
     }
 
-    mutating func eat(_ keyword: Keyword) -> Token? { eat(.keyword(keyword)) }
-    mutating func eat(_ punct: Punctuator) -> Token? { eat(.punct(punct)) }
-    mutating func eat(_ op: Operator) -> Token? { eat(.op(op)) }
+    @discardableResult mutating func eat(_ keyword: Keyword) -> Token? { eat(.keyword(keyword)) }
+    @discardableResult mutating func eat(_ punct: Punctuator) -> Token? { eat(.punct(punct)) }
+    @discardableResult mutating func eat(_ op: Operator) -> Token? { eat(.op(op)) }
 
     /// Takes the current token if it is of `kind`; otherwise reports
     /// "expected `what`" and takes nothing.

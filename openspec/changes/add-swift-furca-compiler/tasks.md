@@ -56,9 +56,9 @@
 
 ## 10. Parser: types and patterns
 
-- [ ] 10.1 Parse types (grammar §4.10), splitting `>>` and `>>>` inside type arguments
-- [ ] 10.2 Parse patterns (grammar §4.9): bindings, literals, tuples, lists, records, `is`, `$x`, or-patterns
-- [ ] 10.3 Test the nested-type-arguments scenario and each pattern form
+- [x] 10.1 Parse types (grammar §4.10), splitting `>>` and `>>>` inside type arguments
+- [x] 10.2 Parse patterns (grammar §4.9): bindings, literals, tuples, lists, records, `is`, `$x`, or-patterns
+- [x] 10.3 Test the nested-type-arguments scenario and each pattern form
 
 ## 11. Parser: operator expressions
 
