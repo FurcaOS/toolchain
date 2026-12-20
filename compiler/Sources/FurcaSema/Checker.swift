@@ -357,6 +357,7 @@ struct Checker {
             }
         }
         checkConformances(module)
+        evaluateConstants(module)
     }
 
     mutating func checkFunction(_ fn: FnDecl, id: SymbolID) {

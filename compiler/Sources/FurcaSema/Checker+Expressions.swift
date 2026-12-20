@@ -68,6 +68,11 @@ extension Checker {
 
     // MARK: Leaves
 
+    func isIntegerLiteral(_ expr: Expr) -> Bool {
+        if case .literal(.integer) = expr.kind { return true }
+        return false
+    }
+
     mutating func checkLiteral(_ literal: Literal, at range: SourceRange) -> FType {
         switch literal {
         case .integer(let magnitude, let negative):
@@ -189,6 +194,12 @@ extension Checker {
 
     private mutating func checkUnary(_ op: UnaryOperator, _ operand: Expr, expr: Expr) -> FType {
         switch op {
+        case .negate where isIntegerLiteral(operand):
+            // `-n` is one literal: the width check sees its sign (rule 10).
+            guard case .literal(.integer(let magnitude, let negative)) = operand.kind else { return .fixnum }
+            checkFixnum(magnitude, negative: !negative, at: expr.range)
+            model.types[operand.id] = .fixnum
+            return .fixnum
         case .negate, .complement:
             checkExpr(operand, expected: .fixnum)
             return .fixnum

@@ -160,9 +160,9 @@
 
 ## 27. Semantic analysis: constants
 
-- [ ] 27.1 Evaluate `const` values at compile time (rule 2) and fold unary minus
-- [ ] 27.2 Check literals against the fixnum width of the target (rule 10)
-- [ ] 27.3 Test, including the literal-out-of-range scenario for 16-bit
+- [x] 27.1 Evaluate `const` values at compile time (rule 2) and fold unary minus
+- [x] 27.2 Check literals against the fixnum width of the target (rule 10)
+- [x] 27.3 Test, including the literal-out-of-range scenario for 16-bit
 
 ## 28. IR: model and builder
 
