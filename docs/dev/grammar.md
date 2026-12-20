@@ -180,7 +180,7 @@ HexDigit       ::= [0-9A-Fa-f]
 SymbolLiteral  ::= '#' ( ( LowerId | UpperId ) - ( 't' | 'f' ) )
 ```
 
-- An integer literal denotes a fixnum. Radix literals use the assembly notation `radix#digits` (`16#F0a1`, `2#1010_0101`) for radixes from 2 to 36, and every digit must be smaller than the radix. `_` may separate digits. Leading zeros are not allowed, as in assembly. Negative values are written with unary minus (`-17`), which the compiler folds into a constant. A literal must fit the fixnum width of the target (31-bit two's complement on the Rust/WASM virtual machine, 63-bit on the virtual machine of the operating system, less on 16-bit FPGA cores), otherwise compilation fails.
+- An integer literal denotes a fixnum. Radix literals use the assembly notation `radix#digits` (`16#F0a1`, `2#1010_0101`) for radixes from 2 to 36, and every digit must be smaller than the radix. `_` may separate digits. Decimal literals and radixes have no leading zeros, as in assembly (`007` and `08#7` are rejected); the digits after `#` may have them, so that bit patterns keep their width (`2#0000_1111`). Negative values are written with unary minus (`-17`), which the compiler folds into a constant. A literal must fit the fixnum width of the target (31-bit two's complement on the Rust/WASM virtual machine, 63-bit on the virtual machine of the operating system, less on 16-bit FPGA cores), otherwise compilation fails.
 - A character literal denotes the fixnum of one code point (`'A'` is 65), as in assembly. The escapes are `\b \t \n \r \0 \" \' \\` and `\u{…}` with 1 to 6 hexadecimal digits naming a Unicode scalar value.
 - A string literal denotes the list of its code points, ending in `nil`: `"hi"` equals `['h', 'i']`. uFork's Scheme compiler represents strings the same way. A string cannot span lines; `\n` writes a line break.
 - A symbol literal `#name` denotes an interned atom that is compared by identity. Symbols serve as message labels, such as `#audit`, and as abort reasons; message selectors are fixnum tags instead (§4.4). `#` followed by a keyword is not a symbol, and neither are `#t` and `#f`, so the uFork assembly spellings `#?`, `#nil`, `#t` and `#f` are rejected instead of silently meaning something else. Furca writes `undef`, `nil`, `true` and `false`.
@@ -1076,6 +1076,7 @@ The open questions of drafts 0.1 and 0.2 were decided on 2026-12-15, those of dr
 | Package paths | The first segment names the package itself, a dependency by the name in its `Dependency`, or `std` | §4.1, §8.8 |
 | Standard library | `std` comes with the build tool and needs no dependency | §4.1 |
 | Type argument brackets | `List<T>` stays, with the `>>` splitting rule and `>` as an ending token | §3.3, §3.6 |
+| Leading zeros | Not in decimal literals and radixes; allowed in the digits after `#`, as the EBNF has always permitted, so that `2#0000_1111` keeps its width | §3.5 |
 
 ## Appendix A. Complete grammar
 

@@ -39,8 +39,8 @@
 
 ## 7. Semicolon insertion
 
-- [ ] 7.1 Implement the filter with the ending and continuing tokens of grammar §3.3, looking past blank and comment-only lines, and at the end of input
-- [ ] 7.2 Test the three semicolon scenarios of the `furca-parsing` spec and the `} else {` layout
+- [x] 7.1 Implement the filter with the ending and continuing tokens of grammar §3.3, looking past blank and comment-only lines, and at the end of input
+- [x] 7.2 Test the three semicolon scenarios of the `furca-parsing` spec and the `} else {` layout
 
 ## 8. Syntax tree
 
