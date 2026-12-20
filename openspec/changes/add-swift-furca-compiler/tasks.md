@@ -50,9 +50,9 @@
 
 ## 9. Parser: modules and simple declarations
 
-- [ ] 9.1 Implement the parser core: token cursor, `expect`, diagnostics, `NodeID` allocation
-- [ ] 9.2 Parse modules, imports with typed items, exports, `const` and `type` declarations
-- [ ] 9.3 Test with golden dumps
+- [x] 9.1 Implement the parser core: token cursor, `expect`, diagnostics, `NodeID` allocation
+- [x] 9.2 Parse modules, imports with typed items, exports, `const` and `type` declarations
+- [x] 9.3 Test with golden dumps
 
 ## 10. Parser: types and patterns
 
