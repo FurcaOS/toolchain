@@ -40,6 +40,9 @@ public struct SemanticModel: Sendable {
     public internal(set) var typeArguments: [NodeID: [FType]] = [:]
     /// Selector messages `target.name(args)` (grammar §4.5).
     public internal(set) var selectorMessages: Set<NodeID> = []
+    /// The patterns of `if let` and `while let` that test a `T?` for
+    /// `undef` before they match its `T` (§4.10).
+    public internal(set) var unwrappingPatterns: Set<NodeID> = []
     /// The values of constants, by declaration symbol (group 27).
     public internal(set) var constantValues: [SymbolID: ConstValue] = [:]
 

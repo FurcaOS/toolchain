@@ -129,9 +129,9 @@
 
 ## 22. Type checking: statements
 
-- [ ] 22.1 Check `let`, `var`, assignments, `if`, `while`, `for`, `break`, `continue` and `return` (grammar §6 rules 5 and 7)
-- [ ] 22.2 Infer return types of non-recursive functions, and require them for recursive ones (rule 15)
-- [ ] 22.3 Test
+- [x] 22.1 Check `let`, `var`, assignments, `if`, `while`, `for`, `break`, `continue` and `return` (grammar §6 rules 5 and 7)
+- [x] 22.2 Infer return types of non-recursive functions, and require them for recursive ones (rule 15)
+- [x] 22.3 Test
 
 ## 23. Type checking: patterns and match
 

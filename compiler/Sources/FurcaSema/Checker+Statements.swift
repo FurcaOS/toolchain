@@ -122,11 +122,26 @@ extension Checker {
         switch condition {
         case .let(let pattern, let value):
             let valueType = checkExpr(value, expected: nil)
-            checkPattern(pattern, against: valueType)
+            // `if let y = x` with `x: T?` matches only a `T` (§4.10).
+            if case .optional(let inner) = valueType, isIrrefutable(pattern) {
+                model.unwrappingPatterns.insert(pattern.id)
+                checkPattern(pattern, against: inner)
+            } else {
+                checkPattern(pattern, against: valueType)
+            }
             return Narrowing()
         case .expr(let expr):
-            checkExpr(expr, expected: nil)
+            checkExpr(expr, expected: .bool)
             return narrowing(of: expr)
+        }
+    }
+
+    /// Whether `pattern` matches every value: a name or `_`.
+    func isIrrefutable(_ pattern: Pattern) -> Bool {
+        switch pattern.kind {
+        case .wildcard, .binding: return true
+        case .as(let inner, _): return isIrrefutable(inner)
+        default: return false
         }
     }
 
