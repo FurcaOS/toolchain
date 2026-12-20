@@ -191,9 +191,9 @@ extension Lowering {
         let state = stateSymbols(id)
         for (index, symbol) in state.enumerated() { bind(symbol, .state(index + 1)) }
         let tags = handlerTags(of: id)
-        for handler in ownHandlers(of: id) {
-            guard case .handler(let h) = model[handler].decl else { continue }
-            lowerHandler(h, symbol: handler, tags: tags[handler] ?? [], actor: id, state: state)
+        for h in handlerDecls(actor, id: id) {
+            let symbol = model.declared[h.id]
+            lowerHandler(h, symbol: symbol, tags: symbol.flatMap { tags[$0] } ?? [], actor: id, state: state)
             guard builder.isReachable else { break }
         }
         if builder.isReachable { lowerAbort(kind: "no_handler", debug: range) }
@@ -206,7 +206,19 @@ extension Lowering {
 
     /// Tests whether the message is for `handler`; on a match runs it,
     /// otherwise continues with the next handler.
-    private mutating func lowerHandler(_ handler: Handler, symbol: SymbolID, tags: [TagRef], actor: SymbolID,
+    /// The handlers of an actor in the order of dispatch: its own, then
+    /// those of its mixins in the order of `with` (§4.5).
+    func handlerDecls(_ actor: ActorDecl, id: SymbolID) -> [Handler] {
+        var result: [Handler] = actor.body.members.compactMap { if case .handler(let h) = $0 { h } else { nil } }
+        let types = TypeSystem(model: model, file: file)
+        for case .nominal(let mixin, _) in types.declaredSupertypes(of: id) where model[mixin].kind == .mixin {
+            guard case .decl(let decl) = model[mixin].decl, case .mixin(let m) = decl.kind else { continue }
+            result += m.body.members.compactMap { if case .handler(let h) = $0 { h } else { nil } }
+        }
+        return result
+    }
+
+    private mutating func lowerHandler(_ handler: Handler, symbol: SymbolID?, tags: [TagRef], actor: SymbolID,
                                        state: [SymbolID]) {
         let range = handler.range
         var fails: [Flow] = []
@@ -259,6 +271,7 @@ extension Lowering {
         }
         popScope()
         frame.kind = .entry
+        assignedState = nil
         builder.merge(fails)
     }
 

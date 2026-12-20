@@ -190,9 +190,9 @@
 
 ## 32. Lowering: actor behaviors
 
-- [ ] 32.1 Lower behaviors with state as a pair-list, dispatch over pattern and selector handlers by tag references, and `#no_handler`
-- [ ] 32.2 Lower the `Cell#tags` and `at -1` scenarios
-- [ ] 32.3 Test with IR dumps
+- [x] 32.1 Lower behaviors with state as a pair-list, dispatch over pattern and selector handlers by tag references, and `#no_handler`
+- [x] 32.2 Lower the `Cell#tags` and `at -1` scenarios
+- [x] 32.3 Test with IR dumps
 
 ## 33. Lowering: actor effects and entry points
 
