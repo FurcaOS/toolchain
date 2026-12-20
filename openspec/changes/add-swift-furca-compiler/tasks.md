@@ -215,9 +215,9 @@
 
 ## 36. ELF writer: symbols and relocations
 
-- [ ] 36.1 Implement the symbol table with locals first and `sh_info`
-- [ ] 36.2 Implement `Rela` sections, `GROUP` sections with `GRP_COMDAT`, and note sections
-- [ ] 36.3 Test by reading the file back with the test reader
+- [x] 36.1 Implement the symbol table with locals first and `sh_info`
+- [x] 36.2 Implement `Rela` sections, `GROUP` sections with `GRP_COMDAT`, and note sections
+- [x] 36.3 Test by reading the file back with the test reader
 
 ## 37. uFork layer
 
