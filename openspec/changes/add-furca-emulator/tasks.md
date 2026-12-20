@@ -77,8 +77,8 @@
 
 ## 14. Test writer: static images
 
-- [ ] 14.1 Implement the writer for 64-bit `ET_EXEC` files: header, `PT_LOAD`, notes, optional `.symtab` and section headers
-- [ ] 14.2 Test that the reader accepts what the writer writes, with and without `.symtab`
+- [x] 14.1 Implement the writer for 64-bit `ET_EXEC` files: header, `PT_LOAD`, notes, optional `.symtab` and section headers
+- [x] 14.2 Test that the reader accepts what the writer writes, with and without `.symtab`
 
 ## 15. Golden static image
 
