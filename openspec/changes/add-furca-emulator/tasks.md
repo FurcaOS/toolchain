@@ -48,9 +48,9 @@
 
 ## 9. ELF: notes
 
-- [ ] 9.1 Parse `PT_NOTE` entries with alignment and bounds checks
-- [ ] 9.2 Decode `NT_GNU_BUILD_ID`, `NT_FURCA_TARGET` and `NT_FURCA_DEVICES`, rejecting descriptors of the wrong size
-- [ ] 9.3 Test a 6-byte devices descriptor and an empty devices note
+- [x] 9.1 Parse `PT_NOTE` entries with alignment and bounds checks
+- [x] 9.2 Decode `NT_GNU_BUILD_ID`, `NT_FURCA_TARGET` and `NT_FURCA_DEVICES`, rejecting descriptors of the wrong size
+- [x] 9.3 Test a 6-byte devices descriptor and an empty devices note
 
 ## 10. ELF: static symbols
 

@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -87,6 +88,40 @@ inline void program_header(ByteBuffer& b, std::uint32_t type, std::uint32_t flag
     b.u64(size);
     b.u64(size);
     b.u64(align);
+}
+
+}  // namespace test
+
+namespace test {
+
+// One note, with the name and the descriptor padded to 4 bytes.
+inline void note(ByteBuffer& b, std::string_view owner, std::uint32_t type,
+                 std::span<const std::byte> desc) {
+    b.u32(owner.size() + 1);
+    b.u32(desc.size());
+    b.u32(type);
+    b.str(owner);
+    b.u8(0);
+    b.align(4);
+    b.append(desc);
+    b.align(4);
+}
+
+inline std::vector<std::byte> target_desc(std::uint8_t machine, std::uint8_t profile,
+                                          std::uint32_t capacity) {
+    ByteBuffer d;
+    d.u8(machine);
+    d.u8(profile);
+    d.u16(0);
+    d.u32(capacity);
+    return d.bytes;
+}
+
+inline std::vector<std::byte> devices_desc(std::initializer_list<std::int32_t> keys) {
+    ByteBuffer d;
+    for (auto k : keys)
+        d.u32(static_cast<std::uint32_t>(k));
+    return d.bytes;
 }
 
 }  // namespace test
