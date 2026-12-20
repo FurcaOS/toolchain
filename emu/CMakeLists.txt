@@ -34,7 +34,7 @@ target_link_libraries(ufork_word INTERFACE ufork_options)
 
 # Reading and writing uFork ELF files.
 add_library(ufork_elf STATIC
-    src/elf/elf.cpp)
+    src/elf/load_error.cpp)
 target_link_libraries(ufork_elf PUBLIC ufork_word)
 
 # The machine: memory, sponsors, scheduler, interpreter, collector, devices.

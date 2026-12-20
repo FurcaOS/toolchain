@@ -36,9 +36,9 @@
 
 ## 7. ELF: byte reader and errors
 
-- [ ] 7.1 Implement `ByteReader` over `std::span<const std::byte>` with checked little-endian reads and overflow-safe range checks
-- [ ] 7.2 Define `LoadError` (kind, message, optional file offset) and its printing
-- [ ] 7.3 Test reads at the end of the span and a range whose end overflows 64 bits
+- [x] 7.1 Implement `ByteReader` over `std::span<const std::byte>` with checked little-endian reads and overflow-safe range checks
+- [x] 7.2 Define `LoadError` (kind, message, optional file offset) and its printing
+- [x] 7.3 Test reads at the end of the span and a range whose end overflows 64 bits
 
 ## 8. ELF: header and program headers
 
