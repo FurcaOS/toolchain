@@ -99,9 +99,9 @@
 
 ## 17. Parser: recovery and conformance
 
-- [ ] 17.1 Implement recovery at the next `;` or `}` of the enclosing statement or declaration
-- [ ] 17.2 Test the two-independent-errors scenario
-- [ ] 17.3 Test that every fixture of grammar §8 parses without diagnostics, and fix the parser or, with a note, the grammar
+- [x] 17.1 Implement recovery at the next `;` or `}` of the enclosing statement or declaration
+- [x] 17.2 Test the two-independent-errors scenario
+- [x] 17.3 Test that every fixture of grammar §8 parses without diagnostics, and fix the parser or, with a note, the grammar
 
 ## 18. Semantic analysis: names
 
