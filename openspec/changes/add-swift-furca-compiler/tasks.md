@@ -44,9 +44,9 @@
 
 ## 8. Syntax tree
 
-- [ ] 8.1 Define `NodeID`, `SourceRange` and the node types for modules, declarations and types
-- [ ] 8.2 Define the node types for statements, expressions and patterns, as `Sendable` value types
-- [ ] 8.3 Implement a tree dumper for golden tests, and test it on a hand-built tree
+- [x] 8.1 Define `NodeID`, `SourceRange` and the node types for modules, declarations and types
+- [x] 8.2 Define the node types for statements, expressions and patterns, as `Sendable` value types
+- [x] 8.3 Implement a tree dumper for golden tests, and test it on a hand-built tree
 
 ## 9. Parser: modules and simple declarations
 
