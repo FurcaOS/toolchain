@@ -24,9 +24,9 @@
 
 ## 5. Fixnum arithmetic
 
-- [ ] 5.1 Implement `add`, `sub` and `mul` on `std::uint64_t` with sign extension from bit 62
-- [ ] 5.2 Implement Euclidean `div` with quotient and remainder, `#?` for 0, and −2^62 ÷ −1
-- [ ] 5.3 Test overflow at both ends of the range, −7 div 2, and division by 0
+- [x] 5.1 Implement `add`, `sub` and `mul` on `std::uint64_t` with sign extension from bit 62
+- [x] 5.2 Implement Euclidean `div` with quotient and remainder, `#?` for 0, and −2^62 ÷ −1
+- [x] 5.3 Test overflow at both ends of the range, −7 div 2, and division by 0
 
 ## 6. Shifts and rotations
 
