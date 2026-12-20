@@ -60,6 +60,12 @@ private func sExpression(_ expr: Expr, in file: SourceFile) -> String {
         return "[" + (elements.map(s) + (rest.map { ["..." + s($0)] } ?? [])).joined(separator: " ") + "]"
     case .dict(let entries):
         return entries.isEmpty ? "[:]" : "[" + entries.map { "\(s($0.key)): \(s($0.value))" }.joined(separator: " ") + "]"
+    case .call(let callee, let args):
+        let parts = [s(callee)] + args.map { ($0.label.map { "\($0.name): " } ?? "") + s($0.value) }
+        return "(call \(parts.joined(separator: " ")))"
+    case .member(let target, let name): return "(. \(s(target)) \(name.name))"
+    case .index(let target, let key): return "(index \(s(target)) \(s(key)))"
+    case .lambda(_, _, .expr(let body)): return "(fn \(s(body)))"
     case .error: return "<error>"
     default: return file.text(expr.range.range)
     }

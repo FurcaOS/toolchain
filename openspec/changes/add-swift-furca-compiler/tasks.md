@@ -68,9 +68,9 @@
 
 ## 12. Parser: postfix and compound expressions
 
-- [ ] 12.1 Parse calls with named arguments, member access, indexing and `|>`
-- [ ] 12.2 Parse lambdas (extending to the right), `create`, and `if` and `match` expressions
-- [ ] 12.3 Test with golden dumps, including grammar §5 rules 7 and 8
+- [x] 12.1 Parse calls with named arguments, member access, indexing and `|>`
+- [x] 12.2 Parse lambdas (extending to the right), `create`, and `if` and `match` expressions
+- [x] 12.3 Test with golden dumps, including grammar §5 rules 7 and 8
 
 ## 13. Parser: functions, records and enums
 

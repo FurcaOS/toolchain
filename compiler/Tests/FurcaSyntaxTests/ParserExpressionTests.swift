@@ -15,7 +15,7 @@ struct ParserExpressionTests {
         ("a & b << c", "(& a (<< b c))"),
         ("a ^ b & c", "(^ a (& b c))"),
         ("a | b ^ c", "(| a (^ b c))"),
-        ("a |> f | g", "(|> a (| f g))"),
+        ("a | b |> f", "(|> (| a b) f)"),
         ("a |> f |> g", "(|> (|> a f) g)"),
         ("a == b | c", "(== a (| b c))"),
         ("flags & mask == 0", "(== (& flags mask) 0)"),
