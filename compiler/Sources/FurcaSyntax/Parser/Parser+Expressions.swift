@@ -24,8 +24,7 @@ enum BinaryLevel: Int, Comparable {
     static func < (lhs: BinaryLevel, rhs: BinaryLevel) -> Bool { lhs.rawValue < rhs.rawValue }
 }
 
-/// Expressions (grammar §4.8). Behavior values (`actor { … }`) follow with
-/// actors in group 15.
+/// Expressions (grammar §4.8).
 extension Parser {
     /// `Expression ::= OrExpr | LambdaExpr`
     mutating func parseExpression() -> Expr {
@@ -163,8 +162,8 @@ extension Parser {
     }
 
     /// `LiteralExpr | Identifier | 'self' | ParenExpr | CollectionExpr
-    /// | Block | IfExpr | MatchExpr`; a lambda here is an error (grammar §5
-    /// rule 8), and behaviors follow in group 15.
+    /// | Block | IfExpr | MatchExpr | BehaviorExpr`; a lambda here is an
+    /// error (grammar §5 rule 8).
     mutating func parsePrimary() -> Expr {
         let start = start
         let id = makeID()
@@ -190,9 +189,7 @@ extension Parser {
             error(Self.lambdaOperandMessage, at: current.range)
             return parseLambda()
         } else if at(.actor) {
-            error("behavior expressions are not supported by the parser yet", at: current.range)
-            synchronize()
-            kind = .error
+            return parseBehavior()
         } else {
             errorExpected("an expression")
             kind = .error

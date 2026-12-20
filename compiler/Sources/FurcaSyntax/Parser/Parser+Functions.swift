@@ -3,10 +3,12 @@
 extension Parser {
     /// `ParamList ::= Param ( ',' Param )* ','?` up to the closing `)`,
     /// which the caller takes.
-    mutating func parseParamList() -> [Param] {
+    /// `stateParameters` allows `var` and `let` before each parameter, as
+    /// in the state parameters of an actor (§4.5).
+    mutating func parseParamList(stateParameters: Bool = false) -> [Param] {
         var params: [Param] = []
         while !at(.rightParen) && !atEnd {
-            guard let param = parseParam() else { break }
+            guard let param = parseParam(stateParameter: stateParameters) else { break }
             params.append(param)
             if eat(.comma) == nil { break }
         }
@@ -14,13 +16,21 @@ extension Parser {
     }
 
     /// `Param ::= LowerId TypeAnnotation? ( '=' Expression )?`
-    mutating func parseParam() -> Param? {
+    mutating func parseParam(stateParameter: Bool = false) -> Param? {
         let start = start
         let id = makeID()
+        var binding = Param.Binding.plain
+        if at(.var) || at(.let) {
+            if !stateParameter {
+                error("only the state parameters of an actor are marked 'var' or 'let'", at: current.range)
+            }
+            binding = advance().kind == .keyword(.var) ? .var : .let
+        }
         guard let name = parseLowerId("a parameter name") else { return nil }
         let type = eat(.colon) != nil ? parseType() : nil
         let defaultValue = eat(.op(.assign)) != nil ? parseExpression() : nil
-        return Param(id: id, range: range(from: start), name: name, type: type, defaultValue: defaultValue)
+        return Param(id: id, range: range(from: start), binding: binding, name: name, type: type,
+                     defaultValue: defaultValue)
     }
 }
 

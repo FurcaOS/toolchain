@@ -154,8 +154,14 @@ extension Parser {
         case .keyword(.protocol):
             guard let decl = parseProtocol() else { return nil }
             kind = decl
+        case .keyword(.actor):
+            guard let decl = parseActor() else { return nil }
+            kind = .actor(decl)
+        case .keyword(.mixin):
+            guard let decl = parseMixin() else { return nil }
+            kind = .mixin(decl)
         case .keyword(let keyword) where Self.laterDeclarations.contains(keyword):
-            // Parsed by the task groups 15 and 16.
+            // Parsed by the task group 16.
             error("'\(keyword.rawValue)' declarations are not supported by the parser yet", at: current.range)
             return nil
         default:
@@ -165,7 +171,7 @@ extension Parser {
         return Decl(id: id, range: range(from: start), kind: kind)
     }
 
-    static let laterDeclarations: Set<Keyword> = [.mixin, .actor, .boot, .test]
+    static let laterDeclarations: Set<Keyword> = [.boot, .test]
 
     /// `'const' ( LowerId | UpperId ) TypeAnnotation? '=' Expression`
     mutating func parseConst() -> ConstDecl? {

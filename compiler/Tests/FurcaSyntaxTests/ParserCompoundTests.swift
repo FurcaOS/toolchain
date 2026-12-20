@@ -212,7 +212,6 @@ struct ParserCompoundTests {
         ("match x { 0 a }", "expected '=>' and the value of the arm, found name 'a'"),
         ("match x { 0 => a b => c }", "expected ',' or a line break between match arms, found name 'b'"),
         ("{ a b }", "expected a line break or ';' after the statement, found name 'b'"),
-        ("actor { }", "behavior expressions are not supported by the parser yet"),
     ])
     func malformed(text: String, message: String) {
         #expect(shape(text).errors.first == message)

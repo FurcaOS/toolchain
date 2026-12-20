@@ -86,9 +86,9 @@
 
 ## 15. Parser: actors and mixins
 
-- [ ] 15.1 Parse actors and mixins with state parameters, conformances, `with` clauses and `let` and `var` fields
-- [ ] 15.2 Parse pattern, selector and event handlers with guards (grammar §5 rule 4)
-- [ ] 15.3 Test with golden dumps
+- [x] 15.1 Parse actors and mixins with state parameters, conformances, `with` clauses and `let` and `var` fields
+- [x] 15.2 Parse pattern, selector and event handlers with guards (grammar §5 rule 4)
+- [x] 15.3 Test with golden dumps
 
 ## 16. Parser: statements and entry points
 
