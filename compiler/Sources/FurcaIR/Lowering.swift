@@ -44,6 +44,10 @@ public struct Lowering {
     var names: [SymbolID: String] = [:]
     /// The import key of each imported module, by its source.
     var importKeys: [String: String] = [:]
+    /// The import key of each import declaration, by its node.
+    var importDeclKeys: [NodeID: String] = [:]
+    /// The import key of each imported item, by its node.
+    var importItemKeys: [NodeID: String] = [:]
     var scopes: [[SymbolID: Local]] = []
     var frame = Frame(kind: .entry)
     /// The entries of functions, by symbol, for direct calls.
@@ -109,7 +113,10 @@ public struct Lowering {
                 src = path.segments.map(\.name).joined(separator: ".")
                 key = path.segments.last?.name ?? src
             }
-            if importKeys[src] != nil { continue }
+            if let known = importKeys[src] {
+                recordImport(decl, key: known)
+                continue
+            }
             let taken = Set(builder.module.imports.map(\.name))
             var unique = key
             var n = 1
@@ -120,6 +127,14 @@ public struct Lowering {
             key = unique
             importKeys[src] = key
             builder.module.imports.append((key, src))
+            recordImport(decl, key: key)
+        }
+    }
+
+    private mutating func recordImport(_ decl: ImportDecl, key: String) {
+        importDeclKeys[decl.id] = key
+        if case .items(let items, _) = decl.kind {
+            for item in items { importItemKeys[item.id] = key }
         }
     }
 
@@ -132,19 +147,10 @@ public struct Lowering {
     /// The import key of the module that `id`, an imported value or
     /// module, comes from.
     func importKey(of id: SymbolID) -> String? {
-        let decl: ImportDecl?
         switch model[id].decl {
-        case .importDecl(let d): decl = d
-        default: decl = model[id].parent.flatMap { parent in
-            if case .importDecl(let d) = model[parent].decl { return d }
-            return nil
-        }
-        }
-        guard let decl else { return nil }
-        switch decl.kind {
-        case .module(_, .string(let s, _)), .items(_, .string(let s, _)): return importKeys[s]
-        case .module(_, .package(let p)), .items(_, .package(let p)), .package(let p):
-            return importKeys[p.segments.map(\.name).joined(separator: ".")]
+        case .importDecl(let d): return importDeclKeys[d.id]
+        case .importItem(let item): return importItemKeys[item.id]
+        default: return nil
         }
     }
 
@@ -175,6 +181,14 @@ public struct Lowering {
         if model[id].kind == .importedValue, let key = importKey(of: id) {
             var name = model[id].name
             if case .importItem(let item) = model[id].decl { name = item.name.name }
+            return .ref(IRRef(module: key, name: name))
+        }
+        if let key = originKey(id) {
+            var name = model[id].name
+            if model[id].kind == .enumCase || model[id].kind == .function, let parent = model[id].parent,
+               model[parent].kind != .module {
+                name = "\(model[parent].name).\(name)"
+            }
             return .ref(IRRef(module: key, name: name))
         }
         return .ref(IRRef(name: names[id] ?? model[id].name))
@@ -224,11 +238,33 @@ public struct Lowering {
 
     /// The name of the custom type of a record or enum case.
     func typeName(_ id: SymbolID) -> String {
-        model[id].kind == .enumCase ? "\(names[id]!).type" : names[id]!
+        var name = names[id] ?? model[id].name
+        if names[id] == nil, model[id].kind == .enumCase, let parent = model[id].parent {
+            name = "\(model[parent].name).\(name)"
+        }
+        return model[id].kind == .enumCase ? "\(name).type" : name
+    }
+
+    /// The custom type of a record or enum case, of this module or an
+    /// imported one.
+    func typeRef(_ id: SymbolID) -> IRValue {
+        .ref(IRRef(module: originKey(id), name: typeName(id)))
+    }
+
+    /// The import key of the Furca module that declares `id`, or `nil`
+    /// for a symbol of this module.
+    func originKey(_ id: SymbolID) -> String? {
+        guard let origin = model[id].origin else { return nil }
+        return importKeys[origin] ?? builder.module.imports.first { $0.src.hasSuffix(origin) }?.name ?? origin
     }
 
     mutating func queueFunction(_ fn: FnDecl) {
         guard let id = model.declared[fn.id] else { return }
+        if names[id] == nil {
+            // A local function, or a method of a mixin.
+            let owner = model[id].parent.map { "\(model[$0].name)." } ?? ""
+            names[id] = "\(owner)\(model[id].name)#\(pendingFunctions.count)"
+        }
         pendingFunctions.append((id, fn))
     }
 

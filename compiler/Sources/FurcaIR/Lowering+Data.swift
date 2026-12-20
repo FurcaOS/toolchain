@@ -23,7 +23,7 @@ extension Lowering {
             if model[id].kind == .actorType {
                 return .pair(ref(id), .list(fields.map(constant)))
             }
-            return .quad(t: .ref(IRRef(name: typeName(id))), fields: packedFields(fields.map(constant)))
+            return .quad(t: typeRef(id), fields: packedFields(fields.map(constant)))
         case .reference(let id):
             return ref(id)
         }
@@ -137,7 +137,7 @@ extension Lowering {
         if model[target].kind == .actorType {
             lowerBehaviorValue(target, arguments: order.count, debug: expr.range)
         } else {
-            buildQuad(type: .ref(IRRef(name: typeName(target))), fields: order.count, debug: expr.range)
+            buildQuad(type: typeRef(target), fields: order.count, debug: expr.range)
         }
     }
 

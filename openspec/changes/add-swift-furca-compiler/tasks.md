@@ -196,9 +196,9 @@
 
 ## 33. Lowering: actor effects and entry points
 
-- [ ] 33.1 Lower `send`, `send … via`, `create`, `become`, `var` assignments and `end commit`
-- [ ] 33.2 Lower `boot`, `test` and the `#type_check` checks of typed handler parameters
-- [ ] 33.3 Test with IR dumps of the fixture of object format §10.1
+- [x] 33.1 Lower `send`, `send … via`, `create`, `become`, `var` assignments and `end commit`
+- [x] 33.2 Lower `boot`, `test` and the `#type_check` checks of typed handler parameters
+- [x] 33.3 Test with IR dumps of the fixture of object format §10.1
 
 ## 34. IR JSON
 

@@ -71,7 +71,7 @@ extension Lowering {
             if model[target].kind == .enumCase, (constructorParams(target).isEmpty && caseHasNoFields(target)) {
                 builder.emit(.eq(ref(target)), debug: range)
             } else {
-                builder.emit(.typeq(.ref(IRRef(name: typeName(target)))), debug: range)
+                builder.emit(.typeq(typeRef(target)), debug: range)
             }
             matcher.test(&self, debug: range)
             let params = constructorParams(target)
@@ -290,11 +290,11 @@ extension Lowering {
         case .nominal(let id, _):
             switch model[id].kind {
             case .record:
-                builder.emit(.typeq(.ref(IRRef(name: typeName(id)))), debug: range)
+                builder.emit(.typeq(typeRef(id)), debug: range)
             case .enumType:
                 let cases = (model.memberOrder[id] ?? []).filter { model[$0].kind == .enumCase }
                 let tests: [(inout Lowering) -> Void] = cases.map { c in
-                    { $0.builder.emit(.typeq(.ref(IRRef(name: $0.typeName(c)))), debug: range) }
+                    { $0.builder.emit(.typeq($0.typeRef(c)), debug: range) }
                 }
                 lowerAny(tests, debug: range)
             default:

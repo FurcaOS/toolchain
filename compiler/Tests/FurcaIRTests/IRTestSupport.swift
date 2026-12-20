@@ -1,4 +1,5 @@
 import FurcaSema
+import FurcaTestSupport
 import FurcaSyntax
 @testable import FurcaIR
 
@@ -18,4 +19,16 @@ func dump(_ text: String) -> String {
     let (module, errors) = lower(text)
     precondition(errors.isEmpty, "\(errors)")
     return IRDumper.dump(module)
+}
+
+/// The modules that the fixtures import, parsed with node ids of their own.
+func fixtureImports() throws -> [String: ImportedModule] {
+    var imports: [String: ImportedModule] = [:]
+    for (index, name) in ["examples.fib", "std.build"].enumerated() {
+        let file = SourceFile(name: name, text: try Fixtures.named(name).text())
+        var diagnostics = DiagnosticEngine()
+        let module = Parser.parse(file, nodeIDBase: UInt32(index + 1) << 24, diagnostics: &diagnostics)
+        imports[name] = ImportedModule(name: name, module: module, file: file)
+    }
+    return imports
 }
