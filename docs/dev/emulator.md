@@ -1,0 +1,411 @@
+# Furca emulator design
+
+Status: draft 0.2 (2026-12-20). Written against the uFork sources and documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>, draft 1.1 of the [Furca object format](object-format.md) ("base §n"), draft 0.3 of its [addendum A](object-format-dynamic.md) ("addendum §n") and draft 1.1 of the [Furca grammar](grammar.md).
+
+This document designs `furca-emu`, a program that loads uFork ELF files with 64-bit words and runs them with an interpreter. It is the reference implementation of the machine `Vm.Os` (grammar §8.8): it boots static images (base §7) and, acting as a minimal operating system, loads dynamic programs and shared libraries (addendum A). It is written in C++, because it is meant to grow into the virtual machine with a JIT compiler that runs the operating system on Raspberry Pi computers. §13 lists the proposals that are still open.
+
+## Contents
+
+1. [Scope](#1-scope)
+2. [Design basis](#2-design-basis)
+3. [Architecture](#3-architecture)
+4. [Words and memory](#4-words-and-memory)
+5. [Loading static images](#5-loading-static-images)
+6. [Loading shared objects](#6-loading-shared-objects)
+7. [Execution](#7-execution)
+8. [Garbage collection and unloading](#8-garbage-collection-and-unloading)
+9. [Devices](#9-devices)
+10. [Host interface](#10-host-interface)
+11. [Testing](#11-testing)
+12. [Phases](#12-phases)
+13. [Open proposals](#13-open-proposals)
+
+[vm.md]: https://github.com/organix/uFork/blob/main/docs/vm.md
+[boot.md]: https://github.com/organix/uFork/blob/main/docs/boot.md
+[run_loop.md]: https://github.com/organix/uFork/blob/main/docs/run_loop.md
+[scheduler.md]: https://github.com/organix/uFork/blob/main/docs/scheduler.md
+[sponsor.md]: https://github.com/organix/uFork/blob/main/docs/sponsor.md
+[errors.md]: https://github.com/organix/uFork/blob/main/docs/errors.md
+[gc.md]: https://github.com/organix/uFork/blob/main/docs/gc.md
+[testing.md]: https://github.com/organix/uFork/blob/main/docs/testing.md
+[clock_dev.md]: https://github.com/organix/uFork/blob/main/docs/clock_dev.md
+[timer_dev.md]: https://github.com/organix/uFork/blob/main/docs/timer_dev.md
+[io_dev.md]: https://github.com/organix/uFork/blob/main/docs/io_dev.md
+[blob_dev.md]: https://github.com/organix/uFork/blob/main/docs/blob_dev.md
+[random_dev.md]: https://github.com/organix/uFork/blob/main/docs/random_dev.md
+[host_dev.md]: https://github.com/organix/uFork/blob/main/docs/host_dev.md
+[core.rs]: https://github.com/organix/uFork/blob/main/vm/rs/src/core.rs
+[lib.rs]: https://github.com/organix/uFork/blob/main/vm/rs/src/lib.rs
+[any.rs]: https://github.com/organix/uFork/blob/main/vm/rs/src/any.rs
+[dev.asm]: https://github.com/organix/uFork/blob/main/lib/dev.asm
+[guidelines]: https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines
+[catch2]: https://github.com/catchorg/Catch2
+
+## 1. Scope
+
+| In scope | Out of scope, for now |
+|---|---|
+| ELF files with 64-bit words: static images (`ET_EXEC`, base §7), dynamic programs and shared libraries (`ET_DYN`, addendum A) | 16-bit and 32-bit words; the FPGA and the playground run those |
+| An interpreter with the semantics of uFork's processor ([vm.md], [core.rs]) for 63-bit fixnums | A JIT compiler; the design leaves room for one (§7.5) |
+| Sponsors, the event scheduler, transactions, and a garbage collector that also unloads shared objects (addendum §10.2) | A debugger: DWARF is not read. Aborts are reported with ELF symbols only (§10.3) |
+| The core devices debug, clock, timer, I/O, random and blob | The host device with dynamic devices, and the file system, TCP and AWP devices |
+| A command-line tool and a C++ library to embed the machine, for Linux on AArch64 (Raspberry Pi) and x86-64, and for macOS | RAM snapshots, signatures, a GUI, Windows, 32-bit ARM |
+
+## 2. Design basis
+
+| Fact | Consequence for the emulator |
+|---|---|
+| The emulator is meant to become the virtual machine of the operating system, with a JIT compiler, on Raspberry Pi computers, whose 64-bit models run AArch64. | C++, which a JIT needs for writing and running native code without a runtime in between. AArch64 Linux is a first-class target from the first phase (§3.1). The interpreter's inner loop has no virtual calls and no allocation per instruction, and its decoded-instruction cache is where native code will attach (§7.5). |
+| uFork's semantics are defined by [vm.md] and implemented by the Rust virtual machine [core.rs], with 32-bit words, an 8K-quad ROM and a 4K-quad RAM in fixed arrays. | The emulator is a new implementation, not a fork: it keeps the semantics of [core.rs] and changes the word width, the memory sizes and the loading. Where [vm.md] and [core.rs] differ, [core.rs] decides, because it is what programs are tested against. |
+| A word's type is in its top bits whatever its width ([vm.md]); base §4.1 defines 64-bit fixnums and ROM pointers. | One `Word(u64)` type with the encodings of §4.1. RAM pointers and capabilities never appear in files, so the emulator defines their 64-bit encodings itself, following the 32-bit ones (P2). |
+| The base format makes a loader read only headers, program headers and notes (base §7.4); addendum A adds the dynamic section and the Furca tables (addendum §5, §8). | The loader reads exactly these. Section headers are read only for the optional `.symtab`, which improves abort reports (§10.3). |
+| ROM never changes once loaded (base §7.2, addendum §10.1 step 9). | The interpreter has no path that writes ROM, and may cache decoded instructions per ROM quad (§7.5). |
+| [core.rs] collects garbage after every transaction and before the machine idles, and marks its allocation inside an instruction with `FIXME! HOW DO WE ENSURE CONSISTENCY WHILE EXECUTING AN INSTRUCTION?` | The emulator collects only between transactions, and grows RAM instead of collecting inside an instruction (§8, P3). |
+| Addendum A unloads a file when the collector finds no ROM pointer into it (addendum §10.2). | The collector records, while it marks, which loaded files RAM points into (§8.2). |
+| Device keys are fixed by [dev.asm]: debug 0, clock 1, timer 2, I/O 3, blob 4, random 5, host 11. Programs list the devices they need in `NT_FURCA_DEVICES` (base §7.3). | The boot message is a dictionary from these keys to device capabilities. The emulator grants the devices that the note lists (§9, P1). |
+
+## 3. Architecture
+
+### 3.1 Platform and toolchain
+
+| Item | Choice |
+|---|---|
+| Language | C++23, as CMake's `CXX_STANDARD 23` sets it, limited to what GCC 12 and Clang 16 with their standard libraries implement: of the C++23 library, `std::expected`, `std::byteswap`, `std::to_underlying` and `std::unreachable`, but not `std::format` or `std::print` (P8) |
+| Targets | Linux on AArch64: Raspberry Pi 3, 4, 5 and Zero 2 W with a 64-bit operating system; Linux on x86-64; macOS on AArch64 for development |
+| Build | CMake 3.25 or later with `CMakePresets.json`: `dev` with AddressSanitizer and UndefinedBehaviorSanitizer, `release`, `aarch64-cross` with a toolchain file for `aarch64-linux-gnu`, and `fuzz` with Clang's libFuzzer. A Raspberry Pi builds natively with the same presets |
+| Dependencies | none at run time besides the C++ standard library and POSIX. The ELF reader is written in the project rather than taken from `libelf`: ELF64 structures are few and fixed, and the linker and debugger will reuse the code. Tests use [Catch2][catch2] v3, fetched by CMake (P9) |
+| Checks | `-Wall -Wextra -Wpedantic -Werror` in CI; `clang-tidy` with the `cppcoreguidelines-*`, `bugprone-*` and `performance-*` checks; `clang-format` |
+| CI | every change builds and runs the tests on x86-64 Linux, on AArch64 Linux, natively or under `qemu-user`, and on macOS |
+
+### 3.2 Libraries
+
+A CMake project in `emu/` of the Furca repository:
+
+| CMake target | Namespace | Content | Used later by |
+|---|---|---|---|
+| `ufork_word` | `ufork` | header only: `Word`, `Quad`, the encodings of §4.1, fixnum arithmetic with 63-bit wrap-around | every library, the compiler |
+| `ufork_elf` | `ufork::elf` | reading and checking the files of the base format and addendum A, RELR decoding, and a writer for tests (§11.2) | the linker, the debugger |
+| `ufork_core` | `ufork` | memory, sponsors, the scheduler, the interpreter, transactions, the garbage collector, the `Device` interface | the JIT, the operating system |
+| `ufork_loader` | `ufork::loader` | the static and the dynamic loader: ROM allocation, symbols, atoms, tag blocks, relocations, the load map | the operating system |
+| `ufork_devices` | `ufork::devices` | the core devices on a POSIX host: `clock_gettime`, `poll` on standard input, and `getrandom` on Linux or `arc4random_buf` on macOS | |
+| `furca-emu` | | the command-line tool, with its own small option parser | |
+
+```text
+emu/
+  CMakeLists.txt  CMakePresets.json
+  cmake/aarch64-linux-gnu.cmake
+  include/ufork/   word.hpp  elf/  core/  loader/  devices/
+  src/             elf/  core/  loader/  devices/  cli/
+  tests/           word/  elf/  core/  loader/  devices/  golden/
+  fuzz/            load_fuzz.cpp  run_fuzz.cpp
+```
+
+`ufork_core` knows nothing of ELF; `ufork_loader` writes quads into it through a narrow interface. The machine is single-threaded: devices that wait for the host, such as the timer and console input, hand their results to the run loop through a queue (§9.1).
+
+### 3.3 Coding rules
+
+The code follows the [C++ Core Guidelines][guidelines]. The rules that shape the design most:
+
+- **Resources** are owned by objects (R.1): `std::vector` for ROM and RAM, `std::unique_ptr` for devices, no owning raw pointers and no `new` or `delete` in the code (R.11).
+- **Buffers** are passed as `std::span` (I.13, F.24): a file is `std::span<const std::byte>`.
+- **Errors.** The errors of the machine, such as `E_CPU_LIM`, are values, because uFork's semantics put them into sponsors' signals ([run_loop.md]). Load errors are returned as `std::expected<T, LoadError>`: a bad file is an expected outcome, and the code will also run in places where exceptions may be switched off, such as the JIT runtime. This departs from the guidelines' preference for exceptions (E.2) on purpose (P10). Running out of host memory ends the process.
+- **Integer arithmetic.** Fixnum arithmetic is done on `std::uint64_t` and then sign-extended from bit 62, so that a wrap-around is never signed overflow, which is undefined behaviour in C++ (ES.102, ES.103). Shift counts are checked before shifting, because shifting a 64-bit value by 64 or more is undefined too.
+- **No casts** between bytes and words (ES.48): words are read with `std::memcpy` or `std::bit_cast` and converted with `std::byteswap` where `std::endian::native` is big.
+- **Bounds.** Every access to ROM and RAM goes through one accessor that checks the offset and turns a bad one into `E_BOUNDS` ([lib.rs]). The words are validated when they are loaded (§5), so the check never fails for a correct machine, and it costs one compare.
+- **Hot path.** `Word` is a trivially copyable value type with `constexpr` members; the interpreter dispatches with a `switch` on the decoded operation, and may later use computed `goto`, a GCC and Clang extension, behind a macro. Virtual functions are used only for devices, on the cold path.
+
+### 3.4 Interface
+
+The core interface keeps the names of [core.rs] where they exist:
+
+```cpp
+namespace ufork {
+
+struct Word {                                   // §4.1; any bit pattern is a value
+    std::uint64_t raw;
+    [[nodiscard]] constexpr bool is_fix() const noexcept;
+    [[nodiscard]] constexpr std::int64_t fix() const noexcept;
+    [[nodiscard]] static constexpr Word from_fix(std::int64_t n) noexcept;
+    friend constexpr bool operator==(Word, Word) noexcept = default;
+};
+using Quad = std::array<Word, 4>;
+
+class Machine {
+public:
+    explicit Machine(const Config& config);
+    Machine(const Machine&) = delete;
+    Machine& operator=(const Machine&) = delete;
+
+    void install_device(std::int64_t key, std::unique_ptr<Device> device);
+    void set_audit_fn(std::function<void(const Machine&, const Audit&)> fn);
+    [[nodiscard]] Signal run_loop(std::uint64_t limit);   // run_loop.md
+    void inject_event(const HostEvent& event);            // from devices
+};
+
+}  // namespace ufork
+
+namespace ufork::loader {
+
+[[nodiscard]] std::expected<Boot, LoadError>
+load_image(Machine& m, std::span<const std::byte> file);
+
+[[nodiscard]] std::expected<Boot, LoadError>
+load_program(Machine& m, std::span<const std::byte> file, LibraryResolver& libs);
+
+}  // namespace ufork::loader
+```
+
+## 4. Words and memory
+
+### 4.1 Words
+
+A word is a `u64`, with the type in its top four bits, as the 32-bit `MSK_RAW` does ([lib.rs]):
+
+| Value | Top bits | Encoding | Range |
+|---|---|---|---|
+| fixnum *n* | `1` | `0x8000_0000_0000_0000 \| (n & 0x7FFF_FFFF_FFFF_FFFF)` | −2^62 to 2^62 − 1 (base §4.1) |
+| ROM pointer | `0000` | *q* | *q* below 2^60 (base §4.1) |
+| RAM pointer | `0100` | `0x4000_0000_0000_0000 \| r` | *r* below 2^60 |
+| capability | `0110` | `0x6000_0000_0000_0000 \| r` | *r* below 2^60 |
+
+The patterns `0001`, `0010`, `0011`, `0101` and `0111` are never made; an instruction that meets one treats it like any other value that is not of the type it needs. The 32-bit encodings are the same with the masks of [lib.rs], and the names follow [vm.md]: `^` for pointers, `@` for capabilities.
+
+A quad is `[Word; 4]`, 32 bytes, in host byte order. The loader converts the little-endian words of a file when it copies them (base §3.1).
+
+### 4.2 ROM
+
+ROM is a `Vec<Quad>` with a configured maximum (default 2^20 quads, 32 MiB; at most 2^60). Quads 0 to 15 are the reserved quads of [vm.md], which the emulator builds itself. A static image fills ROM from quad 0 (§5). In operating-system mode, the dynamic loader allocates ranges above quad 16 (§6.2).
+
+### 4.3 RAM
+
+RAM is a `Vec<Quad>` that starts at a configured size (default 2^16 quads) and grows, up to a configured maximum (default 2^22 quads, 128 MiB), when the free list is empty (§8.1). RAM offsets 0 to 15 are the reserved RAM of [vm.md]: the memory descriptor, the event and continuation queues, the device actors at `@6…02` to `@6…0D`, the root quota and the root sponsor. The emulator keeps them where [vm.md] puts them, so that the semantics of [core.rs] carry over without change.
+
+## 5. Loading static images
+
+`load_image` boots an image as base §7.4 describes, with these checks:
+
+1. **Header.** `ELFCLASS64`, `ELFDATA2LSB`, `EM_UFORK` 0x5546, `e_type` `ET_EXEC`, `e_flags` 0, `e_entry` 0x200, the address of quad 16 (base §3.1).
+2. **Program headers.** Exactly one `PT_LOAD` with `PF_X`, at the address 0, with `p_filesz` = `p_memsz`, a multiple of 32 bytes, and one `PT_NOTE`. Any other loadable segment is an error.
+3. **Notes.** The target note has the machine 3, `Os`, the only `Vm` with 64-bit words (base §2), and a ROM capacity that the configured ROM meets. Every device of `NT_FURCA_DEVICES` must be installed.
+4. **Copy.** The segment is copied into ROM from quad 0. Its quads 0 to 15 must equal the reserved quads.
+5. **Validate.** Every word of the segment must be a fixnum or a ROM pointer below the top of the segment: nothing else can be in a file (base §4.1). Quad 16 must be an instruction. This catches truncated and corrupt files before anything runs, at the cost of one pass over the ROM.
+6. **Boot.** As [boot.md] describes: the loader creates the bootstrap actor `[#actor_t, ^0010, #nil, #?]`, the boot message, which is the dictionary of the granted device capabilities (§9), and the bootstrap event, sponsored by the root sponsor, and puts the event on the event queue.
+
+A static image owns the whole ROM, so a machine runs one static image, and no shared object besides it.
+
+## 6. Loading shared objects
+
+### 6.1 Operating-system mode
+
+In operating-system mode, the emulator plays the part of the operating system of addendum A. It loads one or more dynamic programs, `ET_DYN` with `DF_1_PIE`, each with its libraries, and starts each one (addendum §10.1 step 10). Libraries are found by `DT_NEEDED` name as `<name>.so` in the directories of `--lib-path`, in order.
+
+### 6.2 Loader state
+
+| State | Type | Use |
+|---|---|---|
+| ROM allocator | free extents of ROM, first fit | the base *B* of each file, and quads for atoms |
+| load map | one entry per file: name, build id, *B*, size, tag bases, its `DT_NEEDED` files, its modules | relocation, unloading, abort reports (addendum §11.2) |
+| build ids | map from build id to load-map entry | loading a file once (addendum §10.1 step 2) |
+| modules | map from module name to load-map entry | one copy of each module (addendum §10.1 step 4) |
+| symbols | map from symbol name to word | resolving `.rela.dyn` |
+| atoms | map from atom name to ROM pointer, and the pointer of `#:symbol_t` | atoms for the whole machine (addendum §6.3) |
+| tags | set of intervals: fixed blocks below 2^29, placed blocks from 2^29 | tag blocks (addendum §6.2) |
+
+### 6.3 Steps
+
+`load_program` follows addendum §10.1. Each step is all or nothing: a failure undoes the allocations of the file and of the libraries that the same call loaded.
+
+1. **Check** the header as §5 step 1, but with `ET_DYN`, any `e_entry`, and `DF_1_PIE` for a program; then the program headers of addendum §4.1, the dynamic section and the notes.
+2. **Reuse** a file whose build id is loaded.
+3. **Load libraries** depth first. A cycle is an error.
+4. **Check modules** and interface hashes against `.furca.modules` and `.furca.needed`.
+5. **Allocate** *B* and **copy** the ROM segment.
+6. **Place tags.** Fixed blocks must not overlap others; placed blocks take the lowest free base from 2^29 (addendum §6.2).
+7. **Make atoms** that the machine lacks, in the 64-bit form of base §5.4: `[symbol_t, name, #?, #?]` followed by one `[#pair_t, code point, next, #?]` per code point.
+8. **Relocate.** Decode `.relr.dyn` and add *B* to each word that it names; then apply `.rela.dyn`: `R_UFORK_VALUE64`, `R_UFORK_TAG64` and `R_UFORK_RELATIVE64` (addendum §7). Any other type is an error. RELR decoding takes about twenty lines and is written in `ufork_elf`, together with its tests.
+9. **Validate** the range as §5 step 5, with ROM pointers allowed anywhere in loaded ROM.
+10. **Seal and start.** Record the file in the load map; for a program, create its bootstrap actor with the behavior *B* + `e_entry` / 32 and send it its device dictionary (§9), sponsored by the root sponsor.
+
+## 7. Execution
+
+### 7.1 Run loop
+
+`run_loop` follows [run_loop.md]: each iteration executes one instruction of the continuation at the head of the continuation queue, then dispatches one event from the event queue, as [scheduler.md] describes, with actor inboxes and the waiting queues of suspended sponsors. When both queues are empty, the loop asks the devices whether host work is pending, such as a timer or a console read; if so, it waits for the next host event and continues, otherwise it collects garbage (§8) and returns `E_OK`.
+
+The root sponsor's policy comes from the configuration: `Refill::Always` tops up its quotas whenever the loop starts, as hosts usually do ([sponsor.md]); `Refill::Never` returns the error signal to the host, which tests use to stop runaway programs.
+
+### 7.2 Instructions
+
+An instruction is a quad whose T field is `#instr_t`; anything else is `E_NOT_EXE`. Its X field is an op-code, decoded by the groups of [vm.md]:
+
+| Group | Op-codes ([any.rs]) | Operand |
+|---|---|---|
+| immediate | `debug` 0, `jump` 1, `push` 2, `if` 3, `typeq` 5, `eq` 6, `assert` 7 | the Y field |
+| qualified | `sponsor` 8, `actor` 9, `dict` 10, `deque` 11, `alu` 13, `cmp` 14, `end` 15 | the bottom 4 bits of Y, unsigned |
+| indexed | `quad` 16, `pair` 17, `part` 18, `nth` 19, `pick` 20, `roll` 21, `dup` 22, `drop` 23, `msg` 24, `state` 25 | the bottom 6 bits of Y, signed: −32 to +31 |
+
+The semantics of each instruction are those of [vm.md] and [core.rs], including the ignorable errors of [errors.md]: an operation that cannot produce its value produces `#?`, and a stack underflow pops `#?`. The 64-bit word changes only the arithmetic:
+
+- `alu add`, `sub` and `mul` wrap around modulo 2^63, as [core.rs] wraps modulo 2^31.
+- `alu div` gives the Euclidean quotient and remainder; division by 0 gives `#? #?` ([errors.md]).
+- The shifts and rotations work on the 63 bits of the fixnum as `bitsr` in [core.rs] works on 31: `lsl` shifts in zeros, `asr` copies bit 62, `rol` and `ror` rotate through 63 bits. [core.rs] loops once per bit, so a count of 2^40 loops 2^40 times; the emulator computes the same result directly: shifts by 63 or more give 0 (or −1 for `asr` of a negative number), and rotations take the count modulo 63.
+- Comparisons and `cmp lt` to `cmp gt` compare 63-bit fixnums.
+
+### 7.3 Transactions and quotas
+
+Each event runs as a transaction ([vm.md], [scheduler.md]): `actor send`, `post`, `create` and `become` collect their effects, `end commit` applies them and `end abort` discards them. Quotas are charged as [core.rs] charges them: at least one cycle per instruction, the memory of each allocated quad, and one event each time an event is dispatched to its target. A depleted quota sets the sponsor's signal (`E_CPU_LIM`, `E_MEM_LIM`, `E_MSG_LIM`) and suspends the event ([sponsor.md]). The error codes are those of [lib.rs], from `E_OK` 0 to `E_ABORT` −16.
+
+### 7.4 Aborts
+
+[core.rs] reports each aborted transaction through its audit callback, with the reason. The emulator does the same through `set_audit_fn`; the command-line tool prints the report of §10.3.
+
+### 7.5 Decoded instructions
+
+Because ROM is sealed, the interpreter may keep, for each ROM quad, the instruction decoded once: group, operation, operand and successor. The cache is a `Vec` parallel to ROM, filled on first execution and cleared for a range when its file is unloaded (§8.2). It is an optimization and not part of the semantics; it is also where a JIT compiler will later attach native code (addendum §11.1).
+
+The JIT compiler is not part of this design, but the design keeps its way clear:
+
+- A cache entry has room for a pointer to native code, which the run loop calls instead of interpreting when it is set.
+- The run loop keeps the machine state, the continuation, the stack top and the sponsor's quotas, in a plain struct that native code can address with fixed offsets.
+- Native code for AArch64 will live in memory that is never writable and executable at once: mapped writable with `mmap`, filled, switched to executable with `mprotect`, and made visible with `__builtin___clear_cache`; macOS needs `MAP_JIT` and `pthread_jit_write_protect_np` instead. Unloading a file (§8.2) frees its native code with its cache entries.
+
+## 8. Garbage collection and unloading
+
+### 8.1 Collector
+
+The collector is a non-moving, stop-the-world mark and sweep, like [core.rs]'s, run only between transactions: after a commit or an abort when the free list is below a threshold (default an eighth of RAM), and before the run loop returns. The roots are those of [vm.md]: the reserved RAM, which holds the queues, the device actors and the root sponsor, the `STUB_T` chain, and the words that devices hold for the host, such as pending timer events and blob proxies. Sweeping links the unmarked quads into the free list of the memory descriptor; devices learn of their dropped proxies as [core.rs]'s `drop_proxy` tells them.
+
+Inside an instruction, an allocation that finds no free quad grows RAM instead of collecting, so that no instruction ever sees a collection half done; [core.rs] collects there and marks it as unresolved. RAM that reaches its maximum gives `E_NO_MEM`, which goes into the sponsor's signal as the recoverable errors do (`report_error` in [core.rs]); for the root sponsor, the run loop returns it to the host.
+
+[gc.md] describes an incremental collector but is marked as out of date; the emulator does not need incremental collection, because a transaction is short and the collector runs between them.
+
+### 8.2 Unloading
+
+While it marks, the collector looks up each ROM pointer that it finds in RAM in the load map (a sorted list of ranges, by binary search) and marks the file. After the sweep, a file that is unmarked, that no loaded file needs (`DT_NEEDED`), and whose program has no actor left, is unloaded as addendum §10.2 says: removed from the load map, the module map, the symbol map and the build ids; its decoded instructions dropped (§7.5); its ROM range freed. Its tag blocks and the atoms that it caused stay.
+
+Static images are never unloaded: they own ROM.
+
+## 9. Devices
+
+### 9.1 Model
+
+A device is an actor whose code is the fixnum of its key, as in [core.rs]; an event to it calls the device's handler instead of running code:
+
+```cpp
+class Device {
+public:
+    virtual ~Device() = default;
+    Device(const Device&) = delete;                 // C.67: no slicing copies
+    Device& operator=(const Device&) = delete;
+
+    [[nodiscard]] virtual Status handle_event(DeviceContext& ctx, EventRef event) = 0;
+    virtual void drop_proxy(DeviceContext& /*ctx*/, Word /*proxy*/) {}
+    [[nodiscard]] virtual std::optional<Wakeup> pending() const { return std::nullopt; }  // host work
+
+protected:
+    Device() = default;
+};
+```
+
+A handler answers at once by sending messages through `DeviceContext`, or records host work. The run loop collects finished host work with `pending` and turns it into events (§7.1). In deterministic mode (§10.2), the clock is virtual: it advances by a fixed amount per instruction, and the run loop jumps it to the next timer deadline when the machine is idle, so a run is reproducible.
+
+### 9.2 Core devices
+
+| Key | Device | Behavior | Specification |
+|---|---|---|---|
+| 0 | debug | prints each message on standard error, decoded: fixnums, atoms by name, lists, actors and capabilities by address | `debug_key` in [dev.asm] |
+| 1 | clock | microseconds since the start of the run, monotonic, as a fixnum; virtual in deterministic mode | [clock_dev.md] |
+| 2 | timer | the delayed-message request and the requestor interface with cancellation | [timer_dev.md] |
+| 3 | I/O | the requestor for reading and writing code points on standard input and output | [io_dev.md] |
+| 4 | blob | byte arrays on the host, handed out as proxies and released through `drop_proxy` | [blob_dev.md] |
+| 5 | random | the host's secure random source; a seeded generator in deterministic mode | [random_dev.md] |
+
+The host device, key 11, and the dynamic devices that it serves ([host_dev.md]) come in a later phase (§12).
+
+### 9.3 Granting devices
+
+The boot message of a program is a dictionary from device key to capability. It holds the devices that the program's `NT_FURCA_DEVICES` lists (P1), and loading fails if one of them is not installed (base §7.3). `--grant-all` gives every installed device instead, for images from toolchains that write no device note.
+
+## 10. Host interface
+
+### 10.1 Commands
+
+| Command | Effect |
+|---|---|
+| `furca-emu run FILE` | boots a static image, or, for a dynamic program, enters operating-system mode, loads it with its libraries and starts it |
+| `furca-emu os FILE...` | operating-system mode with several programs, started in the order given |
+| `furca-emu info FILE` | prints the header, the segments, the notes, and for shared objects the dynamic section, the modules, the needed modules and the dynamic symbols |
+
+### 10.2 Options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--lib-path DIR` | none | directories searched for libraries (§6.1), repeatable |
+| `--rom-max N`, `--ram-max N`, `--ram-init N` | 2^20, 2^22, 2^16 | memory sizes in quads (§4) |
+| `--quota MEMORY,EVENTS,CYCLES` | 2^20, 2^16, 2^24 | the root sponsor's quotas |
+| `--refill always\|never` | `always` | the root sponsor's policy (§7.1) |
+| `--max-steps N` | unlimited | stop after N iterations of the run loop |
+| `--deterministic`, `--seed N` | off, 0 | virtual clock and seeded random device (§9.1) |
+| `--grant-all` | off | §9.3 |
+| `--trace` | off | prints each instruction with its address, its disassembly and the top of the stack |
+| `--fail-on-abort` | off | an aborted transaction makes the exit status 4 |
+
+### 10.3 Reports
+
+An abort report names the reason and, if it is the pair `kind,site` of a generated abort (base §8.7), the kind by its atom name and the site by its file and nearest symbol:
+
+```text
+abort: #pattern at ^1006 (examples.hello + 0x0c0, in examples.hello::boot + 0x0c0)
+```
+
+The file comes from the load map, the symbol from `.symtab` if the file has one and from `.dynsym` otherwise. Without a symbol the report gives the address alone. This needs no DWARF: mapping the site to a source line is the debugger's work.
+
+The exit status is 0 when the machine became idle, 1 for a load error, 2 for an error signal of the root sponsor, which is printed with its name from [lib.rs], 3 when `--max-steps` was reached, and 4 for an abort under `--fail-on-abort`.
+
+## 11. Testing
+
+### 11.1 Unit tests
+
+Each instruction is tested in `ufork_core` with Catch2 and `ctest`, on quads written by a small builder in C++, which also serves the tests of the scheduler, the sponsors and the collector. The tests of the arithmetic cover the edges of the 63-bit range, and compare shifts and rotations against a direct port of `bitsr` for counts up to 130.
+
+### 11.2 Files
+
+`ufork_elf` has a writer for the files of the base format and addendum A, used only by tests until the linker exists. Golden tests write the examples of the specifications and check the documented bytes and values:
+
+- the 64-bit image of base §10.4: 45 quads, the segment at 0xc0, `e_entry` 0x200, and the entry quad and q6 as base §10.4 gives them. Run, it sends `#hello` to the debug device; built with a device note that lacks the debug device, it gets no debug capability and aborts with `#pattern` at `^0017`;
+- the dynamic program of addendum §12: `.relr.dyn` 0x18 and 0x0000811101991111, the two `R_UFORK_VALUE64` relocations, and the quads after loading at `^1000`.
+
+The loader is tested against files broken on purpose: each check of §5 and §6.3 has a file that fails it.
+
+### 11.3 Conformance
+
+uFork's assembly modules export `test` entry points that report a verdict to a judge capability ([testing.md]). Once the build tool can convert uFork IR into objects (base §5.8) and link 64-bit test images (base §6), the emulator runs these tests; the tests that depend on the width of fixnums, such as overflow at 2^30, are listed and expected to differ. Until then, the unit tests port the cases of uFork's Rust tests (`cargo test --lib` in `vm/rs`) to C++.
+
+### 11.4 Fuzzing
+
+libFuzzer targets, built by the `fuzz` preset with AddressSanitizer and UndefinedBehaviorSanitizer: the loader, which must reject any byte string without crashing or undefined behaviour, and the interpreter, which must run any ROM of valid words without either and stop within its quotas.
+
+## 12. Phases
+
+| Phase | Content | Done when |
+|---|---|---|
+| 1 | the CMake project and CI of §3.1, `ufork_word`, `ufork_elf` reading and writing static images, `ufork_core` with interpreter, scheduler, sponsors and a collector, the debug device, `run` and `info` | the image of base §10.4 sends `#hello` and reports its abort as §10.3 shows, on x86-64 and on a Raspberry Pi |
+| 2 | clock, timer, I/O, random and blob devices; deterministic mode; all options | a program that echoes its input and one that waits on a timer run the same in two deterministic runs |
+| 3 | the dynamic loader: libraries, modules, symbols, atoms, tag blocks, RELR; `os` | the program of addendum §12 runs, and a program that uses a protocol of a library gets the tags that the library placed |
+| 4 | unloading through the collector | a library is unloaded after the last actor that used it is collected, and loading it again gives it a new base |
+| 5 | conformance through converted uFork tests, fuzzing, the decoded-instruction cache, the host device | the uFork tests pass except the listed width-dependent ones; fuzzing runs clean for 24 hours |
+
+## 13. Open proposals
+
+| # | Question | Proposal | Where |
+|---|---|---|---|
+| P1 | Device grant | Only the devices of `NT_FURCA_DEVICES`, with `--grant-all` for other toolchains | §9.3 |
+| P2 | RAM and capability words | `0x4…` and `0x6…` with 60-bit offsets, as §4.1; to be added to base §4.1 so that a debugger reads RAM the same way | §4.1 |
+| P3 | When to collect | Only between transactions; RAM grows inside an instruction | §8.1 |
+| P4 | Test verdicts | Test images report their verdicts through a judge device in a reserved slot (keys 6 to 10 of [core.rs] are unused), so that the emulator can set its exit status; base §6 leaves the harness open | §11.3 |
+| P5 | Project | The six CMake targets of §3.2 in `emu/` of the Furca repository | §3.2 |
+| P6 | Defaults | The memory sizes and quotas of §10.2 | §10.2 |
+| P7 | Static images | Only machine 3, `Os`, in the target note of a 64-bit image | §5 |
+| P8 | Language level | C++23 within what GCC 12 and Clang 16 implement, so that the compilers of current Raspberry Pi OS and Debian releases build it; to be checked against the release of Raspberry Pi OS current when phase 1 starts | §3.1 |
+| P9 | Dependencies | None at run time; Catch2 v3 for tests; own ELF reader and option parser | §3.1, §3.2 |
+| P10 | Error handling | Machine errors as values, load errors as `std::expected`, no exceptions for control flow | §3.3 |

@@ -1,0 +1,18 @@
+schema: spec-driven
+
+# Project context (optional)
+# This is shown to AI when creating artifacts.
+# Add your tech stack, conventions, style guides, domain knowledge, etc.
+
+context: |
+  Tech stack: C++, Furca, uFork, Swift
+  We use conventional commits
+  Domain: Toolchain for building and managing software artifacts developped in Furca.
+
+# Per-artifact rules (optional)
+rules:
+  proposal:
+    - Keep proposals under 500 words
+    - Always include a "Non-goals" section
+  tasks:
+    - Break task groups into chunks of max 10 minutes

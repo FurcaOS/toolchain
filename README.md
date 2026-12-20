@@ -1,0 +1,3 @@
+# Furca
+
+Furca is the programming language for the [uFork](https://ufork.org) virtual machine. It is an object-oriented and functional programming language that supports actors and events. It also provides a package manager that acts also as a build tool. The compiler translates the input to the uFork AST and then generates binary machine code for the VM. The binary files are linked such that an executable binary for the VM. It is also possible to implement an operating system that is executed in the VM.
