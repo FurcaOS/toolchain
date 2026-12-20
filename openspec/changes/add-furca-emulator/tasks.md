@@ -54,9 +54,9 @@
 
 ## 10. ELF: static symbols
 
-- [ ] 10.1 Read the section header table when present, find `.symtab` and its string table
-- [ ] 10.2 Provide symbol lookup by address (nearest preceding symbol)
-- [ ] 10.3 Test a file without section headers and a lookup between two symbols
+- [x] 10.1 Read the section header table when present, find `.symtab` and its string table
+- [x] 10.2 Provide symbol lookup by address (nearest preceding symbol)
+- [x] 10.3 Test a file without section headers and a lookup between two symbols
 
 ## 11. ELF: dynamic section
 

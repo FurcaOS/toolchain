@@ -36,7 +36,8 @@ target_link_libraries(ufork_word INTERFACE ufork_options)
 add_library(ufork_elf STATIC
     src/elf/header.cpp
     src/elf/load_error.cpp
-    src/elf/notes.cpp)
+    src/elf/notes.cpp
+    src/elf/symbols.cpp)
 target_link_libraries(ufork_elf PUBLIC ufork_word)
 
 # The machine: memory, sponsors, scheduler, interpreter, collector, devices.
