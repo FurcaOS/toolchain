@@ -88,8 +88,8 @@
 
 ## 16. Test writer: dynamic objects
 
-- [ ] 16.1 Extend the writer to `ET_DYN`: two `PT_LOAD`s, `PT_DYNAMIC`, `.dynsym`, `.dynstr`, `.hash`, `.rela.dyn`, `.relr.dyn`, Furca tables, `DT_NEEDED`
-- [ ] 16.2 Build the program of addendum §12 as a fixture and test `DT_RELASZ` 48, `DT_RELRSZ` 16, the RELR words and the two relocations
+- [x] 16.1 Extend the writer to `ET_DYN`: two `PT_LOAD`s, `PT_DYNAMIC`, `.dynsym`, `.dynstr`, `.hash`, `.rela.dyn`, `.relr.dyn`, Furca tables, `DT_NEEDED`
+- [x] 16.2 Build the program of addendum §12 as a fixture and test `DT_RELASZ` 48, `DT_RELRSZ` 16, the RELR words and the two relocations
 
 ## 17. Machine memory
 

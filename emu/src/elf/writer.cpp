@@ -220,4 +220,198 @@ std::vector<std::byte> write_image(const ImageSpec& spec) {
     return std::move(w.bytes);
 }
 
+std::vector<std::uint64_t> encode_relr(std::span<const std::uint64_t> offsets) {
+    std::vector<std::uint64_t> out;
+    std::size_t i = 0;
+    while (i < offsets.size()) {
+        out.push_back(offsets[i]);
+        std::uint64_t where = offsets[i] + 8;
+        ++i;
+        while (i < offsets.size() && offsets[i] >= where && offsets[i] < where + 63 * 8) {
+            std::uint64_t bitmap = 1;
+            while (i < offsets.size() && offsets[i] >= where && offsets[i] < where + 63 * 8) {
+                bitmap |= std::uint64_t{1} << ((offsets[i] - where) / 8 + 1);
+                ++i;
+            }
+            out.push_back(bitmap);
+            where += 63 * 8;
+        }
+    }
+    return out;
+}
+
+std::vector<std::byte> write_shared_object(const DynamicSpec& spec) {
+    ByteWriter rom;
+    for (const Quad& q : spec.rom)
+        put_quad(rom, q);
+    const std::uint64_t rom_size = rom.size();
+
+    // The loader tables, at addresses from rom_size.
+    ByteWriter t;
+    const auto addr = [&] { return rom_size + t.size(); };
+
+    ByteWriter dynstr;
+    dynstr.u8(0);
+    const auto intern = [&](std::string_view s) {
+        const auto at = dynstr.size();
+        dynstr.str(s);
+        dynstr.u8(0);
+        return at;
+    };
+    std::vector<std::uint64_t> needed_names;
+    for (const auto& n : spec.needed)
+        needed_names.push_back(intern(n));
+    const std::optional<std::uint64_t> soname =
+        spec.soname ? std::optional{intern(*spec.soname)} : std::nullopt;
+
+    const std::uint64_t symtab = addr();
+    t.zeros(SYM_SIZE);
+    for (const SymbolSpec& s : spec.dynsyms) {
+        t.u32(intern(s.name));
+        t.u8(static_cast<std::uint64_t>((s.bind << 4) | s.type));
+        t.u8(0);
+        t.u16(s.shndx == 0 && s.type != STT_UFORK_ATOM && s.type != STT_NOTYPE ? 1 : s.shndx);
+        t.u64(s.value);
+        t.u64(s.size);
+    }
+    const std::uint64_t strtab = addr();
+    t.append(dynstr.bytes);
+    t.align(8);
+    const std::uint64_t hash = addr();
+    const std::uint64_t nchain = spec.dynsyms.size() + 1;
+    t.u32(1);  // nbucket
+    t.u32(nchain);
+    t.u32(nchain > 1 ? nchain - 1 : 0);  // bucket[0]: the last symbol
+    t.u32(0);                            // chain[0]
+    for (std::uint64_t i = 1; i < nchain; ++i)
+        t.u32(i - 1);
+    t.align(8);
+    const std::uint64_t rela = addr();
+    for (const RelaSpec& r : spec.rela) {
+        t.u64(r.offset);
+        t.u64((std::uint64_t{r.symbol} << 32) | r.type);
+        t.u64(static_cast<std::uint64_t>(r.addend));
+    }
+    const std::uint64_t relr = addr();
+    const auto relr_entries = encode_relr(spec.relative);
+    for (std::uint64_t e : relr_entries)
+        t.u64(e);
+    const std::uint64_t modules = addr();
+    ByteWriter m;
+    m.uleb(spec.modules.size());
+    for (const ModuleSpec& e : spec.modules) {
+        m.fstr(e.name);
+        m.append(e.interface);
+        m.u8(e.exported ? 1 : 0);
+    }
+    t.append(m.bytes);
+    const std::uint64_t needed = addr();
+    ByteWriter n;
+    n.uleb(spec.needed_modules.size());
+    for (const NeededSpec& e : spec.needed_modules) {
+        n.fstr(e.name);
+        n.uleb(e.library);
+        n.append(e.interface);
+    }
+    t.append(n.bytes);
+    t.align(8);
+    const std::uint64_t dynamic = addr();
+    const auto entry = [&](std::int64_t tag, std::uint64_t v) {
+        t.u64(static_cast<std::uint64_t>(tag));
+        t.u64(v);
+    };
+    for (std::uint64_t name : needed_names)
+        entry(DT_NEEDED, name);
+    if (soname) entry(DT_SONAME, *soname);
+    entry(DT_HASH, hash);
+    entry(DT_SYMTAB, symtab);
+    entry(DT_STRTAB, strtab);
+    entry(DT_STRSZ, dynstr.size());
+    entry(DT_SYMENT, SYM_SIZE);
+    entry(DT_RELA, rela);
+    entry(DT_RELASZ, spec.rela.size() * RELA_SIZE);
+    entry(DT_RELAENT, RELA_SIZE);
+    entry(DT_RELR, relr);
+    entry(DT_RELRSZ, relr_entries.size() * WORD_SIZE);
+    entry(DT_RELRENT, WORD_SIZE);
+    entry(DT_FLAGS, DF_BIND_NOW | DF_TEXTREL);
+    entry(DT_FLAGS_1, DF_1_NOW | (spec.program ? DF_1_PIE : 0));
+    entry(DT_UFORK_MODULES, modules);
+    entry(DT_UFORK_MODULESSZ, m.size());
+    entry(DT_UFORK_NEEDED, needed);
+    entry(DT_UFORK_NEEDEDSZ, n.size());
+    entry(DT_NULL, 0);
+    const std::uint64_t dynamic_size = rom_size + t.size() - dynamic;
+
+    // Notes.
+    ByteWriter target;
+    target.u8(spec.target.machine);
+    target.u8(spec.target.profile);
+    target.u16(0);
+    target.u32(spec.target.rom_capacity);
+    ByteWriter devices;
+    if (spec.devices) {
+        for (std::int32_t k : *spec.devices)
+            devices.u32(static_cast<std::uint32_t>(k));
+    }
+    std::vector<std::byte> id;
+    if (spec.build_id) {
+        id = *spec.build_id;
+    } else {
+        ByteWriter covered;
+        covered.u8(ELFDATA2LSB);
+        covered.u16(EM_UFORK);
+        covered.u32(0);
+        covered.u16(ET_DYN);
+        covered.u64(spec.entry);
+        covered.append(target.bytes);
+        covered.append(devices.bytes);
+        covered.append(rom.bytes);
+        covered.append(t.bytes);
+        id = stand_in_digest(covered.bytes);
+    }
+    ByteWriter notes;
+    note(notes, "GNU", NT_GNU_BUILD_ID, id);
+    note(notes, "Furca", NT_FURCA_TARGET, target.bytes);
+    if (spec.devices) note(notes, "Furca", NT_FURCA_DEVICES, devices.bytes);
+
+    constexpr std::uint64_t phnum = 4;
+    constexpr std::uint64_t rom_off =
+        (EHDR_SIZE + phnum * PHDR_SIZE + QUAD_SIZE - 1) / QUAD_SIZE * QUAD_SIZE;
+    const std::uint64_t tables_off = rom_off + rom_size;
+    const std::uint64_t notes_off = tables_off + t.size();
+
+    ByteWriter w;
+    w.u8(0x7f);
+    w.str("ELF");
+    w.u8(ELFCLASS64);
+    w.u8(ELFDATA2LSB);
+    w.u8(EV_CURRENT);
+    w.u8(ELFOSABI_NONE);
+    w.zeros(8);
+    w.u16(ET_DYN);
+    w.u16(EM_UFORK);
+    w.u32(EV_CURRENT);
+    w.u64(spec.entry);
+    w.u64(EHDR_SIZE);
+    w.u64(0);
+    w.u32(0);
+    w.u16(EHDR_SIZE);
+    w.u16(PHDR_SIZE);
+    w.u16(phnum);
+    w.u16(SHDR_SIZE);
+    w.u16(0);
+    w.u16(0);
+    program_header(w, PT_LOAD, PF_R | PF_X, rom_off, 0, rom_size, QUAD_SIZE);
+    program_header(w, PT_LOAD, PF_R, tables_off, rom_size, t.size(), QUAD_SIZE);
+    program_header(w, PT_DYNAMIC, PF_R, tables_off + (dynamic - rom_size), dynamic, dynamic_size,
+                   8);
+    program_header(w, PT_NOTE, PF_R, notes_off, 0, notes.size(), 4);
+    w.zeros(rom_off - w.size());
+    w.append(rom.bytes);
+    w.append(t.bytes);
+    w.append(notes.bytes);
+    return std::move(w.bytes);
+}
+
 }  // namespace ufork::elf

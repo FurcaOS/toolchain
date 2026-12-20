@@ -60,6 +60,49 @@ struct ImageSpec {
 // sections .symtab, .strtab, .shstrtab and the section header table.
 [[nodiscard]] std::vector<std::byte> write_image(const ImageSpec& spec);
 
+struct ModuleSpec {
+    std::string name;
+    Hash interface{};
+    bool exported = false;
+};
+
+struct NeededSpec {
+    std::string name;
+    std::uint64_t library = 0;  // position among the DT_NEEDED entries
+    Hash interface{};
+};
+
+struct RelaSpec {
+    std::uint64_t offset;
+    std::uint32_t type;
+    std::uint32_t symbol;  // 1-based index into DynamicSpec::dynsyms
+    std::int64_t addend = 0;
+};
+
+struct DynamicSpec {
+    std::vector<Quad> rom;  // from address 0, without reserved quads
+    std::uint64_t entry = 0;
+    bool program = true;              // DF_1_PIE
+    std::vector<std::string> needed;  // DT_NEEDED
+    std::optional<std::string> soname;
+    std::vector<SymbolSpec> dynsyms;  // shndx 0 means the ROM section
+    std::vector<RelaSpec> rela;
+    std::vector<std::uint64_t> relative;  // offsets of words for .relr.dyn
+    std::vector<ModuleSpec> modules;
+    std::vector<NeededSpec> needed_modules;
+    TargetNote target{.machine = MACHINE_OS, .profile = 0, .rom_capacity = 0};
+    std::optional<std::vector<std::int32_t>> devices;  // programs only
+    std::optional<std::vector<std::byte>> build_id;
+};
+
+// Writes a shared object (addendum A §4): PT_LOAD R+X with the ROM from
+// address 0, PT_LOAD R with .dynsym, .dynstr, .hash, .rela.dyn, .relr.dyn,
+// .furca.modules, .furca.needed and .dynamic, then PT_DYNAMIC and PT_NOTE.
+[[nodiscard]] std::vector<std::byte> write_shared_object(const DynamicSpec& spec);
+
+// Encodes sorted, distinct, 8-aligned word offsets as DT_RELR entries.
+[[nodiscard]] std::vector<std::uint64_t> encode_relr(std::span<const std::uint64_t> offsets);
+
 // The bytes of a quad in a file: four little-endian words.
 void put_quad(ByteWriter& w, const Quad& q);
 
