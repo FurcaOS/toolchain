@@ -221,9 +221,9 @@
 
 ## 37. uFork layer
 
-- [ ] 37.1 Implement the word encodings of the three formats (object format §4.1)
-- [ ] 37.2 Define the relocation types of object format §4.2 and the processor-specific values of §3.3
-- [ ] 37.3 Test the encoding of `end commit` in the three formats against object format §4.1
+- [x] 37.1 Implement the word encodings of the three formats (object format §4.1)
+- [x] 37.2 Define the relocation types of object format §4.2 and the processor-specific values of §3.3
+- [x] 37.3 Test the encoding of `end commit` in the three formats against object format §4.1
 
 ## 38. Objects: sections and relocations
 
