@@ -81,6 +81,9 @@ public indirect enum IRValue: Hashable, Sendable {
     /// The address of the instruction that pushes an abort reason
     /// (object format §8.7).
     case site(InstrID)
+    /// The type of symbols: one custom type of arity 1 for the whole
+    /// program, whose quads hold the name as a string.
+    case symbolType
 
     public static let undef = IRValue.literal(.undef)
     public static let `nil` = IRValue.literal(.nil)

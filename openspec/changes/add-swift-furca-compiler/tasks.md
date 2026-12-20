@@ -172,9 +172,9 @@
 
 ## 29. Lowering: data
 
-- [ ] 29.1 Lower literals, string literals, symbols, tuples, lists and dicts
-- [ ] 29.2 Lower records and enums to custom types and quads, with the pair-list for fields beyond the third
-- [ ] 29.3 Test the record and string scenarios of the `ufork-ir-generation` spec
+- [x] 29.1 Lower literals, string literals, symbols, tuples, lists and dicts
+- [x] 29.2 Lower records and enums to custom types and quads, with the pair-list for fields beyond the third
+- [x] 29.3 Test the record and string scenarios of the `ufork-ir-generation` spec
 
 ## 30. Lowering: functions
 

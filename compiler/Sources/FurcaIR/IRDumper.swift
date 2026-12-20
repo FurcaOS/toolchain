@@ -88,6 +88,7 @@ public enum IRDumper {
         case .tag(let tag): return "tag(\(tag.block)+\(tag.position))"
         case .atom(let name): return "atom(\(name))"
         case .site(let id): return "site(\(id))"
+        case .symbolType: return "#symbol_t"
         }
     }
 

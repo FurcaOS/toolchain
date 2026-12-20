@@ -33,6 +33,8 @@ public struct IRBuilder {
     private var atEntry = false
     /// The source range that new instructions record.
     public var debug: SourceRange?
+    /// `push` instructions that push the address of the next entry.
+    private var entryFixups: [InstrID] = []
 
     public init(module: IRModule) {
         self.module = module
@@ -46,6 +48,14 @@ public struct IRBuilder {
     public mutating func begin(depth: Int = 0) {
         flow = Flow(holes: [], depth: depth)
         atEntry = true
+        entryFixups = []
+    }
+
+    /// Starts the code to which a call returns: the `push` instructions in
+    /// `returnAddresses` get the address of its first instruction.
+    public mutating func beginReturn(depth: Int, returnAddresses: [InstrID]) {
+        begin(depth: depth)
+        entryFixups = returnAddresses
     }
 
     /// Emits `op` as the continuation of the open holes.
@@ -55,6 +65,10 @@ public struct IRBuilder {
         let id = InstrID(module.instructions.count)
         module.instructions.append(Instruction(op: op, debug: range ?? debug, depth: flow.depth))
         fill(flow.holes, with: .instr(id))
+        if atEntry {
+            for fixup in entryFixups { module[fixup].op = .push(.instr(id)) }
+            entryFixups = []
+        }
         atEntry = false
         let depth = flow.depth + op.stackEffect
         precondition(depth >= 0, "\(op.name) at depth \(flow.depth) underflows the stack")

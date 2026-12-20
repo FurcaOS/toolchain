@@ -83,7 +83,7 @@ extension Checker {
             let narrowing = checkCondition(condition)
             for (symbol, type) in narrowing.whenTrue { context.narrowed[symbol] = type }
             context.loopDepth += 1
-            checkBlock(body, expected: nil)
+            _ = checkBlock(body, expected: nil)
             context.loopDepth -= 1
             context.narrowed = saved
             return .undef
@@ -104,7 +104,7 @@ extension Checker {
             }
             checkPattern(pattern, against: element)
             context.loopDepth += 1
-            checkBlock(body, expected: nil)
+            _ = checkBlock(body, expected: nil)
             context.loopDepth -= 1
             return .undef
         case .fn(let fn):
@@ -353,11 +353,11 @@ extension Checker {
             context = Context(kind: .boot)
             // The message of `boot` is the dict of device capabilities (§4.6).
             checkPattern(boot.parameter, against: .dict(.fixnum, .actor))
-            checkBlock(boot.body, expected: nil)
+            _ = checkBlock(boot.body, expected: nil)
         case .test(let test):
             context = Context(kind: .test)
             if let parameter = test.parameter { checkPattern(parameter, against: .dict(.fixnum, .actor)) }
-            checkBlock(test.body, expected: nil)
+            _ = checkBlock(test.body, expected: nil)
         default:
             break
         }

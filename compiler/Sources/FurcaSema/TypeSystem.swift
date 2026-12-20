@@ -2,18 +2,18 @@ import FurcaSyntax
 
 /// Types of declarations, the conversion of type expressions to `FType`
 /// and the subtype relation of grammar §4.10.
-struct TypeSystem {
+public struct TypeSystem {
     let model: SemanticModel
     let file: SourceFile
 
-    init(model: SemanticModel, file: SourceFile) {
+    public init(model: SemanticModel, file: SourceFile) {
         self.model = model
         self.file = file
     }
 
     // MARK: Names of types
 
-    func describe(_ type: FType) -> String {
+    public func describe(_ type: FType) -> String {
         switch type {
         case .any: "Any"
         case .bool: "Bool"
@@ -45,7 +45,7 @@ struct TypeSystem {
     // MARK: Declarations
 
     /// The type parameters of a generic declaration.
-    func typeParams(of id: SymbolID) -> [SymbolID] {
+    public func typeParams(of id: SymbolID) -> [SymbolID] {
         guard case .decl(let decl) = model[id].decl else {
             if case .fn(let fn) = model[id].decl { return fn.typeParams.compactMap { model.declared[$0.id] } }
             return []
@@ -67,7 +67,7 @@ struct TypeSystem {
     /// The protocols and actors that a record, enum, protocol or actor
     /// declares after its colon (grammar §6 rule 21), with its own type
     /// parameters in them.
-    func declaredSupertypes(of id: SymbolID) -> [FType] {
+    public func declaredSupertypes(of id: SymbolID) -> [FType] {
         guard case .decl(let decl) = model[id].decl else { return [] }
         let named: [NamedType] = switch decl.kind {
         case .record(let r): r.conformances
@@ -81,7 +81,7 @@ struct TypeSystem {
     }
 
     /// The bounds of a type parameter (grammar §6 rule 17).
-    func bounds(of param: SymbolID) -> [FType] {
+    public func bounds(of param: SymbolID) -> [FType] {
         guard case .typeParam(let decl) = model[param].decl else { return [] }
         return decl.bounds.map { type(of: $0, report: nil) }
     }
@@ -89,9 +89,9 @@ struct TypeSystem {
     // MARK: Type expressions
 
     /// Reports an error of a type expression.
-    typealias Report = (String, SourceRange) -> Void
+    public typealias Report = (String, SourceRange) -> Void
 
-    func type(of expr: TypeExpr, report: Report?) -> FType {
+    public func type(of expr: TypeExpr, report: Report?) -> FType {
         switch expr.kind {
         case .named(let named): return type(of: named, report: report)
         case .function(let params, let result):
@@ -104,7 +104,7 @@ struct TypeSystem {
         }
     }
 
-    func type(of named: NamedType, report: Report?) -> FType {
+    public func type(of named: NamedType, report: Report?) -> FType {
         let args = named.args.map { type(of: $0, report: report) }
         guard let id = model.references[named.id]?.first else {
             // Unresolved (reported already), or a type of a module in
@@ -182,7 +182,7 @@ struct TypeSystem {
     }
 
     /// Replaces type parameters by types.
-    func substitute(_ type: FType, _ map: [SymbolID: FType]) -> FType {
+    public func substitute(_ type: FType, _ map: [SymbolID: FType]) -> FType {
         guard !map.isEmpty else { return type }
         let s = { substitute($0, map) }
         switch type {
@@ -205,7 +205,7 @@ struct TypeSystem {
 
     /// Whether a value of type `a` can be used where `b` is expected
     /// (grammar §4.10).
-    func isSubtype(_ a: FType, _ b: FType) -> Bool {
+    public func isSubtype(_ a: FType, _ b: FType) -> Bool {
         var visited: Set<SymbolID> = []
         return isSubtype(a, b, &visited)
     }
@@ -264,7 +264,7 @@ struct TypeSystem {
 
     /// The closest common supertype of two types, for the branches of an
     /// `if` or a `match` (§4.10).
-    func join(_ a: FType, _ b: FType) -> FType {
+    public func join(_ a: FType, _ b: FType) -> FType {
         if isSubtype(a, b) { return b }
         if isSubtype(b, a) { return a }
         if a == .undef { return .optionalOf(b) }
