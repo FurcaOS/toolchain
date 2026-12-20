@@ -49,11 +49,14 @@ let package = Package(
             ]
         ),
 
-        .testTarget(name: "FurcaSyntaxTests", dependencies: ["FurcaSyntax"]),
-        .testTarget(name: "FurcaSemaTests", dependencies: ["FurcaSema"]),
-        .testTarget(name: "FurcaIRTests", dependencies: ["FurcaIR"]),
+        // Loads the examples of the specifications from Tests/Fixtures.
+        .target(name: "FurcaTestSupport", path: "Tests/FurcaTestSupport"),
+
+        .testTarget(name: "FurcaSyntaxTests", dependencies: ["FurcaSyntax", "FurcaTestSupport"]),
+        .testTarget(name: "FurcaSemaTests", dependencies: ["FurcaSema", "FurcaTestSupport"]),
+        .testTarget(name: "FurcaIRTests", dependencies: ["FurcaIR", "FurcaTestSupport"]),
         .testTarget(name: "UForkELFTests", dependencies: ["UForkELF"]),
-        .testTarget(name: "FurcaDriverTests", dependencies: ["FurcaDriver"]),
+        .testTarget(name: "FurcaDriverTests", dependencies: ["FurcaDriver", "FurcaTestSupport"]),
     ],
     swiftLanguageModes: [.v6]
 )

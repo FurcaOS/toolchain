@@ -1,0 +1,51 @@
+// The storage cell of uFork's proto.md as an object with a protocol. The
+// tag block starts at -1, so the selectors are the tags of proto.md:
+// cas -1, read 0, write 1.
+protocol Cell at -1 {
+    on cas(old: Any, new: Any) -> Any
+    on read() -> Any
+    on write(value: Any) -> Cell
+}
+
+export actor StorageCell(var value: Any): Cell {
+    on read() -> Any {
+        value
+    }
+
+    // Replies with the cell itself once the new value is stored.
+    on write(new_value: Any) -> Cell {
+        value = new_value
+        self
+    }
+
+    // Compare-and-swap; replies with the previous value.
+    on cas(old: Any, new: Any) -> Any {
+        let previous = value
+        if old == value {
+            value = new
+        }
+        previous
+    }
+}
+
+// The read authority of a cell. A projection keeps the tag of `read`.
+protocol CellReader = Cell { read }
+
+// A facet that forwards read requests only, so a client can get read
+// authority without write authority. It answers tag 0, like a cell.
+export actor ReadFacet(cell: Cell): CellReader {
+    on read() -> Any {
+        await cell.read()
+    }
+}
+
+// The same facet for raw messages: it passes a read request on as it
+// is, customer and all, without an `await`. The pattern relies on the
+// layout tag,customer,nil of a selector message (§4.5); $Cell.read
+// matches the tag of read. Its type is its own protocol, which has no
+// selectors, so typed clients use `ReadFacet`.
+export actor RawReadFacet(cell: Cell) {
+    on ($Cell.read, _) as request {
+        send request to cell
+    }
+}

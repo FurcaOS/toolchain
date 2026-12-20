@@ -1,0 +1,127 @@
+// A protocol with an interrupt-style event, implemented by a device driver.
+protocol Ticker {
+    on set_period(ticks: Fixnum)
+    on close()
+    event tick(count: Fixnum)
+}
+
+protocol Led {
+    on set(lit: Bool)
+}
+
+// A driver that makes the timer device an event source. The device
+// answers each request `delay,target,message` once (timer_dev.md), so
+// the driver asks again after every tick, with one request pending.
+export actor TimerTicker(timer: Actor): Ticker {
+    var period = 0
+    var count = 0
+    var armed = false
+
+    on set_period(ticks: Fixnum) {
+        period = ticks
+        if !armed && ticks > 0 {
+            armed = true
+            send (ticks, self, #wake) to timer
+        }
+    }
+
+    // `emit` sends the event to every subscriber.
+    on #wake {
+        count += 1
+        emit tick(count)
+        armed = period > 0
+        if armed {
+            send (period, self, #wake) to timer
+        }
+    }
+
+    // Ends every subscription for good: each subscriber receives `ended`,
+    // and later listen requests are refused with the same reason.
+    on close() {
+        period = 0
+        emit ended(#closed)
+    }
+}
+
+// Counts the events that an actor has handled.
+mixin Counting {
+    var handled = 0
+
+    on handled_count() -> Fixnum {
+        handled
+    }
+}
+
+// Toggles an LED on every tick. Creating a Blinker subscribes it to `timer`.
+export actor Blinker(timer: Ticker, led: Led) with Counting {
+    var lit = false
+
+    on timer.tick(count: Fixnum) {
+        lit = !lit
+        handled += 1
+        send led.set(lit)
+    }
+
+    // Without ticks, the LED stays lit, which shows the fault: the
+    // ticker refused the subscription or ended it.
+    on timer.refused(reason: Any) {
+        send led.set(true)
+    }
+
+    on timer.ended(reason: Any) {
+        send led.set(true)
+    }
+}
+
+// Two modes of a blinker that can be paused. PausedBlinker conforms to
+// the actor RunningBlinker, so it answers the tags of RunningBlinker's
+// handlers and each can become the other (§4.5). Becoming PausedBlinker
+// ends the subscription to `timer.tick`; becoming RunningBlinker renews it.
+export actor RunningBlinker(timer: Ticker, led: Led) {
+    var lit = false
+
+    on timer.tick(count: Fixnum) {
+        lit = !lit
+        send led.set(lit)
+    }
+
+    on pause() {
+        become PausedBlinker(timer, led)
+    }
+
+    on resume() {}
+}
+
+export actor PausedBlinker(timer: Ticker, led: Led): RunningBlinker {
+    on pause() {}
+
+    on resume() {
+        become RunningBlinker(timer, led)
+    }
+}
+
+// A facet that can pause and resume a blinker in either mode, and
+// nothing else. Its type is a projection of the actor RunningBlinker.
+protocol BlinkerControls = RunningBlinker { pause, resume }
+
+export actor ControlFacet(blinker: RunningBlinker): BlinkerControls {
+    on pause() {
+        send blinker.pause()
+    }
+
+    on resume() {
+        send blinker.resume()
+    }
+}
+
+record Row(name: String, price: Fixnum)
+
+// A requestor: replies #t,price, or #t,0 when the lookup in `table` fails.
+export actor PriceLookup(table: Requestor<Symbol, Row>): Requestor<Symbol, Fixnum> {
+    on request(item: Symbol) -> Fixnum {
+        let row = await table(item) else err {
+            return 0
+        }
+        row.price
+    }
+}

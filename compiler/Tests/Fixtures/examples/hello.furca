@@ -1,0 +1,6 @@
+import { debug_key: Fixnum } from "https://ufork.org/lib/dev.asm"
+
+boot(caps) {
+    let debug is Actor = caps[debug_key]
+    send #hello to debug
+}

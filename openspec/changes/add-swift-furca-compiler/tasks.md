@@ -6,9 +6,9 @@
 
 ## 2. CI and fixtures
 
-- [ ] 2.1 Add a CI workflow that runs `swift build` and `swift test` on macOS and Linux
-- [ ] 2.2 Add `compiler/Tests/Fixtures/` with the examples of grammar §8.1 to §8.8 and object format §10.1 as `.furca` files
-- [ ] 2.3 Add a test helper that loads a fixture by name, and a test that loads all of them
+- [x] 2.1 Add a CI workflow that runs `swift build` and `swift test` on macOS and Linux
+- [x] 2.2 Add `compiler/Tests/Fixtures/` with the examples of grammar §8.1 to §8.8 and object format §10.1 as `.furca` files
+- [x] 2.3 Add a test helper that loads a fixture by name, and a test that loads all of them
 
 ## 3. Source text
 

@@ -1,0 +1,23 @@
+// package.furca
+import { BuildEnv, Dependency, Feature, Metadata, Package, Product, Profile } from std.build
+import { clock_key: Fixnum, debug_key: Fixnum, timer_key: Fixnum } from "https://ufork.org/lib/dev.asm"
+
+const drivers = Dependency("drivers", "https://example.org/furca/drivers", "v0.4.1")
+const tracer = Dependency("trace", "https://example.org/furca/trace", "v1.0.0")
+
+export fn package(env: BuildEnv) -> Package {
+    // A release build does without the debug device.
+    let devices = match env.profile {
+        Profile.Debug => [clock_key, timer_key, debug_key],
+        Profile.Release => [clock_key, timer_key],
+    }
+    Package(
+        name: "blinker",
+        version: "v1.2.0",
+        dependencies: [drivers],
+        products: [Product.Program("blinker", "blinker.main")],
+        features: [Feature(#trace, [tracer])],
+        devices: devices,
+        metadata: Metadata(description: "Blinks an LED on every tick", license: "MIT"),
+    )
+}

@@ -1,0 +1,38 @@
+// A counter that refuses to go past its limit.
+export actor Counter(var count: Fixnum = 0, limit: Fixnum = 100) {
+    on increment(by: Fixnum) if count + by <= limit {
+        count += by
+    }
+
+    on increment(by: Fixnum) {
+        abort #limit_exceeded
+    }
+
+    on get() -> Fixnum {
+        count
+    }
+}
+
+// Forwards the first message to `rcvr` and ignores all later ones,
+// like `once_beh` in uFork's tutorial.
+export fn once(rcvr: Actor) -> Behavior = actor {
+    on msg {
+        send msg to rcvr
+        become actor {
+            on _ {}
+        }
+    }
+}
+
+// A job starts when it receives the selector message start.
+protocol Job {
+    on start()
+}
+
+// Starts a job under its own sponsor, which limits the memory, events
+// and cycles the job can use.
+export actor Supervisor(budget: Sponsor) {
+    on run(job: Job) {
+        send job.start() via budget
+    }
+}

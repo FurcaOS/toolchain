@@ -1,0 +1,54 @@
+// The types of a manifest, from the build library `std.build`. Text is a
+// `String`, a list of code points. Features are symbols, which `==`
+// compares across modules (§7).
+export record Package(
+    name: String,
+    version: String,
+    dependencies: [Dependency] = [],
+    products: [Product] = [],
+    features: [Feature] = [],
+    devices: [Fixnum] = [],
+    metadata: Metadata = Metadata(),
+)
+
+// The name that package paths use (§4.1), and a URL and a version tag,
+// as in Go modules.
+export record Dependency(name: String, url: String, version: String)
+
+// A library offers modules to other packages; a program is a module
+// with a `boot` declaration.
+export enum Product {
+    case Library(name: String, modules: [String])
+    case Program(name: String, module: String)
+}
+
+// An optional part of the package that the user switches on, with the
+// dependencies it adds. `BuildEnv.features` lists the chosen ones.
+export record Feature(name: Symbol, dependencies: [Dependency] = [])
+
+export record Metadata(
+    description: String = "",
+    authors: [String] = [],
+    license: String = "",
+    repository: String = "",
+)
+
+export record BuildEnv(target: Target, profile: Profile, features: [Symbol], host: Host)
+
+// The virtual machine that the image is for, and its memory in quads.
+export record Target(vm: Vm, memory: Fixnum)
+
+// `Os` is the virtual machine of an operating system that loads programs
+// and libraries as shared objects (object format, addendum A).
+export enum Vm {
+    case Js, Rust, Fpga, Os
+}
+
+// Debug builds keep the information that the debugger shows.
+export enum Profile {
+    case Debug, Release
+}
+
+// Facts about the machine that builds. A manifest that reads them can
+// give different packages on different machines.
+export record Host(os: String, variables: [(String, String)], date: String)

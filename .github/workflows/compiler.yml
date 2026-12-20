@@ -1,0 +1,48 @@
+# Builds and tests the Furca compiler (compiler/) on macOS and Linux.
+# Forgejo and Gitea Actions read this directory too.
+name: compiler
+
+on:
+  push:
+    paths:
+      - "compiler/**"
+      - ".github/workflows/compiler.yml"
+  pull_request:
+    paths:
+      - "compiler/**"
+      - ".github/workflows/compiler.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: compiler-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: compiler
+
+jobs:
+  linux:
+    name: Linux (Swift ${{ matrix.swift }})
+    runs-on: ubuntu-latest
+    container: swift:${{ matrix.swift }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # 6.0 is the tools version of Package.swift; latest catches new
+        # warnings and errors early.
+        swift: ["6.0", "latest"]
+    steps:
+      - uses: actions/checkout@v5
+      - run: swift --version
+      - run: swift build --build-tests
+      - run: swift test --skip-build
+
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: swift --version
+      - run: swift build --build-tests
+      - run: swift test --skip-build

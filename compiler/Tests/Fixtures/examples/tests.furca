@@ -1,0 +1,12 @@
+import { debug_key: Fixnum } from "https://ufork.org/lib/dev.asm"
+import { Fib } from examples.fib
+
+test "fib(10) is 55" {
+    let fib = create Fib()
+    let n = await fib(10)
+    assert n == 55
+}
+
+test debug_device_present(caps) {
+    assert caps[debug_key] is Actor
+}
