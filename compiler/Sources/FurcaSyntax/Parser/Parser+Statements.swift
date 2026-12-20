@@ -41,7 +41,7 @@ extension Parser {
             kind = .let(pattern, type: type, value: parseInitializer())
         case .keyword(.var):
             advance()
-            guard let name = parseLowerId("the name of the variable") else { return failed(start, id) }
+            guard let name = parseIdentifier("the name of the variable") else { return failed(start, id) }
             let type = eat(.colon) != nil ? parseType() : nil
             expect(.op(.assign), "'=' and the initial value")
             kind = .var(name, type: type, value: parseInitializer())

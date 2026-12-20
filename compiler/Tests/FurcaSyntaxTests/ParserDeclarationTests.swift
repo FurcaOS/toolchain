@@ -130,14 +130,14 @@ struct ParserDeclarationTests {
 
     @Test("Malformed declarations", arguments: [
         ("fn f(", "expected ',' or ')', found end of file"),
-        ("fn F() = 1", "expected the name of the function, found name 'F'"),
+        ("fn 1() = 1", "expected the name of the function, found integer literal"),
         ("fn f 1", "expected '(' and the parameters of the function, found integer literal"),
         ("fn f() 1", "expected '{' or '=' and the body of the function, found integer literal"),
-        ("record point", "expected the name of the record, found name 'point'"),
+        ("record 1", "expected the name of the record, found integer literal"),
         ("record P { const x = 1 }", "expected a method; a record body holds only functions, found keyword 'const'"),
         ("enum E X", "expected '{' and the cases of the enum, found name 'X'"),
         ("enum E { X }", "a case starts with 'case', as in 'case X'"),
-        ("enum E { case x }", "expected the name of a case, found name 'x'"),
+        ("enum E { case 1 }", "expected the name of a case, found integer literal"),
     ])
     func malformed(text: String, message: String) {
         #expect(parse(text).errors.first == message)

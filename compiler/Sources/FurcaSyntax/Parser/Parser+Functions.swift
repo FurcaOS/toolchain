@@ -26,7 +26,7 @@ extension Parser {
             }
             binding = advance().kind == .keyword(.var) ? .var : .let
         }
-        guard let name = parseLowerId("a parameter name") else { return nil }
+        guard let name = parseIdentifier("a parameter name") else { return nil }
         let type = eat(.colon) != nil ? parseType() : nil
         let defaultValue = eat(.op(.assign)) != nil ? parseExpression() : nil
         return Param(id: id, range: range(from: start), binding: binding, name: name, type: type,
@@ -43,7 +43,7 @@ extension Parser {
         let start = start
         let id = makeID()
         advance()  // 'fn'
-        guard let name = parseLowerId("the name of the function") else { return nil }
+        guard let name = parseIdentifier("the name of the function") else { return nil }
         let typeParams = parseTypeParamsIfPresent()
         guard expect(.punct(.leftParen), "'(' and the parameters of the function") != nil else { return nil }
         let params = parseParamList()
@@ -110,7 +110,7 @@ extension Parser {
     /// with `RecordBody ::= '{' ( FnDecl | ';' )* '}'`.
     mutating func parseRecord() -> RecordDecl? {
         advance()  // 'record'
-        guard let name = parseUpperId("the name of the record") else { return nil }
+        guard let name = parseIdentifier("the name of the record") else { return nil }
         let typeParams = parseTypeParamsIfPresent()
         guard let fields = parseFieldListIfPresent() else { return nil }
         let conformances = parseConformancesIfPresent()
@@ -132,7 +132,7 @@ extension Parser {
     /// with `EnumMember ::= 'case' EnumCase ( ',' EnumCase )* | FnDecl`.
     mutating func parseEnum() -> EnumDecl? {
         advance()  // 'enum'
-        guard let name = parseUpperId("the name of the enum") else { return nil }
+        guard let name = parseIdentifier("the name of the enum") else { return nil }
         let typeParams = parseTypeParamsIfPresent()
         let conformances = parseConformancesIfPresent()
         enum Member { case cases([EnumCase]), method(FnDecl) }
@@ -150,7 +150,7 @@ extension Parser {
             repeat {
                 let start = parser.start
                 let id = parser.makeID()
-                guard let caseName = parser.parseUpperId("the name of a case") else { return nil }
+                guard let caseName = parser.parseIdentifier("the name of a case") else { return nil }
                 guard let fields = parser.parseFieldListIfPresent() else { return nil }
                 cases.append(EnumCase(id: id, range: parser.range(from: start), name: caseName, fields: fields))
             } while parser.eat(.comma) != nil

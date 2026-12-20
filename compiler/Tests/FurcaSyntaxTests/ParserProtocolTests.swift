@@ -99,10 +99,10 @@ struct ParserProtocolTests {
     }
 
     @Test("Malformed protocols", arguments: [
-        ("protocol p { }", "expected the name of the protocol, found name 'p'"),
+        ("protocol 1 { }", "expected the name of the protocol, found integer literal"),
         ("protocol P at x { }", "expected the first tag of the protocol, an integer, found name 'x'"),
         ("protocol P { const x = 1 }", "expected 'on', 'fn' or 'event', found keyword 'const'"),
-        ("protocol P { on Read() }", "expected the name of the handler, found name 'Read'"),
+        ("protocol P { on 1() }", "expected the name of the handler, found integer literal"),
         ("protocol P { event tick }", "expected '(' and the parameters of the event, found '}'"),
         ("protocol P = Q { }", "expected the name of a member, found '}'"),
         ("protocol P = Q read", "expected '{' and the members of the projection, found name 'read'"),

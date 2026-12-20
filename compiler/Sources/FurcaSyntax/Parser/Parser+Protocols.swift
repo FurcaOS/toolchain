@@ -4,7 +4,7 @@ extension Parser {
     /// or the projection `'protocol' UpperId TypeParams? '=' NamedType Projection`.
     mutating func parseProtocol() -> Decl.Kind? {
         advance()  // 'protocol'
-        guard let name = parseUpperId("the name of the protocol") else { return nil }
+        guard let name = parseIdentifier("the name of the protocol") else { return nil }
         let typeParams = parseTypeParamsIfPresent()
         if eat(.op(.assign)) != nil {
             return parseProjection(name: name, typeParams: typeParams).map(Decl.Kind.projection)
@@ -68,7 +68,7 @@ extension Parser {
             let start = start
             let id = makeID()
             advance()  // 'event'
-            guard let name = parseLowerId("the name of the event") else { return nil }
+            guard let name = parseIdentifier("the name of the event") else { return nil }
             guard expect(.punct(.leftParen), "'(' and the parameters of the event") != nil else { return nil }
             let params = parseParamList()
             guard expect(.punct(.rightParen), "',' or ')'") != nil else { return nil }
@@ -81,7 +81,7 @@ extension Parser {
 
     /// `LowerId '(' ParamList? ')' ReturnType?` after `on`.
     mutating func parseHandlerSignature() -> Handler.Head? {
-        guard let name = parseLowerId("the name of the handler") else { return nil }
+        guard let name = parseIdentifier("the name of the handler") else { return nil }
         guard expect(.punct(.leftParen), "'(' and the parameters of the handler") != nil else { return nil }
         let params = parseParamList()
         guard expect(.punct(.rightParen), "',' or ')'") != nil else { return nil }

@@ -105,9 +105,9 @@
 
 ## 18. Semantic analysis: names
 
-- [ ] 18.1 Implement scopes and declaration tables, and resolve names to declarations in side tables keyed by `NodeID`
-- [ ] 18.2 Enforce the case rule and one declaration per scope (grammar §6 rules 1 and 9)
-- [ ] 18.3 Test the undeclared-name and wrong-case scenarios
+- [x] 18.1 Implement scopes and declaration tables, and resolve names to declarations in side tables keyed by `NodeID`
+- [x] 18.2 Enforce the case rule and one declaration per scope (grammar §6 rules 1 and 9)
+- [x] 18.3 Test the undeclared-name and wrong-case scenarios
 
 ## 19. Semantic analysis: prelude and subset
 

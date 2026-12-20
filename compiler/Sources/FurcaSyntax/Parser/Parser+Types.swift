@@ -102,7 +102,7 @@ extension Parser {
         repeat {
             let start = start
             let id = makeID()
-            guard let name = parseUpperId("a type parameter") else { break }
+            guard let name = parseIdentifier("a type parameter") else { break }
             var bounds: [NamedType] = []
             if eat(.colon) != nil {
                 repeat {

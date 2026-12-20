@@ -21,9 +21,12 @@ public struct Parser {
         self.tokens = SemicolonInsertion.apply(Lexer.tokenize(file, diagnostics: &self.diagnostics))
     }
 
-    /// Parses a source file as a module (grammar §4.1).
-    public static func parse(_ file: SourceFile, diagnostics: inout DiagnosticEngine) -> Module {
+    /// Parses a source file as a module (grammar §4.1). Its node IDs start
+    /// at `nodeIDBase`.
+    public static func parse(_ file: SourceFile, nodeIDBase: UInt32 = 0,
+                             diagnostics: inout DiagnosticEngine) -> Module {
         var parser = Parser(file: file, diagnostics: diagnostics)
+        parser.ids = NodeIDGenerator(base: nodeIDBase)
         let module = parser.parseModule()
         diagnostics = parser.diagnostics
         return module
@@ -132,7 +135,9 @@ public struct Parser {
         }
     }
 
-    /// `Identifier`: a `LowerId`, `UpperId` or `QuotedId`.
+    /// `Identifier`: a `LowerId`, `UpperId` or `QuotedId`. Declarations
+    /// take their names with it, so that semantic analysis can report a
+    /// name of the wrong case (grammar §6 rule 1) and the parse goes on.
     mutating func parseIdentifier(_ what: String = "a name") -> Ident? {
         guard atIdentifier else {
             errorExpected(what)

@@ -1,6 +1,6 @@
 import Testing
 @testable import FurcaSema
 
-@Test func moduleIsLinked() {
-    #expect(FurcaSema.moduleName == "FurcaSema")
+@Test func preludeHasThePredefinedTypes() {
+    #expect(BuiltinType.allCases.count == 16)
 }

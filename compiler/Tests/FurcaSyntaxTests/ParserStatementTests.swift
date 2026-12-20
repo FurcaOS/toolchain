@@ -144,7 +144,7 @@ struct ParserStatementTests {
         ("a.b = 1", "only a variable is assigned, as in 'x = …'; fields of other values never change"),
         ("1 + await g()", "'await' begins a 'let', 'var' or expression statement, and nothing else"),
         ("let x 1", "expected '=' and the value, found integer literal"),
-        ("var X = 1", "expected the name of the variable, found name 'X'"),
+        ("var 1 = 1", "expected the name of the variable, found integer literal"),
         ("emit 1", "expected the name of an event, found integer literal"),
         ("emit tick", "expected '(' and the arguments of the event, found '}'"),
         ("for x of xs { }", "expected 'in' and the sequence, found name 'of'"),

@@ -1,0 +1,49 @@
+import FurcaSyntax
+
+/// The result of semantic analysis: side tables keyed by `NodeID`
+/// (design: "Syntax tree and side tables"). The syntax tree itself is not
+/// changed.
+public struct SemanticModel: Sendable {
+    public internal(set) var symbols: [Symbol] = []
+    /// The symbol that a declaration node declares, such as a `Decl`, a
+    /// `Param`, a `FnDecl` or a binding `Pattern`.
+    public internal(set) var declared: [NodeID: SymbolID] = [:]
+    /// The symbols that a name refers to: an `Expr.name`, a `NamedType` or
+    /// an assignment. Several symbols are an overload set.
+    public internal(set) var references: [NodeID: [SymbolID]] = [:]
+    /// The local names that a lambda, behavior expression or local
+    /// function copies from enclosing scopes, in order of first use.
+    public internal(set) var captures: [NodeID: [SymbolID]] = [:]
+    /// The members of records, enums, protocols, actors and mixins, by name.
+    public internal(set) var members: [SymbolID: [String: [SymbolID]]] = [:]
+    /// The members in declaration order.
+    public internal(set) var memberOrder: [SymbolID: [SymbolID]] = [:]
+    /// The symbols of the prelude, by name.
+    public internal(set) var prelude: [String: SymbolID] = [:]
+    /// The top-level symbols of the compiled module, by name.
+    public internal(set) var topLevel: [String: [SymbolID]] = [:]
+
+    public init() {}
+
+    public subscript(id: SymbolID) -> Symbol { symbols[id.index] }
+
+    public func members(of owner: SymbolID, named name: String) -> [SymbolID] {
+        members[owner]?[name] ?? []
+    }
+
+    mutating func add(name: String, kind: SymbolKind, range: SourceRange?, decl: SymbolDecl?,
+                      parent: SymbolID? = nil, isMutable: Bool = false, origin: String? = nil) -> SymbolID {
+        let id = SymbolID(symbols.count)
+        symbols.append(Symbol(id: id, name: name, kind: kind, range: range, decl: decl, parent: parent,
+                              isMutable: isMutable, isExported: false, origin: origin))
+        if let parent {
+            members[parent, default: [:]][name, default: []].append(id)
+            memberOrder[parent, default: []].append(id)
+        }
+        return id
+    }
+
+    mutating func setExported(_ id: SymbolID) {
+        symbols[id.index].isExported = true
+    }
+}

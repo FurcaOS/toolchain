@@ -204,7 +204,7 @@ struct ParserCompoundTests {
         ("a.", "expected a member name after '.', found end of file"),
         ("a[1", "expected ']', found end of line"),
         ("fn x", "expected '(' and the parameters of the lambda, found name 'x'"),
-        ("fn (X) => 1", "expected a parameter name, found name 'X'"),
+        ("fn (1) => 1", "expected a parameter name, found integer literal"),
         ("fn (x) x", "expected '=>' or '{' and the body of the lambda, found name 'x'"),
         ("if a b", "expected '{' and the block of the 'if', found name 'b'"),
         ("if let x { x }", "expected '=' and the value to match, found '{'"),

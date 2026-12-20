@@ -189,7 +189,7 @@ extension Parser {
     /// `'type' UpperId TypeParams? '=' Type`
     mutating func parseTypeAlias() -> TypeAliasDecl? {
         advance()  // 'type'
-        guard let name = parseUpperId("the name of the type") else { return nil }
+        guard let name = parseIdentifier("the name of the type") else { return nil }
         let typeParams = parseTypeParamsIfPresent()
         guard expect(.op(.assign), "'=' and a type") != nil else { return nil }
         return TypeAliasDecl(name: name, typeParams: typeParams, type: parseType())

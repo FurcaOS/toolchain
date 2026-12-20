@@ -123,7 +123,7 @@ struct ParserModuleTests {
         ("const x 1", "expected '=' and the value of the constant, found integer literal"),
         ("const x =", "expected an expression, found end of file"),
         ("const 1 = 2", "expected the name of the constant, found integer literal"),
-        ("type pair = X", "expected the name of the type, found name 'pair'"),
+        ("type 1 = X", "expected the name of the type, found integer literal"),
         ("type A = List<B\n", "expected '>', found end of line"),
         ("type A = std.", "expected a type name after '.', found end of file"),
         ("42", "expected a declaration, found integer literal"),
@@ -144,8 +144,8 @@ struct ParserModuleTests {
     @Test func recoveryAtNextDeclaration() {
         // A broken declaration is skipped up to its closing brace, and the
         // constant after it parses.
-        let (dump, errors) = parse("fn F() { g(1); h() }\nconst a = 1\n")
-        #expect(errors == ["expected the name of the function, found name 'F'"])
+        let (dump, errors) = parse("fn 1() { g(1); h() }\nconst a = 1\n")
+        #expect(errors == ["expected the name of the function, found integer literal"])
         #expect(dump.contains("Decl.const"))
         let (dump2, errors2) = parse("const x 1\nconst y = 2\n")
         #expect(errors2.count == 1)

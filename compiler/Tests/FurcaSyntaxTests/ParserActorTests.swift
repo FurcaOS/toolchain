@@ -131,16 +131,16 @@ struct ParserActorTests {
     }
 
     @Test("Malformed actors and handlers", arguments: [
-        ("actor a { }", "expected the name of the actor, found name 'a'"),
+        ("actor 1 { }", "expected the name of the actor, found integer literal"),
         ("actor A", "expected '{' and the body of the actor, found end of line"),
         ("actor A { on timer.tick { } }", "an event handler lists the parameters of the event, as in 'on timer.tick(…)'"),
         ("actor A { const x = 1 }", "expected 'on', 'fn', 'let' or 'var', found keyword 'const'"),
         ("actor A { on f() }", "expected '{' and the body of the handler, found '}'"),
         ("actor A { var x }", "expected '=' and the initial value of the field, found '}'"),
-        ("actor A { let X = 1 }", "expected the name of the field, found name 'X'"),
+        ("actor A { let 1 = 1 }", "expected the name of the field, found integer literal"),
         ("actor A { on t.tick(x { } }", "expected ',' or ')', found '{'"),
         ("fn f(var x) = x", "only the state parameters of an actor are marked 'var' or 'let'"),
-        ("mixin m { }", "expected the name of the mixin, found name 'm'"),
+        ("mixin 1 { }", "expected the name of the mixin, found integer literal"),
     ])
     func malformed(text: String, message: String) {
         #expect(parse(text).errors.first == message)

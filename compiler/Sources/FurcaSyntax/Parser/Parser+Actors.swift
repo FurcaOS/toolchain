@@ -3,7 +3,7 @@ extension Parser {
     /// `'actor' UpperId TypeParams? StateParams? Conformance? MixinUse? ActorBody`
     mutating func parseActor() -> ActorDecl? {
         advance()  // 'actor'
-        guard let name = parseUpperId("the name of the actor") else { return nil }
+        guard let name = parseIdentifier("the name of the actor") else { return nil }
         let typeParams = parseTypeParamsIfPresent()
         var stateParams: [Param]? = nil
         if eat(.leftParen) != nil {
@@ -26,7 +26,7 @@ extension Parser {
     /// `'mixin' UpperId TypeParams? Conformance? ActorBody`
     mutating func parseMixin() -> MixinDecl? {
         advance()  // 'mixin'
-        guard let name = parseUpperId("the name of the mixin") else { return nil }
+        guard let name = parseIdentifier("the name of the mixin") else { return nil }
         let typeParams = parseTypeParamsIfPresent()
         if at(.leftParen) {
             error("a mixin has no state parameters; declare fields with 'let' or 'var'", at: current.range)
@@ -59,7 +59,7 @@ extension Parser {
         let start = start
         let id = makeID()
         let isVar = advance().kind == .keyword(.var)
-        guard let name = parseLowerId("the name of the field") else { return nil }
+        guard let name = parseIdentifier("the name of the field") else { return nil }
         let type = eat(.colon) != nil ? parseType() : nil
         guard expect(.op(.assign), "'=' and the initial value of the field") != nil else { return nil }
         let value = parseExpression()

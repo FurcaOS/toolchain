@@ -15,9 +15,14 @@ public struct NodeID: Hashable, Sendable, Comparable, CustomStringConvertible {
 
 /// Hands out the `NodeID`s of one parse, in order.
 public struct NodeIDGenerator: Sendable {
-    private var next: UInt32 = 0
+    private var next: UInt32
 
-    public init() {}
+    /// `base` is the first ID. Modules that are analyzed together, such as
+    /// a module and the interfaces it imports, use different bases, so
+    /// that the side tables of semantic analysis can hold all of them.
+    public init(base: UInt32 = 0) {
+        next = base
+    }
 
     public mutating func make() -> NodeID {
         defer { next += 1 }
