@@ -30,9 +30,9 @@
 
 ## 6. Shifts and rotations
 
-- [ ] 6.1 Implement `lsl`, `lsr`, `asr`, `rol` and `ror` on 63 bits with direct computation for any count
-- [ ] 6.2 Port `core.rs`'s per-bit `bitsr` as a test oracle and compare all five for counts 0 to 130 on edge values
-- [ ] 6.3 Test the counts 63 and 2^40, and `ror` of +1 by 1
+- [x] 6.1 Implement `lsl`, `lsr`, `asr`, `rol` and `ror` on 63 bits with direct computation for any count
+- [x] 6.2 Port `core.rs`'s per-bit `bitsr` as a test oracle and compare all five for counts 0 to 130 on edge values
+- [x] 6.3 Test the counts 63 and 2^40, and `ror` of +1 by 1
 
 ## 7. ELF: byte reader and errors
 
