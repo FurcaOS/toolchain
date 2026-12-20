@@ -95,7 +95,7 @@ struct ResolverTests {
 
     @Test("Closures record the local names they copy (rule 7)")
     func captures() {
-        let (model, errors) = analyze("fn f(x: Fixnum, y: Fixnum) {\n let g = fn (z) => x + z\n let b = actor { on _ { y } }\n}")
+        let (model, errors) = analyze("fn f(x: Fixnum, y: Fixnum) {\n let g = fn (z: Fixnum) => x + z\n let b = actor { on _ { y } }\n}")
         #expect(errors == ["behavior expressions are not supported yet"])
         let captured = model.captures.values.filter { !$0.isEmpty }.map { $0.map { model[$0].name } }.sorted { $0[0] < $1[0] }
         #expect(captured == [["x"], ["y"]])

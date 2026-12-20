@@ -114,7 +114,7 @@ struct TypeSystemTests {
         #expect(types.describe(.dict(.symbol, .function([.fixnum], .bool))) == "[Symbol: fn(Fixnum) -> Bool]")
         let text = "record Shape(x: Fixnum)\ntype Pairs<K> = [(K, Fixnum)]\ntype A = Pairs<Bool>\ntype B = Char\ntype C = List<Fixnum, Bool>\ntype D = Behavior\ntype E = (fn() -> Shape)?"
         let (model, errors) = analyze(text)
-        #expect(errors == [])
+        #expect(errors == ["'List' takes 1 type argument, not 2"])
         let types = TypeSystem(model: model, file: SourceFile(name: "t.furca", text: text))
         func alias(_ name: String) -> (FType, [String]) {
             guard case .decl(let decl) = model[model.topLevel[name]![0]].decl,

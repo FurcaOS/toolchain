@@ -10,7 +10,9 @@ struct SubsetTests {
         #expect(names == ["Any", "Bool", "Fixnum", "Char", "String", "Symbol", "Pair", "List", "Dict",
                           "Actor", "Behavior", "Requestor", "Service", "Sponsor", "Type", "Undef"])
         let (model, errors) = analyze(names.map { "type T\($0) = \($0)" }.joined(separator: "\n"))
-        #expect(errors == [])
+        // Generic built-ins written without their arguments are resolved
+        // but rejected by the type checker.
+        #expect(errors.filter { !$0.contains("type argument") } == [])
         for name in names {
             guard let id = model.prelude[name] else {
                 Issue.record("no prelude symbol for \(name)")
@@ -81,6 +83,7 @@ struct SubsetTests {
             export actor Counter(var count: Fixnum): Cell {
                 var step = 1
                 on read() -> Any { count }
+                on reset() { become Counter(0) }
                 on (cust is Actor, n is Fixnum) { send n to cust }
             }
             fn apply(f: fn(Fixnum) -> Fixnum, x: Fixnum) -> Fixnum = f(x)
@@ -88,7 +91,6 @@ struct SubsetTests {
                 let c = create Counter(0)
                 for i in [1, 2] { if i == 2 { break } }
                 while false { }
-                become Counter(1)
             }
             test "math" { assert apply(fn (x) => x, 1) == 1 }
             """

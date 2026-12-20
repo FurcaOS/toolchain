@@ -123,9 +123,9 @@
 
 ## 21. Type checking: expressions
 
-- [ ] 21.1 Check literals, names, operators on `Fixnum` and `Bool`, `==`, `!=` and `is`
-- [ ] 21.2 Check calls of non-generic functions with positional and named arguments, collections, indexing and member access
-- [ ] 21.3 Test, including the use-of-`Any` scenario
+- [x] 21.1 Check literals, names, operators on `Fixnum` and `Bool`, `==`, `!=` and `is`
+- [x] 21.2 Check calls of non-generic functions with positional and named arguments, collections, indexing and member access
+- [x] 21.3 Test, including the use-of-`Any` scenario
 
 ## 22. Type checking: statements
 

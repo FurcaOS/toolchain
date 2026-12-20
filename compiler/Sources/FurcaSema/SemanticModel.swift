@@ -23,6 +23,26 @@ public struct SemanticModel: Sendable {
     /// The top-level symbols of the compiled module, by name.
     public internal(set) var topLevel: [String: [SymbolID]] = [:]
 
+    // MARK: Tables of the type checker
+
+    /// The type of every expression and pattern.
+    public internal(set) var types: [NodeID: FType] = [:]
+    /// The types of variables, parameters, fields and functions.
+    public internal(set) var symbolTypes: [SymbolID: FType] = [:]
+    /// The declaration that a name, member access, call or constructor
+    /// pattern denotes after overloads and members are resolved: a
+    /// function, field, method, handler, record, enum case or tag.
+    public internal(set) var targets: [NodeID: SymbolID] = [:]
+    /// For each call, the argument that gives each parameter, by position;
+    /// `nil` where the default value is used.
+    public internal(set) var argumentOrder: [NodeID: [Int?]] = [:]
+    /// The type arguments that a call of a generic function infers.
+    public internal(set) var typeArguments: [NodeID: [FType]] = [:]
+    /// Selector messages `target.name(args)` (grammar §4.5).
+    public internal(set) var selectorMessages: Set<NodeID> = []
+    /// The values of constants, by declaration symbol (group 27).
+    public internal(set) var constantValues: [SymbolID: ConstValue] = [:]
+
     public init() {}
 
     public subscript(id: SymbolID) -> Symbol { symbols[id.index] }
