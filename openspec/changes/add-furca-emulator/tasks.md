@@ -18,9 +18,9 @@
 
 ## 4. Words
 
-- [ ] 4.1 Implement `Word` and `Quad` in `include/ufork/word.hpp` with the encodings of fixnums, ROM pointers, RAM pointers and capabilities, and type predicates
-- [ ] 4.2 Define the reserved ROM constants (`#?` to `FREE_T`) and the error codes `E_OK` to `E_ABORT` of `lib.rs`
-- [ ] 4.3 Test the encodings, including −1, −2^62, 2^62 − 1, the capability of offset 6, and the never-made patterns
+- [x] 4.1 Implement `Word` and `Quad` in `include/ufork/word.hpp` with the encodings of fixnums, ROM pointers, RAM pointers and capabilities, and type predicates
+- [x] 4.2 Define the reserved ROM constants (`#?` to `FREE_T`) and the error codes `E_OK` to `E_ABORT` of `lib.rs`
+- [x] 4.3 Test the encodings, including −1, −2^62, 2^62 − 1, the capability of offset 6, and the never-made patterns
 
 ## 5. Fixnum arithmetic
 

@@ -18,7 +18,7 @@ function(furca_emu_test name)
     catch_discover_tests(${name} DISCOVERY_MODE PRE_TEST)
 endfunction()
 
-furca_emu_test(word_tests    LIBS ufork_word    SOURCES word/smoke_test.cpp)
+furca_emu_test(word_tests    LIBS ufork_word    SOURCES word/word_test.cpp)
 furca_emu_test(elf_tests     LIBS ufork_elf     SOURCES elf/smoke_test.cpp)
 furca_emu_test(core_tests    LIBS ufork_core    SOURCES core/smoke_test.cpp)
 furca_emu_test(loader_tests  LIBS ufork_loader  SOURCES loader/smoke_test.cpp)
