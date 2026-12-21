@@ -143,8 +143,8 @@
 
 ## 26. Deques
 
-- [ ] 26.1 Implement `deque new`, `empty`, `push`, `pop`, `put`, `pull` and `len`
-- [ ] 26.2 Test each, including `pop` and `pull` on an empty deque
+- [x] 26.1 Implement `deque new`, `empty`, `push`, `pop`, `put`, `pull` and `len`
+- [x] 26.2 Test each, including `pop` and `pull` on an empty deque
 
 ## 27. Messages and state
 

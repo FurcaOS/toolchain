@@ -169,6 +169,7 @@ private:
     [[nodiscard]] Result<void> quad_op(Word imm) noexcept;
     [[nodiscard]] Result<void> alu_op(Word imm) noexcept;
     [[nodiscard]] Result<void> dict_op(Word imm) noexcept;
+    [[nodiscard]] Result<void> deque_op(Word imm) noexcept;
     void record(Error e) const noexcept {
         if (fault_ == E_OK) fault_ = e;
     }

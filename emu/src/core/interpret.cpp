@@ -32,7 +32,7 @@ Result<Num> index_operand(Word imm) noexcept {
 
 // --- Lists (core.rs list_len, split_nth, extract_nth) ----------------------
 
-[[maybe_unused]] Num list_len(const Machine& m, Word list) noexcept {
+Num list_len(const Machine& m, Word list) noexcept {
     Num n = 0;
     for (Word p = list; m.typeq(PAIR_T, p); p = m.cdr(p))
         ++n;
@@ -262,6 +262,47 @@ Result<Word> dict_set(Machine& m, Word dict, Word key, Word value) noexcept {
     return dict_add(m, d, key, value);
 }
 
+// --- Deques (core.rs deque_*): a pair of a front list and a reversed back --
+
+bool deque_empty(const Machine& m, Word dq) noexcept {
+    if (!m.typeq(PAIR_T, dq)) return true;
+    return !(m.typeq(PAIR_T, m.car(dq)) || m.typeq(PAIR_T, m.cdr(dq)));
+}
+
+// Takes an item from the front (`pop`) or the back (`pull`); #? when empty.
+// When the near list is empty, the far list is moved onto it first.
+Result<std::pair<Word, Word>> deque_take(Machine& m, Word dq, bool front) noexcept {
+    if (m.typeq(PAIR_T, dq)) {
+        Word near = front ? m.car(dq) : m.cdr(dq);
+        Word far = front ? m.cdr(dq) : m.car(dq);
+        if (!m.typeq(PAIR_T, near)) {
+            for (; m.typeq(PAIR_T, far); far = m.cdr(far)) {
+                const auto p = m.cons(m.car(far), near);
+                if (!p) return std::unexpected(p.error());
+                near = *p;
+            }
+        }
+        if (m.typeq(PAIR_T, near)) {
+            const Word item = m.car(near);
+            near = m.cdr(near);
+            const auto out = front ? m.cons(near, far) : m.cons(far, near);
+            if (!out) return std::unexpected(out.error());
+            return std::pair{*out, item};
+        }
+    }
+    return std::pair{dq, UNDEF};
+}
+
+// Adds an item at the front (`push`) or the back (`put`).
+Result<Word> deque_give(Machine& m, Word dq, Word item, bool front) noexcept {
+    Word f = m.car(dq);
+    Word b = m.cdr(dq);
+    const auto p = m.cons(item, front ? f : b);
+    if (!p) return p;
+    (front ? f : b) = *p;
+    return m.cons(f, b);
+}
+
 }  // namespace
 
 // Follows a chain of resolved forward references ("promises"), at most
@@ -382,6 +423,37 @@ Result<void> Machine::dict_op(Word imm) noexcept {
     }
 }
 
+Result<void> Machine::deque_op(Word imm) noexcept {
+    if (!imm.is_fix()) return std::unexpected(E_BOUNDS);
+    switch (const auto q = static_cast<DequeOp>(imm.fix())) {
+        case DequeOp::new_:
+            return stack_push(EMPTY_DQ);
+        case DequeOp::empty:
+            return stack_push(boolean(deque_empty(*this, stack_pop())));
+        case DequeOp::push:
+        case DequeOp::put: {
+            const Word item = stack_pop();
+            const Word old = stack_pop();
+            const auto dq = deque_give(*this, old, item, q == DequeOp::push);
+            if (!dq) return std::unexpected(dq.error());
+            return stack_push(*dq);
+        }
+        case DequeOp::pop:
+        case DequeOp::pull: {
+            const auto r = deque_take(*this, stack_pop(), q == DequeOp::pop);
+            if (!r) return std::unexpected(r.error());
+            if (auto p = stack_push(r->first); !p) return p;
+            return stack_push(r->second);
+        }
+        case DequeOp::len: {
+            const Word dq = stack_pop();
+            return stack_push(fix(list_len(*this, car(dq)) + list_len(*this, cdr(dq))));
+        }
+        default:
+            return std::unexpected(E_BOUNDS);  // unknown deque op
+    }
+}
+
 // Returns the next instruction pointer.
 Result<Word> Machine::execute(const Instr& in) noexcept {
     switch (in.op) {
@@ -479,6 +551,9 @@ Result<Word> Machine::execute(const Instr& in) noexcept {
         }
         case Op::dict:
             if (auto r = dict_op(in.imm); !r) return std::unexpected(r.error());
+            return in.next;
+        case Op::deque:
+            if (auto r = deque_op(in.imm); !r) return std::unexpected(r.error());
             return in.next;
         case Op::assert_:
             if (stack_pop() != in.imm) return std::unexpected(E_ASSERT);
