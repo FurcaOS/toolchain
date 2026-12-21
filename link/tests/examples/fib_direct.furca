@@ -1,0 +1,8 @@
+// The Fibonacci service without await: the debug device is the customer.
+import { debug_key } from ufork.dev
+import { Fib } from examples.fib
+
+boot(caps) {
+    let debug is Actor = caps[debug_key]
+    send (debug, 10) to create Fib()
+}

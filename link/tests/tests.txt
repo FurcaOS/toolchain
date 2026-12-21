@@ -2,3 +2,6 @@
 # `run MODULE KEY...` with the device keys of its image.
 compile examples.hello
 run examples.hello 0
+compile examples.fib
+compile examples.fib_direct
+run examples.fib_direct 0
