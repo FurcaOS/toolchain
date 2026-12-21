@@ -122,8 +122,8 @@
 
 ## 22. Stack instructions
 
-- [ ] 22.1 Implement `pick`, `roll`, `dup` and `drop` with positive and negative operands
-- [ ] 22.2 Test them, including underflow giving `#?`
+- [x] 22.1 Implement `pick`, `roll`, `dup` and `drop` with positive and negative operands
+- [x] 22.2 Test them, including underflow giving `#?`
 
 ## 23. Pair and quad instructions
 

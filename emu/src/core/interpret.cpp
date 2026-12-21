@@ -1,5 +1,6 @@
 // The instructions (base §4.1), ported from uFork core.rs perform_op.
 #include <cstdint>
+#include <utility>
 
 #include "ufork/core/instr.hpp"
 #include "ufork/core/machine.hpp"
@@ -15,6 +16,102 @@ constexpr bool falsy(Word v) noexcept {
 
 constexpr Word boolean(bool b) noexcept {
     return b ? TRUE : FALSE;
+}
+
+using Num = std::int64_t;
+
+// An index operand: a fixnum from −32 to 31 (core.rs).
+Result<Num> index_operand(Word imm) noexcept {
+    if (!imm.is_fix()) return std::unexpected(E_NOT_FIX);
+    const Num n = imm.fix();
+    if (n < -32 || n > 31) return std::unexpected(E_BOUNDS);
+    return n;
+}
+
+// --- Lists (core.rs list_len, split_nth, extract_nth) ----------------------
+
+[[maybe_unused]] Num list_len(const Machine& m, Word list) noexcept {
+    Num n = 0;
+    for (Word p = list; m.typeq(PAIR_T, p); p = m.cdr(p))
+        ++n;
+    return n;
+}
+
+// The `n`th pair of a list and its predecessor.
+std::pair<Word, Word> split_nth(const Machine& m, Word lst, Num n) noexcept {
+    Word nth = lst;
+    Word pred = UNDEF;
+    while (n > 1 && m.typeq(PAIR_T, nth)) {
+        pred = nth;
+        nth = m.cdr(nth);
+        --n;
+    }
+    return {pred, nth};
+}
+
+// Item `n` of a list for n > 0, its tail `-n` for n < 0, the list for 0.
+Word extract_nth(const Machine& m, Word lst, Num n) noexcept {
+    Word p = lst;
+    if (n == 0) return p;
+    if (n > 0) {
+        while (m.typeq(PAIR_T, p)) {
+            if (--n <= 0) break;
+            p = m.cdr(p);
+        }
+        return n == 0 ? m.car(p) : UNDEF;
+    }
+    while (m.typeq(PAIR_T, p)) {
+        if (++n >= 0) break;
+        p = m.cdr(p);
+    }
+    return n == 0 ? m.cdr(p) : UNDEF;
+}
+
+void set_cdr(Machine& m, Word pair, Word v) noexcept {
+    m.set_y(pair, v);
+}
+
+// --- Stack (core.rs stack_roll, stack_dup) ---------------------------------
+
+Result<void> stack_roll(Machine& m, Num n) noexcept {
+    if (n > 1) {
+        const Word sp = m.sp();
+        const auto [pred, nth] = split_nth(m, sp, n);
+        if (!m.typeq(PAIR_T, nth)) return m.stack_push(UNDEF);  // out of range
+        set_cdr(m, pred, m.cdr(nth));
+        set_cdr(m, nth, sp);
+        m.set_sp(nth);
+    } else if (n < -1) {
+        const Word sp = m.sp();
+        const Word nth = split_nth(m, sp, -n).second;
+        if (!m.typeq(PAIR_T, nth)) {
+            (void)m.stack_pop();  // out of range
+            return {};
+        }
+        m.set_sp(m.cdr(sp));
+        set_cdr(m, sp, m.cdr(nth));
+        set_cdr(m, nth, sp);
+    }
+    return {};
+}
+
+Result<void> stack_dup(Machine& m, Num n) noexcept {
+    if (n <= 0) return {};
+    Word s = m.sp();
+    const auto top = m.cons(m.car(s), NIL);
+    if (!top) return std::unexpected(top.error());
+    Word p = *top;
+    s = m.cdr(s);
+    for (--n; n > 0; --n) {
+        const auto q = m.cons(m.car(s), NIL);
+        if (!q) return std::unexpected(q.error());
+        set_cdr(m, p, *q);
+        p = *q;
+        s = m.cdr(s);
+    }
+    set_cdr(m, p, m.sp());
+    m.set_sp(*top);
+    return {};
 }
 
 }  // namespace
@@ -84,6 +181,38 @@ Result<Word> Machine::execute(const Instr& in) noexcept {
         case Op::eq: {
             const Word v = stack_pop();
             if (auto r = stack_push(boolean(in.imm == v)); !r) return std::unexpected(r.error());
+            return in.next;
+        }
+        case Op::pick: {
+            const auto n = index_operand(in.imm);
+            if (!n) return std::unexpected(n.error());
+            Word r = UNDEF;
+            if (*n > 0) {
+                r = extract_nth(*this, sp(), *n);
+            } else if (*n < 0) {
+                r = stack_peek();
+                if (auto rr = stack_roll(*this, *n); !rr) return std::unexpected(rr.error());
+            }
+            if (auto rr = stack_push(r); !rr) return std::unexpected(rr.error());
+            return in.next;
+        }
+        case Op::roll: {
+            const auto n = index_operand(in.imm);
+            if (!n) return std::unexpected(n.error());
+            if (auto r = stack_roll(*this, *n); !r) return std::unexpected(r.error());
+            return in.next;
+        }
+        case Op::dup: {
+            const auto n = index_operand(in.imm);
+            if (!n) return std::unexpected(n.error());
+            if (auto r = stack_dup(*this, *n); !r) return std::unexpected(r.error());
+            return in.next;
+        }
+        case Op::drop: {
+            const auto n = index_operand(in.imm);
+            if (!n) return std::unexpected(n.error());
+            for (Num i = *n; i > 0; --i)
+                (void)stack_pop();
             return in.next;
         }
         case Op::assert_:

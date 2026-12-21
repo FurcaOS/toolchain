@@ -5,6 +5,7 @@
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -43,6 +44,7 @@ public:
         return quad(Ref{INSTR_T}, Ref{fix(static_cast<Num>(o))}, std::move(imm), std::move(k));
     }
     template <typename Q>
+        requires std::is_enum_v<Q>
     QuadBuilder& op(Op o, Q q) {
         return op(o, Ref{fix(static_cast<Num>(q))});
     }
