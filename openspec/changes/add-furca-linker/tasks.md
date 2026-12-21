@@ -29,9 +29,9 @@
 
 ## 6. Stage 0: collecting and symbols
 
-- [ ] 6.1 Collect objects from the root module through `.furca.imports` with the `search` directories; check word format, cycles and interface hashes
-- [ ] 6.2 Resolve symbols, aliases and COMDAT groups, and place tag blocks as base §6 step 4
-- [ ] 6.3 Test collection of `program.furca` with `fib.furca`, a cycle, a stale importer, an undefined and a duplicate symbol, one copy of an atom, and tag placement after a fixed block
+- [x] 6.1 Collect objects from the root module through `.furca.imports` with the `search` directories; check word format, cycles and interface hashes
+- [x] 6.2 Resolve symbols, aliases and COMDAT groups, and place tag blocks as base §6 step 4
+- [x] 6.3 Test collection of `program.furca` with `fib.furca`, a cycle, a stale importer, an undefined and a duplicate symbol, one copy of an atom, and tag placement after a fixed block
 
 ## 7. Stage 0: garbage collection, layout and relocation
 
