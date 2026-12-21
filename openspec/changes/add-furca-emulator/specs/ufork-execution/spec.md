@@ -16,7 +16,7 @@ ROM and RAM SHALL be arrays of quads of four words. ROM SHALL have a configured 
 
 #### Scenario: Out-of-bounds read
 - **WHEN** an instruction reads a field of a RAM pointer past the end of RAM
-- **THEN** the error `E_BOUNDS` goes into the sponsor's signal and the host process does not crash
+- **THEN** the transaction aborts, the audit function receives `E_BOUNDS`, and the host process does not crash
 
 ### Requirement: Run loop
 `run_loop(limit)` SHALL follow uFork's `run_loop.md` and `scheduler.md`: each iteration executes one instruction of the continuation at the head of the continuation queue and then dispatches one event, with actor inboxes and the waiting queues of suspended sponsors. When both queues are empty, it SHALL wait for pending host work of the devices and continue, or, with none pending, collect garbage and return `E_OK`. It SHALL return after `limit` iterations when `limit` is not zero.
@@ -30,11 +30,15 @@ ROM and RAM SHALL be arrays of quads of four words. ROM SHALL have a configured 
 - **THEN** it returns after 10 iterations, and the machine reports that the limit, not idleness, ended the run
 
 ### Requirement: Instruction decoding
-An instruction SHALL be a quad whose T field is `#instr_t`, with the op-code fixnum in X, decoded by the op-codes of uFork's `any.rs`: `debug` 0, `jump` 1, `push` 2, `if` 3, `typeq` 5, `eq` 6, `assert` 7, `sponsor` 8, `actor` 9, `dict` 10, `deque` 11, `alu` 13, `cmp` 14, `end` 15, `quad` 16, `pair` 17, `part` 18, `nth` 19, `pick` 20, `roll` 21, `dup` 22, `drop` 23, `msg` 24 and `state` 25. Qualified op-codes SHALL take the qualifiers of base §4.1 (draft 1.2). Continuing at a quad that is not an instruction, or at an unknown op-code or qualifier, SHALL give `E_NOT_EXE`.
+An instruction SHALL be a quad whose T field is `#instr_t`, with the op-code fixnum in X, decoded by the op-codes of uFork's `any.rs`: `debug` 0, `jump` 1, `push` 2, `if` 3, `typeq` 5, `eq` 6, `assert` 7, `sponsor` 8, `actor` 9, `dict` 10, `deque` 11, `alu` 13, `cmp` 14, `end` 15, `quad` 16, `pair` 17, `part` 18, `nth` 19, `pick` 20, `roll` 21, `dup` 22, `drop` 23, `msg` 24 and `state` 25. Qualified op-codes SHALL take the qualifiers of base §4.1 (draft 1.2). Qualifiers and index operands SHALL be whole fixnums, as in `core.rs`. Continuing at a quad that is not an instruction SHALL give `E_NOT_EXE`; an unknown op-code, an unknown qualifier of `dict`, `deque`, `actor`, `end` or `sponsor`, or an index operand outside −32 to 31, SHALL give `E_BOUNDS`, while `alu` and `cmp` with an unknown qualifier SHALL push `#?`. Errors other than `E_MEM_LIM`, `E_CPU_LIM`, `E_MSG_LIM`, `E_STOP` and `E_NO_MEM` SHALL abort the transaction, consume the event and go to the audit function, as in `core.rs`.
 
 #### Scenario: Not an instruction
 - **WHEN** the instruction pointer of a continuation points to a `#pair_t` quad
-- **THEN** the error `E_NOT_EXE` goes into the sponsor's signal
+- **THEN** the transaction aborts and the audit function receives `E_NOT_EXE`
+
+#### Scenario: Unknown op-code
+- **WHEN** an event runs `[#instr_t, +4, #?, #?]`
+- **THEN** the transaction aborts and the audit function receives `E_BOUNDS`
 
 #### Scenario: End abort
 - **WHEN** an event runs `[#instr_t, end, -1, #?]`
@@ -89,7 +93,7 @@ The machine SHALL charge quotas as `core.rs` charges them: cycles per instructio
 - **THEN** `run_loop` returns `E_CPU_LIM`
 
 ### Requirement: Audit of aborts
-The machine SHALL report each aborted transaction to the function set with `set_audit_fn`, with the reason, the actor and the event.
+The machine SHALL report each aborted transaction to the function set with `set_audit_fn`, with the error (`E_ABORT` for `end abort`), the reason (the popped value for `end abort`, otherwise the error as a fixnum), the actor and the event.
 
 #### Scenario: Generated abort
 - **WHEN** a pattern fails in the hello image without a debug capability

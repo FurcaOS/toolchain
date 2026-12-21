@@ -36,9 +36,9 @@ inline constexpr std::size_t DEVICE_MAX = 12;  // device keys 0 to 11
 
 using Signal = Word;
 
+// A sponsor's signal: #?, a fixnum error, or a control event.
 template <typename T>
-using Result =
-    std::expected<T, Error>;  // a sponsor's signal: #?, a fixnum error, or a control event
+using Result = std::expected<T, Error>;
 
 // Why run_loop returned.
 enum class Stop { idle, limit, error };
@@ -147,6 +147,12 @@ public:
     void set_sponsor_cycles(Word s, Word n) noexcept { set_y(x(s), n); }
     void set_sponsor_signal(Word s, Word sig) noexcept { set_y(s, sig); }
 
+    // --- Interpreter (interpret.cpp) -----------------------------------------
+
+    // Executes the instruction at `ip` for the current continuation, charging
+    // one cycle and updating its instruction pointer (core.rs perform_op).
+    [[nodiscard]] Result<void> perform_op(Word ip) noexcept;
+
     [[nodiscard]] static constexpr Word ptr_to_cap(Word ptr) noexcept {
         return Word{ptr.raw | OPQ_RAW};
     }
@@ -157,6 +163,8 @@ public:
 private:
     void set_field(Word p, Field f, Word v) noexcept;
     [[nodiscard]] Word x_ddeque(Field f) const noexcept { return ram_[DDEQUE.ofs()][f]; }
+    [[nodiscard]] Result<void> count_cpu_cycles(std::int64_t cost) noexcept;
+    [[nodiscard]] Result<Word> execute(const struct Instr& in) noexcept;
     void record(Error e) const noexcept {
         if (fault_ == E_OK) fault_ = e;
     }

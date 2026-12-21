@@ -111,9 +111,9 @@
 
 ## 20. Instruction decoding
 
-- [ ] 20.1 Read `core.rs` at commit `9401339` and record whether qualifier and index operands are whole fixnums or bit fields; note the answer in `design.md`
-- [ ] 20.2 Implement decoding of `#instr_t` quads into op-code and operand, with `E_NOT_EXE` for other quads and unknown op-codes or qualifiers
-- [ ] 20.3 Test a `#pair_t` quad as code and `end -1` decoding to abort
+- [x] 20.1 Read `core.rs` at commit `9401339` and record whether qualifier and index operands are whole fixnums or bit fields; note the answer in `design.md`
+- [x] 20.2 Implement decoding of `#instr_t` quads into op-code and operand, with `E_NOT_EXE` for other quads and `E_BOUNDS` for unknown op-codes or qualifiers (as `core.rs`; see 20.1)
+- [x] 20.3 Test a `#pair_t` quad as code and `end -1` decoding to abort
 
 ## 21. Immediate instructions
 

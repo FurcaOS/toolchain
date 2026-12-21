@@ -105,4 +105,4 @@ New code only; nothing to migrate. The documents change in the same change: `doc
 ## Open Questions
 
 - P4, test verdicts through a judge device, waits for the linker's change.
-- Whether the qualifier and index operands are full fixnums or bit fields in `core.rs` (first risk above) is checked against the source before the instruction tasks.
+- ~~Whether the qualifier and index operands are full fixnums or bit fields in `core.rs`~~ Answered from `core.rs` at commit `9401339`: both are whole fixnums. A qualified op-code compares Y with the qualifier fixnum (`end abort` is the fixnum −1). An index operand (`pair`, `part`, `nth`, `pick`, `roll`, `dup`, `drop`, `msg`, `state`) is a fixnum from −32 to 31; outside that range, and for an unknown op-code or qualifier, the instruction fails with `E_BOUNDS`, not `E_NOT_EXE`. `E_NOT_EXE` is for continuing at a quad that is not an instruction. Errors other than `E_MEM_LIM`, `E_CPU_LIM`, `E_MSG_LIM`, `E_STOP` and `E_NO_MEM` do not set the sponsor's signal: `core.rs` aborts the transaction, consumes the event and reports the error to the audit function. The emulator follows `core.rs`; the ufork-execution spec says so.
