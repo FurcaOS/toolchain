@@ -1,0 +1,68 @@
+// The forms of `await` (grammar §4.7), each printed to the debug device.
+import { debug_key } from ufork.dev
+
+// Selector handlers with a reply type.
+actor Cell(var value: Fixnum) {
+    on read() -> Fixnum { value }
+    on write(v: Fixnum) -> Fixnum {
+        value = v
+        v
+    }
+}
+
+// A requestor written by hand: it takes to_cancel,callback,input and
+// replies #t,output or #f,error.
+actor Halver {
+    on (_, callback is Actor, n is Fixnum) {
+        if n % 2 == 0 {
+            send (true, n / 2) to callback
+        } else {
+            send (false, #odd) to callback
+        }
+    }
+}
+
+// A handler with fields that awaits: it assigns a field before the
+// `await`, which stores it, and reads the copy afterwards.
+actor Summer(cell: Cell, var total: Fixnum) {
+    on add() -> Fixnum {
+        total += 1
+        let v = await cell.read()
+        total + v
+    }
+    on get() -> Fixnum { total }
+    // After an `await`, `self` is still this actor.
+    on check(other: Actor) -> Bool {
+        let v = await cell.read()
+        self == other
+    }
+}
+
+boot(caps) {
+    let debug is Actor = caps[debug_key]
+    let cell = create Cell(40)
+    let w = await cell.write(41)
+    let s = create Summer(cell, 1)
+    let a = await s.add()
+    let t = await s.get()
+    let same = await s.check(s)
+    send (w, a, t, same) to debug
+
+    var i = 0
+    var sum = 0
+    while i < 3 {
+        let v = await cell.read()
+        sum += v
+        i += 1
+    }
+    send (#loop, sum) to debug
+
+    let h is Requestor<Fixnum, Fixnum> = create Halver()
+    let half = await h(84)
+    send (#half, half) to debug
+    let odd = await h(7) else e {
+        send (#failed, e) to debug
+        return
+    }
+    send #unreachable to debug
+}

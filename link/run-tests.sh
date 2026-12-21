@@ -7,9 +7,11 @@
 #
 # tests/tests.txt lists the steps, one per line:
 #   compile MODULE         compile tests/<path>.furca, in the order listed
-#   run MODULE [KEY...]    link MODULE with the devices KEY..., run it with
-#                          --deterministic, and compare standard output and
-#                          standard error with tests/<path>.expected
+#   run MODULE [KEY...] [-- OPTION...]
+#                          link MODULE with the devices KEY..., run it with
+#                          --deterministic and the furca-emu OPTIONs, and
+#                          compare standard output and standard error with
+#                          tests/<path>.expected
 # With names, only the runs of those modules happen. The modules of link/
 # (ufork.dev) are compiled first.
 #
@@ -43,7 +45,7 @@ compile "$here" ufork.dev
 
 passed=0
 failed=0
-while read -r step module keys; do
+while read -r step module words; do
     case "$step" in
         '' | '#'*) continue ;;
         compile) compile "$here/tests" "$module" ;;
@@ -53,6 +55,18 @@ while read -r step module keys; do
                 for name in "$@"; do [ "$name" = "$module" ] && wanted=yes; done
                 [ $wanted = yes ] || continue
             fi
+            keys=
+            options=
+            after=no
+            for word in $words; do
+                if [ $after = yes ]; then
+                    options="$options $word"
+                elif [ "$word" = -- ]; then
+                    after=yes
+                else
+                    keys="$keys $word"
+                fi
+            done
             path=$(echo "$module" | tr . /)
             image=$build/$path.elf
             {
@@ -61,7 +75,7 @@ while read -r step module keys; do
                 echo "target os"
                 echo "root $module"
                 echo "search $build"
-                echo "devices $keys"
+                echo "devices$keys"
             } > "$build/$path.request"
             if ! "$FURCA" link "$build/$path.request"; then
                 echo "FAIL $module: linking failed"
@@ -69,7 +83,8 @@ while read -r step module keys; do
                 continue
             fi
             status=0
-            "$FURCA_EMU" run "$image" --deterministic --fail-on-abort < /dev/null > "$build/$path.actual" 2>&1 \
+            # shellcheck disable=SC2086 # the options are words
+            "$FURCA_EMU" run "$image" --deterministic --fail-on-abort $options < /dev/null > "$build/$path.actual" 2>&1 \
                 || status=$?
             if [ $status -ne 0 ]; then
                 echo "exit status $status" >> "$build/$path.actual"

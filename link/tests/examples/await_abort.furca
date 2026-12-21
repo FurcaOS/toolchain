@@ -1,0 +1,16 @@
+// An `await` of a requestor without `else`: a failure aborts the
+// transaction with the error as the reason (grammar §4.7).
+import { debug_key } from ufork.dev
+
+actor Refuser {
+    on (_, callback is Actor, _) {
+        send (false, #refused) to callback
+    }
+}
+
+boot(caps) {
+    let debug is Actor = caps[debug_key]
+    let r is Requestor<Fixnum, Fixnum> = create Refuser()
+    let n = await r(1)
+    send (#unreachable, n) to debug
+}

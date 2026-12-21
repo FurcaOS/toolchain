@@ -1,7 +1,14 @@
-# The steps of run-tests.sh: `compile MODULE` in dependency order, and
-# `run MODULE KEY...` with the device keys of its image.
+# Steps of run-tests.sh: compile MODULE | run MODULE [KEY...] [-- OPTION...]
 compile examples.hello
 run examples.hello 0
 compile examples.fib
 compile examples.fib_direct
 run examples.fib_direct 0
+# fib(20) needs more than the default quotas. The time is deterministic
+# (one microsecond per instruction), so it changes with the code.
+compile examples.program
+run examples.program 0 1 -- --quota 16777216,1048576,268435456
+compile examples.await
+run examples.await 0
+compile examples.await_abort
+run examples.await_abort 0
