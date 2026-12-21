@@ -182,8 +182,9 @@ struct SubsetChecker {
             case .block(let block): check(block)
             case .expr(let value): check(value)
             }
-        case .await:
-            unsupported("'await' is", at: expr.range)
+        case .await(let operand, let failure):
+            check(operand)
+            if let failure { check(failure.block) }
         }
     }
 }

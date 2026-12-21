@@ -78,7 +78,8 @@ public enum IROp: Hashable, Sendable {
         case .push, .pick, .msg, .state: 1
         case .drop(let n): -n
         case .dup(let n): n
-        case .alu(let op): op == .not ? 0 : -1
+        // `div` leaves the remainder and the quotient (`n d -> r q`).
+        case .alu(let op): op == .not || op == .div ? 0 : -1
         case .cmp: -1
         case .actor(let op):
             switch op {

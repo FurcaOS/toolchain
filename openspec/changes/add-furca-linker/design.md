@@ -96,6 +96,16 @@ Alternatives:
 - A directive `define SYMBOL VALUE` in the request, giving imports of src strings their values: smaller, but it adds a second way to define symbols that base §6 does not have.
 - Mapping src strings to paths and writing a constants-only object for `dev.asm` with a separate tool: closer to base §6, but it adds an object writer outside the compiler and a copy of `dev.asm`'s table.
 
+### `await` copies the stack into the continuation actor
+
+The examples that the tests run, and the linker's own device code, wait for replies with `await` (grammar §4.7), which the compiler did not support. The compiler now lowers an `await` to `actor create` of a continuation actor `k` whose state is a copy of the whole stack at the `await` and whose code is the next instruction of the handler. The continuation restores the stack with `state 0` and `part`, pushes the reply, checks its type, and goes on. So the instructions after an `await` run in `k`, and where the paths of a handler join, such as after an `if` that awaits in one branch only or at the head of a loop that awaits, the same instructions serve both actors. This works because the stack has the same layout in both and a handler that awaits keeps `self` and copies of its fields on the stack instead of reading them from the actor's state. Fields that the handler assigned before the `await` are stored with `become` at the `await`; the `become` runs only when `actor self` is the slot that holds `self`, so a continuation never takes the behavior of its actor.
+
+Not yet: actors that serve requestor or service requests (`Requestor` and `Service` conformances, which hold sends back and hand out cancel actors) stay outside the core subset. A requestor is awaited with `to_cancel` set to `undef`.
+
+The alternative was a CPS transformation of the syntax tree: one behavior per remainder of the handler, with only the live locals in its state. Smaller states, but every statement form that can contain an `await` needs its own split, and loops need their remainders as recursive behaviors.
+
+Compiling the examples also showed that `alu div` leaves the remainder under the quotient (vm.md: `n d -> r q`) while the compiler expected one result; `/` and `%` now drop the half they do not need.
+
 ### The file-system device behind the host slot
 
 `furca-emu` gets a host device at key 11. In this change it serves one dynamic device, the file-system device. Shown its key, 103, the loader's grant logic asks the host device for a proxy and puts that proxy into the boot dictionary. Requests to a proxy of the host device reach the dynamic device that its handle names; file actors are host proxies too.

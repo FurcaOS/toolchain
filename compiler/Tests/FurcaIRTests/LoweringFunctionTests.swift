@@ -42,6 +42,17 @@ struct LoweringFunctionTests {
         #expect(ops[2] == .alu(alu))
     }
 
+    @Test("'/' keeps the quotient and '%' the remainder that 'alu div' leaves (vm.md: n d -> r q)")
+    func division() {
+        let quotient = lower("fn f(a: Fixnum, b: Fixnum) -> Fixnum = a / b").module.instructions
+        #expect(quotient.map(\.op)[2...4] == [.alu(.div), .roll(2), .drop(1)])
+        #expect(quotient[5].depth == quotient[2].depth - 1)
+        let remainder = lower("fn f(a: Fixnum, b: Fixnum) -> Fixnum = a % b").module.instructions.map(\.op)
+        #expect(remainder[2...3] == [.alu(.div), .drop(1)])
+        let assigned = lower("fn f(a: Fixnum) -> Fixnum {\n var x = a\n x %= 3\n x\n}").module.instructions.map(\.op)
+        #expect(assigned.contains(.alu(.div)) && !assigned.contains(.alu(.mul)))
+    }
+
     @Test("'is' tests the type with 'typeq'")
     func typeTest() {
         let ops = lower("fn f(x: Any) -> Bool = x is Fixnum").module.instructions.map(\.op)

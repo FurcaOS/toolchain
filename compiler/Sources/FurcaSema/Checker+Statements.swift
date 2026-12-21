@@ -80,6 +80,9 @@ extension Checker {
             return .undef
         case .while(let condition, let body):
             let saved = context.narrowed
+            // An `await` in the loop runs the next iteration, the condition
+            // included, in its continuation (rule 4).
+            if condition.containsAwait || body.containsAwait { context.awaited = true }
             let narrowing = checkCondition(condition)
             for (symbol, type) in narrowing.whenTrue { context.narrowed[symbol] = type }
             context.loopDepth += 1
@@ -103,6 +106,7 @@ extension Checker {
                 element = .error
             }
             checkPattern(pattern, against: element)
+            if body.containsAwait { context.awaited = true }
             context.loopDepth += 1
             _ = checkBlock(body, expected: nil)
             context.loopDepth -= 1
@@ -201,6 +205,10 @@ extension Checker {
                 targetType = .error
             } else {
                 requireEffects("an assignment to a field", at: statement.range)
+                if context.awaited {
+                    error("after an 'await', fields are read-only copies; '\(target.name)' cannot be assigned (rule 4)",
+                          at: target.range)
+                }
             }
         default:
             error("'\(target.name)' is not a 'var' variable; only 'var' variables and fields are assigned (rule 7)",
@@ -275,6 +283,10 @@ extension Checker {
 
     private mutating func checkBecome(_ behavior: Expr, at range: SourceRange) {
         requireEffects("'become'", at: range)
+        if context.awaited {
+            error("'become' is not allowed after an 'await': the rest of the handler runs in a continuation actor (rule 4)",
+                  at: range)
+        }
         let type = checkExpr(behavior, expected: nil)
         guard let actor = context.actor else {
             if context.effectsAllowed { error("'become' is used only in an actor", at: range) }

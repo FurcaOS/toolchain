@@ -58,6 +58,10 @@ public struct Lowering {
     /// The state that the current handler copied to the stack because it
     /// assigns fields.
     var assignedState: [SymbolID]?
+    /// Where a handler or entry point that awaits keeps `self`: after an
+    /// `await`, its code runs in the continuation actor, where `self`
+    /// still denotes the original actor (rule 4).
+    var selfSlot: Local?
 
     public init(model: SemanticModel, file: SourceFile) {
         self.model = model

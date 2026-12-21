@@ -41,6 +41,10 @@ struct Checker {
         var closure: NodeID? = nil
         /// Names whose type a test has narrowed (§4.10).
         var narrowed: [SymbolID: FType] = [:]
+        /// Whether the code may run after an `await`, in the continuation
+        /// actor, where fields are read-only and `become` is an error
+        /// (rule 4).
+        var awaited = false
 
         var effectsAllowed: Bool { kind != .pure }
     }

@@ -265,6 +265,10 @@ extension Lowering {
             fails += matcher.fails
         }
         if builder.isReachable, let body = handler.body {
+            if body.containsAwait {
+                builder.emit(.actor(.self), debug: range)
+                selfSlot = .stack(builder.depth - 1)
+            }
             loadFieldsIfAssigned(body, state: state)
             lowerBlock(body, value: true)
             if builder.isReachable { lowerCommit(debug: range) }
@@ -272,12 +276,13 @@ extension Lowering {
         popScope()
         frame.kind = .entry
         assignedState = nil
+        selfSlot = nil
         builder.merge(fails)
     }
 
     /// `#type_check`: a typed parameter of a handler holds a value of its
     /// type, or the transaction aborts (grammar §7).
-    private mutating func checkParameterType(_ type: FType, debug range: SourceRange) {
+    mutating func checkParameterType(_ type: FType, debug range: SourceRange) {
         guard !isTrivialTest(type) else { return }
         builder.emit(.dup(1), debug: range)
         lowerTypeTest(type, debug: range)
@@ -288,15 +293,17 @@ extension Lowering {
     }
 
     /// A handler that assigns fields works on copies of them on the stack,
-    /// from which `commit` builds the new state.
+    /// from which `commit` builds the new state. A handler that awaits
+    /// reads them from copies too, which the continuation actor keeps.
     private mutating func loadFieldsIfAssigned(_ body: Block, state: [SymbolID]) {
-        guard !state.isEmpty, assignsFields(body, state: Set(state)) else { return }
+        let assigns = assignsFields(body, state: Set(state))
+        guard !state.isEmpty, assigns || body.containsAwait else { return }
         builder.emit(.state(0), debug: body.range)
         builder.emit(.part(state.count), debug: body.range)
         // `nil`, then the last field … the first on top.
         let top = builder.depth - 1
         for (index, id) in state.enumerated() { bind(id, .stack(top - index)) }
-        assignedState = state
+        if assigns { assignedState = state }
     }
 
     private func assignsFields(_ block: Block, state: Set<SymbolID>) -> Bool {
@@ -330,15 +337,7 @@ extension Lowering {
         } else {
             builder.emit(.drop(1), debug: range)
         }
-        if let state = assignedState, let actor = state.first.flatMap({ model[$0].parent }) {
-            for id in state {
-                if let local = local(id) { load(local, debug: range) }
-            }
-            builder.emit(.push(.nil), debug: range)
-            buildPairs(state.count + 1, debug: range)
-            builder.emit(.push(ref(actor)), debug: range)
-            builder.emit(.actor(.become), debug: range)
-        }
+        lowerStoreFields(debug: range)
         builder.emit(.end(.commit), debug: range)
     }
 
@@ -411,8 +410,13 @@ extension Lowering {
         frame = Frame(kind: .entry)
         builder.emit(.msg(0), debug: parameter?.range ?? range)
         if let parameter { bindPattern(parameter, debug: parameter.range) }
+        if body.containsAwait {
+            builder.emit(.actor(.self), debug: range)
+            selfSlot = .stack(builder.depth - 1)
+        }
         lowerBlock(body, value: true)
         if builder.isReachable { lowerCommit(debug: range) }
+        selfSlot = nil
         (scopes, frame, receiver) = (saved.0, saved.1, saved.2)
         builder.restore(saved.3)
     }

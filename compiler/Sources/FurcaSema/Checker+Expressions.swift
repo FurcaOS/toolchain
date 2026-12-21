@@ -61,7 +61,9 @@ extension Checker {
             return checkMatch(expr, subject: subject, arms: arms, expected: expected)
         case .lambda(let params, let returnType, let body):
             return checkLambda(expr, params: params, returnType: returnType, body: body, expected: expected)
-        case .behavior, .await, .error:
+        case .await(let operand, let failure):
+            return checkAwait(expr, operand: operand, failure: failure)
+        case .behavior, .error:
             return .error
         }
     }

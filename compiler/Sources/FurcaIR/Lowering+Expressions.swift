@@ -11,7 +11,7 @@ extension Lowering {
         case .name:
             lowerName(expr)
         case .self:
-            builder.emit(.actor(.self), debug: range)
+            if let selfSlot { load(selfSlot, debug: range) } else { builder.emit(.actor(.self), debug: range) }
         case .unary(let op, let operand):
             lowerUnary(expr, op, operand)
         case .binary(let op, let left, let right):
@@ -41,7 +41,9 @@ extension Lowering {
             lowerMatch(subject, arms: arms, debug: range)
         case .lambda(let params, _, let body):
             lowerLambda(expr, params: params, body: body)
-        case .behavior, .await, .error:
+        case .await(let operand, let failure):
+            lowerAwait(expr, operand: operand, failure: failure)
+        case .behavior, .error:
             // Outside the core subset; semantic analysis reported it.
             builder.emit(.push(.undef), debug: range)
         }
@@ -124,23 +126,9 @@ extension Lowering {
         lowerExpr(left)
         lowerExpr(right)
         switch op {
-        case .plus: builder.emit(.alu(.add), debug: range)
-        case .minus: builder.emit(.alu(.sub), debug: range)
-        case .star: builder.emit(.alu(.mul), debug: range)
-        case .slash: builder.emit(.alu(.div), debug: range)
-        case .percent:
-            // a % b = a - (a / b) * b
-            builder.emit(.pick(2), debug: range)
-            builder.emit(.pick(2), debug: range)
-            builder.emit(.alu(.div), debug: range)
-            builder.emit(.alu(.mul), debug: range)
-            builder.emit(.alu(.sub), debug: range)
-        case .ampersand: builder.emit(.alu(.and), debug: range)
-        case .bar: builder.emit(.alu(.or), debug: range)
-        case .caret: builder.emit(.alu(.xor), debug: range)
-        case .shiftLeft: builder.emit(.alu(.lsl), debug: range)
-        case .shiftRight: builder.emit(.alu(.asr), debug: range)
-        case .shiftRightUnsigned: builder.emit(.alu(.lsr), debug: range)
+        case .plus, .minus, .star, .slash, .percent, .ampersand, .bar, .caret, .shiftLeft, .shiftRight,
+             .shiftRightUnsigned:
+            emitBinaryOperator(op, debug: range)
         case .equal: builder.emit(.cmp(.eq), debug: range)
         case .notEqual: builder.emit(.cmp(.ne), debug: range)
         case .less: builder.emit(.cmp(.lt), debug: range)

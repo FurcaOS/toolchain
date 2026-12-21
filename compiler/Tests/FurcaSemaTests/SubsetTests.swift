@@ -49,7 +49,6 @@ struct SubsetTests {
         ("actor A { on f() { emit tick(1) } }", "'emit' is not supported yet"),
         ("mixin M { }", "mixins are not supported yet"),
         ("protocol P { on f() }\nactor A { on f() { } }\nprotocol Q = A { f }", "projections are not supported yet"),
-        ("fn f(a: Actor) { let x = await a() }", "'await' is not supported yet"),
         ("fn f() = actor { on _ { } }", "behavior expressions are not supported yet"),
         ("actor S: Service<Fixnum, Fixnum> { on call(args: Fixnum) -> Fixnum { args } }",
          "'Service' conformances are not supported yet"),

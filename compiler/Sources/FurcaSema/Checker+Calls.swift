@@ -191,12 +191,12 @@ extension Checker {
     }
 
     /// `target.name(args)` to an actor: a selector message, which may only
-    /// follow `send` (grammar §6 rule 6; `await` is not supported yet).
+    /// follow `send` or `await` (grammar §6 rule 6).
     private mutating func selectorMessage(_ expr: Expr, targetType: FType, target: Expr, name: Ident,
                                           args: [Argument]) -> FType {
         let sent = pendingSelectorMessage == expr.id
         if !sent {
-            error("a selector message such as '\(name.name)(…)' to an actor follows 'send'", at: expr.range)
+            error("a selector message such as '\(name.name)(…)' to an actor follows 'send' or 'await'", at: expr.range)
         }
         let handlers = selectorHandlers(of: targetType, named: name.name)
         guard !handlers.isEmpty else {

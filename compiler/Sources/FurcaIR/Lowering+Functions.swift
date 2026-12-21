@@ -172,6 +172,8 @@ extension Lowering {
         if !captured.isEmpty { buildPairs(captured.count + 1, debug: range) }
         // The code: arguments, return address, environment.
         let saved = (scopes, frame, receiver, builder.state)
+        let savedSelf = (selfSlot, assignedState)
+        (selfSlot, assignedState) = (nil, nil)
         scopes = [[:]]
         receiver = nil
         frame = Frame(kind: .function(arguments: params.count))
@@ -192,6 +194,7 @@ extension Lowering {
         }
         lowerFunctionBody(body)
         (scopes, frame, receiver) = (saved.0, saved.1, saved.2)
+        (selfSlot, assignedState) = savedSelf
         builder.restore(saved.3)
         builder.emit(.push(.instr(entry)), debug: range)
         builder.emit(.pair(1), debug: range)

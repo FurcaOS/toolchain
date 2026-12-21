@@ -3,6 +3,29 @@ import FurcaSyntax
 /// The result of semantic analysis: side tables keyed by `NodeID`
 /// (design: "Syntax tree and side tables"). The syntax tree itself is not
 /// changed.
+/// The request that an `await` sends, which the static type of its
+/// callee decides (grammar §4.7), and the type of the reply.
+public enum AwaitKind: Hashable, Sendable {
+    /// `k,args`, or just `k` without arguments.
+    case service(reply: FType)
+    /// `tag,k,request` to a selector handler with a reply type.
+    case selector(handler: SymbolID, reply: FType)
+    /// `to_cancel,k,input`, answered by `#t,output` or `#f,error`.
+    case requestor(reply: FType)
+
+    public var reply: FType {
+        switch self {
+        case .service(let reply), .selector(_, let reply), .requestor(let reply): reply
+        }
+    }
+
+    /// Whether the reply may be an error: only a requestor's may.
+    public var canFail: Bool {
+        if case .requestor = self { return true }
+        return false
+    }
+}
+
 public struct SemanticModel: Sendable {
     public internal(set) var symbols: [Symbol] = []
     /// The symbol that a declaration node declares, such as a `Decl`, a
@@ -45,6 +68,8 @@ public struct SemanticModel: Sendable {
     public internal(set) var unwrappingPatterns: Set<NodeID> = []
     /// The values of constants, by declaration symbol (group 27).
     public internal(set) var constantValues: [SymbolID: ConstValue] = [:]
+    /// How each `await` expression asks for its reply (grammar §4.7).
+    public internal(set) var awaits: [NodeID: AwaitKind] = [:]
 
     public init() {}
 

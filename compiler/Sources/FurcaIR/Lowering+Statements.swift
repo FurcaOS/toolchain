@@ -124,13 +124,14 @@ extension Lowering {
         case .plus: builder.emit(.alu(.add), debug: range)
         case .minus: builder.emit(.alu(.sub), debug: range)
         case .star: builder.emit(.alu(.mul), debug: range)
-        case .slash: builder.emit(.alu(.div), debug: range)
-        case .percent:
-            builder.emit(.pick(2), debug: range)
-            builder.emit(.pick(2), debug: range)
+        case .slash:
+            // `alu div` leaves the remainder under the quotient (vm.md).
             builder.emit(.alu(.div), debug: range)
-            builder.emit(.alu(.mul), debug: range)
-            builder.emit(.alu(.sub), debug: range)
+            builder.emit(.roll(2), debug: range)
+            builder.emit(.drop(1), debug: range)
+        case .percent:
+            builder.emit(.alu(.div), debug: range)
+            builder.emit(.drop(1), debug: range)
         case .ampersand: builder.emit(.alu(.and), debug: range)
         case .bar: builder.emit(.alu(.or), debug: range)
         case .caret: builder.emit(.alu(.xor), debug: range)

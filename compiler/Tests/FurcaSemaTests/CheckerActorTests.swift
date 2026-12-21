@@ -47,7 +47,7 @@ struct CheckerActorTests {
         ("actor B(n: Fixnum) { on go() { n = 1 } }", "'n' is not a 'var' field; only 'var' fields are assigned (rule 7)"),
         ("boot(caps) { let c = create Counter(0)\n send c.nope() }", "the type 'Counter' has no handler 'nope'"),
         ("boot(caps) { let c = create Counter(0)\n send c.bump(1) }", "too many arguments: 0 expected"),
-        ("boot(caps) { let c = create Counter(0)\n c.bump() }", "a selector message such as 'bump(…)' to an actor follows 'send'"),
+        ("boot(caps) { let c = create Counter(0)\n c.bump() }", "a selector message such as 'bump(…)' to an actor follows 'send' or 'await'"),
         ("boot(caps) { send #x }", "'send' without 'to' sends a selector message such as 'cell.read()' (rule 6)"),
         ("boot(caps) { send 1 to 2 }", "cannot use a value of type 'Fixnum' where 'Actor' is expected"),
         ("boot(caps) { let c = create Counter(true) }", "cannot use a value of type 'Bool' where 'Fixnum' is expected"),
