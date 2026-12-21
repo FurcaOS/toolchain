@@ -205,9 +205,9 @@
 
 ## 37. Debug device
 
-- [ ] 37.1 Implement the value printer: signed fixnums, atoms by name, constants, lists in parentheses, other values by address
-- [ ] 37.2 Implement the debug device on standard error, with an injectable stream for tests
-- [ ] 37.3 Test `#hello` and `(+1 +2 +3)`
+- [x] 37.1 Implement the value printer: signed fixnums, atoms by name, constants, lists in parentheses, other values by address
+- [x] 37.2 Implement the debug device on standard error, with an injectable stream for tests
+- [x] 37.3 Test `#hello` and `(+1 +2 +3)`
 
 ## 38. Static loader: checks
 
