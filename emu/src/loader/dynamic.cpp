@@ -1,6 +1,13 @@
 // Operating-system mode (emulator design §6, addendum A §10.1).
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <iterator>
 #include <system_error>
 
+#include "ufork/elf/byte_reader.hpp"
+#include "ufork/elf/dynamic.hpp"
 #include "ufork/loader/loader.hpp"
 
 namespace ufork {
@@ -12,7 +19,227 @@ std::unexpected<LoadError> fail(LoadErrorKind kind, std::string message,
     return std::unexpected(LoadError{kind, std::move(message), offset});
 }
 
+std::string hex(std::uint64_t v) {
+    char buf[24];
+    std::snprintf(buf, sizeof buf, "0x%llx", static_cast<unsigned long long>(v));
+    return buf;
+}
+
+// A shared object after the checks of step 1.
+struct SharedFile {
+    elf::Header header;
+    elf::ProgramHeader rom;  // the PT_LOAD segment with PF_X
+    elf::Dynamic dyn;
+    elf::Notes notes;
+    Raw quads = 0;
+};
+
+// Step 1: the header, the program headers of addendum §4.1, the dynamic
+// section and its tables, and the notes.
+std::expected<SharedFile, LoadError> check_shared(const Machine& m,
+                                                  std::span<const std::byte> bytes,
+                                                  const std::string& name, bool program) {
+    const elf::ByteReader file{bytes};
+    const auto header = elf::read_header(file);
+    if (!header) return std::unexpected(header.error());
+    if (header->type != elf::ET_DYN) {
+        return fail(LoadErrorKind::header, name + ": a shared object must be ET_DYN; e_type is " +
+                                               std::to_string(header->type));
+    }
+    const auto phdrs = elf::read_program_headers(file, *header);
+    if (!phdrs) return std::unexpected(phdrs.error());
+    const elf::ProgramHeader* rom = nullptr;
+    const elf::ProgramHeader* tables = nullptr;
+    const elf::ProgramHeader* dynamic = nullptr;
+    const elf::ProgramHeader* note = nullptr;
+    for (std::size_t i = 0; i < phdrs->size(); ++i) {
+        const auto& ph = (*phdrs)[i];
+        const std::uint64_t at = header->phoff + i * elf::PHDR_SIZE;
+        const elf::ProgramHeader** slot = nullptr;
+        std::string what;
+        if (ph.type == elf::PT_LOAD && (ph.flags & elf::PF_X) != 0) {
+            slot = &rom;
+            what = "PT_LOAD segment with PF_X";
+        } else if (ph.type == elf::PT_LOAD) {
+            slot = &tables;
+            what = "PT_LOAD segment without PF_X";
+        } else if (ph.type == elf::PT_DYNAMIC) {
+            slot = &dynamic;
+            what = "PT_DYNAMIC segment";
+        } else if (ph.type == elf::PT_NOTE) {
+            slot = &note;
+            what = "PT_NOTE segment";
+        } else if (ph.type == elf::PT_NULL) {
+            continue;
+        } else {
+            return fail(LoadErrorKind::segment,
+                        name + ": segment " + std::to_string(i) + " has the type " + hex(ph.type) +
+                            ", which a shared object does not have",
+                        at);
+        }
+        if (*slot != nullptr) {
+            return fail(LoadErrorKind::segment,
+                        name + ": segment " + std::to_string(i) + " is a second " + what, at);
+        }
+        *slot = &ph;
+    }
+    if (rom == nullptr || tables == nullptr || dynamic == nullptr || note == nullptr) {
+        return fail(LoadErrorKind::segment,
+                    name +
+                        ": a shared object needs two PT_LOAD segments, one with PF_X, a "
+                        "PT_DYNAMIC and a PT_NOTE segment");
+    }
+    if (rom->vaddr != 0 || rom->filesz != rom->memsz || rom->filesz % elf::QUAD_SIZE != 0) {
+        return fail(LoadErrorKind::segment,
+                    name + ": the ROM segment must be at address 0 and of whole quads, in the file",
+                    rom->offset);
+    }
+    if (const auto r = file.range(rom->offset, rom->filesz, "the ROM segment"); !r) {
+        return std::unexpected(r.error());
+    }
+    SharedFile out{.header = *header,
+                   .rom = *rom,
+                   .dyn = {},
+                   .notes = {},
+                   .quads = rom->filesz / elf::QUAD_SIZE};
+    auto dyn = elf::read_dynamic(file, *phdrs);
+    if (!dyn) return std::unexpected(dyn.error());
+    if (auto t = elf::read_dynamic_tables(file, *dyn); !t) return std::unexpected(t.error());
+    out.dyn = std::move(*dyn);
+    if (program && !out.dyn.is_program()) {
+        return fail(LoadErrorKind::header,
+                    name + " is a library, not a program: DT_FLAGS_1 lacks DF_1_PIE");
+    }
+    if (!program && out.dyn.is_program()) {
+        return fail(LoadErrorKind::header,
+                    name + " is a program, not a library: DT_FLAGS_1 has DF_1_PIE");
+    }
+    if (program && (header->entry % elf::QUAD_SIZE != 0 || header->entry >= rom->filesz)) {
+        return fail(LoadErrorKind::header, name + ": e_entry " + hex(header->entry) +
+                                               " is not a quad inside the ROM segment of " +
+                                               hex(rom->filesz) + " bytes");
+    }
+    auto notes = elf::read_notes(file, *note);
+    if (!notes) return std::unexpected(notes.error());
+    out.notes = std::move(*notes);
+    if (!out.notes.target) {
+        return fail(LoadErrorKind::note, name + ": the target note NT_FURCA_TARGET is missing");
+    }
+    if (out.notes.target->machine != elf::MACHINE_OS) {
+        return fail(LoadErrorKind::target, name + ": the target note names machine " +
+                                               std::to_string(out.notes.target->machine) +
+                                               ", not 3 (Os)");
+    }
+    if (program) {
+        for (const std::int32_t key : out.notes.devices.value_or(std::vector<std::int32_t>{})) {
+            if (m.device(key) == nullptr) {
+                return fail(LoadErrorKind::target, name + " needs device " + std::to_string(key) +
+                                                       ", which is not installed");
+            }
+        }
+    }
+    return out;
+}
+
+std::expected<std::vector<std::byte>, LoadError> read_whole(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::vector<char> chars((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (!in.good() && !in.eof()) {
+        return fail(LoadErrorKind::library, "cannot read " + path.string());
+    }
+    std::vector<std::byte> bytes(chars.size());
+    std::memcpy(bytes.data(), chars.data(), chars.size());
+    return bytes;
+}
+
+// The quads of the ROM segment, as they are in the file.
+std::vector<Quad> rom_quads(std::span<const std::byte> bytes, const SharedFile& f) {
+    std::vector<Quad> quads(f.quads);
+    for (Raw q = 0; q < f.quads; ++q) {
+        for (std::size_t i = 0; i < 4; ++i) {
+            const std::uint64_t at = f.rom.offset + q * elf::QUAD_SIZE + i * elf::WORD_SIZE;
+            quads[q][i] =
+                Word::from_raw(elf::ByteReader::load_le<std::uint64_t>(bytes.subspan(at, 8)));
+        }
+    }
+    return quads;
+}
+
 }  // namespace
+
+std::expected<std::size_t, LoadError> Loader::load_shared(std::span<const std::byte> bytes,
+                                                          const std::string& name, bool program,
+                                                          std::vector<std::string>& chain) {
+    // 1. Check.
+    auto f = check_shared(m_, bytes, name, program);
+    if (!f) return std::unexpected(f.error());
+    // 2. Reuse a file whose build id is loaded.
+    if (f->notes.build_id) {
+        for (std::size_t i = 0; i < map_.size(); ++i) {
+            if (map_[i].build_id == f->notes.build_id) return i;
+        }
+    }
+    // 3. Load the libraries, depth first.
+    const std::string self = program ? name : f->dyn.soname.value_or(name);
+    chain.push_back(self);
+    std::vector<std::size_t> libs;
+    for (const std::string& needed : f->dyn.needed) {
+        if (const auto at = std::find(chain.begin(), chain.end(), needed); at != chain.end()) {
+            std::string path;
+            for (auto it = at; it != chain.end(); ++it)
+                path += *it + " -> ";
+            return fail(LoadErrorKind::library, "library cycle: " + path + needed);
+        }
+        const auto path = find_library(needed);
+        if (!path) return std::unexpected(path.error());
+        const auto lib_bytes = read_whole(*path);
+        if (!lib_bytes) return std::unexpected(lib_bytes.error());
+        const auto lib = load_shared(*lib_bytes, needed, false, chain);
+        if (!lib) return std::unexpected(lib.error());
+        libs.push_back(*lib);
+    }
+    chain.pop_back();
+    // 5. Allocate and copy.
+    const auto base = rom_.allocate(f->quads, options_.base_from.value_or(0));
+    if (!base) {
+        LoadError e = base.error();
+        e.message = self + ": " + e.message;
+        return std::unexpected(e);
+    }
+    if (m_.rom_write(*base, rom_quads(bytes, *f)) != E_OK) {
+        return fail(LoadErrorKind::rom, self + ": ROM is full");
+    }
+    // 10. Record the file in the load map.
+    LoadedFile entry{.name = self,
+                     .build_id = f->notes.build_id,
+                     .base = *base,
+                     .quads = f->quads,
+                     .symbols = {},
+                     .is_static = false,
+                     .is_program = program,
+                     .dynsyms = f->dyn.symbols,
+                     .tags = {},
+                     .needed = {},
+                     .modules = {}};
+    for (const std::size_t lib : libs)
+        entry.needed.push_back(map_[lib].name);
+    if (auto syms = elf::read_static_symbols(elf::ByteReader{bytes}, f->header)) {
+        entry.symbols = std::move(*syms);
+    }
+    map_.push_back(std::move(entry));
+    return map_.size() - 1;
+}
+
+std::expected<void, LoadError> Loader::load_program(std::span<const std::byte> file,
+                                                    std::string name) {
+    if (std::any_of(map_.begin(), map_.end(), [](const LoadedFile& f) { return f.is_static; })) {
+        return fail(LoadErrorKind::rom, "the machine holds a static image");
+    }
+    std::vector<std::string> chain;
+    const auto program = load_shared(file, name, true, chain);
+    if (!program) return std::unexpected(program.error());
+    return {};
+}
 
 std::expected<std::filesystem::path, LoadError> Loader::find_library(
     const std::string& name) const {

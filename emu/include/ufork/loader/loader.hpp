@@ -88,6 +88,11 @@ public:
     [[nodiscard]] std::expected<void, LoadError> load_image(std::span<const std::byte> file,
                                                             std::string name = "image");
 
+    // Operating-system mode (design §6.3): loads a dynamic program, `ET_DYN`
+    // with DF_1_PIE, and the libraries it needs, and starts it.
+    [[nodiscard]] std::expected<void, LoadError> load_program(std::span<const std::byte> file,
+                                                              std::string name);
+
     // The path of library `name`: the first <name>.so in the library
     // directories; a LoadError naming the library and the directories.
     [[nodiscard]] std::expected<std::filesystem::path, LoadError> find_library(
@@ -103,6 +108,12 @@ public:
 
 private:
     [[nodiscard]] std::expected<void, LoadError> boot();
+    // Loads one shared object and, first, the libraries it needs; returns
+    // its index in the load map. `chain` holds the files being loaded, to
+    // find cycles.
+    [[nodiscard]] std::expected<std::size_t, LoadError> load_shared(
+        std::span<const std::byte> file, const std::string& name, bool program,
+        std::vector<std::string>& chain);
 
     Machine& m_;
     LoadOptions options_;

@@ -286,9 +286,9 @@
 
 ## 51. Dynamic loader: files and libraries
 
-- [ ] 51.1 Check headers, segments, `DF_1_PIE` for programs and `e_entry` inside ROM
-- [ ] 51.2 Reuse files by build id, load libraries depth first, and report cycles with their path
-- [ ] 51.3 Test a shared library loaded once and the cycle `a -> b -> a`
+- [x] 51.1 Check headers, segments, `DF_1_PIE` for programs and `e_entry` inside ROM
+- [x] 51.2 Reuse files by build id, load libraries depth first, and report cycles with their path
+- [x] 51.3 Test a shared library loaded once and the cycle `a -> b -> a`
 
 ## 52. Dynamic loader: modules
 
