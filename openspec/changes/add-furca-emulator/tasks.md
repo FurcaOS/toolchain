@@ -148,8 +148,8 @@
 
 ## 27. Messages and state
 
-- [ ] 27.1 Implement `msg` and `state` with their index operands
-- [ ] 27.2 Test them on lists and on non-list values
+- [x] 27.1 Implement `msg` and `state` with their index operands
+- [x] 27.2 Test them on lists and on non-list values
 
 ## 28. Sponsor instructions
 

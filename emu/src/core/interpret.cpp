@@ -454,6 +454,13 @@ Result<void> Machine::deque_op(Word imm) noexcept {
     }
 }
 
+// The RAM pointer of the actor of the current event, #? without an event.
+Word Machine::self_ptr() const noexcept {
+    const Word e = ep();
+    if (!e.is_ram()) return UNDEF;
+    return cap_to_ptr(event_target(e));
+}
+
 // Returns the next instruction pointer.
 Result<Word> Machine::execute(const Instr& in) noexcept {
     switch (in.op) {
@@ -555,6 +562,16 @@ Result<Word> Machine::execute(const Instr& in) noexcept {
         case Op::deque:
             if (auto r = deque_op(in.imm); !r) return std::unexpected(r.error());
             return in.next;
+        case Op::msg:
+        case Op::state: {
+            const auto n = index_operand(in.imm);
+            if (!n) return std::unexpected(n.error());
+            const Word from = in.op == Op::msg ? event_message(ep()) : y(self_ptr());
+            if (auto r = stack_push(extract_nth(*this, from, *n)); !r) {
+                return std::unexpected(r.error());
+            }
+            return in.next;
+        }
         case Op::assert_:
             if (stack_pop() != in.imm) return std::unexpected(E_ASSERT);
             return in.next;

@@ -90,10 +90,10 @@ private:
 // Puts a continuation for a fresh actor with behavior `beh` at the head of
 // the continuation queue, with an event from the root sponsor carrying `msg`,
 // as process_event would; returns the continuation.
-inline Word start_continuation(Machine& m, Word beh, Word msg = NIL) {
-    const Word actor = m.reserve(Quad{ACTOR_T, beh, NIL, NIL}).value();
+inline Word start_continuation(Machine& m, Word beh, Word msg = NIL, Word state = NIL) {
+    const Word actor = m.reserve(Quad{ACTOR_T, beh, state, NIL}).value();
     const Word ep = m.reserve(Quad{SPONSOR, Machine::ptr_to_cap(actor), msg, NIL}).value();
-    const Word effect = m.reserve(Quad{ACTOR_T, beh, NIL, NIL}).value();
+    const Word effect = m.reserve(Quad{ACTOR_T, beh, state, NIL}).value();
     m.set_z(ep, effect);
     const Word kp = m.reserve(Quad{beh, NIL, ep, NIL}).value();
     m.set_k_first(kp);
@@ -113,9 +113,9 @@ inline Result<void> steps(Machine& m, int n) {
 
 // Loads the code at ROM 16, starts a continuation there and runs `n`
 // instructions.
-inline Result<void> run(Machine& m, const QuadBuilder& b, int n, Word msg = NIL) {
+inline Result<void> run(Machine& m, const QuadBuilder& b, int n, Word msg = NIL, Word state = NIL) {
     b.load(m);
-    start_continuation(m, Word::rom(ROM_BASE_OFS), msg);
+    start_continuation(m, Word::rom(ROM_BASE_OFS), msg, state);
     return steps(m, n);
 }
 
