@@ -193,9 +193,9 @@
 
 ## 35. Garbage collector
 
-- [ ] 35.1 Implement mark from the roots of `vm.md` and sweep into the free list
-- [ ] 35.2 Run the collector between transactions below the free threshold, and before `run_loop` returns
-- [ ] 35.3 Test that an unreachable actor is collected and that the growth mode never collects mid-instruction
+- [x] 35.1 Implement mark from the roots of `vm.md` and sweep into the free list
+- [x] 35.2 Run the collector between transactions below the free threshold, and before `run_loop` returns
+- [x] 35.3 Test that an unreachable actor is collected and that the growth mode never collects mid-instruction
 
 ## 36. Device interface
 

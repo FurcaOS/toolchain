@@ -94,7 +94,9 @@ Result<void> Machine::execute_instruction() noexcept {
         return {};
     }
     const Error e = r.error();
-    if (is_recoverable(e)) {
+    // RAM exhaustion also goes to the signal (ufork-garbage-collection spec),
+    // where core.rs only audits it.
+    if (is_recoverable(e) || e == E_NO_MEM) {
         (void)actor_abort();
         waiting_event(ep);  // retry when the sponsor is refilled
         set_ep(UNDEF);      // detach the event from the continuation
@@ -122,6 +124,7 @@ Signal Machine::run_loop(std::int64_t limit) noexcept {
     steps_ = 0;
     for (; limit <= 0 || steps_ < limit; ++steps_) {
         if (!k_first().is_ram() && !e_first().is_ram()) {
+            gc_collect();  // before becoming idle, as core.rs
             set_sponsor_signal(SPONSOR, fix(E_OK));
             stop_ = Stop::idle;
             break;
@@ -146,6 +149,7 @@ void Machine::end_continuation(Word kp, Word target) noexcept {
     const Word actor = cap_to_ptr(target);
     prepend_events(z(actor));
     set_z(actor, UNDEF);
+    gc_maybe();  // between transactions
 }
 
 }  // namespace ufork

@@ -88,7 +88,7 @@ TEST_CASE("rust: gc_before_and_after_run", "[core][rust]") {
     const QuadBuilder b = fib_test();
     b.load(h.m);
     h.boot(b.at("test"));
-    // core.rs collects here; the collector call is added with the collector.
+    h.m.gc_collect();
     CHECK(h.m.run_loop(1024) == fix(E_OK));
     CHECK(h.audit_err.empty());
 }

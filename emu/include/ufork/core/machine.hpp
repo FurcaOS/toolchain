@@ -200,6 +200,14 @@ public:
     [[nodiscard]] Result<void> dispatch_event() noexcept;
     [[nodiscard]] bool is_device(Word target) const noexcept;
 
+    // --- Garbage collector (gc.cpp) -------------------------------------------
+
+    // A full collection; only between instructions.
+    void gc_collect() noexcept;
+    // Collects when the free quads fall below 1/gc_free_divisor of used RAM.
+    void gc_maybe() noexcept;
+    [[nodiscard]] std::int64_t gc_count() const noexcept { return gc_count_; }
+
     // --- Transactions (actor.cpp) ---------------------------------------------
 
     void set_audit_fn(AuditFn fn) { audit_fn_ = std::move(fn); }
@@ -244,6 +252,8 @@ private:
     void end_continuation(Word kp, Word target) noexcept;
     void inbox_event(Word ep) noexcept;
     void waiting_event(Word ep) noexcept;
+    // Words held for the host by devices (device interface).
+    [[nodiscard]] std::vector<Word> gc_extra_roots() const;
     [[nodiscard]] Result<void> transfer_quota(Word (Machine::*get_q)(Word) const noexcept,
                                               void (Machine::*set_q)(Word, Word) noexcept,
                                               Error limit_error) noexcept;
@@ -259,6 +269,8 @@ private:
     mutable Error fault_ = E_OK;
     AuditFn audit_fn_;
     Stop stop_ = Stop::idle;
+    std::int64_t gc_count_ = 0;
+    Raw gc_next_top_ = 0;
     std::int64_t steps_ = 0;
 };
 

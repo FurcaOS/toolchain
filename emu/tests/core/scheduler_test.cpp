@@ -35,8 +35,20 @@ QuadBuilder ping_pong() {
 
 }  // namespace
 
+namespace {
+
+// The tests read actors that only the host refers to, so the collector does
+// not run between transactions here (gc_free_divisor 0).
+Config keep_all() {
+    Config c;
+    c.gc_free_divisor = 0;
+    return c;
+}
+
+}  // namespace
+
 TEST_CASE("two actors exchange messages in order", "[core][scheduler]") {
-    Machine m;
+    Machine m{keep_all()};
     const QuadBuilder b = ping_pong();
     b.load(m);
     const Word a = test::make_actor(m, b.at("beh"));
@@ -50,7 +62,7 @@ TEST_CASE("two actors exchange messages in order", "[core][scheduler]") {
 }
 
 TEST_CASE("events to a busy actor wait in its inbox, in order", "[core][scheduler]") {
-    Machine m;
+    Machine m{keep_all()};
     QuadBuilder b;
     // Logs the message, after a few instructions of delay.
     b.label("log").op(Op::debug).op(Op::debug).op(Op::state, fix(0)).op(Op::msg, fix(0));
