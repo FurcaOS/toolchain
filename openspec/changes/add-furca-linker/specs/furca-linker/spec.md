@@ -132,7 +132,7 @@ The linker SHALL write an image as base §7 specifies:
 
 #### Scenario: Build id
 - **WHEN** the debug and the release image of the same objects are linked
-- **THEN** their build ids are equal, since symbols do not enter the digest
+- **THEN** their segments are identical, and their build ids differ only because the target note, which the digest covers (base §7.3), records the profile; removing `.symtab` and `.strtab` from the debug image leaves its build id valid, since symbols do not enter the digest
 
 ### Requirement: Errors and reproducibility
 The linker SHALL report each error as a line `furca-link: ` followed by the message, through the I/O device, write no output file after an error, and end with an abort whose reason is the atom `#link_failed`, so that `furca-emu --fail-on-abort` exits with status 4. The same request and inputs SHALL give the same bytes.

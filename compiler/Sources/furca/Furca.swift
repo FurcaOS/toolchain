@@ -1,6 +1,7 @@
 import ArgumentParser
 import Foundation
 import FurcaDriver
+import FurcaLink
 
 /// The `furca` command.
 @main
@@ -9,7 +10,7 @@ struct Furca: ParsableCommand {
         commandName: "furca",
         abstract: "The Furca compiler for the uFork virtual machine.",
         version: "0.1.0",
-        subcommands: [Compile.self]
+        subcommands: [Compile.self, Link.self]
     )
 
     /// Exit statuses: 0 success, 1 errors in the program, 2 errors in the
@@ -78,5 +79,47 @@ struct Compile: ParsableCommand {
             FileHandle.standardError.write(Data(result.diagnostics.utf8))
         }
         if result.status != 0 { throw ExitCode(result.status) }
+    }
+}
+
+struct Link: ParsableCommand {
+    static let configuration = CommandConfiguration(
+        abstract: "Link objects into a static image for os, as a link request asks (stage 0).",
+        discussion: "Exit statuses: 0 success, 1 a link error, 2 a request that stage 0 cannot handle."
+    )
+
+    @Argument(help: "The file of the link request, or - for standard input.")
+    var request: String
+
+    func run() throws {
+        func fail(_ message: String, _ status: Int32) -> ExitCode {
+            FileHandle.standardError.write(Data(message.split(separator: "\n").map { "furca link: \($0)\n" }.joined().utf8))
+            return ExitCode(status)
+        }
+        let data = request == "-" ? FileHandle.standardInput.readDataToEndOfFile()
+                                  : FileManager.default.contents(atPath: request)
+        guard let data, let text = String(data: data, encoding: .utf8) else {
+            throw fail("cannot read the request \(request)", 2)
+        }
+        let parsed: LinkRequest
+        do {
+            parsed = try LinkRequest.parse(text)
+        } catch {
+            throw fail(error.description, 2)
+        }
+        let image: [UInt8]
+        do {
+            image = try Linker.link(parsed) { path in FileManager.default.contents(atPath: path).map(Array.init) }
+        } catch {
+            throw fail(error.description, error.unsupported ? 2 : 1)
+        }
+        if parsed.map != nil {
+            FileHandle.standardError.write(Data("furca link: stage 0 writes no map; 'map' is ignored\n".utf8))
+        }
+        do {
+            try Data(image).write(to: URL(fileURLWithPath: parsed.output))
+        } catch {
+            throw fail("cannot write \(parsed.output): \(error)", 1)
+        }
     }
 }

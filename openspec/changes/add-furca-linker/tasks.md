@@ -41,10 +41,10 @@
 
 ## 8. Stage 0: checks, writing and the command
 
-- [ ] 8.1 Implement the checks of base §6 step 8 and the ROM capacity
-- [ ] 8.2 Write the image: `PT_LOAD`, `.rom`, `PT_NOTE` with the SHA-256 build id and `.note.furca`, `.symtab` in debug builds
-- [ ] 8.3 Add `furca link FILE|-` with exit statuses 0, 1 and 2, and refuse other targets and kinds with status 2
-- [ ] 8.4 Test the golden image of base §10.4 from the compiled `link/tests/examples/hello.furca` and `link/ufork/dev.furca`, and the release image without symbols
+- [x] 8.1 Implement the checks of base §6 step 8 and the ROM capacity
+- [x] 8.2 Write the image: `PT_LOAD`, `.rom`, `PT_NOTE` with the SHA-256 build id and `.note.furca`, `.symtab` in debug builds
+- [x] 8.3 Add `furca link FILE|-` with exit statuses 0, 1 and 2, and refuse other targets and kinds with status 2
+- [x] 8.4 Test the golden image of base §10.4 from the object of base §10.2, built in the test (the compiler's own translation of hello has 50 quads, as base §10.2 says it differs), link the compiled `link/tests/examples/hello.furca` with `link/ufork/dev.furca`, and test the release image without symbols
 
 ## 9. First runs of compiled Furca
 

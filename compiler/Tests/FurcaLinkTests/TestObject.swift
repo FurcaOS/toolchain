@@ -20,6 +20,7 @@ struct TestObject {
         var name: String
         var section: String?  // nil: absolute
         var value: UInt64 = 0
+        var size: UInt64 = 0
         var binding = ELF.stbGLOBAL
         var type = ELF.sttFUNC
     }
@@ -64,8 +65,8 @@ struct TestObject {
         }
         for s in symbols {
             let section: SymbolSection = s.section.map { .section(ids[$0]!) } ?? .absolute
-            symbolIDs[s.name] = elf.add(ELFSymbol(name: s.name, value: s.value, type: s.type, binding: s.binding,
-                                                  section: section))
+            symbolIDs[s.name] = elf.add(ELFSymbol(name: s.name, value: s.value, size: s.size, type: s.type,
+                                                  binding: s.binding, section: section))
         }
         for s in sections where s.group != nil && symbolIDs[s.group!] == nil {
             symbolIDs[s.group!] = elf.add(ELFSymbol(name: s.group!, size: UInt64(s.words.count * format.wordSize),
