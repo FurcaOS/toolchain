@@ -292,9 +292,9 @@
 
 ## 52. Dynamic loader: modules
 
-- [ ] 52.1 Reject a module already defined by another file
-- [ ] 52.2 Check `.furca.needed` entries against exported modules and their interface hashes
-- [ ] 52.3 Test the duplicate-module and stale-interface scenarios
+- [x] 52.1 Reject a module already defined by another file
+- [x] 52.2 Check `.furca.needed` entries against exported modules and their interface hashes
+- [x] 52.3 Test the duplicate-module and stale-interface scenarios
 
 ## 53. Dynamic loader: tags and atoms
 

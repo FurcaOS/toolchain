@@ -199,6 +199,34 @@ std::expected<std::size_t, LoadError> Loader::load_shared(std::span<const std::b
         libs.push_back(*lib);
     }
     chain.pop_back();
+    // 4. Check modules: each in the machine once, and the imported ones as
+    // the libraries export them.
+    for (const auto& mod : f->dyn.module_entries) {
+        if (const auto it = modules_.find(mod.name); it != modules_.end()) {
+            return fail(LoadErrorKind::module,
+                        "module " + mod.name + " is defined by " + it->second + " and by " + self);
+        }
+    }
+    for (const auto& need : f->dyn.needed_entries) {
+        if (need.library >= libs.size()) {
+            return fail(LoadErrorKind::module,
+                        self + ": module " + need.name + " is needed from library " +
+                            std::to_string(need.library) + " of " + std::to_string(libs.size()));
+        }
+        const LoadedFile& lib = map_[libs[need.library]];
+        const auto it =
+            std::find_if(lib.modules.begin(), lib.modules.end(),
+                         [&](const elf::ModuleEntry& e) { return e.name == need.name; });
+        if (it == lib.modules.end() || !it->exported) {
+            return fail(LoadErrorKind::module, self + " needs module " + need.name + ", which " +
+                                                   lib.name + " does not export");
+        }
+        if (it->interface != need.interface) {
+            return fail(LoadErrorKind::module,
+                        self + " was compiled against another interface of module " + need.name +
+                            " than " + lib.name + " has");
+        }
+    }
     // 5. Allocate and copy.
     const auto base = rom_.allocate(f->quads, options_.base_from.value_or(0));
     if (!base) {
@@ -220,12 +248,14 @@ std::expected<std::size_t, LoadError> Loader::load_shared(std::span<const std::b
                      .dynsyms = f->dyn.symbols,
                      .tags = {},
                      .needed = {},
-                     .modules = {}};
+                     .modules = f->dyn.module_entries};
     for (const std::size_t lib : libs)
         entry.needed.push_back(map_[lib].name);
     if (auto syms = elf::read_static_symbols(elf::ByteReader{bytes}, f->header)) {
         entry.symbols = std::move(*syms);
     }
+    for (const auto& mod : entry.modules)
+        modules_.emplace(mod.name, self);
     map_.push_back(std::move(entry));
     return map_.size() - 1;
 }

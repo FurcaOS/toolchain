@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "ufork/core/machine.hpp"
+#include "ufork/elf/dynamic.hpp"
 #include "ufork/elf/elf.hpp"
 #include "ufork/elf/notes.hpp"
 #include "ufork/elf/symbols.hpp"
@@ -70,9 +71,9 @@ struct LoadedFile {
     // Shared objects only (addendum §11.2).
     bool is_program = false;
     std::vector<elf::Symbol> dynsyms;
-    std::map<std::string, Num> tags;  // the bases of its tag blocks, by symbol
-    std::vector<std::string> needed;  // the names of its DT_NEEDED files
-    std::vector<std::string> modules;
+    std::map<std::string, Num> tags;        // the bases of its tag blocks, by symbol
+    std::vector<std::string> needed;        // the names of its DT_NEEDED files
+    std::vector<elf::ModuleEntry> modules;  // .furca.modules
 };
 
 // Loads files into one machine and keeps their load map.
