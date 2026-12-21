@@ -298,9 +298,9 @@
 
 ## 53. Dynamic loader: tags and atoms
 
-- [ ] 53.1 Place fixed and placed tag blocks as addendum §6.2 defines them
-- [ ] 53.2 Make missing atoms and `#:symbol_t` in the 64-bit form, reusing existing atoms
-- [ ] 53.3 Test placement from 2^29, an overlapping fixed block, and a reused atom
+- [x] 53.1 Place fixed and placed tag blocks as addendum §6.2 defines them
+- [x] 53.2 Make missing atoms and `#:symbol_t` in the 64-bit form, reusing existing atoms
+- [x] 53.3 Test placement from 2^29, an overlapping fixed block, and a reused atom
 
 ## 54. Dynamic loader: relocation
 

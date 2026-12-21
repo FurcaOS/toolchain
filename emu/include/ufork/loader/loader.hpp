@@ -104,6 +104,11 @@ public:
     [[nodiscard]] const std::map<Num, TagBlock>& tag_blocks() const noexcept { return tags_; }
     // The atom `#name`, if the machine has it.
     [[nodiscard]] std::optional<Word> atom(const std::string& name) const;
+    [[nodiscard]] std::optional<Word> symbol_t() const noexcept { return symbol_t_; }
+    // The atom `#name` (`name` with its #), made in ROM of its own if the
+    // machine lacks it, at `at` if given, else first fit (addendum §6.3).
+    [[nodiscard]] std::expected<Word, LoadError> make_atom(const std::string& name,
+                                                           std::optional<Raw> at = std::nullopt);
     // The file whose ROM range holds the ROM pointer `w`.
     [[nodiscard]] const LoadedFile* file_at(Word w) const noexcept;
 
@@ -115,6 +120,11 @@ private:
     [[nodiscard]] std::expected<std::size_t, LoadError> load_shared(
         std::span<const std::byte> file, const std::string& name, bool program,
         std::vector<std::string>& chain);
+    [[nodiscard]] std::expected<Raw, LoadError> allocate_rom(Raw n, std::optional<Raw> at);
+    [[nodiscard]] std::expected<Word, LoadError> make_symbol_t();
+    // Places a tag block (addendum §6.2); returns its base.
+    [[nodiscard]] std::expected<Num, LoadError> place_tags(const elf::Symbol& sym,
+                                                           const std::string& file);
 
     Machine& m_;
     LoadOptions options_;

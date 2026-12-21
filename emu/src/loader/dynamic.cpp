@@ -228,7 +228,7 @@ std::expected<std::size_t, LoadError> Loader::load_shared(std::span<const std::b
         }
     }
     // 5. Allocate and copy.
-    const auto base = rom_.allocate(f->quads, options_.base_from.value_or(0));
+    const auto base = allocate_rom(f->quads, std::nullopt);
     if (!base) {
         LoadError e = base.error();
         e.message = self + ": " + e.message;
@@ -236,6 +236,20 @@ std::expected<std::size_t, LoadError> Loader::load_shared(std::span<const std::b
     }
     if (m_.rom_write(*base, rom_quads(bytes, *f)) != E_OK) {
         return fail(LoadErrorKind::rom, self + ": ROM is full");
+    }
+    // 6. Place the tag blocks the file owns.
+    std::map<std::string, Num> tags;
+    for (const auto& sym : f->dyn.symbols) {
+        if (sym.type != elf::STT_UFORK_TAGS || sym.shndx == elf::SHN_UNDEF) continue;
+        const auto at = place_tags(sym, self);
+        if (!at) return std::unexpected(at.error());
+        tags[sym.name] = *at;
+    }
+    // 7. Make the atoms the machine lacks.
+    for (const auto& sym : f->dyn.symbols) {
+        if (sym.type != elf::STT_UFORK_ATOM) continue;
+        const auto a = sym.name == "#:symbol_t" ? make_symbol_t() : make_atom(sym.name);
+        if (!a) return std::unexpected(a.error());
     }
     // 10. Record the file in the load map.
     LoadedFile entry{.name = self,
@@ -246,7 +260,7 @@ std::expected<std::size_t, LoadError> Loader::load_shared(std::span<const std::b
                      .is_static = false,
                      .is_program = program,
                      .dynsyms = f->dyn.symbols,
-                     .tags = {},
+                     .tags = tags,
                      .needed = {},
                      .modules = f->dyn.module_entries};
     for (const std::size_t lib : libs)
@@ -256,6 +270,14 @@ std::expected<std::size_t, LoadError> Loader::load_shared(std::span<const std::b
     }
     for (const auto& mod : entry.modules)
         modules_.emplace(mod.name, self);
+    if (!program) {  // a program exports nothing (addendum §6.1)
+        for (const auto& sym : f->dyn.symbols) {
+            if (sym.type == elf::STT_UFORK_TAGS && sym.bind != elf::STB_LOCAL &&
+                tags.contains(sym.name)) {
+                tag_symbols_[sym.name] = tags[sym.name];
+            }
+        }
+    }
     map_.push_back(std::move(entry));
     return map_.size() - 1;
 }
@@ -283,6 +305,116 @@ std::expected<std::filesystem::path, LoadError> Loader::find_library(
     return fail(LoadErrorKind::library,
                 "library " + name + " not found as " + name + ".so in " +
                     (searched.empty() ? std::string("no library directory") : searched));
+}
+
+std::expected<Raw, LoadError> Loader::allocate_rom(Raw n, std::optional<Raw> at) {
+    if (at) {
+        if (!rom_.take(*at, n)) {
+            return fail(LoadErrorKind::rom,
+                        "ROM at " + hex(*at) + " is not free for " + std::to_string(n) + " quads");
+        }
+        return *at;
+    }
+    return rom_.allocate(n, options_.base_from.value_or(0));
+}
+
+std::expected<Word, LoadError> Loader::make_symbol_t() {
+    if (symbol_t_) return *symbol_t_;
+    const auto at = allocate_rom(1, std::nullopt);
+    if (!at) return std::unexpected(at.error());
+    const Quad q{TYPE_T, fix(1), UNDEF, UNDEF};
+    if (m_.rom_write(*at, std::span<const Quad>{&q, 1}) != E_OK) {
+        return fail(LoadErrorKind::rom, "ROM is full");
+    }
+    symbol_t_ = Word::rom(*at);
+    return *symbol_t_;
+}
+
+namespace {
+
+// The code points of a UTF-8 name; nothing if it is not valid UTF-8.
+std::optional<std::vector<Num>> code_points(std::string_view s) {
+    std::vector<Num> out;
+    for (std::size_t i = 0; i < s.size();) {
+        const auto b0 = static_cast<unsigned char>(s[i]);
+        const std::size_t len = b0 < 0x80           ? 1
+                                : (b0 >> 5) == 0x6  ? 2
+                                : (b0 >> 4) == 0xE  ? 3
+                                : (b0 >> 3) == 0x1E ? 4
+                                                    : 0;
+        if (len == 0 || i + len > s.size()) return std::nullopt;
+        Num cp = len == 1 ? b0 : b0 & (0x7F >> len);
+        for (std::size_t k = 1; k < len; ++k) {
+            const auto b = static_cast<unsigned char>(s[i + k]);
+            if ((b & 0xC0) != 0x80) return std::nullopt;
+            cp = (cp << 6) | (b & 0x3F);
+        }
+        out.push_back(cp);
+        i += len;
+    }
+    return out;
+}
+
+}  // namespace
+
+std::expected<Word, LoadError> Loader::make_atom(const std::string& name, std::optional<Raw> at) {
+    if (const auto it = atoms_.find(name); it != atoms_.end()) return it->second;
+    if (name.size() < 2 || name[0] != '#' || name[1] == ':') {
+        return fail(LoadErrorKind::symbol, "the atom symbol " + name + " is not #name");
+    }
+    const auto cps = code_points(std::string_view{name}.substr(1));
+    if (!cps) return fail(LoadErrorKind::symbol, "the atom symbol " + name + " is not UTF-8");
+    const auto type = make_symbol_t();
+    if (!type) return std::unexpected(type.error());
+    const auto base = allocate_rom(1 + cps->size(), at);
+    if (!base) return std::unexpected(base.error());
+    // [symbol_t, name, #?, #?] and one [#pair_t, code point, next, #?] each.
+    std::vector<Quad> quads;
+    quads.push_back(Quad{*type, Word::rom(*base + 1), UNDEF, UNDEF});
+    for (std::size_t i = 0; i < cps->size(); ++i) {
+        const Word next = i + 1 < cps->size() ? Word::rom(*base + 2 + i) : NIL;
+        quads.push_back(Quad{PAIR_T, fix((*cps)[i]), next, UNDEF});
+    }
+    if (m_.rom_write(*base, quads) != E_OK) return fail(LoadErrorKind::rom, "ROM is full");
+    atoms_[name] = Word::rom(*base);
+    return Word::rom(*base);
+}
+
+std::expected<Num, LoadError> Loader::place_tags(const elf::Symbol& sym, const std::string& file) {
+    const auto size = static_cast<Num>(sym.size);
+    const auto describe = [](const std::string& n, Num b, Num s) {
+        return n + " [" + std::to_string(b) + ", " + std::to_string(b + s) + ")";
+    };
+    Num base = 0;
+    const bool fixed = sym.shndx == elf::SHN_ABS;
+    if (fixed) {
+        base = static_cast<Num>(sym.value);
+        if (base + size > PLACED_TAGS_BASE) {
+            return fail(LoadErrorKind::tags, file + ": the fixed tag block " +
+                                                 describe(sym.name, base, size) +
+                                                 " reaches 2^29, where placed blocks begin");
+        }
+        for (const auto& [b, block] : tags_) {
+            if (b < base + size && base < b + block.size) {
+                return fail(LoadErrorKind::tags, file + ": the tag block " +
+                                                     describe(sym.name, base, size) + " overlaps " +
+                                                     describe(block.name, b, block.size) + " of " +
+                                                     block.file);
+            }
+        }
+    } else if (sym.shndx == elf::SHN_UFORK_TAGS) {
+        base = PLACED_TAGS_BASE;
+        for (auto it = tags_.lower_bound(PLACED_TAGS_BASE); it != tags_.end(); ++it) {
+            if (it->first >= base + size) break;
+            base = std::max(base, it->first + it->second.size);
+        }
+    } else {
+        return fail(LoadErrorKind::tags,
+                    file + ": the tag block " + sym.name + " is neither placed nor fixed");
+    }
+    if (size > 0)
+        tags_[base] = TagBlock{.size = size, .name = sym.name, .file = file, .fixed = fixed};
+    return base;
 }
 
 std::optional<Word> Loader::atom(const std::string& name) const {
