@@ -153,9 +153,9 @@
 
 ## 28. Sponsor instructions
 
-- [ ] 28.1 Implement `sponsor new`, `memory`, `events`, `cycles`, `reclaim`, `start` and `stop`
-- [ ] 28.2 Implement quota charging per instruction, allocated quad and dispatched event as `core.rs` charges
-- [ ] 28.3 Test depletion of each quota setting its signal
+- [x] 28.1 Implement `sponsor new`, `memory`, `events`, `cycles`, `reclaim`, `start` and `stop`
+- [x] 28.2 Implement quota charging per instruction, allocated quad and dispatched event as `core.rs` charges
+- [x] 28.3 Test depletion of each quota setting its signal
 
 ## 29. Actor instructions and transactions
 

@@ -45,7 +45,7 @@ target_link_libraries(ufork_elf PUBLIC ufork_word)
 
 # The machine: memory, sponsors, scheduler, interpreter, collector, devices.
 add_library(ufork_core STATIC
-    src/core/machine.cpp src/core/interpret.cpp)
+    src/core/machine.cpp src/core/interpret.cpp src/core/queues.cpp src/core/sponsor.cpp)
 target_link_libraries(ufork_core PUBLIC ufork_word)
 
 # The static and the dynamic loader.

@@ -572,6 +572,9 @@ Result<Word> Machine::execute(const Instr& in) noexcept {
             }
             return in.next;
         }
+        case Op::sponsor:
+            if (auto r = sponsor_op(in.imm); !r) return std::unexpected(r.error());
+            return in.next;
         case Op::assert_:
             if (stack_pop() != in.imm) return std::unexpected(E_ASSERT);
             return in.next;

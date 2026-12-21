@@ -40,6 +40,9 @@ using Signal = Word;
 template <typename T>
 using Result = std::expected<T, Error>;
 
+// The errors that suspend an event instead of aborting it (core.rs).
+[[nodiscard]] bool is_recoverable(Error e) noexcept;
+
 // Why run_loop returned.
 enum class Stop { idle, limit, error };
 
@@ -147,6 +150,27 @@ public:
     void set_sponsor_cycles(Word s, Word n) noexcept { set_y(x(s), n); }
     void set_sponsor_signal(Word s, Word sig) noexcept { set_y(s, sig); }
 
+    // --- Queues (queues.cpp) ------------------------------------------------
+
+    void event_enqueue(Word ep) noexcept;             // at the back of the event queue
+    void inject_events(Word queue) noexcept;          // a reversed Z-list, at the back
+    void prepend_events(Word queue) noexcept;         // a reversed Z-list, at the front
+    void z_queue_put(Word holder, Word ep) noexcept;  // onto a holder's Z-list
+    void cont_enqueue(Word kp) noexcept;
+    Word cont_dequeue() noexcept;  // #? when empty
+
+    // --- Sponsors (sponsor.cpp) ---------------------------------------------
+
+    [[nodiscard]] Result<Word> new_sponsor() noexcept;
+    [[nodiscard]] Result<Word> new_event(Word sponsor, Word target, Word msg) noexcept;
+    [[nodiscard]] Result<void> reclaim_sponsor(Word ctl, Word per) noexcept;
+    void resume_sponsor(Word sponsor, Word signal) noexcept;
+    // Records a recoverable error in the sponsor's signal; true when that
+    // released the sponsor's control event, false for the root sponsor.
+    bool report_error(Word sponsor, Error error) noexcept;
+    // Charges one event to the sponsor's event quota (core.rs process_event).
+    [[nodiscard]] Result<void> charge_event(Word sponsor) noexcept;
+
     // --- Interpreter (interpret.cpp) -----------------------------------------
 
     // Executes the instruction at `ip` for the current continuation, charging
@@ -171,6 +195,11 @@ private:
     [[nodiscard]] Result<void> dict_op(Word imm) noexcept;
     [[nodiscard]] Result<void> deque_op(Word imm) noexcept;
     [[nodiscard]] Word self_ptr() const noexcept;
+    [[nodiscard]] Word z_queue_reverse(Word queue) noexcept;
+    [[nodiscard]] Result<void> sponsor_op(Word imm) noexcept;
+    [[nodiscard]] Result<void> transfer_quota(Word (Machine::*get_q)(Word) const noexcept,
+                                              void (Machine::*set_q)(Word, Word) noexcept,
+                                              Error limit_error) noexcept;
     void record(Error e) const noexcept {
         if (fault_ == E_OK) fault_ = e;
     }
