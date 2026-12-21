@@ -321,8 +321,8 @@
 
 ## 57. Dynamic loader: protocol library
 
-- [ ] 57.1 Write a fixture library with one protocol of three members and a program that uses it
-- [ ] 57.2 Test that the program gets the tags 2^29 to 2^29 + 2
+- [x] 57.1 Write a fixture library with one protocol of three members and a program that uses it
+- [x] 57.2 Test that the program gets the tags 2^29 to 2^29 + 2
 
 ## 58. Command line: operating-system mode
 
