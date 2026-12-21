@@ -5,8 +5,8 @@
 
 ## 2. Emulator: sandboxed paths
 
-- [ ] 2.1 Implement path resolution for the file-system device: decode the blob as UTF-8, split into components, walk them with `openat` and `O_NOFOLLOW` from the first `--fs` directory, refuse `..` past the root, absolute paths outside every `--fs` directory, empty components and NUL
-- [ ] 2.2 Test a nested path, `..` inside and past the root, an absolute path inside and outside, and a symbolic link that points out
+- [x] 2.1 Implement path resolution for the file-system device: decode the blob as UTF-8, split into components, walk them with `openat` and `O_NOFOLLOW` from the first `--fs` directory, refuse `..` past the root, absolute paths outside every `--fs` directory, empty components and NUL
+- [x] 2.2 Test a nested path, `..` inside and past the root, an absolute path inside and outside, and a symbolic link that points out
 
 ## 3. Emulator: file-system device requests
 
