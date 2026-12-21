@@ -99,4 +99,30 @@ inline Word start_continuation(Machine& m, Word beh, Word msg = NIL) {
     return kp;
 }
 
+// Runs `n` instructions of the current continuation, stopping at the first
+// error or when the continuation reaches a non-instruction.
+inline Result<void> steps(Machine& m, int n) {
+    for (int i = 0; i < n; ++i) {
+        if (!m.typeq(INSTR_T, m.ip())) break;
+        if (auto r = m.perform_op(m.ip()); !r) return r;
+    }
+    return {};
+}
+
+// Loads the code at ROM 16, starts a continuation there and runs `n`
+// instructions.
+inline Result<void> run(Machine& m, const QuadBuilder& b, int n, Word msg = NIL) {
+    b.load(m);
+    start_continuation(m, Word::rom(ROM_BASE_OFS), msg);
+    return steps(m, n);
+}
+
+// The stack of the current continuation, top first.
+inline std::vector<Word> stack(const Machine& m) {
+    std::vector<Word> out;
+    for (Word p = m.sp(); m.typeq(PAIR_T, p); p = m.cdr(p))
+        out.push_back(m.car(p));
+    return out;
+}
+
 }  // namespace test

@@ -117,8 +117,8 @@
 
 ## 21. Immediate instructions
 
-- [ ] 21.1 Implement `debug`, `jump`, `push`, `if`, `typeq`, `eq` and `assert` as `core.rs` does
-- [ ] 21.2 Test each, including `assert` failure and `typeq` on each word type
+- [x] 21.1 Implement `debug`, `jump`, `push`, `if`, `typeq`, `eq` and `assert` as `core.rs` does
+- [x] 21.2 Test each, including `assert` failure and `typeq` on each word type
 
 ## 22. Stack instructions
 
