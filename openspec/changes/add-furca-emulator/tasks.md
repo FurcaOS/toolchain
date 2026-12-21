@@ -188,8 +188,8 @@
 
 ## 34. Ported Rust tests, part 2
 
-- [ ] 34.1 Port the scheduler, sponsor and collector cases
-- [ ] 34.2 Record the width-dependent cases with their 64-bit expectations
+- [x] 34.1 Port the scheduler, sponsor and collector cases
+- [x] 34.2 Record the width-dependent cases with their 64-bit expectations
 
 ## 35. Garbage collector
 
