@@ -35,9 +35,9 @@
 
 ## 7. Stage 0: garbage collection, layout and relocation
 
-- [ ] 7.1 Keep the root's section and every section that kept relocations reach; drop the rest
-- [ ] 7.2 Lay out ROM (reserved quads, entry quad, depth-first post-order of imports, section order) and apply `R_UFORK_VALUE64`, `R_UFORK_TAG64` and `R_UFORK_ABS64` with range checks
-- [ ] 7.3 Test an unused function dropped, a constants-only module dropped, and the addresses of a two-module layout
+- [x] 7.1 Keep the root's section and every section that kept relocations reach; drop the rest
+- [x] 7.2 Lay out ROM (reserved quads, entry quad, depth-first post-order of imports, section order) and apply `R_UFORK_VALUE64`, `R_UFORK_TAG64` and `R_UFORK_ABS64` with range checks
+- [x] 7.3 Test an unused function dropped, a constants-only module dropped, and the addresses of a two-module layout
 
 ## 8. Stage 0: checks, writing and the command
 
