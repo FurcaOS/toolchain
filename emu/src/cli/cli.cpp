@@ -10,6 +10,7 @@
 #include "ufork/cli/options.hpp"
 #include "ufork/cli/report.hpp"
 #include "ufork/core/disasm.hpp"
+#include "ufork/devices/clock.hpp"
 #include "ufork/devices/debug.hpp"
 #include "ufork/devices/keys.hpp"
 #include "ufork/elf/byte_reader.hpp"
@@ -31,6 +32,7 @@ std::optional<std::vector<std::byte>> read_file(const std::string& path) {
 
 void install_core_devices(Machine& m, std::ostream& err) {
     m.install_device(devices::DEBUG_KEY, std::make_unique<devices::DebugDevice>(err));
+    m.install_device(devices::CLOCK_KEY, std::make_unique<devices::ClockDevice>());
 }
 
 int run_static(const Options& o, std::ostream& err) {

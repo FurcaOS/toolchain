@@ -72,6 +72,7 @@ Result<void> Machine::execute_instruction() noexcept {
         return {};
     }
     if (trace_fn_) trace_fn_(k[T], k[X]);
+    ++instructions_;
     const auto r = perform_op(k[T]);
     if (r) {
         (void)cont_dequeue();

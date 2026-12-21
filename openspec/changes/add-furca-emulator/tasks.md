@@ -246,9 +246,9 @@
 
 ## 44. Clock
 
-- [ ] 44.1 Implement `HostClock` with a monotonic real clock and a virtual clock advancing 1 µs per executed instruction
-- [ ] 44.2 Implement the clock device of `clock_dev.md`
-- [ ] 44.3 Test monotonic reads with both clocks
+- [x] 44.1 Implement `HostClock` with a monotonic real clock and a virtual clock advancing 1 µs per executed instruction
+- [x] 44.2 Implement the clock device of `clock_dev.md`
+- [x] 44.3 Test monotonic reads with both clocks
 
 ## 45. Timer
 

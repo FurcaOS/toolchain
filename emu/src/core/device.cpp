@@ -2,6 +2,7 @@
 // install_device, process_event for devices).
 #include "ufork/core/device.hpp"
 
+#include <algorithm>
 #include <utility>
 
 #include "ufork/core/machine.hpp"
@@ -82,15 +83,18 @@ void Machine::drop_proxy(Word proxy) noexcept {
 }
 
 bool Machine::poll_devices() {
-    bool any = false;
+    std::optional<std::uint64_t> next;
+    for (const auto& dev : devices_) {
+        if (!dev) continue;
+        if (const auto w = dev->pending()) next = next ? std::min(*next, w->at_us) : w->at_us;
+    }
+    if (!next) return false;
+    if (*next > clock_->now_us()) clock_->wait_until(*next);
     DeviceContext ctx{*this};
     for (const auto& dev : devices_) {
-        if (dev && dev->pending()) {
-            any = true;
-            dev->poll(ctx);
-        }
+        if (dev && dev->pending()) dev->poll(ctx);
     }
-    return any;
+    return true;
 }
 
 std::vector<Word> Machine::gc_extra_roots() const {

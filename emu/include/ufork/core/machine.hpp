@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "ufork/core/clock.hpp"
 #include "ufork/core/config.hpp"
 #include "ufork/core/device.hpp"
 #include "ufork/error.hpp"
@@ -196,6 +197,12 @@ public:
     // Why the last run_loop returned, and after how many steps.
     [[nodiscard]] Stop last_stop() const noexcept { return stop_; }
     [[nodiscard]] std::int64_t last_steps() const noexcept { return steps_; }
+    // The instructions executed since the machine was made.
+    [[nodiscard]] std::int64_t instructions() const noexcept { return instructions_; }
+
+    // The host clock; a RealClock unless replaced.
+    [[nodiscard]] HostClock& clock() const noexcept { return *clock_; }
+    void set_clock(std::unique_ptr<HostClock> clock) noexcept { clock_ = std::move(clock); }
 
     // One instruction of the continuation at the head of the queue; an
     // error only when the root sponsor must signal the host.
@@ -210,7 +217,8 @@ public:
     void install_device(std::int64_t key, std::unique_ptr<Device> device);
     [[nodiscard]] Device* device(std::int64_t key) const noexcept;
     [[nodiscard]] std::optional<std::int64_t> device_id(Word w) const noexcept;
-    // Lets devices with pending host work deliver it; false when none has any.
+    // Waits on the host clock for the earliest device wakeup, then lets the
+    // devices with pending host work deliver it; false when none has any.
     bool poll_devices();
 
     // --- Garbage collector (gc.cpp) -------------------------------------------
@@ -288,6 +296,8 @@ private:
     std::int64_t gc_count_ = 0;
     Raw gc_next_top_ = 0;
     std::int64_t steps_ = 0;
+    std::int64_t instructions_ = 0;
+    std::unique_ptr<HostClock> clock_ = std::make_unique<RealClock>();
 };
 
 }  // namespace ufork
