@@ -14,6 +14,7 @@ let package = Package(
         .executable(name: "furca", targets: ["furca"]),
         .library(name: "FurcaDriver", targets: ["FurcaDriver"]),
         .library(name: "UForkELF", targets: ["UForkELF"]),
+        .library(name: "FurcaLink", targets: ["FurcaLink"]),
     ],
     dependencies: [
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.5.0"),
@@ -40,11 +41,20 @@ let package = Package(
                 .product(name: "Crypto", package: "swift-crypto"),
             ]
         ),
+        // The stage-0 linker: static images for 64-bit words (object format §6, §7).
+        .target(
+            name: "FurcaLink",
+            dependencies: [
+                "UForkELF",
+                .product(name: "Crypto", package: "swift-crypto"),
+            ]
+        ),
         // The command-line tool.
         .executableTarget(
             name: "furca",
             dependencies: [
                 "FurcaDriver",
+                "FurcaLink",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ]
         ),
@@ -57,6 +67,7 @@ let package = Package(
         .testTarget(name: "FurcaIRTests", dependencies: ["FurcaIR", "FurcaTestSupport"]),
         .testTarget(name: "UForkELFTests", dependencies: ["UForkELF"]),
         .testTarget(name: "FurcaDriverTests", dependencies: ["FurcaDriver", "FurcaTestSupport"]),
+        .testTarget(name: "FurcaLinkTests", dependencies: ["FurcaLink", "FurcaDriver", "UForkELF"]),
     ],
     swiftLanguageModes: [.v6]
 )

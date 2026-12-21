@@ -23,9 +23,9 @@
 ## 5. Stage 0: request and objects
 
 - [x] 5.0 Add `link/ufork/dev.furca` (module `ufork.dev`) with the device keys of `dev.asm` as exported constants, and copies of `hello.furca`, `program.furca` and `fib.furca` in `link/tests/examples/` that import the keys from it
-- [ ] 5.1 Add the target `FurcaLink` to the compiler package, on `UForkELF` and `Crypto`, with a parser for the link request format and line-numbered errors
-- [ ] 5.2 Read objects with `ELFFile`: sections, symbols, relocations, groups, `.furca.imports`, `.furca.interface` and the module note
-- [ ] 5.3 Test the request parser (minimal request, unknown directive, missing directive) and reading the object of `link/tests/examples/hello.furca`
+- [x] 5.1 Add the target `FurcaLink` to the compiler package, on `UForkELF` and `Crypto`, with a parser for the link request format and line-numbered errors
+- [x] 5.2 Read objects with `ELFFile`: sections, symbols, relocations, groups, `.furca.imports`, `.furca.interface` and the module note
+- [x] 5.3 Test the request parser (minimal request, unknown directive, missing directive) and reading the object of `link/tests/examples/hello.furca`
 
 ## 6. Stage 0: collecting and symbols
 
