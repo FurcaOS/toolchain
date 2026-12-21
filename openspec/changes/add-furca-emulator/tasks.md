@@ -183,8 +183,8 @@
 
 ## 33. Ported Rust tests, part 1
 
-- [ ] 33.1 List the unit tests of `vm/rs` at commit `9401339` and mark those that depend on the fixnum width
-- [ ] 33.2 Port the instruction-level cases to Catch2 through `QuadBuilder`
+- [x] 33.1 List the unit tests of `vm/rs` at commit `9401339` and mark those that depend on the fixnum width
+- [x] 33.2 Port the instruction-level cases to Catch2 through `QuadBuilder`
 
 ## 34. Ported Rust tests, part 2
 
