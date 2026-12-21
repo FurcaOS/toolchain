@@ -2,6 +2,7 @@
 // forward references, data quads.
 #pragma once
 
+#include <initializer_list>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -99,6 +100,32 @@ inline Word start_continuation(Machine& m, Word beh, Word msg = NIL, Word state 
     m.set_k_first(kp);
     m.set_k_last(kp);
     return kp;
+}
+
+// An actor and an event to it from the root sponsor, both reserved without
+// a sponsor; returns the actor's capability.
+inline Word make_actor(Machine& m, Word beh, Word state = NIL) {
+    return Machine::ptr_to_cap(m.reserve(Quad{ACTOR_T, beh, state, UNDEF}).value());
+}
+inline Word send(Machine& m, Word target, Word msg) {
+    const Word ep = m.reserve(Quad{SPONSOR, target, msg, NIL}).value();
+    m.event_enqueue(ep);
+    return ep;
+}
+// A list in RAM, reserved without a sponsor.
+inline Word list(Machine& m, std::initializer_list<Word> items, Word tail = NIL) {
+    std::vector<Word> v(items);
+    for (auto it = v.rbegin(); it != v.rend(); ++it) {
+        tail = m.reserve(Quad{PAIR_T, *it, tail, UNDEF}).value();
+    }
+    return tail;
+}
+// The items of a list.
+inline std::vector<Word> items(const Machine& m, Word l) {
+    std::vector<Word> out;
+    for (; m.typeq(PAIR_T, l); l = m.cdr(l))
+        out.push_back(m.car(l));
+    return out;
 }
 
 // Runs `n` instructions of the current continuation, stopping at the first

@@ -1,0 +1,112 @@
+// The scheduler (uFork scheduler.md; core.rs dispatch_event, process_event,
+// execute_instruction, end_continuation). Each step executes one
+// instruction of the continuation at the head of the continuation queue,
+// then dispatches one event from the head of the event queue.
+#include "ufork/core/machine.hpp"
+
+namespace ufork {
+
+bool Machine::is_device(Word target) const noexcept {
+    if (!target.is_cap()) return false;
+    const Raw ofs = target.ofs();
+    return ofs >= 2 && ofs < 2 + DEVICE_MAX;
+}
+
+void Machine::inbox_event(Word ep) noexcept {
+    z_queue_put(cap_to_ptr(event_target(ep)), ep);
+}
+
+void Machine::waiting_event(Word ep) noexcept {
+    z_queue_put(event_sponsor(ep), ep);
+}
+
+Result<void> Machine::dispatch_event() noexcept {
+    const Word ep = e_first();
+    if (!ep.is_ram()) return {};  // no events
+    const Quad event = get(ep);
+    const Word sponsor = event[T];
+    const Word target = event[X];
+    set_e_first(event[Z]);
+    if (!event[Z].is_ram()) set_e_last(NIL);
+    if (z(cap_to_ptr(target)) != UNDEF) {  // the actor is busy
+        inbox_event(ep);
+        return {};
+    }
+    if (auto r = process_event(sponsor, target, ep); !r) {
+        waiting_event(ep);
+        if (!report_error(sponsor, r.error())) return r;  // signal the root sponsor
+    }
+    return {};
+}
+
+Result<void> Machine::process_event(Word sponsor, Word target, Word ep) noexcept {
+    if (auto r = charge_event(sponsor); !r) return r;
+    if (is_device(target)) return device_event(target, ep);
+    // Begin the actor's transaction.
+    const Word ptr = cap_to_ptr(target);
+    set_z(ptr, NIL);  // busy
+    Quad actor = get(ptr);
+    actor[Z] = NIL;  // an empty outbox
+    const auto effect = reserve(actor);
+    if (!effect) return std::unexpected(E_NO_MEM);
+    set_z(ep, *effect);
+    const auto kp = reserve(Quad{actor[X], NIL, ep, NIL});
+    if (!kp) return std::unexpected(E_NO_MEM);
+    cont_enqueue(*kp);
+    return {};
+}
+
+// Devices are attached by the device interface; until then their events are
+// ignored, as core.rs ignores unavailable devices.
+Result<void> Machine::device_event(Word /*target*/, Word /*ep*/) noexcept {
+    return {};
+}
+
+Result<void> Machine::execute_instruction() noexcept {
+    const Word kp = k_first();
+    if (!kp.is_ram()) return {};  // no continuations
+    const Quad k = get(kp);
+    const Word ep = k[Y];
+    const Word target = event_target(ep);
+    const Word sponsor = event_sponsor(ep);
+    const auto r = perform_op(k[T]);
+    if (r) {
+        (void)cont_dequeue();
+        if (typeq(INSTR_T, t(kp))) {
+            cont_enqueue(kp);  // round robin
+        } else {
+            end_continuation(kp, target);
+        }
+        return {};
+    }
+    const Error e = r.error();
+    if (is_recoverable(e)) {
+        (void)actor_abort();
+        waiting_event(ep);  // retry when the sponsor is refilled
+        set_ep(UNDEF);      // detach the event from the continuation
+        (void)cont_dequeue();
+        end_continuation(kp, target);
+        if (!report_error(sponsor, e)) return std::unexpected(e);  // the root sponsor
+        return {};
+    }
+    (void)audit_abort(e, fix(e));
+    (void)cont_dequeue();
+    end_continuation(kp, target);
+    return {};
+}
+
+void Machine::end_continuation(Word kp, Word target) noexcept {
+    for (Word sp = x(kp); typeq(PAIR_T, sp);) {  // free the stack
+        const Word p = sp;
+        sp = cdr(p);
+        release(p);
+    }
+    if (const Word ep = y(kp); ep.is_ram()) release(ep);
+    release(kp);
+    // Release the actor: its deferred events go to the front of the queue.
+    const Word actor = cap_to_ptr(target);
+    prepend_events(z(actor));
+    set_z(actor, UNDEF);
+}
+
+}  // namespace ufork

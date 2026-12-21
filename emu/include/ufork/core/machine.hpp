@@ -182,6 +182,15 @@ public:
     // Charges one event to the sponsor's event quota (core.rs process_event).
     [[nodiscard]] Result<void> charge_event(Word sponsor) noexcept;
 
+    // --- Scheduler (scheduler.cpp) ---------------------------------------------
+
+    // One instruction of the continuation at the head of the queue; an
+    // error only when the root sponsor must signal the host.
+    [[nodiscard]] Result<void> execute_instruction() noexcept;
+    // One event from the head of the event queue; the same error rule.
+    [[nodiscard]] Result<void> dispatch_event() noexcept;
+    [[nodiscard]] bool is_device(Word target) const noexcept;
+
     // --- Transactions (actor.cpp) ---------------------------------------------
 
     void set_audit_fn(AuditFn fn) { audit_fn_ = std::move(fn); }
@@ -221,6 +230,11 @@ private:
     Word actor_commit(Word me) noexcept;
     Word actor_abort() noexcept;
     Word audit_abort(Error error, Word reason) noexcept;
+    [[nodiscard]] Result<void> process_event(Word sponsor, Word target, Word ep) noexcept;
+    [[nodiscard]] Result<void> device_event(Word target, Word ep) noexcept;
+    void end_continuation(Word kp, Word target) noexcept;
+    void inbox_event(Word ep) noexcept;
+    void waiting_event(Word ep) noexcept;
     [[nodiscard]] Result<void> transfer_quota(Word (Machine::*get_q)(Word) const noexcept,
                                               void (Machine::*set_q)(Word, Word) noexcept,
                                               Error limit_error) noexcept;

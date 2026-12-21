@@ -165,9 +165,9 @@
 
 ## 30. Scheduler
 
-- [ ] 30.1 Implement the event queue, the continuation queue and actor inboxes as `scheduler.md` and `core.rs` define them
-- [ ] 30.2 Implement event dispatch creating a continuation for an idle actor
-- [ ] 30.3 Test two actors exchanging messages in order
+- [x] 30.1 Implement the event queue, the continuation queue and actor inboxes as `scheduler.md` and `core.rs` define them
+- [x] 30.2 Implement event dispatch creating a continuation for an idle actor
+- [x] 30.3 Test two actors exchanging messages in order
 
 ## 31. Suspension and the root sponsor
 
