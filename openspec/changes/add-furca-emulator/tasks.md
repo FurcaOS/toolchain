@@ -348,9 +348,9 @@
 
 ## 62. Fuzzing
 
-- [ ] 62.1 Add `fuzz/load_fuzz.cpp` calling `load_image` and `load_program` on arbitrary bytes
-- [ ] 62.2 Add `fuzz/run_fuzz.cpp` building a ROM of valid words from the input and running it under small quotas
-- [ ] 62.3 Run each target for 10 minutes with the `fuzz` preset, fix findings, and add a short fuzz run to CI
+- [x] 62.1 Add `fuzz/load_fuzz.cpp` calling `load_image` and `load_program` on arbitrary bytes
+- [x] 62.2 Add `fuzz/run_fuzz.cpp` building a ROM of valid words from the input and running it under small quotas
+- [x] 62.3 Run each target for 10 minutes with the `fuzz` preset, fix findings, and add a short fuzz run to CI
 
 ## 63. Documentation
 

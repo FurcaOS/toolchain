@@ -26,6 +26,10 @@ if(FURCA_EMU_SANITIZE)
         -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
     target_link_options(ufork_options INTERFACE -fsanitize=address,undefined)
 endif()
+if(FURCA_EMU_FUZZ)
+    # Coverage for libFuzzer in every library; the targets link the fuzzer.
+    target_compile_options(ufork_options INTERFACE -fsanitize=fuzzer-no-link)
+endif()
 
 # Words and quads: header only.
 add_library(ufork_word INTERFACE)
