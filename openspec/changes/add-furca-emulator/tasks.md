@@ -354,6 +354,6 @@
 
 ## 63. Documentation
 
-- [ ] 63.1 Bring `docs/dev/emulator.md` to draft 1.0: record the decisions P1–P3 and P5–P10, reference base draft 1.2, add exit status 64 and the deterministic I/O rule
-- [ ] 63.2 Correct design §7.2's operand decoding to what task 20.1 found, and move the host device out of phase 5
-- [ ] 63.3 Add the 64-bit RAM pointer and capability encodings to base §4.1 (P2) and list the decision in base §11
+- [x] 63.1 Bring `docs/dev/emulator.md` to draft 1.0: record the decisions P1–P3 and P5–P10, reference base draft 1.2, add exit status 64 and the deterministic I/O rule
+- [x] 63.2 Correct design §7.2's operand decoding to what task 20.1 found, and move the host device out of phase 5
+- [x] 63.3 Add the 64-bit RAM pointer and capability encodings to base §4.1 (P2) and list the decision in base §11

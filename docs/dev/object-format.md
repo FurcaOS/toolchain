@@ -1,6 +1,6 @@
 # Furca object format
 
-Status: draft 1.2 (2026-12-20). Draft 1.2 resolves the gaps that the first compiler found (§11). Written against the uFork sources and documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>, draft 1.2 of the [Furca grammar](grammar.md), the [ELF specification][elf] of the System V gABI and version 5 of [DWARF][dwarf].
+Status: draft 1.3 (2026-12-21). Draft 1.2 resolved the gaps that the first compiler found; draft 1.3 adds the encodings of RAM pointers and capabilities, which the emulator needs (§4.1, §11). Written against the uFork sources and documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>, draft 1.2 of the [Furca grammar](grammar.md), the [ELF specification][elf] of the System V gABI and version 5 of [DWARF][dwarf].
 
 This document defines the files that the Furca toolchain writes: the object file that the compiler makes from one module, and the image that the linker makes from the objects of a program and that a uFork virtual machine boots. Both are ELF files, and their debug information is DWARF. The document specifies what is particular to uFork: the values in the ELF headers, the encoding of quads, the relocations, the sections and symbols, what the linker does, what DWARF means on a machine of actors and linked stacks, and how debug and release builds differ. How the compiler chooses instructions is out of scope, except for the conventions that the debug information has to describe. §11 records the decisions.
 
@@ -183,7 +183,14 @@ The qualifiers of the qualified op-codes are these fixnums, as uFork's `ufork.js
 
 Relocations fill in all other words (§4.2). In an object, a word that a relocation fills in holds 0, because the addend is in the relocation.
 
-There are no RAM pointers and capabilities in objects and images, because nothing in ROM refers to RAM: a program gets its device capabilities from the message of the bootstrap actor (grammar §4.6).
+There are no RAM pointers and capabilities in objects and images, because nothing in ROM refers to RAM: a program gets its device capabilities from the message of the bootstrap actor (grammar §4.6). A machine has them in RAM, though, and a debugger that reads RAM must tell them apart. They keep the type bits of `MUT_RAW` and `OPQ_RAW` in [lib.rs], with the offset *r* of a quad in RAM:
+
+| Value | 64 bits | 32 bits | 16 bits |
+|---|---|---|---|
+| RAM pointer to quad *r* | `0x4000000000000000 \| r`, for *r* below 2^60 | `0x40000000 \| r`, for *r* below 2^28 | `0x4000 \| r`, for *r* below 2^12 ([cpu.md]) |
+| capability of quad *r* | `0x6000000000000000 \| r`, for *r* below 2^60 | `0x60000000 \| r`, for *r* below 2^28 | `0x6000 \| r`, for *r* below 2^12 ([cpu.md]) |
+
+The other patterns of the top four bits, `0001`, `0010`, `0011`, `0101` and `0111`, are not used.
 
 ### 4.2 Relocations
 
@@ -787,10 +794,11 @@ In the debug build, `.symtab` holds `examples.hello::boot` at 0x110 with the siz
 
 ## 11. Decisions
 
-The decisions were taken on 2026-12-18: the approach and the open questions of draft 0.1, the machine number, the file extensions and the DWARF vendor codes of draft 0.3, with draft 1.0 the other choices, which were proposals until then, with draft 1.1 the 64-bit word format, and on 2026-12-20 with draft 1.2 the details that the first compiler needed. The sections above follow the decisions.
+The decisions were taken on 2026-12-18: the approach and the open questions of draft 0.1, the machine number, the file extensions and the DWARF vendor codes of draft 0.3, with draft 1.0 the other choices, which were proposals until then, with draft 1.1 the 64-bit word format, on 2026-12-20 with draft 1.2 the details that the first compiler needed, and on 2026-12-21 with draft 1.3 the encodings that the emulator needed. The sections above follow the decisions.
 
 | Question | Decision | Where |
 |---|---|---|
+| RAM pointers and capabilities (draft 1.3) | `0x4…` and `0x6…` with the offset in the low 60, 28 or 12 bits, as uFork's `MUT_RAW` and `OPQ_RAW` and the FPGA's `cap` bit, so that debuggers read RAM of 64-bit machines as the emulator writes it | §4.1 |
 | Qualifiers (draft 1.2) | The numbers of uFork's `ufork.js` | §4.1 |
 | Symbols of enum cases (draft 1.2) | `E.C.type` for the custom type, `E.C` for the value of a case without fields | §5.2 |
 | Interface text (draft 1.2) | Canonical: tokens separated by one space or line break, without comments, bodies that importers do not compile, and actor fields | §5.7 |
