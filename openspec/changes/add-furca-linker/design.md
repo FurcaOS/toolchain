@@ -1,0 +1,121 @@
+## Context
+
+The compiler (Swift, `compiler/`) writes relocatable objects; `furca-emu` (C++, `emu/`) runs static images and shared objects. Nothing turns objects into images. Base §6 specifies the linker's steps, and addendum §9 how they change for shared objects. The linker is to be written in Furca, so it runs as a uFork program in `furca-emu`, the only machine that runs 64-bit words.
+
+This is the first Furca program of real size. The compiler's code generation has been checked only by golden bytes and has never run. So the work will surface compiler bugs, and the plan must leave room for them.
+
+Facts about Furca and the machine that shape the design:
+- Values are fixnums of 63 bits on `os`, pairs, dicts (uFork dicts are linked lists), records and enums. Strings are lists of code points.
+- `==` compares pairs by identity, so strings and byte sequences need comparison functions.
+- Functions are pure and synchronous. Device requests are asynchronous: `await` splits a handler into continuation actors.
+- The blob device holds bytes on the host and gives them out one at a time; the file-system device of uFork moves whole blobs.
+- `furca-emu` installs devices at keys 0 to 11 only. uFork serves the file-system device, key 103, as a dynamic device through the host device, key 11.
+
+## Goals / Non-Goals
+
+**Goals:**
+- A linker in Furca that implements base §6–§7 and addendum §9, with garbage collection of sections from the root.
+- A stage-0 linker in Swift that links the Furca linker once, and a byte-identical fixed point after that.
+- A file-system device in `furca-emu`, safe to give to a program: it reaches only the directories that the user names.
+
+**Non-Goals:**
+- DWARF, dead code inside a section, IR conversion (base §5.8), a build tool, and speed. See the proposal.
+
+## Decisions
+
+### The linker is a static image that runs in furca-emu
+
+The linker is a program whose `boot` reads the request, does the work, and goes idle. Every step after reading is a pure function over immutable data: collection, symbols, tags, garbage collection, layout, relocation, checks and writing. Only the edges are actors: reading the request, reading files into memory, writing the output, and printing messages. That keeps `await` out of the algorithms and makes them testable as functions.
+
+An alternative was a service actor per step that exchanges messages, as uFork's style favours. Rejected: the steps are sequential and data-heavy, and messages would only add copies and continuations.
+
+### Request on standard input, files through the file-system device
+
+The request is text on standard input, read through the I/O device. It works with UTF-8 code points, which suits text but not bytes. Object files and outputs go through the file-system device, as blobs. The tool is used through a script, `link/furca-link`, that runs the emulator with the linker image:
+
+```text
+furca-emu run link.elf --fs DIR --fail-on-abort --quota …  < request
+```
+
+Command-line arguments would be more usual, but uFork has no way to pass them to a program, and inventing one would be a second new device. Messages and errors go to standard output through the I/O device. On an error the linker aborts with `#link_failed`, which `--fail-on-abort` turns into exit status 4. A Furca program cannot set the root sponsor's signal itself.
+
+### Bytes as a balanced tree of 32-bit chunks
+
+A file read from a blob is turned once into `Bytes`, a perfectly balanced binary tree whose leaves are fixnums of 4 bytes each. Reading a byte, half-word, word or 64-bit word at any offset takes O(log n). Each pair costs a quad of RAM, so a tree stores about 4 bytes in 32 bytes of RAM. The linker's inputs, a few hundred kilobytes at most, fit easily in the default `--ram-max` of 128 MiB.
+
+Alternatives:
+- A list of bytes: O(n) access, far too slow for section and symbol tables.
+- Keeping blobs and asking the blob device per access: every read would be an `await`, so no algorithm could be a pure function.
+
+Output is built as a list of 32-bit chunks in order, then written once into a new blob and through the file-system device.
+
+### 64-bit words as two 32-bit halves
+
+A 64-bit word does not fit a 63-bit fixnum: a fixnum's encoding sets bit 63. The linker keeps every word as `Word64(hi, lo)` with two 32-bit fixnums, and computes values (ROM pointers below 2^60, tag fixnums, addends) as fixnums before it splits them. An addend outside −2^62 … 2^62 − 1 is reported as out of range; no real object has one. 16-bit and 32-bit words fit a fixnum directly.
+
+### Ordered maps for symbols
+
+Symbol tables, the module map and the section map are AVL trees keyed by strings, in a module `furca.link.map`, generic in the value type. uFork's dicts are linked lists with O(n) lookup, which would make resolving symbols quadratic. String comparison is a function over code-point lists, since `==` compares pairs by identity.
+
+### SHA-256 in Furca
+
+The build id is SHA-256 over 32-bit words, with sums masked by `& 0xFFFFFFFF` and rotations built from shifts. Fixnums of 63 bits hold every intermediate value. Golden tests check it against the standard test vectors and against the digests that the Swift compiler computes for module notes.
+
+### Module layout
+
+Sources live in `link/furca/link/*.furca`, so the module names follow the compiler's default `furca.link.<name>`:
+- `text`, `map`, `bytes`, `sha256`: utilities;
+- `elf`, `objects`: reading;
+- `request`, `collect`, `symbols`, `tags`, `gc`, `layout`, `reloc`, `check`: the steps;
+- `image`, `shared`, `mapfile`: writing;
+- `io` and `main`: the edges, `main` being the root with `boot`.
+
+The build script compiles them in dependency order with `-I`.
+
+### Stage 0 in Swift, and the fixed point
+
+A target `FurcaLink` in the compiler package, on `UForkELF` and `Crypto`, implements the same request format and base §6–§7 for static 64-bit images. `furca link` exposes it. It is small, because it skips shared objects and other word formats, and it serves as an oracle: on every static 64-bit test input both linkers must give the same bytes.
+
+`link/bootstrap.sh` builds the bootstrap chain:
+1. Compile the linker's modules for `os`.
+2. Link stage 1 with `furca link`.
+3. Run stage 1 in `furca-emu` to link its own objects into stage 2.
+4. Compare stage 1 with stage 2 byte for byte.
+
+Alternatives:
+- Linking at load time in `furca-emu`: that would put a second linker in C++.
+- A checked-in seed image: a binary in the repository that nobody can review.
+
+### The file-system device behind the host slot
+
+`furca-emu` gets a host device at key 11. In this change it serves one dynamic device, the file-system device. Shown its key, 103, the loader's grant logic asks the host device for a proxy and puts that proxy into the boot dictionary. Requests to a proxy of the host device reach the dynamic device that its handle names; file actors are host proxies too.
+
+The file-system device holds a reference to the blob device, so that it can make blobs from what it reads and read the bytes of blobs it is asked to write. A program that uses the file-system device therefore needs the blob device too, and lists both.
+
+Paths are resolved against the first `--fs` directory. The device walks the components itself with `openat` and `O_NOFOLLOW`, so `..` and symbolic links cannot leave the directory. Checking a path textually and then opening it would leave a race and miss symbolic links.
+
+The alternative was a static device at a free key from 6 to 10. Rejected: programs written for uFork expect the file-system device under key 103.
+
+### Tests
+
+- **Library modules.** Test programs in `link/tests/` print results through the debug device. `link/run-tests.sh` compiles them, links them with stage 0, runs them in `furca-emu`, and compares their output with `.expected` files. Furca's own `test` declarations need a harness and a judge device (emulator P4, still open), so they wait.
+- **End to end.**
+  - Golden images: base §10.4 for `os`.
+  - Golden program: addendum §12.
+  - Programs linked and run: hello, the protocol library and its user, fib.
+  - Agreement of stage 0 and the Furca linker, and the fixed point.
+- **Emulator side.** C++ tests for the host slot, the fs device and `--fs`, including escapes through `..` and symbolic links.
+
+## Risks / Trade-offs
+
+- **Compiler bugs** in code that has never run → each found bug gets a compiler test and a fix in this change. If a feature is missing, such as a construct the linker needs, the linker avoids it and the gap is recorded.
+- **Running time.** Every instruction is interpreted, and reading a file costs one blob request per byte. Linking the linker may take minutes → measure early (task group 14), and give the build script quotas large enough. Faster bulk access, a blob `source` read, is follow-up work.
+- **RAM.** A `Bytes` tree costs 8 times the size of its file, and all objects are held at once → fine for the sizes expected, and checked with the linker's own objects. `--ram-max` can grow.
+- **Two linkers can drift apart** → agreement tests on every static 64-bit input, and the fixed point in CI.
+- **Sandbox escapes** through the file-system device → component-wise `openat` with `O_NOFOLLOW`, and tests for `..`, absolute paths and symbolic links.
+- **The fixed point hides a shared mistake**: stage 0 and the Furca linker could implement the same misreading of the spec → the golden image and program of the specifications check both against the documented bytes.
+
+## Open Questions
+
+- Whether `link/` should become a package with a manifest (`package.furca`) once the build tool exists. For now a shell script compiles it.
+- Whether the I/O device's per-code-point interface is fast enough for maps of large programs. If not, the map could be written as a file through the file-system device instead.
