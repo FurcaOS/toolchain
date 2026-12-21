@@ -1,6 +1,6 @@
 # Furca emulator design
 
-Status: draft 1.0 (2026-12-21). Draft 1.0 records the decisions on the proposals of draft 0.2 (§13) and what the first implementation, in `emu/`, found. Written against the uFork sources and documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>, draft 1.3 of the [Furca object format](object-format.md) ("base §n"), draft 0.3 of its [addendum A](object-format-dynamic.md) ("addendum §n") and draft 1.2 of the [Furca grammar](grammar.md).
+Status: draft 1.1 (2026-12-21). Draft 1.0 records the decisions on the proposals of draft 0.2 (§13) and what the first implementation, in `emu/`, found. Draft 1.1 adds the host device slot with the file-system device (§9.2) and the option `--fs` (§10.2). Written against the uFork sources and documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>, draft 1.3 of the [Furca object format](object-format.md) ("base §n"), draft 0.3 of its [addendum A](object-format-dynamic.md) ("addendum §n") and draft 1.2 of the [Furca grammar](grammar.md).
 
 This document designs `furca-emu`, a program that loads uFork ELF files with 64-bit words and runs them with an interpreter. It is the reference implementation of the machine `Vm.Os` (grammar §8.8): it boots static images (base §7) and, acting as a minimal operating system, loads dynamic programs and shared libraries (addendum A). It is written in C++, because it is meant to grow into the virtual machine with a JIT compiler that runs the operating system on Raspberry Pi computers. §13 lists the decisions, and the one proposal that is still open.
 
@@ -34,6 +34,7 @@ This document designs `furca-emu`, a program that loads uFork ELF files with 64-
 [blob_dev.md]: https://github.com/organix/uFork/blob/main/docs/blob_dev.md
 [random_dev.md]: https://github.com/organix/uFork/blob/main/docs/random_dev.md
 [host_dev.md]: https://github.com/organix/uFork/blob/main/docs/host_dev.md
+[fs_dev.md]: https://github.com/organix/uFork/blob/main/docs/fs_dev.md
 [core.rs]: https://github.com/organix/uFork/blob/main/vm/rs/src/core.rs
 [lib.rs]: https://github.com/organix/uFork/blob/main/vm/rs/src/lib.rs
 [any.rs]: https://github.com/organix/uFork/blob/main/vm/rs/src/any.rs
@@ -324,11 +325,17 @@ A handler answers at once by sending messages through `DeviceContext`, or record
 | 4 | blob | byte arrays on the host, handed out as proxies and released through `drop_proxy` | [blob_dev.md] |
 | 5 | random | the host's secure random source; a seeded generator in deterministic mode | [random_dev.md] |
 
-The host device, key 11, and the dynamic devices that it serves ([host_dev.md]) are not part of this design. They follow when the operating system needs devices that programs install, with a design of their own.
+With `--fs` (§10.2), the emulator also installs the host device at key 11 ([host_dev.md]), reduced to routing: it serves dynamic devices that the emulator provides, and does not offer the protocol by which programs install their own. A program reaches a dynamic device, and every object that the device makes, through proxies of the host device; each proxy's handle names the dynamic device and the object. A request to a proxy whose handle names nothing fails, and the object goes when the collector drops its last proxy.
+
+| Key | Device | Behavior | Specification |
+|---|---|---|---|
+| 103 | file system | a requestor: `fs_meta,path` gives a dictionary with `fs_size` or `#?`; `fs_file,path,create` gives a file, a host proxy. A file reads a size into a blob (`#nil` at the end), writes a blob, truncates at its cursor on `#nil`, and seeks on `fs_begin,offset`, answering `#t` inside the file and `#f` when clamped | [fs_dev.md] |
+
+Paths and data are blobs of the blob device, so a program that uses the file-system device lists the blob device too. A path is UTF-8 and is resolved against the first `--fs` directory; an absolute path must lie inside one of them. The device walks the path one component at a time with `openat` and `O_NOFOLLOW`, so neither `..` past the root nor a symbolic link leaves the directories. Every request completes within its event, so a file is never busy. A read allocates no more than the file has left, and fails when the blob device's cap could not hold the blob. A file is closed when its last proxy is collected. Seeking from `fs_cursor` and `fs_end` is not offered.
 
 ### 9.3 Granting devices
 
-The boot message of a program is a dictionary from device key to capability. It holds the devices that the program's `NT_FURCA_DEVICES` lists (P1), and loading fails if one of them is not installed (base §7.3). `--grant-all` gives every installed device instead, for images from toolchains that write no device note.
+The boot message of a program is a dictionary from device key to capability. It holds the devices that the program's `NT_FURCA_DEVICES` lists (P1), and loading fails if one of them is not installed (base §7.3). `--grant-all` gives every installed device instead, for images from toolchains that write no device note. A dynamic device counts as installed when the host device serves it, and its entry is a proxy of the host device.
 
 ## 10. Host interface
 
@@ -345,6 +352,7 @@ The boot message of a program is a dictionary from device key to capability. It 
 | Option | Default | Meaning |
 |---|---|---|
 | `--lib-path DIR` | none | directories searched for libraries (§6.1), repeatable |
+| `--fs DIR` | none | the directories that the file-system device may use (§9.2), repeatable; without it neither the host device nor the file-system device is installed, and a directory that does not exist is a usage error |
 | `--rom-max N`, `--ram-max N`, `--ram-init N` | 2^20, 2^22, 2^16 | memory sizes in quads (§4) |
 | `--quota MEMORY,EVENTS,CYCLES` | 2^20, 2^16, 2^24 | the root sponsor's quotas |
 | `--refill always\|never` | `always` | the root sponsor's policy (§7.1) |

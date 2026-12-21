@@ -1,7 +1,9 @@
 #include "ufork/cli/options.hpp"
 
 #include <charconv>
+#include <filesystem>
 #include <optional>
+#include <system_error>
 
 namespace ufork::cli {
 
@@ -34,6 +36,7 @@ std::string usage() {
            "       furca-emu info FILE\n"
            "options:\n"
            "  --lib-path DIR            search DIR for libraries (repeatable)\n"
+           "  --fs DIR                  let the file-system device use DIR (repeatable)\n"
            "  --rom-max N               ROM size in quads (default 1048576)\n"
            "  --ram-max N               maximum RAM in quads (default 4194304)\n"
            "  --ram-init N              initial RAM in quads (default 65536)\n"
@@ -115,6 +118,14 @@ std::expected<Options, UsageError> parse_options(std::span<const std::string_vie
             const auto v = value();
             if (!v) return std::unexpected(v.error());
             o.lib_path.emplace_back(*v);
+        } else if (name == "--fs") {
+            const auto v = value();
+            if (!v) return std::unexpected(v.error());
+            std::error_code ec;
+            if (!std::filesystem::is_directory(std::filesystem::path{*v}, ec)) {
+                return usage_error("--fs: '" + std::string(*v) + "' is not a directory");
+            }
+            o.fs.emplace_back(*v);
         } else if (name == "--rom-max") {
             set(o.config.rom_max, 32, BIG);
         } else if (name == "--ram-max") {

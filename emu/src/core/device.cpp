@@ -43,6 +43,38 @@ Device* Machine::device(std::int64_t key) const noexcept {
     return devices_[static_cast<std::size_t>(key)].get();
 }
 
+bool Machine::has_device(std::int64_t key) const {
+    if (device(key) != nullptr) return true;
+    return std::ranges::any_of(devices_, [&](const auto& d) {
+        return d != nullptr && std::ranges::contains(d->served(), key);
+    });
+}
+
+std::vector<std::int64_t> Machine::device_keys() const {
+    std::vector<std::int64_t> keys;
+    for (std::size_t k = 0; k < DEVICE_MAX; ++k) {
+        if (devices_[k] == nullptr) continue;
+        keys.push_back(static_cast<std::int64_t>(k));
+        const auto more = devices_[k]->served();
+        keys.insert(keys.end(), more.begin(), more.end());
+    }
+    std::ranges::sort(keys);
+    const auto [first, last] = std::ranges::unique(keys);
+    keys.erase(first, last);
+    return keys;
+}
+
+std::expected<Word, Error> Machine::grant_device(std::int64_t key) {
+    if (device(key) != nullptr) return device_cap(key);
+    for (const auto& d : devices_) {
+        if (d != nullptr && std::ranges::contains(d->served(), key)) {
+            DeviceContext ctx{*this};
+            return d->grant(ctx, key);
+        }
+    }
+    return std::unexpected(E_BOUNDS);
+}
+
 // The key of the device that handles events to `w`: a device actor, or a
 // proxy or stub that leads to one (core.rs device_id).
 std::optional<std::int64_t> Machine::device_id(Word w) const noexcept {

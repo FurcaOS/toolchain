@@ -6,6 +6,8 @@
 #include "support/hello_image.hpp"
 #include "ufork/core/printer.hpp"
 #include "ufork/devices/debug.hpp"
+#include "ufork/devices/host.hpp"
+#include "ufork/devices/keys.hpp"
 #include "ufork/loader/loader.hpp"
 
 using namespace ufork;
@@ -45,6 +47,28 @@ std::string load_error(const std::vector<std::byte>& f) {
 
 bool has(const std::string& s, const std::string& part) {
     return s.find(part) != std::string::npos;
+}
+
+// A dynamic device that does nothing, served as the file-system device.
+class Idle final : public devices::DynamicDevice {
+public:
+    Status handle_event(devices::HostContext&, Num, const EventRef&) override { return {}; }
+};
+
+devices::HostDevice& install_host(Machine& m) {
+    auto h = std::make_unique<devices::HostDevice>();
+    h->serve(devices::FS_KEY, std::make_unique<Idle>());
+    devices::HostDevice& host = *h;
+    m.install_device(devices::HOST_KEY, std::move(h));
+    return host;
+}
+
+// The keys and capabilities of a boot message.
+std::vector<std::pair<Word, Word>> entries(const Machine& m, Word dict) {
+    std::vector<std::pair<Word, Word>> out;
+    for (Word d = dict; m.typeq(DICT_T, d); d = m.z(d))
+        out.emplace_back(m.x(d), m.y(d));
+    return out;
 }
 
 }  // namespace
@@ -129,6 +153,53 @@ TEST_CASE("a key listed twice is granted once", "[loader][boot]") {
     const Word dict = m.event_message(m.e_first());
     REQUIRE(m.typeq(DICT_T, dict));
     CHECK(m.z(dict) == NIL);
+}
+
+TEST_CASE("a dynamic device is granted as a proxy of the host device", "[loader][boot]") {
+    Machine m;
+    m.install_device(0, std::make_unique<devices::DebugDevice>());
+    devices::HostDevice& host = install_host(m);
+    CHECK(m.has_device(devices::FS_KEY));
+    auto spec = test::hello_image();
+    spec.devices = std::vector<std::int32_t>{0, 103};
+    Loader loader{m};
+    REQUIRE(loader.load_image(elf::write_image(spec)));
+    const auto e = entries(m, m.event_message(m.e_first()));
+    REQUIRE(e.size() == 2);
+    CHECK(e[0] == std::pair{fix(0), device_cap(0)});
+    CHECK(e[1].first == fix(103));
+    REQUIRE(e[1].second.is_cap());
+    CHECK(m.get(Machine::cap_to_ptr(e[1].second))[T] == PROXY_T);
+    CHECK(m.get(Machine::cap_to_ptr(e[1].second))[X] == device_cap(devices::HOST_KEY));
+    CHECK(host.live_proxies() == 1);
+    CHECK(m.run_loop(0) == fix(E_OK));
+}
+
+TEST_CASE("a dynamic device that is not served fails the load", "[loader][boot]") {
+    Machine m;
+    m.install_device(0, std::make_unique<devices::DebugDevice>());
+    auto spec = test::hello_image();
+    spec.devices = std::vector<std::int32_t>{0, 103};
+    Loader loader{m};
+    const auto r = loader.load_image(elf::write_image(spec));
+    REQUIRE_FALSE(r);
+    CHECK(has(r.error().to_string(), "the image needs device 103, which is not installed"));
+    CHECK(m.rom_size() == ROM_BASE_OFS);
+}
+
+TEST_CASE("grant-all gives the served dynamic devices too", "[loader][boot]") {
+    Machine m;
+    m.install_device(0, std::make_unique<devices::DebugDevice>());
+    install_host(m);
+    CHECK(m.device_keys() == std::vector<std::int64_t>{0, 11, 103});
+    Loader loader{m, LoadOptions{.grant_all = true}};
+    REQUIRE(loader.load_image(elf::write_image(test::hello_image(false))));
+    const auto e = entries(m, m.event_message(m.e_first()));
+    REQUIRE(e.size() == 3);
+    CHECK(e[0].first == fix(0));
+    CHECK(e[1] == std::pair{fix(11), device_cap(11)});
+    CHECK(e[2].first == fix(103));
+    CHECK(m.get(Machine::cap_to_ptr(e[2].second))[X] == device_cap(devices::HOST_KEY));
 }
 
 TEST_CASE("an image without a devices note gets no devices", "[loader][boot]") {

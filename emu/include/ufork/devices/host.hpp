@@ -72,6 +72,8 @@ public:
     [[nodiscard]] std::optional<Wakeup> pending() const override;
     void poll(DeviceContext& ctx) override;
     void roots(std::vector<Word>& out) const override;
+    [[nodiscard]] std::vector<std::int64_t> served() const override;
+    [[nodiscard]] std::expected<Word, Error> grant(DeviceContext& ctx, std::int64_t key) override;
 
 private:
     struct Endpoint {

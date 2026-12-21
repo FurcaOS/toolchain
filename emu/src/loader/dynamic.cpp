@@ -141,7 +141,7 @@ std::expected<SharedFile, LoadError> check_shared(const Machine& m,
     }
     if (program) {
         for (const std::int32_t key : out.notes.devices.value_or(std::vector<std::int32_t>{})) {
-            if (m.device(key) == nullptr) {
+            if (!m.has_device(key)) {
                 return fail(LoadErrorKind::target, name + " needs device " + std::to_string(key) +
                                                        ", which is not installed");
             }

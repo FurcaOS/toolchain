@@ -104,7 +104,7 @@ std::expected<ImageLayout, LoadError> check_image(const Machine& m,
                                             std::to_string(rom_max));
     }
     for (const std::int32_t key : notes->devices.value_or(std::vector<std::int32_t>{})) {
-        if (m.device(key) == nullptr) {
+        if (!m.has_device(key)) {
             return fail(LoadErrorKind::target, "the image needs device " + std::to_string(key) +
                                                    ", which is not installed");
         }
@@ -191,9 +191,7 @@ std::vector<std::int64_t> Loader::grants_for(
     const std::optional<std::vector<std::int32_t>>& listed) const {
     std::vector<std::int64_t> grants;
     if (options_.grant_all) {
-        for (std::int64_t key = 0; key < static_cast<std::int64_t>(DEVICE_MAX); ++key) {
-            if (m_.device(key) != nullptr) grants.push_back(key);
-        }
+        grants = m_.device_keys();
     } else {
         for (const std::int32_t key : listed.value_or(std::vector<std::int32_t>{})) {
             if (std::find(grants.begin(), grants.end(), key) == grants.end()) grants.push_back(key);
@@ -209,7 +207,10 @@ std::expected<void, LoadError> Loader::boot(Word beh, const std::vector<std::int
     const auto full = [] { return fail(LoadErrorKind::rom, "RAM is full while booting"); };
     Word dict = NIL;
     for (auto it = grants.rbegin(); it != grants.rend(); ++it) {
-        const auto d = m_.reserve(Quad{DICT_T, fix(*it), device_cap(*it), dict});
+        // A static device's own capability, or a proxy of the host device.
+        const auto cap = m_.grant_device(*it);
+        if (!cap) return full();
+        const auto d = m_.reserve(Quad{DICT_T, fix(*it), *cap, dict});
         if (!d) return full();
         dict = *d;
     }

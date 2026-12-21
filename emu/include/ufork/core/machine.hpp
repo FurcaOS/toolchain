@@ -230,6 +230,14 @@ public:
     // Installs the device for `key` (0 to 11), before a program is loaded.
     void install_device(std::int64_t key, std::unique_ptr<Device> device);
     [[nodiscard]] Device* device(std::int64_t key) const noexcept;
+    // Whether `key` names an installed device, or a dynamic device that an
+    // installed device serves (the host device, key 11).
+    [[nodiscard]] bool has_device(std::int64_t key) const;
+    // The keys of has_device, ascending.
+    [[nodiscard]] std::vector<std::int64_t> device_keys() const;
+    // A capability for the device `key`, for a boot message: the device
+    // itself, or a proxy of the device that serves it.
+    [[nodiscard]] std::expected<Word, Error> grant_device(std::int64_t key);
     [[nodiscard]] std::optional<std::int64_t> device_id(Word w) const noexcept;
     // Lets the devices whose host work is due deliver it; with `wait`, first
     // waits on the host clock for the earliest wakeup. False when no device

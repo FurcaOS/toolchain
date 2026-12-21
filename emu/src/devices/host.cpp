@@ -91,6 +91,17 @@ void HostDevice::poll(DeviceContext& ctx) {
     }
 }
 
+std::vector<std::int64_t> HostDevice::served() const {
+    std::vector<std::int64_t> keys;
+    for (const auto& [key, dev] : served_)
+        keys.push_back(key);
+    return keys;
+}
+
+std::expected<Word, Error> HostDevice::grant(DeviceContext& ctx, std::int64_t key) {
+    return device_proxy(ctx, key);
+}
+
 void HostDevice::roots(std::vector<Word>& out) const {
     for (const auto& [key, dev] : served_)
         dev->roots(out);

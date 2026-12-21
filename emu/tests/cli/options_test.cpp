@@ -1,5 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <unistd.h>
+
+#include <filesystem>
+
 #include "ufork/cli/options.hpp"
 
 using namespace ufork;
@@ -38,6 +42,7 @@ TEST_CASE("defaults", "[cli][options]") {
     CHECK_FALSE(o->grant_all);
     CHECK_FALSE(o->trace);
     CHECK_FALSE(o->fail_on_abort);
+    CHECK(o->fs.empty());
 }
 
 TEST_CASE("every option", "[cli][options]") {
@@ -129,4 +134,21 @@ TEST_CASE("--help prints the usage and exits with 0", "[cli][options]") {
     const std::vector<std::string_view> args{"--help"};
     CHECK(run_cli(args, out, err) == EXIT_IDLE);
     CHECK(out.str() == usage());
+}
+
+TEST_CASE("the fs option is repeatable and names existing directories", "[cli][options]") {
+    namespace fs = std::filesystem;
+    const fs::path a = fs::temp_directory_path() / ("furca-opt-fs-" + std::to_string(::getpid()));
+    const fs::path b = a / "b";
+    fs::create_directories(b);
+    const std::string as = a.string();
+    const std::string bs = b.string();
+    const auto o = parse({"run", "x.elf", "--fs", as, "--fs=" + bs});
+    REQUIRE(o);
+    CHECK(o->fs == std::vector<std::string>{as, bs});
+    const std::string missing = (a / "missing").string();
+    const auto e = error({"run", "x.elf", "--fs", missing});
+    CHECK(e == "--fs: '" + missing + "' is not a directory");
+    CHECK(error({"run", "x.elf", "--fs"}) == "--fs needs a value");
+    fs::remove_all(a);
 }

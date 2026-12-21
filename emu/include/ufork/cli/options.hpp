@@ -18,6 +18,7 @@ struct Options {
     Command command = Command::run;
     std::vector<std::string> files;
     std::vector<std::string> lib_path;
+    std::vector<std::string> fs;  // the directories of the file-system device
     Config config;
     std::int64_t max_steps = 0;  // 0: unlimited
     bool grant_all = false;

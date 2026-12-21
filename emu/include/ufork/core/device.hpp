@@ -64,6 +64,13 @@ public:
     virtual void poll(DeviceContext& /*ctx*/) {}
     // Words the device holds for the host; roots for the collector.
     virtual void roots(std::vector<Word>& /*out*/) const {}
+    // The keys of the dynamic devices this device serves (the host device):
+    // they count as installed, and `grant` gives a capability for each.
+    [[nodiscard]] virtual std::vector<std::int64_t> served() const { return {}; }
+    [[nodiscard]] virtual std::expected<Word, Error> grant(DeviceContext& /*ctx*/,
+                                                           std::int64_t /*key*/) {
+        return std::unexpected(E_BOUNDS);
+    }
 
 protected:
     Device() = default;

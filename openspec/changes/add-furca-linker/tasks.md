@@ -16,9 +16,9 @@
 
 ## 4. Emulator: grants and --fs
 
-- [ ] 4.1 Add `--fs DIR` (repeatable; exit 64 for a missing directory) and install the host slot with the file-system device when it is given
-- [ ] 4.2 Grant key 103 as a host proxy when a program lists it and the device is served; fail the load naming the key otherwise
-- [ ] 4.3 Test the grant in a program's boot dictionary, the load error without `--fs`, and the options; update `docs/dev/emulator.md` §9.2 and §10.2
+- [x] 4.1 Add `--fs DIR` (repeatable; exit 64 for a missing directory) and install the host slot with the file-system device when it is given
+- [x] 4.2 Grant key 103 as a host proxy when a program lists it and the device is served; fail the load naming the key otherwise
+- [x] 4.3 Test the grant in a program's boot dictionary, the load error without `--fs`, and the options; update `docs/dev/emulator.md` §9.2 and §10.2
 
 ## 5. Stage 0: request and objects
 

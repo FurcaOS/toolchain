@@ -127,6 +127,23 @@ TEST_CASE("a usage error exits with 64", "[cli][e2e]") {
     CHECK(run("run x --ram-max lots").status == 64);
 }
 
+TEST_CASE("the fs option serves the file-system device to a program that lists it", "[cli][e2e]") {
+    auto spec = test::hello_image();
+    spec.devices = std::vector<std::int32_t>{0, 4, 103};
+    const auto f = write("hello-fs.elf", elf::write_image(spec));
+    const fs::path dir = work_dir() / "fs-root";
+    fs::create_directories(dir);
+    const auto with = run("run '" + f.string() + "' --fs '" + dir.string() + "'");
+    CHECK(with.status == 0);
+    CHECK(with.err == "#hello\n");
+    const auto without = run("run '" + f.string() + "'");
+    CHECK(without.status == 1);
+    CHECK(without.err.find("needs device 103") != std::string::npos);
+    const auto missing = run("run '" + f.string() + "' --fs '" + (dir / "nope").string() + "'");
+    CHECK(missing.status == 64);
+    CHECK(missing.err.find((dir / "nope").string()) != std::string::npos);
+}
+
 TEST_CASE("info prints the header, segments, notes and symbols", "[cli][e2e]") {
     const auto f = write("hello-info.elf", elf::write_image(test::hello_image()));
     const auto r = run("info '" + f.string() + "'");
