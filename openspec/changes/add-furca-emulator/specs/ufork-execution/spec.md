@@ -56,7 +56,7 @@ Each instruction SHALL behave as uFork's `vm.md` and `core.rs` define it, with `
 - **THEN** the stack holds `+1` and no error is signalled
 
 ### Requirement: 63-bit arithmetic
-`alu add`, `sub` and `mul` SHALL wrap around modulo 2^63 into the fixnum range, computed without signed overflow in C++. `alu div` SHALL give the Euclidean quotient and remainder, and `#? #?` for a divisor of 0. `lsl` SHALL shift in zeros, `lsr` SHALL shift in zeros from bit 62, `asr` SHALL copy bit 62, and `rol` and `ror` SHALL rotate through 63 bits; shifts by 63 or more SHALL give 0, or −1 for `asr` of a negative number, rotations SHALL take the count modulo 63, and the result SHALL not depend on the count's size for its running time. `cmp` SHALL compare 63-bit fixnums.
+`alu add`, `sub` and `mul` SHALL wrap around modulo 2^63 into the fixnum range, computed without signed overflow in C++. `alu div` SHALL pop the dividend and the divisor and push the Euclidean remainder and then the quotient, and `#? #?` for a divisor of 0 or an operand that is not a fixnum. `lsl` SHALL shift in zeros, `lsr` SHALL shift in zeros from bit 62, `asr` SHALL copy bit 62, and `rol` and `ror` SHALL rotate through 63 bits; shifts by 63 or more SHALL give 0, or −1 for `asr` of a negative number, rotations SHALL take the count modulo 63, and the result SHALL not depend on the count's size for its running time. `cmp` SHALL compare 63-bit fixnums.
 
 #### Scenario: Overflow wraps
 - **WHEN** `alu add` adds +1 to 2^62 − 1
@@ -64,7 +64,7 @@ Each instruction SHALL behave as uFork's `vm.md` and `core.rs` define it, with `
 
 #### Scenario: Euclidean division
 - **WHEN** `alu div` divides −7 by +2
-- **THEN** it pushes the quotient −4 and the remainder +1
+- **THEN** it pushes the remainder +1 and then the quotient −4, leaving the quotient on top (`n d → r q`, as the `alu` section of `vm.md` gives it)
 
 #### Scenario: Division by zero
 - **WHEN** `alu div` divides +5 by 0

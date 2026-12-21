@@ -132,9 +132,9 @@
 
 ## 24. ALU and comparison
 
-- [ ] 24.1 Implement `alu` with the qualifiers of base §4.1 on the arithmetic of groups 5 and 6, and `#?` for non-fixnum operands
-- [ ] 24.2 Implement `cmp` with its six qualifiers
-- [ ] 24.3 Test the scenarios of the 63-bit arithmetic requirement through instructions
+- [x] 24.1 Implement `alu` with the qualifiers of base §4.1 on the arithmetic of groups 5 and 6, and `#?` for non-fixnum operands
+- [x] 24.2 Implement `cmp` with its six qualifiers
+- [x] 24.3 Test the scenarios of the 63-bit arithmetic requirement through instructions
 
 ## 25. Dictionaries
 

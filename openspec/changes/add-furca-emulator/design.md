@@ -91,6 +91,7 @@ Catch2 v3 through `FetchContent`, one test executable per library, registered wi
 ## Risks / Trade-offs
 
 - [The design's operand decoding] Design §7.2 says the qualified group takes "the bottom 4 bits of Y, unsigned", but base §4.1 (draft 1.2) gives `end abort` the qualifier −1. → Decode as `core.rs` does, checked in the first instruction task; correct design §7.2 in the documentation task.
+- [Stack order of `alu div`] `core.rs` and `ufork.js` reserve `div` without implementing it, and `vm.md` gives two orders (`q r` in its summary table, `r q` in its `alu` section). The Furca compiler lowers `/` to one `alu div` and `%` to `a - (a / b) * b`, so it expects one result. → The emulator pushes `r q` (quotient on top, like Forth's `/MOD`), as the `alu` section says; the compiler must drop the remainder after `/` and use it for `%`, a follow-up outside this change.
 - [Scope contradiction] Design §1 puts the host device out of scope while §12 lists it in phase 5. → Out of scope here; the documentation task moves it to a later phase.
 - [How `run_loop` reports its limit] `run_loop.md` may signal an exhausted limit the same way as idleness. → `Machine` records why the loop stopped, which the CLI reads for exit status 3; the signature `Signal run_loop(limit)` stays.
 - [RAM growth invalidates references] Growing `std::vector<Quad>` moves RAM. → The interpreter holds RAM offsets, never references or iterators, across an allocation; a sanitizer build with a tiny `--ram-init` exercises growth on every allocation.

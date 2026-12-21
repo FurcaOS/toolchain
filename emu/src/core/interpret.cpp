@@ -4,6 +4,7 @@
 
 #include "ufork/core/instr.hpp"
 #include "ufork/core/machine.hpp"
+#include "ufork/fixnum.hpp"
 
 namespace ufork {
 
@@ -153,6 +154,60 @@ Result<void> stack_parts(Machine& m, Num n) noexcept {
     return {};
 }
 
+// --- ALU and comparison (core.rs VM_ALU, VM_CMP) ---------------------------
+
+// The result of a two-operand `alu` qualifier on fixnums; #? for an unknown
+// qualifier. `div` is handled by the caller, since it pushes two results.
+Word alu2(Word imm, Num n, Num m) noexcept {
+    if (!imm.is_fix()) return UNDEF;
+    switch (static_cast<AluOp>(imm.fix())) {
+        case AluOp::and_:
+            return fix(n & m);
+        case AluOp::or_:
+            return fix(n | m);
+        case AluOp::xor_:
+            return fix(n ^ m);
+        case AluOp::add:
+            return fix(fixnum::add(n, m));
+        case AluOp::sub:
+            return fix(fixnum::sub(n, m));
+        case AluOp::mul:
+            return fix(fixnum::mul(n, m));
+        case AluOp::lsl:
+            return fix(fixnum::lsl(n, m));
+        case AluOp::lsr:
+            return fix(fixnum::lsr(n, m));
+        case AluOp::asr:
+            return fix(fixnum::asr(n, m));
+        case AluOp::rol:
+            return fix(fixnum::rol(n, m));
+        case AluOp::ror:
+            return fix(fixnum::ror(n, m));
+        default:
+            return UNDEF;
+    }
+}
+
+Word compare(Word imm, Word v, Word w) noexcept {
+    if (is_qualifier(imm, CmpOp::eq)) return boolean(v == w);
+    if (is_qualifier(imm, CmpOp::ne)) return boolean(v != w);
+    if (!v.is_fix() || !w.is_fix() || !imm.is_fix()) return UNDEF;
+    const Num n = v.fix();
+    const Num m = w.fix();
+    switch (static_cast<CmpOp>(imm.fix())) {
+        case CmpOp::ge:
+            return boolean(n >= m);
+        case CmpOp::gt:
+            return boolean(n > m);
+        case CmpOp::lt:
+            return boolean(n < m);
+        case CmpOp::le:
+            return boolean(n <= m);
+        default:
+            return UNDEF;
+    }
+}
+
 }  // namespace
 
 // Follows a chain of resolved forward references ("promises"), at most
@@ -218,6 +273,24 @@ Result<void> Machine::quad_op(Word imm) noexcept {
         return {};
     }
     return stack_push(UNDEF);  // bad field count
+}
+
+Result<void> Machine::alu_op(Word imm) noexcept {
+    if (is_qualifier(imm, AluOp::not_)) {
+        const Word v = stack_pop();
+        return stack_push(v.is_fix() ? fix(~v.fix()) : UNDEF);
+    }
+    const Word w = stack_pop();
+    const Word v = stack_pop();
+    if (is_qualifier(imm, AluOp::div)) {
+        // n d -> r q, the quotient on top (vm.md, alu div); #? #? for 0.
+        const auto qr =
+            v.is_fix() && w.is_fix() ? fixnum::div_euclid(v.fix(), w.fix()) : std::nullopt;
+        if (auto r = stack_push(qr ? fix(qr->second) : UNDEF); !r) return r;
+        return stack_push(qr ? fix(qr->first) : UNDEF);
+    }
+    if (!v.is_fix() || !w.is_fix()) return stack_push(UNDEF);
+    return stack_push(alu2(imm, v.fix(), w.fix()));
 }
 
 // Returns the next instruction pointer.
@@ -306,6 +379,15 @@ Result<Word> Machine::execute(const Instr& in) noexcept {
         case Op::quad:
             if (auto r = quad_op(in.imm); !r) return std::unexpected(r.error());
             return in.next;
+        case Op::alu:
+            if (auto r = alu_op(in.imm); !r) return std::unexpected(r.error());
+            return in.next;
+        case Op::cmp: {
+            const Word w = stack_pop();
+            const Word v = stack_pop();
+            if (auto r = stack_push(compare(in.imm, v, w)); !r) return std::unexpected(r.error());
+            return in.next;
+        }
         case Op::assert_:
             if (stack_pop() != in.imm) return std::unexpected(E_ASSERT);
             return in.next;

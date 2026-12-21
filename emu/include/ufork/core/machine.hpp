@@ -167,6 +167,7 @@ private:
     [[nodiscard]] Result<Word> execute(const struct Instr& in) noexcept;
     [[nodiscard]] Result<Word> follow_fwd(Word v) const noexcept;
     [[nodiscard]] Result<void> quad_op(Word imm) noexcept;
+    [[nodiscard]] Result<void> alu_op(Word imm) noexcept;
     void record(Error e) const noexcept {
         if (fault_ == E_OK) fault_ = e;
     }
