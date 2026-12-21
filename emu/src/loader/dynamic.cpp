@@ -625,6 +625,8 @@ std::expected<Num, LoadError> Loader::place_tags(const elf::Symbol& sym, const s
     const auto describe = [](const std::string& n, Num b, Num s) {
         return n + " [" + std::to_string(b) + ", " + std::to_string(b + s) + ")";
     };
+    // A file loading again gets back the blocks it had (§10.2).
+    if (const auto kept = kept_tags(sym)) return *kept;
     Num base = 0;
     const bool fixed = sym.shndx == elf::SHN_ABS;
     if (fixed) {

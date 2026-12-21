@@ -337,8 +337,8 @@
 
 ## 60. Unloading: removal
 
-- [ ] 60.1 After the sweep, unload unmarked dynamic files that no loaded file needs, repeating until none is left; keep their tags and atoms; never unload a static image
-- [ ] 60.2 Test unloading after the last actor, a needed library kept, a static image kept, and reloading a library that runs the same afterwards
+- [x] 60.1 After the sweep, unload unmarked dynamic files that no loaded file needs, repeating until none is left; keep their tags and atoms; never unload a static image
+- [x] 60.2 Test unloading after the last actor, a needed library kept, a static image kept, and reloading a library that runs the same afterwards
 
 ## 61. Decoded-instruction cache
 

@@ -241,6 +241,9 @@ public:
     [[nodiscard]] std::int64_t gc_count() const noexcept { return gc_count_; }
     // The ranges to mark, sorted by base and disjoint; clears the marks.
     void set_rom_ranges(std::vector<RomRange> ranges);
+    // Called at the end of each collection, after the sweep: the loader
+    // unloads the files that are not marked there.
+    void set_after_gc(std::function<void()> fn) { after_gc_ = std::move(fn); }
     [[nodiscard]] const std::vector<RomRange>& rom_ranges() const noexcept { return rom_ranges_; }
     // For each range, after a collection: 1 if a word of RAM, or a word that
     // a device holds, points into it.
@@ -315,6 +318,7 @@ private:
     Raw gc_next_top_ = 0;
     std::vector<RomRange> rom_ranges_;
     std::vector<std::uint8_t> rom_marks_;
+    std::function<void()> after_gc_;
     std::int64_t steps_ = 0;
     std::int64_t instructions_ = 0;
     std::unique_ptr<HostClock> clock_ = std::make_unique<RealClock>();

@@ -57,12 +57,15 @@ TEST_CASE("the example aborts with its site when not granted the debug device",
     m.install_device(0, std::make_unique<devices::DebugDevice>());
     Loader l{m, LoadOptions{.base_from = 0x1000}};
     REQUIRE(l.load_program(elf::write_shared_object(test::hello_so(false)), "examples.hello"));
-    std::vector<Word> reasons;
-    m.set_audit_fn([&](const Audit& a) { reasons.push_back(a.reason); });
+    // The site is read during the abort: the program is unloaded once the
+    // machine is idle.
+    std::vector<std::pair<Word, Word>> reasons;
+    m.set_audit_fn([&](const Audit& a) { reasons.emplace_back(a.reason, m.cdr(a.reason)); });
     CHECK(m.run_loop(0) == fix(E_OK));
     REQUIRE(reasons.size() == 1);
-    CHECK(reasons[0] == Word::rom(0x100C));
-    CHECK(m.cdr(reasons[0]) == Word::rom(0x1006));
+    CHECK(reasons[0].first == Word::rom(0x100C));
+    CHECK(reasons[0].second == Word::rom(0x1006));
+    CHECK(l.load_map().empty());
 }
 
 TEST_CASE("every program instance gets its own bootstrap actor", "[loader][os][golden]") {

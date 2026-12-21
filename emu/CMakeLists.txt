@@ -50,7 +50,7 @@ target_link_libraries(ufork_core PUBLIC ufork_word)
 
 # The static and the dynamic loader.
 add_library(ufork_loader STATIC
-    src/loader/loader.cpp src/loader/dynamic.cpp src/loader/rom_alloc.cpp)
+    src/loader/loader.cpp src/loader/dynamic.cpp src/loader/rom_alloc.cpp src/loader/unload.cpp)
 target_link_libraries(ufork_loader PUBLIC ufork_core ufork_elf)
 
 # The core devices on a POSIX host.

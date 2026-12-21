@@ -86,11 +86,18 @@ struct SharedFile;  // a shared object after the checks (dynamic.cpp)
 // Loads files into one machine and keeps their load map.
 class Loader {
 public:
+    // Unloads, after each collection of `m`, the shared objects that
+    // nothing reaches any more (addendum A §10.2).
     explicit Loader(Machine& m, LoadOptions options = {})
-        : m_{m}, options_{std::move(options)}, rom_{ROM_BASE_OFS, m.config().rom_max} {}
+        : m_{m}, options_{std::move(options)}, rom_{ROM_BASE_OFS, m.config().rom_max} {
+        m_.set_after_gc([this] { unload_unreached(); });
+    }
     Loader(const Loader&) = delete;
     Loader& operator=(const Loader&) = delete;
-    ~Loader() { m_.set_rom_ranges({}); }
+    ~Loader() {
+        m_.set_after_gc({});
+        m_.set_rom_ranges({});
+    }
 
     // Loads a static image and boots it (design §5.1): checks, validates
     // every word, copies the segment into ROM, and puts the bootstrap event
@@ -150,6 +157,13 @@ private:
     [[nodiscard]] std::expected<Raw, LoadError> allocate_rom(Raw n, std::optional<Raw> at);
     // Gives the machine the ranges of the load map, sorted by base.
     void sync_ranges();
+    // Unloads every shared object that the last collection did not mark and
+    // that no remaining file needs, those that need others first; a static
+    // image stays. Tag blocks and atoms stay too.
+    void unload_unreached();
+    void unload(const LoadedFile& f);
+    // A tag block of an unloaded file that a file loading again gets back.
+    [[nodiscard]] std::optional<Num> kept_tags(const elf::Symbol& sym) const;
     // Steps 8 and 9 of design §6.3 on the quads of a file at `base`.
     [[nodiscard]] std::expected<void, LoadError> relocate(const SharedFile& f, Raw base,
                                                           const std::map<std::string, Num>& tags,

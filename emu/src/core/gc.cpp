@@ -53,6 +53,7 @@ void Machine::gc_collect() noexcept {
     ram_[MEMORY.ofs()][X] = free;
     ram_[MEMORY.ofs()][Y] = fix(count);
     ++gc_count_;
+    if (after_gc_) after_gc_();
 }
 
 void Machine::set_rom_ranges(std::vector<RomRange> ranges) {
