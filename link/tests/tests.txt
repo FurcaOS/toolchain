@@ -1,0 +1,4 @@
+# The steps of run-tests.sh: `compile MODULE` in dependency order, and
+# `run MODULE KEY...` with the device keys of its image.
+compile examples.hello
+run examples.hello 0

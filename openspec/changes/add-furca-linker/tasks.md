@@ -48,7 +48,7 @@
 
 ## 9. First runs of compiled Furca
 
-- [ ] 9.1 Link `link/tests/examples/hello.furca` with stage 0 and run it in `furca-emu`; fix the compiler until it prints `#hello`, each fix with a compiler test
+- [x] 9.1 Link `link/tests/examples/hello.furca` with stage 0 and run it in `furca-emu`; fix the compiler until it prints `#hello`, each fix with a compiler test
 - [ ] 9.2 Link and run the copies of `program.furca` and `fib.furca` in `link/tests/examples/` (the timed Fibonacci); fix the compiler until it prints `fib(20)` = 6765 and a time
 - [ ] 9.3 Add a script `link/run-tests.sh` that compiles, stage-0 links and runs a test program and compares its output with a `.expected` file; register hello and fib with it
 
