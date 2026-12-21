@@ -1,0 +1,32 @@
+// Tests of furca.link.text. Prints the labels of the checks that fail.
+import { debug_key } from ufork.dev
+import { length, compare, equal, concat, join, starts_with, decimal, hex, lines, words, reverse }
+    from furca.link.text
+
+fn check(failures: [Symbol], label: Symbol, ok: Bool) -> [Symbol] = if ok { failures } else { [label, ...failures] }
+
+fn equal_lists(a: [String], b: [String]) -> Bool = match (a, b) {
+    ([], []) => true
+    ([x, ...xs], [y, ...ys]) => equal(x, y) && equal_lists(xs, ys)
+    _ => false
+}
+
+boot(caps) {
+    let debug is Actor = caps[debug_key]
+    var f: [Symbol] = []
+    f = check(f, #length, length("hello") == 5 && length("") == 0)
+    f = check(f, #compare_less, compare("abc", "abd") == -1)
+    f = check(f, #compare_greater, compare("abd", "abc") == 1)
+    f = check(f, #compare_prefix, compare("ab", "abc") == -1 && compare("abc", "ab") == 1)
+    f = check(f, #compare_equal, compare("abc", "abc") == 0 && compare("", "") == 0)
+    f = check(f, #equal, equal("x", "x") && !equal("x", "y") && !equal("x", "xx"))
+    f = check(f, #concat, equal(concat("foo", "bar"), "foobar") && equal(concat("", "a"), "a"))
+    f = check(f, #reverse, equal(reverse("abc"), "cba"))
+    f = check(f, #join, equal(join(["a", "bc", "d"], ", "), "a, bc, d") && equal(join([], ","), ""))
+    f = check(f, #starts_with, starts_with("furca.link", "furca") && !starts_with("fu", "furca"))
+    f = check(f, #decimal, equal(decimal(0), "0") && equal(decimal(1234), "1234") && equal(decimal(-56), "-56"))
+    f = check(f, #hex, equal(hex(255, 4), "00ff") && equal(hex(0, 0), "0") && equal(hex(16#dead_beef, 1), "deadbeef"))
+    f = check(f, #lines, equal_lists(lines("a\nbb\n\nc\n"), ["a", "bb", "", "c"]) && equal_lists(lines("x"), ["x"]))
+    f = check(f, #words, equal_lists(words("  output  a.elf\tkind\n"), ["output", "a.elf", "kind"]))
+    send (#failures, f) to debug
+}

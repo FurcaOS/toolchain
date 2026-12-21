@@ -6,6 +6,7 @@
 #   link/run-tests.sh [NAME...]
 #
 # tests/tests.txt lists the steps, one per line:
+#   library MODULE         compile <path>.furca of link/, in the order listed
 #   compile MODULE         compile tests/<path>.furca, in the order listed
 #   run MODULE [KEY...] [-- OPTION...]
 #                          link MODULE with the devices KEY..., run it with
@@ -15,14 +16,19 @@
 # With names, only the runs of those modules happen. The modules of link/
 # (ufork.dev) are compiled first.
 #
-# FURCA and FURCA_EMU name the tools; by default the debug builds in
-# compiler/.build and emu/build/dev. Exit status 0 when every run matches.
+# FURCA and FURCA_EMU name the tools; by default the debug build of the
+# compiler in compiler/.build, and the release build of furca-emu in
+# emu/build/release, or the dev build when there is no release build (it
+# runs about 70 times slower). Exit status 0 when every run matches.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
 FURCA=${FURCA:-$root/compiler/.build/debug/furca}
-FURCA_EMU=${FURCA_EMU:-$root/emu/build/dev/furca-emu}
+if [ -z "${FURCA_EMU:-}" ]; then
+    FURCA_EMU=$root/emu/build/release/furca-emu
+    [ -x "$FURCA_EMU" ] || FURCA_EMU=$root/emu/build/dev/furca-emu
+fi
 build=$here/build/tests
 rm -rf "$build"
 mkdir -p "$build"
@@ -48,6 +54,7 @@ failed=0
 while read -r step module words; do
     case "$step" in
         '' | '#'*) continue ;;
+        library) compile "$here" "$module" ;;
         compile) compile "$here/tests" "$module" ;;
         run)
             if [ $# -gt 0 ]; then

@@ -12,3 +12,9 @@ compile examples.await
 run examples.await 0
 compile examples.await_abort
 run examples.await_abort 0
+library furca.link.text
+library furca.link.map
+compile lib.text_test
+run lib.text_test 0
+compile lib.map_test
+run lib.map_test 0 -- --quota 16777216,1048576,268435456

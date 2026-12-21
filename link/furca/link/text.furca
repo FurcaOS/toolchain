@@ -1,0 +1,134 @@
+// Text for the linker. A `String` is a list of code points, and `==`
+// compares lists by identity, so text is compared with the functions
+// here.
+
+// The number of code points.
+export fn length(s: String) -> Fixnum {
+    var n = 0
+    var rest = s
+    while let [_, ...tail] = rest {
+        n += 1
+        rest = tail
+    }
+    n
+}
+
+// `-1`, `0` or `1` as `a` sorts before, with or after `b`, by code point.
+export fn compare(a: String, b: String) -> Fixnum {
+    var x = a
+    var y = b
+    while true {
+        match (x, y) {
+            ([], []) => { return 0 }
+            ([], _) => { return -1 }
+            (_, []) => { return 1 }
+            ([c, ...xs], [d, ...ys]) => {
+                if c < d { return -1 }
+                if c > d { return 1 }
+                x = xs
+                y = ys
+            }
+        }
+    }
+    0
+}
+
+export fn equal(a: String, b: String) -> Bool = compare(a, b) == 0
+
+// The code points of `s` in reverse order, in front of `tail`.
+export fn reverse_onto(s: String, tail: String) -> String {
+    var result = tail
+    for c in s { result = [c, ...result] }
+    result
+}
+
+export fn reverse(s: String) -> String = reverse_onto(s, "")
+
+export fn concat(a: String, b: String) -> String = reverse_onto(reverse(a), b)
+
+// The parts with `separator` between them.
+export fn join(parts: [String], separator: String) -> String {
+    var reversed = ""
+    var first = true
+    for part in parts {
+        if !first { reversed = reverse_onto(separator, reversed) }
+        reversed = reverse_onto(part, reversed)
+        first = false
+    }
+    reverse(reversed)
+}
+
+export fn starts_with(s: String, prefix: String) -> Bool {
+    var x = s
+    var p = prefix
+    while let [c, ...ps] = p {
+        match x {
+            [d, ...xs] if c == d => {
+                x = xs
+                p = ps
+            }
+            _ => { return false }
+        }
+    }
+    true
+}
+
+// `n` in decimal, with a minus sign when it is negative.
+export fn decimal(n: Fixnum) -> String {
+    if n == 0 { return "0" }
+    var digits = ""
+    var m = if n < 0 { -n } else { n }
+    while m > 0 {
+        digits = ['0' + m % 10, ...digits]
+        m = m / 10
+    }
+    if n < 0 { ['-', ...digits] } else { digits }
+}
+
+// `n`, which is not negative, in lower-case hex with at least `width`
+// digits.
+export fn hex(n: Fixnum, width: Fixnum) -> String {
+    var digits = ""
+    var m = n
+    var count = 0
+    while m > 0 || count < width {
+        let d = m % 16
+        digits = [if d < 10 { '0' + d } else { 'a' + d - 10 }, ...digits]
+        m = m / 16
+        count += 1
+    }
+    if digits == [] { "0" } else { digits }
+}
+
+// The lines of `s`, without their line breaks. A final line break ends
+// the last line instead of starting an empty one.
+export fn lines(s: String) -> [String] = split(s, fn (c: Fixnum) -> Bool => c == '\n', true)
+
+fn is_space(c: Fixnum) -> Bool = c == ' ' || c == '\t' || c == '\n' || c == '\r'
+
+// The words of `s`: the runs of code points between spaces, tabs and
+// line breaks.
+export fn words(s: String) -> [String] = split(s, is_space, false)
+
+// Splits `s` at the code points that `at` accepts. With `keep_empty`,
+// every separator ends a part, empty ones too; without it, empty parts
+// are dropped.
+fn split(s: String, is_separator: fn(Fixnum) -> Bool, keep_empty: Bool) -> [String] {
+    var parts: [String] = []
+    var current = ""
+    var open = false
+    for c in s {
+        if is_separator(c) {
+            if keep_empty || open { parts = [reverse(current), ...parts] }
+            current = ""
+            open = false
+        } else {
+            current = [c, ...current]
+            open = true
+        }
+    }
+    if open { parts = [reverse(current), ...parts] }
+    var result: [String] = []
+    for part in parts { result = [part, ...result] }
+    result
+}

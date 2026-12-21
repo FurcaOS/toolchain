@@ -59,7 +59,7 @@ Symbol tables, the module map and the section map are AVL trees keyed by strings
 
 ### SHA-256 in Furca
 
-The build id is SHA-256 over 32-bit words, with sums masked by `& 0xFFFFFFFF` and rotations built from shifts. Fixnums of 63 bits hold every intermediate value. Golden tests check it against the standard test vectors and against the digests that the Swift compiler computes for module notes.
+The build id is SHA-256 over 32-bit words, with sums masked by `& 16#FFFF_FFFF` and rotations built from shifts. Fixnums of 63 bits hold every intermediate value. Golden tests check it against the standard test vectors and against the digests that the Swift compiler computes for module notes.
 
 ### Module layout
 

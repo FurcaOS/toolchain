@@ -1,0 +1,49 @@
+// Tests of furca.link.map: 1000 inserts in a scrambled order, then the
+// in-order listing, lookups, an update and a fold.
+import { debug_key } from ufork.dev
+import { compare, equal, decimal } from furca.link.text
+import { Map, empty, insert, lookup, contains, update, fold, size, keys, height } from furca.link.map
+
+fn check(failures: [Symbol], label: Symbol, ok: Bool) -> [Symbol] = if ok { failures } else { [label, ...failures] }
+
+fn ascending(keys: [String]) -> Bool = match keys {
+    [a, b, ...rest] => compare(a, b) < 0 && ascending([b, ...rest])
+    _ => true
+}
+
+fn count(keys: [String]) -> Fixnum {
+    var n = 0
+    for _ in keys { n += 1 }
+    n
+}
+
+boot(caps) {
+    let debug is Actor = caps[debug_key]
+    var m: Map<Fixnum> = empty()
+    var i = 0
+    while i < 1000 {
+        // A permutation of 0 … 999, since 7919 and 1000 are coprime.
+        let k = (i * 7919 + 13) % 1000
+        m = insert(m, decimal(k), k)
+        i += 1
+    }
+    let listing = keys(m)
+    var f: [Symbol] = []
+    f = check(f, #size, size(m) == 1000 && count(listing) == 1000)
+    f = check(f, #ascending, ascending(listing))
+    f = check(f, #first, match listing { [a, b, c, ...r] => equal(a, "0") && equal(b, "1") && equal(c, "10"), _ => false })
+    f = check(f, #balanced, height(m) <= 14)
+    var all = true
+    var j = 0
+    while j < 1000 {
+        if lookup(m, decimal(j)) != j { all = false }
+        j += 1
+    }
+    f = check(f, #lookup, all && lookup(m, "1000") == undef && !contains(m, "x") && contains(m, "999"))
+    let doubled = update(m, "7", fn (v: Fixnum?) -> Fixnum => if let n is Fixnum = v { n * 2 } else { 0 })
+    f = check(f, #update, lookup(doubled, "7") == 14 && lookup(m, "7") == 7 && size(doubled) == 1000)
+    let replaced = insert(m, "7", 70)
+    f = check(f, #replace, lookup(replaced, "7") == 70 && size(replaced) == 1000)
+    let sum = fold(m, 0, fn (acc: Fixnum, k: String, v: Fixnum) -> Fixnum => acc + v)
+    send (#failures, f, sum, height(m)) to debug
+}

@@ -54,9 +54,9 @@
 
 ## 10. Linker library: text and maps
 
-- [ ] 10.1 Write `furca.link.text`: string comparison, equality, concatenation, decimal and hex formatting, splitting into lines and words
-- [ ] 10.2 Write `furca.link.map`: an AVL tree keyed by strings, generic in the value, with insert, lookup, update and in-order fold
-- [ ] 10.3 Test both through test programs, including 1000 inserts in random order and their in-order listing
+- [x] 10.1 Write `furca.link.text`: string comparison, equality, concatenation, decimal and hex formatting, splitting into lines and words
+- [x] 10.2 Write `furca.link.map`: an AVL tree keyed by strings, generic in the value, with insert, lookup, update and in-order fold
+- [x] 10.3 Test both through test programs, including 1000 inserts in random order and their in-order listing
 
 ## 11. Linker library: bytes
 
