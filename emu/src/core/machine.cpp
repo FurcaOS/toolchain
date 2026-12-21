@@ -127,6 +127,39 @@ std::int64_t Machine::free_count() const noexcept {
     return ram_[MEMORY.ofs()][Y].fix();
 }
 
+// --- Continuation and stack -------------------------------------------------
+
+Result<Word> Machine::alloc(const Quad& init) noexcept {
+    const Word sponsor = event_sponsor(ep());
+    const Word limit = sponsor_memory(sponsor);
+    const std::int64_t n = limit.is_fix() ? limit.fix() : 0;
+    if (n <= 0) return std::unexpected(E_MEM_LIM);
+    const auto p = reserve(init);
+    if (!p) return std::unexpected(E_NO_MEM);
+    set_sponsor_memory(sponsor, fix(n - 1));
+    return *p;
+}
+
+Result<void> Machine::stack_push(Word v) noexcept {
+    const auto p = cons(v, sp());
+    if (!p) return std::unexpected(p.error());
+    set_sp(*p);
+    return {};
+}
+
+Word Machine::stack_pop() noexcept {
+    const Word s = sp();
+    if (!typeq(PAIR_T, s)) return UNDEF;  // underflow
+    const Quad pair = get(s);
+    set_sp(pair[Y]);
+    return pair[X];
+}
+
+Word Machine::stack_peek() const noexcept {
+    const Word s = sp();
+    return typeq(PAIR_T, s) ? car(s) : UNDEF;
+}
+
 // --- Typed helpers ----------------------------------------------------------
 
 bool Machine::typeq(Word type, Word value) const noexcept {

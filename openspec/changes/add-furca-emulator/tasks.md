@@ -105,9 +105,9 @@
 
 ## 19. Test builder and stacks
 
-- [ ] 19.1 Implement `QuadBuilder` for tests: instructions by name, labels, and ROM writes into a machine
-- [ ] 19.2 Implement the continuation and stack representation of `core.rs`, with pop of an empty stack giving `#?`
-- [ ] 19.3 Test push and pop through the builder
+- [x] 19.1 Implement `QuadBuilder` for tests: instructions by name, labels, and ROM writes into a machine
+- [x] 19.2 Implement the continuation and stack representation of `core.rs`, with pop of an empty stack giving `#?`
+- [x] 19.3 Test push and pop through the builder
 
 ## 20. Instruction decoding
 

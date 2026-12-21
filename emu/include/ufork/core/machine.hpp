@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -33,7 +34,11 @@ inline constexpr std::size_t DEVICE_MAX = 12;  // device keys 0 to 11
     return Word::cap(static_cast<Raw>(2 + key));
 }
 
-using Signal = Word;  // a sponsor's signal: #?, a fixnum error, or a control event
+using Signal = Word;
+
+template <typename T>
+using Result =
+    std::expected<T, Error>;  // a sponsor's signal: #?, a fixnum error, or a control event
 
 // Why run_loop returned.
 enum class Stop { idle, limit, error };
@@ -97,6 +102,51 @@ public:
     [[nodiscard]] bool typeq(Word type, Word value) const noexcept;
     [[nodiscard]] Word car(Word pair) const noexcept;
     [[nodiscard]] Word cdr(Word pair) const noexcept;
+    // --- Continuation and stack (core.rs), for the interpreter and tests ----
+
+    [[nodiscard]] Word e_first() const noexcept { return x_ddeque(T); }
+    [[nodiscard]] Word e_last() const noexcept { return x_ddeque(X); }
+    [[nodiscard]] Word k_first() const noexcept { return x_ddeque(Y); }
+    [[nodiscard]] Word k_last() const noexcept { return x_ddeque(Z); }
+    void set_e_first(Word p) noexcept { ram_[DDEQUE.ofs()][T] = p; }
+    void set_e_last(Word p) noexcept { ram_[DDEQUE.ofs()][X] = p; }
+    void set_k_first(Word p) noexcept { ram_[DDEQUE.ofs()][Y] = p; }
+    void set_k_last(Word p) noexcept { ram_[DDEQUE.ofs()][Z] = p; }
+
+    // The current continuation, at the head of the continuation queue, and
+    // its instruction, stack and event pointers.
+    [[nodiscard]] Word kp() const noexcept { return k_first(); }
+    [[nodiscard]] Word ip() const noexcept { return t(kp()); }
+    [[nodiscard]] Word sp() const noexcept { return x(kp()); }
+    [[nodiscard]] Word ep() const noexcept { return y(kp()); }
+    void set_ip(Word v) noexcept { set_t(kp(), v); }
+    void set_sp(Word v) noexcept { set_x(kp(), v); }
+    void set_ep(Word v) noexcept { set_y(kp(), v); }
+
+    [[nodiscard]] Word event_sponsor(Word ep) const noexcept { return t(ep); }
+    [[nodiscard]] Word event_target(Word ep) const noexcept { return x(ep); }
+    [[nodiscard]] Word event_message(Word ep) const noexcept { return y(ep); }
+
+    // A quad charged to the memory quota of the current event's sponsor:
+    // E_MEM_LIM when the quota is spent, E_NO_MEM when RAM is full.
+    [[nodiscard]] Result<Word> alloc(const Quad& init) noexcept;
+    [[nodiscard]] Result<Word> cons(Word car, Word cdr) noexcept {
+        return alloc(Quad{PAIR_T, car, cdr, UNDEF});
+    }
+    [[nodiscard]] Result<void> stack_push(Word v) noexcept;
+    Word stack_pop() noexcept;  // #? on underflow
+    [[nodiscard]] Word stack_peek() const noexcept;
+
+    // Sponsor quotas and signal (core.rs).
+    [[nodiscard]] Word sponsor_memory(Word s) const noexcept { return t(x(s)); }
+    [[nodiscard]] Word sponsor_events(Word s) const noexcept { return x(x(s)); }
+    [[nodiscard]] Word sponsor_cycles(Word s) const noexcept { return y(x(s)); }
+    [[nodiscard]] Word sponsor_signal(Word s) const noexcept { return y(s); }
+    void set_sponsor_memory(Word s, Word n) noexcept { set_t(x(s), n); }
+    void set_sponsor_events(Word s, Word n) noexcept { set_x(x(s), n); }
+    void set_sponsor_cycles(Word s, Word n) noexcept { set_y(x(s), n); }
+    void set_sponsor_signal(Word s, Word sig) noexcept { set_y(s, sig); }
+
     [[nodiscard]] static constexpr Word ptr_to_cap(Word ptr) noexcept {
         return Word{ptr.raw | OPQ_RAW};
     }
@@ -106,6 +156,7 @@ public:
 
 private:
     void set_field(Word p, Field f, Word v) noexcept;
+    [[nodiscard]] Word x_ddeque(Field f) const noexcept { return ram_[DDEQUE.ofs()][f]; }
     void record(Error e) const noexcept {
         if (fault_ == E_OK) fault_ = e;
     }
