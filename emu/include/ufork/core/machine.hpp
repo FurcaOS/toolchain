@@ -13,6 +13,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "ufork/core/config.hpp"
@@ -39,6 +40,16 @@ using Signal = Word;
 // A sponsor's signal: #?, a fixnum error, or a control event.
 template <typename T>
 using Result = std::expected<T, Error>;
+
+// An aborted transaction: `end abort` with its reason, or an error that is
+// not recoverable with the error as a fixnum.
+struct Audit {
+    Error error = E_OK;
+    Word reason = UNDEF;
+    Word actor = UNDEF;  // the capability of the event's target
+    Word event = UNDEF;  // valid only during the call
+};
+using AuditFn = std::function<void(const Audit&)>;
 
 // The errors that suspend an event instead of aborting it (core.rs).
 [[nodiscard]] bool is_recoverable(Error e) noexcept;
@@ -171,6 +182,10 @@ public:
     // Charges one event to the sponsor's event quota (core.rs process_event).
     [[nodiscard]] Result<void> charge_event(Word sponsor) noexcept;
 
+    // --- Transactions (actor.cpp) ---------------------------------------------
+
+    void set_audit_fn(AuditFn fn) { audit_fn_ = std::move(fn); }
+
     // --- Interpreter (interpret.cpp) -----------------------------------------
 
     // Executes the instruction at `ip` for the current continuation, charging
@@ -197,6 +212,15 @@ private:
     [[nodiscard]] Word self_ptr() const noexcept;
     [[nodiscard]] Word z_queue_reverse(Word queue) noexcept;
     [[nodiscard]] Result<void> sponsor_op(Word imm) noexcept;
+    [[nodiscard]] Result<void> actor_op(Word imm) noexcept;
+    [[nodiscard]] Result<Word> end_op(Word imm) noexcept;
+    [[nodiscard]] Word txn_effect() const noexcept;
+    [[nodiscard]] Result<void> effect_send(Word sponsor, Word target, Word msg) noexcept;
+    [[nodiscard]] Result<Word> effect_create(Word beh, Word state) noexcept;
+    [[nodiscard]] Result<void> effect_become(Word beh, Word state) noexcept;
+    Word actor_commit(Word me) noexcept;
+    Word actor_abort() noexcept;
+    Word audit_abort(Error error, Word reason) noexcept;
     [[nodiscard]] Result<void> transfer_quota(Word (Machine::*get_q)(Word) const noexcept,
                                               void (Machine::*set_q)(Word, Word) noexcept,
                                               Error limit_error) noexcept;
@@ -210,6 +234,7 @@ private:
     std::vector<Quad> rom_;
     std::vector<Quad> ram_;
     mutable Error fault_ = E_OK;
+    AuditFn audit_fn_;
 };
 
 }  // namespace ufork

@@ -159,9 +159,9 @@
 
 ## 29. Actor instructions and transactions
 
-- [ ] 29.1 Implement `actor send`, `post`, `create`, `become` and `self` with effects held in the transaction
-- [ ] 29.2 Implement `end commit`, `end abort` and `end stop`
-- [ ] 29.3 Test that abort discards a send and a become
+- [x] 29.1 Implement `actor send`, `post`, `create`, `become` and `self` with effects held in the transaction
+- [x] 29.2 Implement `end commit`, `end abort` and `end stop`
+- [x] 29.3 Test that abort discards a send and a become
 
 ## 30. Scheduler
 

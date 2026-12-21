@@ -575,11 +575,16 @@ Result<Word> Machine::execute(const Instr& in) noexcept {
         case Op::sponsor:
             if (auto r = sponsor_op(in.imm); !r) return std::unexpected(r.error());
             return in.next;
+        case Op::actor:
+            if (auto r = actor_op(in.imm); !r) return std::unexpected(r.error());
+            return in.next;
+        case Op::end:
+            return end_op(in.imm);
         case Op::assert_:
             if (stack_pop() != in.imm) return std::unexpected(E_ASSERT);
             return in.next;
         default:
-            return std::unexpected(E_BOUNDS);  // filled in by the following task groups
+            return std::unexpected(E_BOUNDS);  // decode() admits only known op-codes
     }
 }
 
