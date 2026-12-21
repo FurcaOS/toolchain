@@ -216,9 +216,9 @@
 
 ## 39. Static loader: copy, validate and boot
 
-- [ ] 39.1 Copy the segment into ROM, compare the reserved quads, validate every word, and require an instruction at quad 16
-- [ ] 39.2 Boot: bootstrap actor, boot-message dictionary of granted devices, bootstrap event under the root sponsor; reject a second image
-- [ ] 39.3 Test the broken-file scenarios, then that the hello image sends `#hello` and the variant without debug aborts with `#pattern,^0017`
+- [x] 39.1 Copy the segment into ROM, compare the reserved quads, validate every word, and require an instruction at quad 16
+- [x] 39.2 Boot: bootstrap actor, boot-message dictionary of granted devices, bootstrap event under the root sponsor; reject a second image
+- [x] 39.3 Test the broken-file scenarios, then that the hello image sends `#hello` and the variant without debug aborts with `#pattern,^0017`
 
 ## 40. Command line: options
 

@@ -1,5 +1,7 @@
 #include "ufork/loader/loader.hpp"
 
+#include <array>
+#include <cstdio>
 #include <string>
 
 #include "ufork/elf/byte_reader.hpp"
@@ -107,6 +109,118 @@ std::expected<ImageLayout, LoadError> check_image(const Machine& m,
         }
     }
     return out;
+}
+
+}  // namespace ufork
+
+namespace ufork {
+
+namespace {
+
+constexpr std::array<char, 4> FIELD_NAMES{'T', 'X', 'Y', 'Z'};
+
+std::string quad_field(Raw q, std::size_t f) {
+    return "quad " + std::to_string(q) + " field " + FIELD_NAMES[f];
+}
+
+}  // namespace
+
+std::expected<std::vector<Quad>, LoadError> read_image_quads(const Machine& m,
+                                                             std::span<const std::byte> file,
+                                                             const ImageLayout& layout) {
+    std::vector<Quad> quads(layout.quads);
+    const std::uint64_t base = layout.load.offset;
+    for (Raw q = 0; q < layout.quads; ++q) {
+        for (std::size_t f = 0; f < 4; ++f) {
+            const std::uint64_t at = base + q * 32 + f * 8;
+            const Word w =
+                Word::from_raw(elf::ByteReader::load_le<std::uint64_t>(file.subspan(at, 8)));
+            if (!w.is_fix() && !(w.is_rom() && w.ofs() < layout.quads)) {
+                const std::string why = w.is_rom()   ? "points past the segment"
+                                        : w.is_ram() ? "is a RAM pointer"
+                                        : w.is_cap() ? "is a capability"
+                                                     : "is not a word a file may hold";
+                return fail(LoadErrorKind::word, quad_field(q, f) + " " + why, at);
+            }
+            quads[q][f] = w;
+        }
+    }
+    const auto reserved = m.rom();
+    for (Raw q = 0; q < ROM_BASE_OFS && q < layout.quads; ++q) {
+        if (quads[q] != reserved[q]) {
+            return fail(LoadErrorKind::word,
+                        "quad " + std::to_string(q) + " differs from the reserved ROM quad",
+                        base + q * 32);
+        }
+    }
+    if (layout.quads <= ROM_BASE_OFS || quads[ROM_BASE_OFS][T] != INSTR_T) {
+        return fail(LoadErrorKind::word, "quad 16, the entry, is not an instruction",
+                    base + ROM_BASE_OFS * 32);
+    }
+    return quads;
+}
+
+std::expected<void, LoadError> Loader::load_image(std::span<const std::byte> file,
+                                                  std::string name) {
+    if (!map_.empty() || m_.rom_size() > ROM_BASE_OFS) {
+        return fail(LoadErrorKind::rom, "the machine already holds an image");
+    }
+    const auto layout = check_image(m_, file);
+    if (!layout) return std::unexpected(layout.error());
+    const auto quads = read_image_quads(m_, file, *layout);
+    if (!quads) return std::unexpected(quads.error());
+    const auto symbols = elf::read_static_symbols(elf::ByteReader{file}, layout->header);
+    if (!symbols) return std::unexpected(symbols.error());
+    // 5. Copy, after every check, so that a failed load changes nothing.
+    const std::span<const Quad> user{quads->begin() + ROM_BASE_OFS, quads->end()};
+    if (m_.rom_write(ROM_BASE_OFS, user) != E_OK) {
+        return fail(LoadErrorKind::rom, "ROM is full");
+    }
+    map_.push_back(LoadedFile{.name = std::move(name),
+                              .build_id = layout->notes.build_id,
+                              .base = 0,
+                              .quads = layout->quads,
+                              .symbols = *symbols,
+                              .is_static = true});
+    std::vector<std::int64_t> grants;
+    if (options_.grant_all) {
+        for (std::int64_t key = 0; key < static_cast<std::int64_t>(DEVICE_MAX); ++key) {
+            if (m_.device(key) != nullptr) grants.push_back(key);
+        }
+    } else {
+        for (const std::int32_t key : layout->notes.devices.value_or(std::vector<std::int32_t>{})) {
+            grants.push_back(key);
+        }
+    }
+    grants_ = std::move(grants);
+    return boot();
+}
+
+// boot.md: the bootstrap actor [#actor_t, ^0010, #nil, #?], the boot message
+// (a dictionary from device key to capability), and the bootstrap event under
+// the root sponsor.
+std::expected<void, LoadError> Loader::boot() {
+    const auto full = [] { return fail(LoadErrorKind::rom, "RAM is full while booting"); };
+    Word dict = NIL;
+    for (auto it = grants_.rbegin(); it != grants_.rend(); ++it) {
+        const auto d = m_.reserve(Quad{DICT_T, fix(*it), device_cap(*it), dict});
+        if (!d) return full();
+        dict = *d;
+    }
+    const auto actor = m_.reserve(Quad{ACTOR_T, Word::rom(ROM_BASE_OFS), NIL, UNDEF});
+    if (!actor) return full();
+    const auto ep = m_.reserve(Quad{SPONSOR, Machine::ptr_to_cap(*actor), dict, NIL});
+    if (!ep) return full();
+    m_.event_enqueue(*ep);
+    return {};
+}
+
+const LoadedFile* Loader::file_at(Word w) const noexcept {
+    if (!w.is_rom()) return nullptr;
+    for (const auto& f : map_) {
+        if (w.ofs() >= f.base && w.ofs() < f.base + f.quads) return &f;
+    }
+    return nullptr;
 }
 
 }  // namespace ufork

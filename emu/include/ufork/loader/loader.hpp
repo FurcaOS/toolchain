@@ -36,4 +36,49 @@ struct ImageLayout {
 [[nodiscard]] std::expected<ImageLayout, LoadError> check_image(const Machine& m,
                                                                 std::span<const std::byte> file);
 
+struct LoadOptions {
+    bool grant_all = false;  // the boot message holds every installed device
+};
+
+// An entry of the load map (design §5.4).
+struct LoadedFile {
+    std::string name;
+    std::optional<std::vector<std::byte>> build_id;
+    Raw base = 0;   // the first ROM quad of the file
+    Raw quads = 0;  // its quads, from base
+    elf::SymbolMap symbols;
+    bool is_static = true;
+};
+
+// Loads files into one machine and keeps their load map.
+class Loader {
+public:
+    explicit Loader(Machine& m, LoadOptions options = {}) : m_{m}, options_{options} {}
+
+    // Loads a static image and boots it (design §5.1): checks, validates
+    // every word, copies the segment into ROM, and puts the bootstrap event
+    // on the event queue. On an error before the copy the machine is
+    // unchanged.
+    [[nodiscard]] std::expected<void, LoadError> load_image(std::span<const std::byte> file,
+                                                            std::string name = "image");
+
+    [[nodiscard]] const std::vector<LoadedFile>& load_map() const noexcept { return map_; }
+    // The file whose ROM range holds the ROM pointer `w`.
+    [[nodiscard]] const LoadedFile* file_at(Word w) const noexcept;
+
+private:
+    [[nodiscard]] std::expected<void, LoadError> boot();
+
+    Machine& m_;
+    LoadOptions options_;
+    std::vector<LoadedFile> map_;
+    std::vector<std::int64_t> grants_;  // the device keys of the boot message
+};
+
+// Reads the quads of a segment, and checks that quads 0 to 15 equal the
+// reserved ROM, that every word is a fixnum or a ROM pointer below `quads`,
+// and that quad 16 is an instruction (design §5.1, step 4).
+[[nodiscard]] std::expected<std::vector<Quad>, LoadError> read_image_quads(
+    const Machine& m, std::span<const std::byte> file, const ImageLayout& layout);
+
 }  // namespace ufork
