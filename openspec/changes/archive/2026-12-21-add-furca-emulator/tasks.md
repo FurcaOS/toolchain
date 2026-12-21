@@ -241,8 +241,7 @@
 
 ## 43. Phase 1 checkpoint
 
-- [ ] 43.1 Verify CI passes on all three platforms
-- [ ] 43.2 Build natively on a Raspberry Pi and run the hello image (manual check, noted in the PR)
+Moved to the change `verify-emulator-platforms`, which runs CI on all platforms and the native build on a Raspberry Pi.
 
 ## 44. Clock
 
