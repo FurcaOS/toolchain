@@ -177,9 +177,9 @@
 
 ## 32. Run loop and audit
 
-- [ ] 32.1 Implement `run_loop(limit)` with the step limit and the recorded stop reason
-- [ ] 32.2 Implement `set_audit_fn`, called for each abort with reason, actor and event
-- [ ] 32.3 Test the idle return, the step limit and an audited abort
+- [x] 32.1 Implement `run_loop(limit)` with the step limit and the recorded stop reason
+- [x] 32.2 Implement `set_audit_fn`, called for each abort with reason, actor and event
+- [x] 32.3 Test the idle return, the step limit and an audited abort
 
 ## 33. Ported Rust tests, part 1
 

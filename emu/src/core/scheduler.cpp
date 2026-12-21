@@ -118,13 +118,18 @@ void Machine::refill_root() noexcept {
 Signal Machine::run_loop(std::int64_t limit) noexcept {
     if (config_.refill == Refill::always) refill_root();
     resume_sponsor(SPONSOR, UNDEF);
-    for (std::int64_t steps = 0; limit <= 0 || steps < limit; ++steps) {
+    stop_ = Stop::limit;
+    steps_ = 0;
+    for (; limit <= 0 || steps_ < limit; ++steps_) {
         if (!k_first().is_ram() && !e_first().is_ram()) {
-            set_sponsor_signal(SPONSOR, fix(E_OK));  // idle
+            set_sponsor_signal(SPONSOR, fix(E_OK));
+            stop_ = Stop::idle;
             break;
         }
-        if (!execute_instruction()) break;
-        if (!dispatch_event()) break;
+        if (!execute_instruction() || !dispatch_event()) {
+            stop_ = Stop::error;
+            break;
+        }
     }
     return sponsor_signal(SPONSOR);
 }

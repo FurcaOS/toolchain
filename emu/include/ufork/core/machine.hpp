@@ -189,6 +189,9 @@ public:
     // Under Refill::always the root sponsor's quotas are refilled first.
     Signal run_loop(std::int64_t limit = 0) noexcept;
     void refill_root() noexcept;
+    // Why the last run_loop returned, and after how many steps.
+    [[nodiscard]] Stop last_stop() const noexcept { return stop_; }
+    [[nodiscard]] std::int64_t last_steps() const noexcept { return steps_; }
 
     // One instruction of the continuation at the head of the queue; an
     // error only when the root sponsor must signal the host.
@@ -255,6 +258,8 @@ private:
     std::vector<Quad> ram_;
     mutable Error fault_ = E_OK;
     AuditFn audit_fn_;
+    Stop stop_ = Stop::idle;
+    std::int64_t steps_ = 0;
 };
 
 }  // namespace ufork
