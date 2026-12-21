@@ -184,6 +184,12 @@ public:
 
     // --- Scheduler (scheduler.cpp) ---------------------------------------------
 
+    // Runs until both queues are empty (signal E_OK), the root sponsor
+    // signals an error (a fixnum), or `limit` steps when limit > 0 (#?).
+    // Under Refill::always the root sponsor's quotas are refilled first.
+    Signal run_loop(std::int64_t limit = 0) noexcept;
+    void refill_root() noexcept;
+
     // One instruction of the continuation at the head of the queue; an
     // error only when the root sponsor must signal the host.
     [[nodiscard]] Result<void> execute_instruction() noexcept;

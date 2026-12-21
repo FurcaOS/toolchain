@@ -171,9 +171,9 @@
 
 ## 31. Suspension and the root sponsor
 
-- [ ] 31.1 Implement the waiting queues of suspended sponsors, as `sponsor.md` describes
-- [ ] 31.2 Implement `Refill::Always` and `Refill::Never` for the root sponsor
-- [ ] 31.3 Test a runaway loop returning `E_CPU_LIM` under `Refill::Never`
+- [x] 31.1 Implement the waiting queues of suspended sponsors, as `sponsor.md` describes
+- [x] 31.2 Implement `Refill::Always` and `Refill::Never` for the root sponsor
+- [x] 31.3 Test a runaway loop returning `E_CPU_LIM` under `Refill::Never`
 
 ## 32. Run loop and audit
 

@@ -28,6 +28,10 @@ Result<void> Machine::dispatch_event() noexcept {
     const Word target = event[X];
     set_e_first(event[Z]);
     if (!event[Z].is_ram()) set_e_last(NIL);
+    if (const Word sig = sponsor_signal(sponsor); sig.is_fix()) {  // suspended
+        if (sig != fix(0)) waiting_event(ep);  // defer; a stopped sponsor's events are dropped
+        return {};
+    }
     if (z(cap_to_ptr(target)) != UNDEF) {  // the actor is busy
         inbox_event(ep);
         return {};
@@ -69,6 +73,16 @@ Result<void> Machine::execute_instruction() noexcept {
     const Word ep = k[Y];
     const Word target = event_target(ep);
     const Word sponsor = event_sponsor(ep);
+    if (const Word sig = sponsor_signal(sponsor); sig.is_fix()) {  // suspended
+        (void)actor_abort();
+        if (sig != fix(0)) {  // not stopped: retry the event when resumed
+            waiting_event(ep);
+            set_ep(UNDEF);
+        }
+        (void)cont_dequeue();
+        end_continuation(kp, target);
+        return {};
+    }
     const auto r = perform_op(k[T]);
     if (r) {
         (void)cont_dequeue();
@@ -93,6 +107,26 @@ Result<void> Machine::execute_instruction() noexcept {
     (void)cont_dequeue();
     end_continuation(kp, target);
     return {};
+}
+
+void Machine::refill_root() noexcept {
+    set_sponsor_memory(SPONSOR, fix(static_cast<std::int64_t>(config_.quota_memory)));
+    set_sponsor_events(SPONSOR, fix(static_cast<std::int64_t>(config_.quota_events)));
+    set_sponsor_cycles(SPONSOR, fix(static_cast<std::int64_t>(config_.quota_cycles)));
+}
+
+Signal Machine::run_loop(std::int64_t limit) noexcept {
+    if (config_.refill == Refill::always) refill_root();
+    resume_sponsor(SPONSOR, UNDEF);
+    for (std::int64_t steps = 0; limit <= 0 || steps < limit; ++steps) {
+        if (!k_first().is_ram() && !e_first().is_ram()) {
+            set_sponsor_signal(SPONSOR, fix(E_OK));  // idle
+            break;
+        }
+        if (!execute_instruction()) break;
+        if (!dispatch_event()) break;
+    }
+    return sponsor_signal(SPONSOR);
 }
 
 void Machine::end_continuation(Word kp, Word target) noexcept {
