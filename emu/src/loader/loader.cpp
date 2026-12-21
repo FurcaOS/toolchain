@@ -183,32 +183,36 @@ std::expected<void, LoadError> Loader::load_image(std::span<const std::byte> fil
                               .quads = layout->quads,
                               .symbols = *symbols,
                               .is_static = true});
+    return boot(Word::rom(ROM_BASE_OFS), grants_for(layout->notes.devices));
+}
+
+std::vector<std::int64_t> Loader::grants_for(
+    const std::optional<std::vector<std::int32_t>>& listed) const {
     std::vector<std::int64_t> grants;
     if (options_.grant_all) {
         for (std::int64_t key = 0; key < static_cast<std::int64_t>(DEVICE_MAX); ++key) {
             if (m_.device(key) != nullptr) grants.push_back(key);
         }
     } else {
-        for (const std::int32_t key : layout->notes.devices.value_or(std::vector<std::int32_t>{})) {
+        for (const std::int32_t key : listed.value_or(std::vector<std::int32_t>{})) {
             if (std::find(grants.begin(), grants.end(), key) == grants.end()) grants.push_back(key);
         }
     }
-    grants_ = std::move(grants);
-    return boot();
+    return grants;
 }
 
-// boot.md: the bootstrap actor [#actor_t, ^0010, #nil, #?], the boot message
+// boot.md: the bootstrap actor [#actor_t, beh, #nil, #?], the boot message
 // (a dictionary from device key to capability), and the bootstrap event under
 // the root sponsor.
-std::expected<void, LoadError> Loader::boot() {
+std::expected<void, LoadError> Loader::boot(Word beh, const std::vector<std::int64_t>& grants) {
     const auto full = [] { return fail(LoadErrorKind::rom, "RAM is full while booting"); };
     Word dict = NIL;
-    for (auto it = grants_.rbegin(); it != grants_.rend(); ++it) {
+    for (auto it = grants.rbegin(); it != grants.rend(); ++it) {
         const auto d = m_.reserve(Quad{DICT_T, fix(*it), device_cap(*it), dict});
         if (!d) return full();
         dict = *d;
     }
-    const auto actor = m_.reserve(Quad{ACTOR_T, Word::rom(ROM_BASE_OFS), NIL, UNDEF});
+    const auto actor = m_.reserve(Quad{ACTOR_T, beh, NIL, UNDEF});
     if (!actor) return full();
     const auto ep = m_.reserve(Quad{SPONSOR, Machine::ptr_to_cap(*actor), dict, NIL});
     if (!ep) return full();

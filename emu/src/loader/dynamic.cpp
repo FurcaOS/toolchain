@@ -275,7 +275,9 @@ std::expected<std::size_t, LoadError> Loader::load_shared(std::span<const std::b
                      .dynsyms = f->dyn.symbols,
                      .tags = tags,
                      .needed = {},
-                     .modules = f->dyn.module_entries};
+                     .modules = f->dyn.module_entries,
+                     .entry = program ? Word::rom(*base + f->header.entry / elf::QUAD_SIZE) : UNDEF,
+                     .devices = program ? f->notes.devices : std::nullopt};
     for (const std::size_t lib : libs)
         entry.needed.push_back(map_[lib].name);
     if (auto syms = elf::read_static_symbols(elf::ByteReader{bytes}, f->header)) {
@@ -315,12 +317,18 @@ std::expected<void, LoadError> Loader::load_program(std::span<const std::byte> f
     }
     std::vector<std::string> chain;
     undo_.clear();
-    const auto program = load_shared(file, name, true, chain);
-    if (!program) {
+    auto program = load_shared(file, name, true, chain);
+    // 10. Start: the bootstrap actor of this instance, with its devices.
+    std::expected<void, LoadError> started;
+    if (program) {
+        const LoadedFile& p = map_[*program];
+        started = boot(p.entry, grants_for(p.devices));
+    }
+    if (!program || !started) {
         for (auto it = undo_.rbegin(); it != undo_.rend(); ++it)
             (*it)();
         undo_.clear();
-        return std::unexpected(program.error());
+        return std::unexpected(program ? started.error() : program.error());
     }
     undo_.clear();
     return {};
@@ -542,9 +550,9 @@ std::expected<Raw, LoadError> Loader::allocate_rom(Raw n, std::optional<Raw> at)
     return base;
 }
 
-std::expected<Word, LoadError> Loader::make_symbol_t() {
+std::expected<Word, LoadError> Loader::make_symbol_t(std::optional<Raw> where) {
     if (symbol_t_) return *symbol_t_;
-    const auto at = allocate_rom(1, std::nullopt);
+    const auto at = allocate_rom(1, where);
     if (!at) return std::unexpected(at.error());
     const Quad q{TYPE_T, fix(1), UNDEF, UNDEF};
     if (m_.rom_write(*at, std::span<const Quad>{&q, 1}) != E_OK) {

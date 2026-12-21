@@ -75,6 +75,10 @@ struct LoadedFile {
     std::map<std::string, Num> tags;        // the bases of its tag blocks, by symbol
     std::vector<std::string> needed;        // the names of its DT_NEEDED files
     std::vector<elf::ModuleEntry> modules;  // .furca.modules
+    // Programs only: the behavior of the bootstrap actor, B + e_entry / 32,
+    // and the devices of NT_FURCA_DEVICES.
+    Word entry = UNDEF;
+    std::optional<std::vector<std::int32_t>> devices;
 };
 
 struct SharedFile;  // a shared object after the checks (dynamic.cpp)
@@ -115,11 +119,22 @@ public:
     // machine lacks it, at `at` if given, else first fit (addendum §6.3).
     [[nodiscard]] std::expected<Word, LoadError> make_atom(const std::string& name,
                                                            std::optional<Raw> at = std::nullopt);
+    // #:symbol_t, [#type_t, +1, #?, #?], made if the machine lacks it; at
+    // `at` if given. Tests pin it, and atoms, with these.
+    [[nodiscard]] std::expected<Word, LoadError> make_symbol_t(
+        std::optional<Raw> at = std::nullopt);
     // The file whose ROM range holds the ROM pointer `w`.
     [[nodiscard]] const LoadedFile* file_at(Word w) const noexcept;
 
 private:
-    [[nodiscard]] std::expected<void, LoadError> boot();
+    // The device keys a program gets: those its note lists, or with
+    // grant_all every installed device.
+    [[nodiscard]] std::vector<std::int64_t> grants_for(
+        const std::optional<std::vector<std::int32_t>>& listed) const;
+    // boot.md: a bootstrap actor with the behavior `beh`, sent the
+    // dictionary of `grants` under the root sponsor.
+    [[nodiscard]] std::expected<void, LoadError> boot(Word beh,
+                                                      const std::vector<std::int64_t>& grants);
     // Loads one shared object and, first, the libraries it needs; returns
     // its index in the load map. `chain` holds the files being loaded, to
     // find cycles.
@@ -127,7 +142,6 @@ private:
         std::span<const std::byte> file, const std::string& name, bool program,
         std::vector<std::string>& chain);
     [[nodiscard]] std::expected<Raw, LoadError> allocate_rom(Raw n, std::optional<Raw> at);
-    [[nodiscard]] std::expected<Word, LoadError> make_symbol_t();
     // Steps 8 and 9 of design §6.3 on the quads of a file at `base`.
     [[nodiscard]] std::expected<void, LoadError> relocate(const SharedFile& f, Raw base,
                                                           const std::map<std::string, Num>& tags,
@@ -143,7 +157,6 @@ private:
     Machine& m_;
     LoadOptions options_;
     std::vector<LoadedFile> map_;
-    std::vector<std::int64_t> grants_;  // the device keys of the boot message
 
     // Operating-system mode (design §6.2).
     RomAllocator rom_;

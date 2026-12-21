@@ -315,9 +315,9 @@
 
 ## 56. Dynamic loader: start and golden program
 
-- [ ] 56.1 Record files in the load map and start programs with the behavior *B* + `e_entry` / 32 and their device dictionary
-- [ ] 56.2 Add `LoaderOptions` for tests to pin the next base and pre-create atoms
-- [ ] 56.3 Test the program of addendum §12 at `^1000` with `#hello` at `^0420`: the four quads of the spec, and `#hello` on the debug device
+- [x] 56.1 Record files in the load map and start programs with the behavior *B* + `e_entry` / 32 and their device dictionary
+- [x] 56.2 Add `LoaderOptions` for tests to pin the next base and pre-create atoms
+- [x] 56.3 Test the program of addendum §12 at `^1000` with `#hello` at `^0420`: the four quads of the spec, and `#hello` on the debug device
 
 ## 57. Dynamic loader: protocol library
 
