@@ -37,6 +37,8 @@ inline constexpr Raw HELLO_SO_QUADS = 13;
     s.program = true;
     s.modules.push_back(elf::ModuleSpec{.name = "examples.hello", .exported = false});
     s.devices = with_debug ? std::vector<std::int32_t>{0} : std::vector<std::int32_t>{};
+    s.symbols.push_back(
+        elf::SymbolSpec{.name = "examples.hello::boot", .value = 0, .size = 12 * 32});
     return s;
 }
 

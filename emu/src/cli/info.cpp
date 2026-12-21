@@ -7,6 +7,7 @@
 #include <string>
 
 #include "ufork/elf/byte_reader.hpp"
+#include "ufork/elf/dynamic.hpp"
 #include "ufork/elf/elf.hpp"
 #include "ufork/elf/notes.hpp"
 #include "ufork/elf/symbols.hpp"
@@ -130,6 +131,70 @@ void print_notes(const Notes& notes, std::ostream& out) {
     }
 }
 
+std::string where(const Symbol& s) {
+    switch (s.shndx) {
+        case SHN_ABS:
+            return "ABS";
+        case SHN_UNDEF:
+            return "UND";
+        case SHN_UFORK_TAGS:
+            return "TAGS";
+        default:
+            return fmt("^%04llx", ull(s.value / QUAD_SIZE));
+    }
+}
+
+void print_symbol(const Symbol& s, std::ostream& out) {
+    out << fmt("  %-6s 0x%06llx size 0x%04llx %-7s %-6s %s\n", where(s).c_str(), ull(s.value),
+               ull(s.size), symbol_type(s.type).c_str(), symbol_bind(s.bind).c_str(),
+               s.name.c_str());
+}
+
+std::string hash_hex(const Hash& h) {
+    std::string s;
+    for (const std::byte b : h)
+        s += fmt("%02x", static_cast<unsigned>(b));
+    return s;
+}
+
+// The dynamic section, the Furca tables and .dynsym (addendum A §5 to §8).
+std::expected<void, LoadError> print_dynamic(const ByteReader& file,
+                                             const std::vector<ProgramHeader>& segments,
+                                             std::ostream& out) {
+    auto d = read_dynamic(file, segments);
+    if (!d) return std::unexpected(d.error());
+    if (auto t = read_dynamic_tables(file, *d); !t) return std::unexpected(t.error());
+    out << "Dynamic\n";
+    std::size_t needed = 0;
+    for (const auto& [tag, value] : d->entries) {
+        std::string shown = fmt("0x%llx", ull(value));
+        if (tag == DT_NEEDED && needed < d->needed.size()) shown = d->needed[needed++];
+        if (tag == DT_SONAME && d->soname) shown = *d->soname;
+        out << fmt("  %-20s %s\n", std::string(dynamic_tag_name(tag)).c_str(), shown.c_str());
+    }
+    out << "  kind                 " << (d->is_program() ? "program (DF_1_PIE)" : "library")
+        << '\n';
+    out << "Modules\n";
+    if (d->module_entries.empty()) out << "  none\n";
+    for (const auto& m : d->module_entries) {
+        out << "  " << m.name << "  interface " << hash_hex(m.interface)
+            << (m.exported ? "  exported" : "  private") << '\n';
+    }
+    out << "Needed modules\n";
+    if (d->needed_entries.empty()) out << "  none\n";
+    for (const auto& n : d->needed_entries) {
+        const std::string lib =
+            n.library < d->needed.size() ? d->needed[n.library] : fmt("#%llu", ull(n.library));
+        out << "  " << n.name << "  from " << lib << "  interface " << hash_hex(n.interface)
+            << '\n';
+    }
+    out << "Dynamic symbols\n";
+    if (d->symbols.empty()) out << "  none\n";
+    for (const Symbol& s : d->symbols)
+        print_symbol(s, out);
+    return {};
+}
+
 }  // namespace
 
 std::expected<void, LoadError> print_info(std::span<const std::byte> bytes, std::ostream& out) {
@@ -164,15 +229,14 @@ std::expected<void, LoadError> print_info(std::span<const std::byte> bytes, std:
         print_notes(*notes, out);
     }
 
+    if (header->type == ET_DYN) {
+        if (auto r = print_dynamic(file, *segments, out); !r) return r;
+    }
+
     out << "Symbols\n";
     if (symbols->empty()) out << "  none (stripped)\n";
-    for (const Symbol& s : symbols->symbols()) {
-        const std::string where =
-            s.shndx == SHN_ABS ? "ABS" : fmt("^%04llx", ull(s.value / QUAD_SIZE));
-        out << fmt("  %-6s 0x%06llx size 0x%04llx %-7s %-6s %s\n", where.c_str(), ull(s.value),
-                   ull(s.size), symbol_type(s.type).c_str(), symbol_bind(s.bind).c_str(),
-                   s.name.c_str());
-    }
+    for (const Symbol& s : symbols->symbols())
+        print_symbol(s, out);
     return {};
 }
 

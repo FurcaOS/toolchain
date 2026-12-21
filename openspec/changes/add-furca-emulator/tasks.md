@@ -326,9 +326,9 @@
 
 ## 58. Command line: operating-system mode
 
-- [ ] 58.1 Make `run` enter operating-system mode for `ET_DYN` programs, and implement `os FILE...` and `--lib-path`
-- [ ] 58.2 Extend `info` to dynamic files and the abort report to the load map and `.dynsym`
-- [ ] 58.3 Test `run hello.so`, a static image in `os`, `info hello.so`, and the report `abort: #pattern at ^1006 (examples.hello + 0x0c0, in examples.hello::boot + 0x0c0)`
+- [x] 58.1 Make `run` enter operating-system mode for `ET_DYN` programs, and implement `os FILE...` and `--lib-path`
+- [x] 58.2 Extend `info` to dynamic files and the abort report to the load map and `.dynsym`
+- [x] 58.3 Test `run hello.so`, a static image in `os`, `info hello.so`, and the report `abort: #pattern at ^1006 (examples.hello + 0x0c0, in examples.hello::boot + 0x0c0)`
 
 ## 59. Unloading: marking
 

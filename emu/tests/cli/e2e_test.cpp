@@ -11,6 +11,8 @@
 
 #include "support/device_images.hpp"
 #include "support/hello_image.hpp"
+#include "support/hello_so.hpp"
+#include "support/protocol_lib.hpp"
 
 using namespace ufork;
 namespace fs = std::filesystem;
@@ -239,4 +241,85 @@ TEST_CASE("an image that needs a missing device does not load", "[cli][e2e]") {
     const auto r = run("run '" + f.string() + "'");
     CHECK(r.status == 1);
     CHECK(r.err.find("needs device 11") != std::string::npos);
+}
+
+namespace {
+
+// Writes `bytes` as `name` in a directory of its own, `sub`.
+fs::path write_in(const std::string& sub, const std::string& name,
+                  const std::vector<std::byte>& bytes) {
+    const fs::path d = work_dir() / sub;
+    fs::create_directories(d);
+    const fs::path p = d / name;
+    test::put(p, bytes);
+    return p;
+}
+
+}  // namespace
+
+TEST_CASE("run enters operating-system mode for a dynamic program", "[cli][e2e][os]") {
+    const auto f =
+        write_in("os-hello", "examples.hello.so", elf::write_shared_object(test::hello_so()));
+    const auto r = run("run '" + f.string() + "'");
+    CHECK(r.status == 0);
+    CHECK(r.err == "#hello\n");
+}
+
+TEST_CASE("an abort in a dynamic program is reported by file and symbol", "[cli][e2e][os]") {
+    const auto f = write_in("os-nodebug", "examples.hello.so",
+                            elf::write_shared_object(test::hello_so(false)));
+    const auto r = run("run '" + f.string() + "'");
+    CHECK(r.status == 0);
+    CHECK(r.err ==
+          "abort: #pattern at ^0016 (examples.hello + 0x0c0, in examples.hello::boot + 0x0c0)\n");
+}
+
+TEST_CASE("os starts several programs in order", "[cli][e2e][os]") {
+    const auto hello =
+        write_in("os-two", "examples.hello.so", elf::write_shared_object(test::hello_so()));
+    const auto lib_dir = work_dir() / "os-two-lib";
+    fs::create_directories(lib_dir);
+    test::put(lib_dir / "examples.cell.so", elf::write_shared_object(test::protocol_library()));
+    const auto user =
+        write_in("os-two", "user.so", elf::write_shared_object(test::protocol_user()));
+    const auto r = run("os '" + hello.string() + "' '" + user.string() + "' --lib-path '" +
+                       lib_dir.string() + "'");
+    CHECK(r.status == 0);
+    CHECK(r.err == "#hello\n(+536870912 +536870913 +536870914)\n");
+    CHECK(run("os '" + user.string() + "'").err.find("library examples.cell not found") !=
+          std::string::npos);
+}
+
+TEST_CASE("a static image in os is a load error", "[cli][e2e][os]") {
+    const auto f = write("static-in-os.elf", elf::write_image(test::hello_image()));
+    const auto r = run("os '" + f.string() + "'");
+    CHECK(r.status == 1);
+    CHECK(r.err.find("must be ET_DYN") != std::string::npos);
+}
+
+TEST_CASE("info describes a dynamic program", "[cli][e2e][os]") {
+    const auto f =
+        write_in("os-info", "examples.hello.so", elf::write_shared_object(test::hello_so()));
+    const auto r = run("info '" + f.string() + "'");
+    CHECK(r.status == 0);
+    const auto has = [&](const std::string& s) {
+        INFO(r.out);
+        CHECK(r.out.find(s) != std::string::npos);
+    };
+    has("type      ET_DYN (shared object)\n");
+    has("PT_LOAD    offset");
+    has("R-X (13 quads)\n");
+    has("R-- (");
+    has("PT_DYNAMIC");
+    has("target    machine Os, profile debug, ROM capacity 0 quads\n");
+    has("devices   0\n");
+    has("DT_RELR");
+    has("DT_RELRSZ            0x10\n");
+    has("kind                 program (DF_1_PIE)\n");
+    has("examples.hello  interface ");
+    has("  private\n");
+    has("#hello\n");
+    has("#pattern\n");
+    has("ATOM    GLOBAL #hello");
+    has("examples.hello::boot\n");
 }

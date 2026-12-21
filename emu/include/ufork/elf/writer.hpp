@@ -93,6 +93,7 @@ struct DynamicSpec {
     TargetNote target{.machine = MACHINE_OS, .profile = 0, .rom_capacity = 0};
     std::optional<std::vector<std::int32_t>> devices;  // programs only
     std::optional<std::vector<std::byte>> build_id;
+    std::vector<SymbolSpec> symbols;  // .symtab and section headers if not empty
 };
 
 // Writes a shared object (addendum A §4): PT_LOAD R+X with the ROM from

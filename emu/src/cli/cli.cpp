@@ -59,20 +59,34 @@ void install_core_devices(Machine& m, const Options& o, std::ostream& out, std::
                      std::make_unique<devices::RandomDevice>(std::move(random)));
 }
 
-int run_static(const Options& o, std::ostream& out, std::ostream& err) {
-    const std::string& path = o.files.front();
-    const auto bytes = read_file(path);
-    if (!bytes) {
-        err << "furca-emu: " << path << ": cannot read the file\n";
-        return EXIT_LOAD;
-    }
+// Whether a file is a shared object, ET_DYN: `run` then enters
+// operating-system mode.
+bool is_shared_object(const std::vector<std::byte>& bytes) {
+    return bytes.size() >= 18 &&
+           elf::ByteReader::load_le<std::uint16_t>(std::span{bytes}.subspan(16, 2)) == elf::ET_DYN;
+}
+
+// Loads the files, static or in operating-system mode, and runs the machine.
+int run_files(const Options& o, bool os, std::ostream& out, std::ostream& err) {
     Machine m{o.config};
     install_core_devices(m, o, out, err);
-    Loader loader{m, LoadOptions{.grant_all = o.grant_all}};
-    const std::string name = std::filesystem::path(path).stem().string();
-    if (const auto r = loader.load_image(*bytes, name); !r) {
-        err << "furca-emu: " << path << ": " << r.error().to_string() << '\n';
-        return EXIT_LOAD;
+    LoadOptions load{.grant_all = o.grant_all, .lib_path = {}, .base_from = std::nullopt};
+    for (const auto& dir : o.lib_path)
+        load.lib_path.emplace_back(dir);
+    Loader loader{m, std::move(load)};
+    for (const std::string& path : o.files) {
+        const auto bytes = read_file(path);
+        if (!bytes) {
+            err << "furca-emu: " << path << ": cannot read the file\n";
+            return EXIT_LOAD;
+        }
+        const std::string name = std::filesystem::path(path).stem().string();
+        const auto r = os || is_shared_object(*bytes) ? loader.load_program(*bytes, name)
+                                                      : loader.load_image(*bytes, name);
+        if (!r) {
+            err << "furca-emu: " << path << ": " << r.error().to_string() << '\n';
+            return EXIT_LOAD;
+        }
     }
     bool aborted = false;
     m.set_audit_fn([&](const Audit& a) {
@@ -124,13 +138,12 @@ int run_cli(std::span<const std::string_view> args, std::ostream& out, std::ostr
     }
     switch (options->command) {
         case Command::run:
-            return run_static(*options, out, err);
+            return run_files(*options, false, out, err);
         case Command::info:
             return info(*options, out, err);
         case Command::os:
-            break;
+            return run_files(*options, true, out, err);
     }
-    err << "furca-emu: this command is not implemented yet\n";
     return EXIT_USAGE;
 }
 

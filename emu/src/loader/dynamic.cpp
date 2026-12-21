@@ -280,8 +280,12 @@ std::expected<std::size_t, LoadError> Loader::load_shared(std::span<const std::b
                      .devices = program ? f->notes.devices : std::nullopt};
     for (const std::size_t lib : libs)
         entry.needed.push_back(map_[lib].name);
-    if (auto syms = elf::read_static_symbols(elf::ByteReader{bytes}, f->header)) {
+    // Reports name sites by .symtab, or else by the defined .dynsym entries.
+    if (auto syms = elf::read_static_symbols(elf::ByteReader{bytes}, f->header);
+        syms && !syms->empty()) {
         entry.symbols = std::move(*syms);
+    } else {
+        entry.symbols = elf::SymbolMap{f->dyn.symbols};
     }
     for (const auto& mod : entry.modules) {
         undo_.push_back(restore(modules_, mod.name));

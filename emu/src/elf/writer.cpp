@@ -98,6 +98,57 @@ void section_header(ByteWriter& w, std::uint32_t name, std::uint32_t type, std::
     w.u64(entsize);
 }
 
+// Appends .symtab, .strtab and .shstrtab and the section header table, with
+// the ROM segment as section 1, and sets e_shoff, e_shnum and e_shstrndx.
+void append_symtab(ByteWriter& w, std::span<const SymbolSpec> symbols, std::uint64_t rom_off,
+                   std::uint64_t rom_size, std::size_t shoff_at, std::size_t shnum_at) {
+    // .strtab and .symtab
+    ByteWriter strtab;
+    strtab.u8(0);
+    ByteWriter symtab;
+    symtab.zeros(SYM_SIZE);
+    for (const SymbolSpec& s : symbols) {
+        symtab.u32(strtab.size());
+        strtab.str(s.name);
+        strtab.u8(0);
+        symtab.u8(static_cast<std::uint64_t>((s.bind << 4) | s.type));
+        symtab.u8(0);
+        symtab.u16(s.shndx == 0 ? 1 : s.shndx);  // section 1 is .rom
+        symtab.u64(s.value);
+        symtab.u64(s.size);
+    }
+    ByteWriter shstrtab;
+    shstrtab.u8(0);
+    const auto name = [&](std::string_view n) {
+        const auto at = static_cast<std::uint32_t>(shstrtab.size());
+        shstrtab.str(n);
+        shstrtab.u8(0);
+        return at;
+    };
+    const std::uint32_t n_rom = name(".rom");
+    const std::uint32_t n_symtab = name(".symtab");
+    const std::uint32_t n_strtab = name(".strtab");
+    const std::uint32_t n_shstrtab = name(".shstrtab");
+
+    w.align(8);
+    const std::uint64_t symtab_off = w.size();
+    w.append(symtab.bytes);
+    const std::uint64_t strtab_off = w.size();
+    w.append(strtab.bytes);
+    const std::uint64_t shstrtab_off = w.size();
+    w.append(shstrtab.bytes);
+    w.align(8);
+    const std::uint64_t shoff = w.size();
+    w.zeros(SHDR_SIZE);  // null section
+    section_header(w, n_rom, SHT_PROGBITS, 0x6 /* AX */, 0, rom_off, rom_size, 0, 0, QUAD_SIZE, 0);
+    section_header(w, n_symtab, SHT_SYMTAB, 0, 0, symtab_off, symtab.size(), 3, 1, 8, SYM_SIZE);
+    section_header(w, n_strtab, SHT_STRTAB, 0, 0, strtab_off, strtab.size(), 0, 0, 1, 0);
+    section_header(w, n_shstrtab, SHT_STRTAB, 0, 0, shstrtab_off, shstrtab.size(), 0, 0, 1, 0);
+    w.set_u64(shoff_at, shoff);
+    w.bytes[shnum_at] = std::byte{5};
+    w.bytes[shnum_at + 2] = std::byte{4};
+}
+
 }  // namespace
 
 std::vector<std::byte> write_image(const ImageSpec& spec) {
@@ -170,52 +221,7 @@ std::vector<std::byte> write_image(const ImageSpec& spec) {
     w.append(notes.bytes);
 
     if (!spec.symbols.empty()) {
-        // .strtab and .symtab
-        ByteWriter strtab;
-        strtab.u8(0);
-        ByteWriter symtab;
-        symtab.zeros(SYM_SIZE);
-        for (const SymbolSpec& s : spec.symbols) {
-            symtab.u32(strtab.size());
-            strtab.str(s.name);
-            strtab.u8(0);
-            symtab.u8(static_cast<std::uint64_t>((s.bind << 4) | s.type));
-            symtab.u8(0);
-            symtab.u16(s.shndx == 0 ? 1 : s.shndx);  // section 1 is .rom
-            symtab.u64(s.value);
-            symtab.u64(s.size);
-        }
-        ByteWriter shstrtab;
-        shstrtab.u8(0);
-        const auto name = [&](std::string_view n) {
-            const auto at = static_cast<std::uint32_t>(shstrtab.size());
-            shstrtab.str(n);
-            shstrtab.u8(0);
-            return at;
-        };
-        const std::uint32_t n_rom = name(".rom");
-        const std::uint32_t n_symtab = name(".symtab");
-        const std::uint32_t n_strtab = name(".strtab");
-        const std::uint32_t n_shstrtab = name(".shstrtab");
-
-        w.align(8);
-        const std::uint64_t symtab_off = w.size();
-        w.append(symtab.bytes);
-        const std::uint64_t strtab_off = w.size();
-        w.append(strtab.bytes);
-        const std::uint64_t shstrtab_off = w.size();
-        w.append(shstrtab.bytes);
-        w.align(8);
-        const std::uint64_t shoff = w.size();
-        w.zeros(SHDR_SIZE);  // null section
-        section_header(w, n_rom, SHT_PROGBITS, 0x6 /* AX */, 0, seg_off, seg.size(), 0, 0,
-                       QUAD_SIZE, 0);
-        section_header(w, n_symtab, SHT_SYMTAB, 0, 0, symtab_off, symtab.size(), 3, 1, 8, SYM_SIZE);
-        section_header(w, n_strtab, SHT_STRTAB, 0, 0, strtab_off, strtab.size(), 0, 0, 1, 0);
-        section_header(w, n_shstrtab, SHT_STRTAB, 0, 0, shstrtab_off, shstrtab.size(), 0, 0, 1, 0);
-        w.set_u64(shoff_at, shoff);
-        w.bytes[shnum_at] = std::byte{5};
-        w.bytes[shnum_at + 2] = std::byte{4};
+        append_symtab(w, spec.symbols, seg_off, seg.size(), shoff_at, shnum_at);
     }
     return std::move(w.bytes);
 }
@@ -394,12 +400,14 @@ std::vector<std::byte> write_shared_object(const DynamicSpec& spec) {
     w.u32(EV_CURRENT);
     w.u64(spec.entry);
     w.u64(EHDR_SIZE);
-    w.u64(0);
+    const std::size_t shoff_at = w.size();
+    w.u64(0);  // e_shoff, set with .symtab
     w.u32(0);
     w.u16(EHDR_SIZE);
     w.u16(PHDR_SIZE);
     w.u16(phnum);
     w.u16(SHDR_SIZE);
+    const std::size_t shnum_at = w.size();
     w.u16(0);
     w.u16(0);
     program_header(w, PT_LOAD, PF_R | PF_X, rom_off, 0, rom_size, QUAD_SIZE);
@@ -411,6 +419,8 @@ std::vector<std::byte> write_shared_object(const DynamicSpec& spec) {
     w.append(rom.bytes);
     w.append(t.bytes);
     w.append(notes.bytes);
+    if (!spec.symbols.empty())
+        append_symtab(w, spec.symbols, rom_off, rom_size, shoff_at, shnum_at);
     return std::move(w.bytes);
 }
 
