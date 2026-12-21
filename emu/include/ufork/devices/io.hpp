@@ -28,7 +28,7 @@ public:
     [[nodiscard]] virtual Read read_available(std::string& out) = 0;
 };
 
-// A file descriptor, read with poll(2).
+// A file descriptor, read when select(2) reports it ready.
 class FdInput final : public Input {
 public:
     explicit FdInput(int fd) noexcept : fd_{fd} {}

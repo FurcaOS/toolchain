@@ -13,6 +13,7 @@ Machine::Machine(const Config& config) : config_{config} {
     rom_.assign(reserved.begin(), reserved.end());
     ram_.assign(std::max<std::uint64_t>(config_.ram_init, RAM_BASE_OFS), UNDEF_QUAD);
     init_reserved_ram();
+    if (config_.deterministic) clock_ = std::make_unique<VirtualClock>(*this);
 }
 
 Machine::~Machine() = default;

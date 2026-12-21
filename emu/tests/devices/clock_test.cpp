@@ -94,3 +94,10 @@ TEST_CASE("a clock request without a customer capability is refused", "[devices]
     REQUIRE(audits.size() == 1);
     CHECK(audits[0].error == E_NOT_CAP);
 }
+
+TEST_CASE("a deterministic machine has the virtual clock", "[devices][clock]") {
+    Machine m{Config{.deterministic = true}};
+    CHECK(m.clock().now_us() == 0);
+    m.clock().wait_until(123);
+    CHECK(m.clock().now_us() == 123);
+}

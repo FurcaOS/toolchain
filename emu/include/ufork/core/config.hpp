@@ -21,6 +21,11 @@ struct Config {
     // Collect garbage after a transaction when fewer than ram_size / divisor
     // quads are free.
     std::uint64_t gc_free_divisor = 8;
+    // Deterministic mode (§10.2): a virtual clock of 1 µs per instruction
+    // that jumps to the next deadline when idle; devices use `seed` and read
+    // their input before the run.
+    bool deterministic = false;
+    std::uint64_t seed = 0;
     // Keep decoded instructions per ROM quad (§7.5).
     bool decoded_cache = true;
     // Tests only: move RAM on every allocation, so that the sanitizers catch

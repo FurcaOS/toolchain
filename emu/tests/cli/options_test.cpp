@@ -33,8 +33,8 @@ TEST_CASE("defaults", "[cli][options]") {
     CHECK(o->config.quota_cycles == 1 << 24);
     CHECK(o->config.refill == Refill::always);
     CHECK(o->max_steps == 0);
-    CHECK(o->seed == 0);
-    CHECK_FALSE(o->deterministic);
+    CHECK(o->config.seed == 0);
+    CHECK_FALSE(o->config.deterministic);
     CHECK_FALSE(o->grant_all);
     CHECK_FALSE(o->trace);
     CHECK_FALSE(o->fail_on_abort);
@@ -76,8 +76,8 @@ TEST_CASE("every option", "[cli][options]") {
     CHECK(o->config.quota_cycles == 1000);
     CHECK(o->config.refill == Refill::never);
     CHECK(o->max_steps == 100);
-    CHECK(o->deterministic);
-    CHECK(o->seed == 42);
+    CHECK(o->config.deterministic);
+    CHECK(o->config.seed == 42);
     CHECK(o->grant_all);
     CHECK(o->trace);
     CHECK(o->fail_on_abort);

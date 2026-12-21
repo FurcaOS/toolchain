@@ -20,8 +20,6 @@ struct Options {
     std::vector<std::string> lib_path;
     Config config;
     std::int64_t max_steps = 0;  // 0: unlimited
-    bool deterministic = false;
-    std::uint64_t seed = 0;
     bool grant_all = false;
     bool trace = false;
     bool fail_on_abort = false;

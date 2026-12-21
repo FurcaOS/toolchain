@@ -9,6 +9,7 @@
 #include <fstream>
 #include <sstream>
 
+#include "support/device_images.hpp"
 #include "support/hello_image.hpp"
 
 using namespace ufork;
@@ -47,11 +48,18 @@ std::string slurp(const fs::path& p) {
     return s.str();
 }
 
-Result run(const std::string& args) {
+// Runs furca-emu with `input` on standard input, or with /dev/null.
+Result run(const std::string& args, const std::string& input = "", bool dev_null = false) {
+    fs::path in = "/dev/null";
+    if (!dev_null) {
+        in = work_dir() / "stdin.txt";
+        std::ofstream f(in, std::ios::binary);
+        f << input;
+    }
     const fs::path out = work_dir() / "stdout.txt";
     const fs::path err = work_dir() / "stderr.txt";
-    const std::string cmd = std::string("'") + FURCA_EMU_PATH + "' " + args + " >'" + out.string() +
-                            "' 2>'" + err.string() + "'";
+    const std::string cmd = std::string("'") + FURCA_EMU_PATH + "' " + args + " <'" + in.string() +
+                            "' >'" + out.string() + "' 2>'" + err.string() + "'";
     const int raw = std::system(cmd.c_str());
     REQUIRE(WIFEXITED(raw));
     return Result{WEXITSTATUS(raw), slurp(out), slurp(err)};
@@ -165,4 +173,54 @@ TEST_CASE("trace prints each instruction with the stack", "[cli][e2e]") {
           "^0010  dup 0                  stack: empty\n"
           "^0011  push +1                stack: empty\n"
           "^0012  end commit             stack: +1\n");
+}
+
+TEST_CASE("the echo program copies standard input", "[cli][e2e][devices]") {
+    const auto f = write("echo.elf", test::echo_image());
+    for (const char* mode : {"", " --deterministic"}) {
+        const auto r = run("run '" + f.string() + "'" + mode, "abc\nd\xC3\xA9");
+        CHECK(r.status == 0);
+        CHECK(r.out == "abc\nd\xC3\xA9");
+        CHECK(r.err.empty());
+    }
+}
+
+TEST_CASE("deterministic runs repeat their output", "[cli][e2e][devices]") {
+    const auto echo = write("echo-det.elf", test::echo_image());
+    const auto e1 = run("run '" + echo.string() + "' --deterministic", "xyz");
+    const auto e2 = run("run '" + echo.string() + "' --deterministic", "xyz");
+    CHECK(e1.out == e2.out);
+    CHECK(e1.status == e2.status);
+
+    const auto timer = write("timer.elf", test::timer_image());
+    const auto t1 = run("run '" + timer.string() + "' --deterministic --seed 7");
+    const auto t2 = run("run '" + timer.string() + "' --deterministic --seed 7");
+    CHECK(t1.status == 0);
+    CHECK(t1.err == t2.err);
+    REQUIRE(t1.err.starts_with("+"));
+    CHECK(std::stoll(t1.err.substr(1)) >= 50'000);
+
+    const auto random = write("random.elf", test::random_image());
+    const auto r1 = run("run '" + random.string() + "' --deterministic --seed 7");
+    const auto r2 = run("run '" + random.string() + "' --deterministic --seed 7");
+    const auto r3 = run("run '" + random.string() + "' --deterministic --seed 8");
+    CHECK(std::count(r1.err.begin(), r1.err.end(), '\n') == 10);
+    CHECK(r1.err == r2.err);
+    CHECK(r1.err != r3.err);
+}
+
+TEST_CASE("a real timer waits", "[cli][e2e][devices]") {
+    const auto timer = write("timer-real.elf", test::timer_image());
+    const auto t = run("run '" + timer.string() + "'");
+    CHECK(t.status == 0);
+    REQUIRE(t.err.starts_with("+"));
+    CHECK(std::stoll(t.err.substr(1)) >= 50'000);
+}
+
+TEST_CASE("the echo program ends on a device at its end", "[cli][e2e][devices]") {
+    // poll(2) does not work on devices on macOS; /dev/null must still end.
+    const auto f = write("echo-null.elf", test::echo_image());
+    const auto r = run("run '" + f.string() + "'", "", true);
+    CHECK(r.status == 0);
+    CHECK(r.out.empty());
 }

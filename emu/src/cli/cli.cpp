@@ -42,7 +42,7 @@ void install_core_devices(Machine& m, const Options& o, std::ostream& out, std::
     m.install_device(devices::TIMER_KEY, std::make_unique<devices::TimerDevice>());
     // In deterministic mode, standard input is read completely before the run.
     std::unique_ptr<devices::Input> in;
-    if (o.deterministic) {
+    if (o.config.deterministic) {
         in = std::make_unique<devices::BufferInput>(devices::read_all(STDIN_FILENO));
     } else {
         in = std::make_unique<devices::FdInput>(STDIN_FILENO);
@@ -50,8 +50,8 @@ void install_core_devices(Machine& m, const Options& o, std::ostream& out, std::
     m.install_device(devices::IO_KEY, std::make_unique<devices::IoDevice>(std::move(in), out));
     m.install_device(devices::BLOB_KEY, std::make_unique<devices::BlobDevice>());
     std::unique_ptr<devices::RandomSource> random;
-    if (o.deterministic) {
-        random = std::make_unique<devices::SeededRandom>(o.seed);
+    if (o.config.deterministic) {
+        random = std::make_unique<devices::SeededRandom>(o.config.seed);
     } else {
         random = std::make_unique<devices::SecureRandom>();
     }

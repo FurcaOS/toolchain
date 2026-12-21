@@ -154,9 +154,9 @@ std::expected<Options, UsageError> parse_options(std::span<const std::string_vie
         } else if (name == "--max-steps") {
             set(o.max_steps, 1, BIG);
         } else if (name == "--deterministic") {
-            ok = flag(o.deterministic);
+            ok = flag(o.config.deterministic);
         } else if (name == "--seed") {
-            set(o.seed, 0, ~std::uint64_t{0});
+            set(o.config.seed, 0, ~std::uint64_t{0});
         } else if (name == "--grant-all") {
             ok = flag(o.grant_all);
         } else if (name == "--trace") {

@@ -24,6 +24,6 @@ furca_emu_test(core_tests    LIBS ufork_core    SOURCES core/memory_test.cpp cor
 furca_emu_test(loader_tests  LIBS ufork_loader ufork_devices SOURCES loader/check_test.cpp loader/boot_test.cpp)
 furca_emu_test(devices_tests LIBS ufork_devices SOURCES devices/debug_test.cpp devices/clock_test.cpp devices/timer_test.cpp devices/io_test.cpp devices/random_blob_test.cpp)
 furca_emu_test(cli_tests     LIBS furca_cli     SOURCES cli/options_test.cpp)
-furca_emu_test(cli_e2e_tests LIBS ufork_elf     SOURCES cli/e2e_test.cpp)
+furca_emu_test(cli_e2e_tests LIBS ufork_elf ufork_core SOURCES cli/e2e_test.cpp)
 add_dependencies(cli_e2e_tests furca-emu)
 target_compile_definitions(cli_e2e_tests PRIVATE FURCA_EMU_PATH="$<TARGET_FILE:furca-emu>")

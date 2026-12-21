@@ -1,6 +1,6 @@
 #include "ufork/devices/io.hpp"
 
-#include <poll.h>
+#include <sys/select.h>
 #include <unistd.h>
 
 #include <array>
@@ -82,11 +82,17 @@ void encode_utf8(std::ostream& out, Num code) {
 Input::Read FdInput::read_available(std::string& out) {
     std::array<char, 4096> buf{};
     Read result = Read::none;
+    // select(2), not poll(2): on macOS, poll does not work on devices such
+    // as terminals and /dev/null.
     for (;;) {
-        pollfd p{fd_, POLLIN, 0};
-        const int n = ::poll(&p, 1, 0);
+        fd_set ready;
+        FD_ZERO(&ready);
+        FD_SET(fd_, &ready);
+        timeval now{0, 0};
+        const int n = ::select(fd_ + 1, &ready, nullptr, nullptr, &now);
         if (n < 0 && errno == EINTR) continue;
-        if (n <= 0 || (p.revents & (POLLIN | POLLHUP | POLLERR)) == 0) return result;
+        if (n < 0) return Read::end;  // not a readable descriptor
+        if (n == 0) return result;
         const ssize_t got = ::read(fd_, buf.data(), buf.size());
         if (got < 0 && errno == EINTR) continue;
         if (got <= 0) return Read::end;

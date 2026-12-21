@@ -270,8 +270,8 @@
 
 ## 48. Deterministic mode
 
-- [ ] 48.1 Wire `--deterministic` and `--seed` through `Config` to the clock, timer, random and I/O devices
-- [ ] 48.2 Test that an echo program and a timer program give the same output in two deterministic runs
+- [x] 48.1 Wire `--deterministic` and `--seed` through `Config` to the clock, timer, random and I/O devices
+- [x] 48.2 Test that an echo program and a timer program give the same output in two deterministic runs
 
 ## 49. Device grants
 
