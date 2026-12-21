@@ -211,8 +211,8 @@
 
 ## 38. Static loader: checks
 
-- [ ] 38.1 Implement `load_image` steps 1 to 3: header, `e_entry` 0x200, segments, target note with machine 3 and capacity, devices installed
-- [ ] 38.2 Test each check with a file broken on purpose
+- [x] 38.1 Implement `load_image` steps 1 to 3: header, `e_entry` 0x200, segments, target note with machine 3 and capacity, devices installed
+- [x] 38.2 Test each check with a file broken on purpose
 
 ## 39. Static loader: copy, validate and boot
 
