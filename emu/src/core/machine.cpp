@@ -121,8 +121,6 @@ void Machine::release(Word p) noexcept {
     memory[Y] = fix(memory[Y].fix() + 1);
 }
 
-void Machine::drop_proxy(Word) noexcept {}
-
 std::int64_t Machine::free_count() const noexcept {
     return ram_[MEMORY.ofs()][Y].fix();
 }

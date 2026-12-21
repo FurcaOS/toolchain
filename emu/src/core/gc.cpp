@@ -63,8 +63,4 @@ void Machine::gc_maybe() noexcept {
     gc_next_top_ = top + top / div;
 }
 
-std::vector<Word> Machine::gc_extra_roots() const {
-    return {};
-}
-
 }  // namespace ufork

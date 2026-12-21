@@ -199,9 +199,9 @@
 
 ## 36. Device interface
 
-- [ ] 36.1 Implement `Device`, `DeviceContext`, `install_device`, and device actors whose code is their key
-- [ ] 36.2 Route events to devices' handlers, collect host work through `pending()` and a queue, and call `drop_proxy` from the sweep
-- [ ] 36.3 Test a stub device receiving a message without instructions running
+- [x] 36.1 Implement `Device`, `DeviceContext`, `install_device`, and device actors whose code is their key
+- [x] 36.2 Route events to devices' handlers, collect host work through `pending()` and a queue, and call `drop_proxy` from the sweep
+- [x] 36.3 Test a stub device receiving a message without instructions running
 
 ## 37. Debug device
 

@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "ufork/core/config.hpp"
+#include "ufork/core/device.hpp"
 #include "ufork/error.hpp"
 #include "ufork/word.hpp"
 
@@ -200,6 +201,15 @@ public:
     [[nodiscard]] Result<void> dispatch_event() noexcept;
     [[nodiscard]] bool is_device(Word target) const noexcept;
 
+    // --- Devices (device.cpp) -------------------------------------------------
+
+    // Installs the device for `key` (0 to 11), before a program is loaded.
+    void install_device(std::int64_t key, std::unique_ptr<Device> device);
+    [[nodiscard]] Device* device(std::int64_t key) const noexcept;
+    [[nodiscard]] std::optional<std::int64_t> device_id(Word w) const noexcept;
+    // Lets devices with pending host work deliver it; false when none has any.
+    bool poll_devices();
+
     // --- Garbage collector (gc.cpp) -------------------------------------------
 
     // A full collection; only between instructions.
@@ -268,6 +278,7 @@ private:
     std::vector<Quad> ram_;
     mutable Error fault_ = E_OK;
     AuditFn audit_fn_;
+    std::array<std::unique_ptr<Device>, DEVICE_MAX> devices_;
     Stop stop_ = Stop::idle;
     std::int64_t gc_count_ = 0;
     Raw gc_next_top_ = 0;

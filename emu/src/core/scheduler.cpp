@@ -6,12 +6,6 @@
 
 namespace ufork {
 
-bool Machine::is_device(Word target) const noexcept {
-    if (!target.is_cap()) return false;
-    const Raw ofs = target.ofs();
-    return ofs >= 2 && ofs < 2 + DEVICE_MAX;
-}
-
 void Machine::inbox_event(Word ep) noexcept {
     z_queue_put(cap_to_ptr(event_target(ep)), ep);
 }
@@ -57,12 +51,6 @@ Result<void> Machine::process_event(Word sponsor, Word target, Word ep) noexcept
     const auto kp = reserve(Quad{actor[X], NIL, ep, NIL});
     if (!kp) return std::unexpected(E_NO_MEM);
     cont_enqueue(*kp);
-    return {};
-}
-
-// Devices are attached by the device interface; until then their events are
-// ignored, as core.rs ignores unavailable devices.
-Result<void> Machine::device_event(Word /*target*/, Word /*ep*/) noexcept {
     return {};
 }
 
@@ -124,7 +112,8 @@ Signal Machine::run_loop(std::int64_t limit) noexcept {
     steps_ = 0;
     for (; limit <= 0 || steps_ < limit; ++steps_) {
         if (!k_first().is_ram() && !e_first().is_ram()) {
-            gc_collect();  // before becoming idle, as core.rs
+            if (poll_devices()) continue;  // host work pending: wait for it
+            gc_collect();                  // before becoming idle, as core.rs
             set_sponsor_signal(SPONSOR, fix(E_OK));
             stop_ = Stop::idle;
             break;
