@@ -1,6 +1,7 @@
 // The instructions (base §4.1), ported from uFork core.rs perform_op.
 #include <cstdint>
 #include <utility>
+#include <vector>
 
 #include "ufork/core/instr.hpp"
 #include "ufork/core/machine.hpp"
@@ -208,6 +209,59 @@ Word compare(Word imm, Word v, Word w) noexcept {
     }
 }
 
+// --- Dictionaries (core.rs dict_*) -----------------------------------------
+
+bool dict_has(const Machine& m, Word dict, Word key) noexcept {
+    for (Word d = dict; m.typeq(DICT_T, d); d = m.z(d)) {
+        if (m.x(d) == key) return true;
+    }
+    return false;
+}
+
+Word dict_get(const Machine& m, Word dict, Word key) noexcept {
+    for (Word d = dict; m.typeq(DICT_T, d); d = m.z(d)) {
+        const Quad e = m.get(d);
+        if (e[X] == key) return e[Y];
+    }
+    return UNDEF;
+}
+
+Result<Word> dict_add(Machine& m, Word dict, Word key, Word value) noexcept {
+    return m.alloc(Quad{DICT_T, key, value, dict});
+}
+
+// The entries before `key` are copied onto the entries after it, in their
+// order; with `key` missing the copy ends in #nil. core.rs recurses; this
+// loop allocates the same quads in the same order.
+Result<Word> dict_del(Machine& m, Word dict, Word key) noexcept {
+    std::vector<Quad> before;
+    Word rest = NIL;
+    for (Word d = dict; m.typeq(DICT_T, d); d = m.z(d)) {
+        const Quad e = m.get(d);
+        if (e[X] == key) {
+            rest = e[Z];
+            break;
+        }
+        before.push_back(e);
+    }
+    for (auto it = before.rbegin(); it != before.rend(); ++it) {
+        const auto d = dict_add(m, rest, (*it)[X], (*it)[Y]);
+        if (!d) return d;
+        rest = *d;
+    }
+    return rest;
+}
+
+Result<Word> dict_set(Machine& m, Word dict, Word key, Word value) noexcept {
+    Word d = dict;
+    if (dict_has(m, dict, key)) {
+        const auto r = dict_del(m, dict, key);
+        if (!r) return r;
+        d = *r;
+    }
+    return dict_add(m, d, key, value);
+}
+
 }  // namespace
 
 // Follows a chain of resolved forward references ("promises"), at most
@@ -291,6 +345,41 @@ Result<void> Machine::alu_op(Word imm) noexcept {
     }
     if (!v.is_fix() || !w.is_fix()) return stack_push(UNDEF);
     return stack_push(alu2(imm, v.fix(), w.fix()));
+}
+
+Result<void> Machine::dict_op(Word imm) noexcept {
+    if (!imm.is_fix()) return std::unexpected(E_BOUNDS);
+    switch (static_cast<DictOp>(imm.fix())) {
+        case DictOp::has: {
+            const Word key = stack_pop();
+            const Word dict = stack_pop();
+            return stack_push(boolean(dict_has(*this, dict, key)));
+        }
+        case DictOp::get: {
+            const Word key = stack_pop();
+            const Word dict = stack_pop();
+            return stack_push(dict_get(*this, dict, key));
+        }
+        case DictOp::add:
+        case DictOp::set: {
+            const Word value = stack_pop();
+            const Word key = stack_pop();
+            const Word dict = stack_pop();
+            const auto d = is_qualifier(imm, DictOp::add) ? dict_add(*this, dict, key, value)
+                                                          : dict_set(*this, dict, key, value);
+            if (!d) return std::unexpected(d.error());
+            return stack_push(*d);
+        }
+        case DictOp::del: {
+            const Word key = stack_pop();
+            const Word dict = stack_pop();
+            const auto d = dict_del(*this, dict, key);
+            if (!d) return std::unexpected(d.error());
+            return stack_push(*d);
+        }
+        default:
+            return std::unexpected(E_BOUNDS);  // unknown dict op
+    }
 }
 
 // Returns the next instruction pointer.
@@ -388,6 +477,9 @@ Result<Word> Machine::execute(const Instr& in) noexcept {
             if (auto r = stack_push(compare(in.imm, v, w)); !r) return std::unexpected(r.error());
             return in.next;
         }
+        case Op::dict:
+            if (auto r = dict_op(in.imm); !r) return std::unexpected(r.error());
+            return in.next;
         case Op::assert_:
             if (stack_pop() != in.imm) return std::unexpected(E_ASSERT);
             return in.next;

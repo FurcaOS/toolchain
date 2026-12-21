@@ -138,8 +138,8 @@
 
 ## 25. Dictionaries
 
-- [ ] 25.1 Implement `dict has`, `get`, `add`, `set` and `del` as `core.rs` does
-- [ ] 25.2 Test each, including `get` of a missing key
+- [x] 25.1 Implement `dict has`, `get`, `add`, `set` and `del` as `core.rs` does
+- [x] 25.2 Test each, including `get` of a missing key
 
 ## 26. Deques
 

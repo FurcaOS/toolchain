@@ -20,6 +20,6 @@ endfunction()
 
 furca_emu_test(word_tests    LIBS ufork_word    SOURCES word/word_test.cpp word/fixnum_test.cpp word/shift_test.cpp)
 furca_emu_test(elf_tests     LIBS ufork_elf     SOURCES elf/byte_reader_test.cpp elf/header_test.cpp elf/notes_test.cpp elf/symbols_test.cpp elf/dynamic_test.cpp elf/dynamic_tables_test.cpp elf/relr_test.cpp elf/writer_test.cpp elf/golden_image_test.cpp elf/golden_program_test.cpp)
-furca_emu_test(core_tests    LIBS ufork_core    SOURCES core/memory_test.cpp core/alloc_test.cpp core/stack_test.cpp core/decode_test.cpp core/immediate_test.cpp core/stack_instr_test.cpp core/pair_instr_test.cpp core/alu_instr_test.cpp)
+furca_emu_test(core_tests    LIBS ufork_core    SOURCES core/memory_test.cpp core/alloc_test.cpp core/stack_test.cpp core/decode_test.cpp core/immediate_test.cpp core/stack_instr_test.cpp core/pair_instr_test.cpp core/alu_instr_test.cpp core/dict_instr_test.cpp)
 furca_emu_test(loader_tests  LIBS ufork_loader  SOURCES loader/smoke_test.cpp)
 furca_emu_test(devices_tests LIBS ufork_devices SOURCES devices/smoke_test.cpp)
