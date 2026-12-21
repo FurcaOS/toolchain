@@ -11,6 +11,9 @@ inline constexpr std::int64_t TIMER_KEY = 2;
 inline constexpr std::int64_t IO_KEY = 3;
 inline constexpr std::int64_t BLOB_KEY = 4;
 inline constexpr std::int64_t RANDOM_KEY = 5;
-inline constexpr std::int64_t HOST_KEY = 11;  // not in this phase
+inline constexpr std::int64_t HOST_KEY = 11;
+
+// Dynamic devices that the host device serves (uFork dev.asm).
+inline constexpr std::int64_t FS_KEY = 103;
 
 }  // namespace ufork::devices

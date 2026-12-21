@@ -1,7 +1,7 @@
 ## 1. Emulator: host device slot
 
-- [ ] 1.1 Add a host device at key 11 that keeps a table of dynamic devices by key and routes events to proxies of the host device by their handle; a proxy that names no live dynamic device fails the request
-- [ ] 1.2 Test routing with a dynamic test device behind the host slot: a request through its proxy, a stale handle, and the proxy dropped by the collector
+- [x] 1.1 Add a host device at key 11 that keeps a table of dynamic devices by key and routes events to proxies of the host device by their handle; a proxy that names no live dynamic device fails the request
+- [x] 1.2 Test routing with a dynamic test device behind the host slot: a request through its proxy, a stale handle, and the proxy dropped by the collector
 
 ## 2. Emulator: sandboxed paths
 

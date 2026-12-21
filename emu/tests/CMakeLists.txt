@@ -25,7 +25,7 @@ furca_emu_test(core_tests    LIBS ufork_core    SOURCES core/memory_test.cpp cor
 add_test(NAME core_tests_without_decoded_cache COMMAND core_tests)
 set_tests_properties(core_tests_without_decoded_cache PROPERTIES ENVIRONMENT FURCA_DECODED_CACHE=0)
 furca_emu_test(loader_tests  LIBS ufork_loader ufork_devices SOURCES loader/check_test.cpp loader/boot_test.cpp loader/os_test.cpp loader/shared_test.cpp loader/modules_test.cpp loader/tags_atoms_test.cpp loader/relocation_test.cpp loader/undo_test.cpp loader/golden_test.cpp loader/protocol_test.cpp loader/unload_test.cpp)
-furca_emu_test(devices_tests LIBS ufork_devices SOURCES devices/debug_test.cpp devices/clock_test.cpp devices/timer_test.cpp devices/io_test.cpp devices/random_blob_test.cpp)
+furca_emu_test(devices_tests LIBS ufork_devices SOURCES devices/debug_test.cpp devices/clock_test.cpp devices/timer_test.cpp devices/io_test.cpp devices/random_blob_test.cpp devices/host_test.cpp)
 furca_emu_test(cli_tests     LIBS furca_cli     SOURCES cli/options_test.cpp cli/report_test.cpp)
 furca_emu_test(cli_e2e_tests LIBS ufork_elf ufork_core SOURCES cli/e2e_test.cpp)
 add_dependencies(cli_e2e_tests furca-emu)
