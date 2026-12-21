@@ -280,9 +280,9 @@
 
 ## 50. Dynamic loader: state and search
 
-- [ ] 50.1 Implement operating-system mode setup: reserved quads, the first-fit ROM allocator from quad 16, the load map, and the build-id, module, symbol, atom and tag maps
-- [ ] 50.2 Implement library search by `DT_NEEDED` as `<name>.so` in the library directories
-- [ ] 50.3 Test allocation, exhaustion, and a library not found
+- [x] 50.1 Implement operating-system mode setup: reserved quads, the first-fit ROM allocator from quad 16, the load map, and the build-id, module, symbol, atom and tag maps
+- [x] 50.2 Implement library search by `DT_NEEDED` as `<name>.so` in the library directories
+- [x] 50.3 Test allocation, exhaustion, and a library not found
 
 ## 51. Dynamic loader: files and libraries
 
