@@ -1,5 +1,7 @@
 #include "ufork/cli/cli.hpp"
 
+#include <unistd.h>
+
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -12,6 +14,7 @@
 #include "ufork/core/disasm.hpp"
 #include "ufork/devices/clock.hpp"
 #include "ufork/devices/debug.hpp"
+#include "ufork/devices/io.hpp"
 #include "ufork/devices/keys.hpp"
 #include "ufork/devices/timer.hpp"
 #include "ufork/elf/byte_reader.hpp"
@@ -31,13 +34,21 @@ std::optional<std::vector<std::byte>> read_file(const std::string& path) {
     return bytes;
 }
 
-void install_core_devices(Machine& m, std::ostream& err) {
+void install_core_devices(Machine& m, const Options& o, std::ostream& out, std::ostream& err) {
     m.install_device(devices::DEBUG_KEY, std::make_unique<devices::DebugDevice>(err));
     m.install_device(devices::CLOCK_KEY, std::make_unique<devices::ClockDevice>());
     m.install_device(devices::TIMER_KEY, std::make_unique<devices::TimerDevice>());
+    // In deterministic mode, standard input is read completely before the run.
+    std::unique_ptr<devices::Input> in;
+    if (o.deterministic) {
+        in = std::make_unique<devices::BufferInput>(devices::read_all(STDIN_FILENO));
+    } else {
+        in = std::make_unique<devices::FdInput>(STDIN_FILENO);
+    }
+    m.install_device(devices::IO_KEY, std::make_unique<devices::IoDevice>(std::move(in), out));
 }
 
-int run_static(const Options& o, std::ostream& err) {
+int run_static(const Options& o, std::ostream& out, std::ostream& err) {
     const std::string& path = o.files.front();
     const auto bytes = read_file(path);
     if (!bytes) {
@@ -45,7 +56,7 @@ int run_static(const Options& o, std::ostream& err) {
         return EXIT_LOAD;
     }
     Machine m{o.config};
-    install_core_devices(m, err);
+    install_core_devices(m, o, out, err);
     Loader loader{m, LoadOptions{.grant_all = o.grant_all}};
     const std::string name = std::filesystem::path(path).stem().string();
     if (const auto r = loader.load_image(*bytes, name); !r) {
@@ -102,7 +113,7 @@ int run_cli(std::span<const std::string_view> args, std::ostream& out, std::ostr
     }
     switch (options->command) {
         case Command::run:
-            return run_static(*options, err);
+            return run_static(*options, out, err);
         case Command::info:
             return info(*options, out, err);
         case Command::os:

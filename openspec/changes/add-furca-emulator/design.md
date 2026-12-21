@@ -78,7 +78,7 @@ The collector marks from the roots of `vm.md` and, for each ROM pointer it meets
 
 ### Devices and host work
 
-`Device` is the abstract class of design §9.1. Host work is collected through `pending()` and a queue that the run loop drains, so the machine stays single-threaded. A `HostClock` interface has a real implementation (`clock_gettime(CLOCK_MONOTONIC)`) and a virtual one for deterministic mode; the timer and the run loop's idle wait use it. In deterministic mode the clock advances 1 µs per executed instruction, and the I/O device reads standard input completely before the run, because input timing would otherwise change the interleaving.
+`Device` is the abstract class of design §9.1. Host work is collected through `pending()` and a queue that the run loop drains, so the machine stays single-threaded. A `HostClock` interface has a real implementation (`clock_gettime(CLOCK_MONOTONIC)`) and a virtual one for deterministic mode; the timer and the run loop's idle wait use it. In deterministic mode the clock advances 1 µs per executed instruction, and the I/O device reads standard input completely before the run, because input timing would otherwise change the interleaving. `io_dev.md` does not say what a read gets at the end of the input, and the reference devices never answer it; the emulator does the same, but then stops waiting for standard input, so that the run loop can become idle. While a read waits for input, the device asks to be polled every millisecond.
 
 ### Command line
 

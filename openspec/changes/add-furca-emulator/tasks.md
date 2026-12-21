@@ -258,9 +258,9 @@
 
 ## 46. I/O
 
-- [ ] 46.1 Implement the I/O requestor of `io_dev.md` with `poll` on standard input
-- [ ] 46.2 In deterministic mode, read standard input completely before the run
-- [ ] 46.3 Test an echo program with injected streams
+- [x] 46.1 Implement the I/O requestor of `io_dev.md` with `poll` on standard input
+- [x] 46.2 In deterministic mode, read standard input completely before the run
+- [x] 46.3 Test an echo program with injected streams
 
 ## 47. Random and blob
 
