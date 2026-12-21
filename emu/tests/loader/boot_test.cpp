@@ -119,6 +119,28 @@ TEST_CASE("only the listed devices are granted", "[loader][boot]") {
     CHECK(keys == std::vector<Word>{fix(0), fix(1)});
 }
 
+TEST_CASE("a key listed twice is granted once", "[loader][boot]") {
+    Machine m;
+    m.install_device(0, std::make_unique<devices::DebugDevice>());
+    auto spec = test::hello_image();
+    spec.devices = std::vector<std::int32_t>{0, 0};
+    Loader loader{m};
+    REQUIRE(loader.load_image(elf::write_image(spec)));
+    const Word dict = m.event_message(m.e_first());
+    REQUIRE(m.typeq(DICT_T, dict));
+    CHECK(m.z(dict) == NIL);
+}
+
+TEST_CASE("an image without a devices note gets no devices", "[loader][boot]") {
+    Machine m;
+    m.install_device(0, std::make_unique<devices::DebugDevice>());
+    auto spec = test::hello_image();
+    spec.devices.reset();
+    Loader loader{m};
+    REQUIRE(loader.load_image(elf::write_image(spec)));
+    CHECK(m.event_message(m.e_first()) == NIL);
+}
+
 TEST_CASE("a second image is rejected", "[loader][boot]") {
     Run r;
     const auto f = elf::write_image(test::hello_image());

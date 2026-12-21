@@ -1,5 +1,6 @@
 #include "ufork/loader/loader.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstdio>
 #include <string>
@@ -189,7 +190,7 @@ std::expected<void, LoadError> Loader::load_image(std::span<const std::byte> fil
         }
     } else {
         for (const std::int32_t key : layout->notes.devices.value_or(std::vector<std::int32_t>{})) {
-            grants.push_back(key);
+            if (std::find(grants.begin(), grants.end(), key) == grants.end()) grants.push_back(key);
         }
     }
     grants_ = std::move(grants);

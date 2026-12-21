@@ -275,8 +275,8 @@
 
 ## 49. Device grants
 
-- [ ] 49.1 Build boot messages from `NT_FURCA_DEVICES`, with `--grant-all` giving all installed devices
-- [ ] 49.2 Test the listed-only grant and a missing device refusing to load
+- [x] 49.1 Build boot messages from `NT_FURCA_DEVICES`, with `--grant-all` giving all installed devices
+- [x] 49.2 Test the listed-only grant and a missing device refusing to load
 
 ## 50. Dynamic loader: state and search
 

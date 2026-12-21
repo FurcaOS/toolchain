@@ -224,3 +224,19 @@ TEST_CASE("the echo program ends on a device at its end", "[cli][e2e][devices]")
     CHECK(r.status == 0);
     CHECK(r.out.empty());
 }
+
+TEST_CASE("grant-all gives an image the devices it does not list", "[cli][e2e]") {
+    const auto f = write("hello-grant.elf", elf::write_image(test::hello_image(false)));
+    const auto r = run("run '" + f.string() + "' --grant-all");
+    CHECK(r.status == 0);
+    CHECK(r.err == "#hello\n");
+}
+
+TEST_CASE("an image that needs a missing device does not load", "[cli][e2e]") {
+    auto spec = test::hello_image();
+    spec.devices = std::vector<std::int32_t>{0, 11};
+    const auto f = write("hello-host.elf", elf::write_image(spec));
+    const auto r = run("run '" + f.string() + "'");
+    CHECK(r.status == 1);
+    CHECK(r.err.find("needs device 11") != std::string::npos);
+}
