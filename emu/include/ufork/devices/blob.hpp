@@ -20,6 +20,14 @@ public:
     Status handle_event(DeviceContext& ctx, const EventRef& event) override;
     void drop_proxy(DeviceContext& ctx, Word proxy) override;
 
+    // For other devices: a new blob holding `bytes`, as a proxy; #? would be
+    // the answer to a program, here an E_NO_MEM beyond the cap.
+    [[nodiscard]] std::expected<Word, Error> make(DeviceContext& ctx,
+                                                  std::vector<std::uint8_t> bytes);
+    // The bytes of the blob that `proxy` names, if it is one of this device.
+    [[nodiscard]] const std::vector<std::uint8_t>* find(const Machine& m,
+                                                        Word proxy) const noexcept;
+
     [[nodiscard]] std::size_t live() const noexcept { return blobs_.size(); }
     [[nodiscard]] std::size_t bytes() const noexcept { return bytes_; }
 

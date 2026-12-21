@@ -10,9 +10,9 @@
 
 ## 3. Emulator: file-system device requests
 
-- [ ] 3.1 Implement metadata requests (`fs_meta,path` → dict with `fs_size`, or `#?`) and file requests (`fs_file,path,create` → a file actor, a proxy of the host device), with the requestor replies `#t,value` and `#f,error`
-- [ ] 3.2 Implement file actor requests: read (size → blob from the blob device, `#nil` at the end), write (blob → `#?`), truncate (`#nil`), seek (`origin,offset` → `#t`/`#f`), failing a request that arrives while one runs; close the host file when the proxy is dropped
-- [ ] 3.3 Test each request, reading a file in pieces to its end, writing and reading back, a busy file actor, and the file closed after collection
+- [x] 3.1 Implement metadata requests (`fs_meta,path` → dict with `fs_size`, or `#?`) and file requests (`fs_file,path,create` → a file actor, a proxy of the host device), with the requestor replies `#t,value` and `#f,error`
+- [x] 3.2 Implement file actor requests: read (size → blob from the blob device, `#nil` at the end), write (blob → `#?`), truncate (`#nil`), seek (`origin,offset` → `#t`/`#f`), failing a request that arrives while one runs; close the host file when the proxy is dropped
+- [x] 3.3 Test each request, reading a file in pieces to its end, writing and reading back, a busy file actor, and the file closed after collection (every request completes within its event, so a file is never busy: the test checks that two queued requests run one after another)
 
 ## 4. Emulator: grants and --fs
 

@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "ufork/core/machine.hpp"
+#include "ufork/devices/keys.hpp"
 
 namespace ufork::devices {
 
@@ -70,6 +71,24 @@ Status BlobDevice::handle_event(DeviceContext& ctx, const EventRef& e) {
     const auto it = self[Y].is_fix() ? blobs_.find(self[Y].fix()) : blobs_.end();
     if (it == blobs_.end()) return std::unexpected(E_BOUNDS);
     return request(ctx, e, it->second);
+}
+
+std::expected<Word, Error> BlobDevice::make(DeviceContext& ctx, std::vector<std::uint8_t> bytes) {
+    if (bytes.size() > max_ - bytes_) return std::unexpected(E_NO_MEM);
+    const Num id = next_++;
+    const auto proxy = ctx.reserve_proxy(device_cap(BLOB_KEY), fix(id));
+    if (!proxy) return proxy;
+    bytes_ += bytes.size();
+    blobs_.emplace(id, std::move(bytes));
+    return proxy;
+}
+
+const std::vector<std::uint8_t>* BlobDevice::find(const Machine& m, Word proxy) const noexcept {
+    if (!proxy.is_cap()) return nullptr;
+    const Quad q = m.get(Machine::cap_to_ptr(proxy));
+    if (q[T] != PROXY_T || q[X] != device_cap(BLOB_KEY) || !q[Y].is_fix()) return nullptr;
+    const auto it = blobs_.find(q[Y].fix());
+    return it == blobs_.end() ? nullptr : &it->second;
 }
 
 void BlobDevice::drop_proxy(DeviceContext& ctx, Word proxy) {
