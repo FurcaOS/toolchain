@@ -58,10 +58,14 @@ add_library(ufork_devices STATIC
     src/devices/debug.cpp)
 target_link_libraries(ufork_devices PUBLIC ufork_core)
 
-# The command-line tool.
+# The command-line tool: its logic in a library, so that tests can call it.
+add_library(furca_cli STATIC
+    src/cli/options.cpp src/cli/cli.cpp)
+target_link_libraries(furca_cli PUBLIC ufork_loader ufork_devices)
+
 add_executable(furca-emu
     src/cli/main.cpp)
-target_link_libraries(furca-emu PRIVATE ufork_loader ufork_devices)
+target_link_libraries(furca-emu PRIVATE furca_cli)
 
 if(FURCA_EMU_TESTS)
     enable_testing()

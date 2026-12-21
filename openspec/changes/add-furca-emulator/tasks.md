@@ -222,9 +222,9 @@
 
 ## 40. Command line: options
 
-- [ ] 40.1 Implement the option parser and `Config` from the options of the `emulator-cli` spec, with their defaults
-- [ ] 40.2 Print usage and exit with 64 for unknown options, malformed values and `--ram-init` above `--ram-max`
-- [ ] 40.3 Test the parser on good and bad command lines
+- [x] 40.1 Implement the option parser and `Config` from the options of the `emulator-cli` spec, with their defaults
+- [x] 40.2 Print usage and exit with 64 for unknown options, malformed values and `--ram-init` above `--ram-max`
+- [x] 40.3 Test the parser on good and bad command lines
 
 ## 41. Command line: run and exit status
 
