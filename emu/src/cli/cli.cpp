@@ -12,10 +12,12 @@
 #include "ufork/cli/options.hpp"
 #include "ufork/cli/report.hpp"
 #include "ufork/core/disasm.hpp"
+#include "ufork/devices/blob.hpp"
 #include "ufork/devices/clock.hpp"
 #include "ufork/devices/debug.hpp"
 #include "ufork/devices/io.hpp"
 #include "ufork/devices/keys.hpp"
+#include "ufork/devices/random.hpp"
 #include "ufork/devices/timer.hpp"
 #include "ufork/elf/byte_reader.hpp"
 #include "ufork/loader/loader.hpp"
@@ -46,6 +48,15 @@ void install_core_devices(Machine& m, const Options& o, std::ostream& out, std::
         in = std::make_unique<devices::FdInput>(STDIN_FILENO);
     }
     m.install_device(devices::IO_KEY, std::make_unique<devices::IoDevice>(std::move(in), out));
+    m.install_device(devices::BLOB_KEY, std::make_unique<devices::BlobDevice>());
+    std::unique_ptr<devices::RandomSource> random;
+    if (o.deterministic) {
+        random = std::make_unique<devices::SeededRandom>(o.seed);
+    } else {
+        random = std::make_unique<devices::SecureRandom>();
+    }
+    m.install_device(devices::RANDOM_KEY,
+                     std::make_unique<devices::RandomDevice>(std::move(random)));
 }
 
 int run_static(const Options& o, std::ostream& out, std::ostream& err) {

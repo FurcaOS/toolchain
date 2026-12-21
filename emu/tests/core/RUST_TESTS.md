@@ -22,7 +22,7 @@ expectation instead.
 | `run_loop_aborts` | `core.rs` | — | `ported_rust_sched_test.cpp` | 34 |
 | `gc_before_and_after_run` (fib 6) | `core.rs` | — | `ported_rust_sched_test.cpp` | 34, 35 |
 | `recover_from_resource_exhaustion` | `core.rs` | yes: the signals are built as raw 32-bit words (`DIR_RAW \| E_MEM_LIM`); the port compares with the 64-bit fixnums `fix(E_MEM_LIM)` etc. | `ported_rust_sched_test.cpp` | 34 |
-| `device_operations` | `core.rs` | — | with the blob device (group 47) | 47 |
+| `device_operations` | `core.rs` | — | `devices/random_blob_test.cpp` | 47 |
 | `blob_dev_can_be_statically_allocated` | `blob_dev.rs` | — | not ported: a Rust `const` check without a C++ counterpart | — |
 | `fail_dev_always_fails` | `fail_dev.rs` | — | not ported: the emulator has no fail device | — |
 | `null_dev_always_succeeds` | `null_dev.rs` | — | not ported: the emulator has no null device | — |

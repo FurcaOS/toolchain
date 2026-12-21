@@ -264,9 +264,9 @@
 
 ## 47. Random and blob
 
-- [ ] 47.1 Implement the random device with `getrandom` or `arc4random_buf`, and a seeded generator in deterministic mode
-- [ ] 47.2 Implement the blob device of `blob_dev.md` with proxies released through `drop_proxy`
-- [ ] 47.3 Test a value in range, seeded reproducibility, a blob round trip, and release after collection
+- [x] 47.1 Implement the random device with `getrandom` or `arc4random_buf`, and a seeded generator in deterministic mode
+- [x] 47.2 Implement the blob device of `blob_dev.md` with proxies released through `drop_proxy`
+- [x] 47.3 Test a value in range, seeded reproducibility, a blob round trip, and release after collection
 
 ## 48. Deterministic mode
 
