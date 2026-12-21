@@ -228,10 +228,10 @@
 
 ## 41. Command line: run and exit status
 
-- [ ] 41.1 Implement `furca-emu run` for static images with the core devices installed
-- [ ] 41.2 Implement the exit statuses 0 to 4, printing the root sponsor's error by name
-- [ ] 41.3 Implement the abort report with the site by address and `.symtab` symbol
-- [ ] 41.4 Add end-to-end tests that run the built tool on the golden images
+- [x] 41.1 Implement `furca-emu run` for static images with the core devices installed
+- [x] 41.2 Implement the exit statuses 0 to 4, printing the root sponsor's error by name
+- [x] 41.3 Implement the abort report with the site by address and `.symtab` symbol
+- [x] 41.4 Add end-to-end tests that run the built tool on the golden images
 
 ## 42. Command line: info and trace
 

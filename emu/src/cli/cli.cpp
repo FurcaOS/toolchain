@@ -1,10 +1,71 @@
 #include "ufork/cli/cli.hpp"
 
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <ostream>
 
 #include "ufork/cli/options.hpp"
+#include "ufork/cli/report.hpp"
+#include "ufork/devices/debug.hpp"
+#include "ufork/devices/keys.hpp"
+#include "ufork/elf/byte_reader.hpp"
+#include "ufork/loader/loader.hpp"
 
 namespace ufork::cli {
+
+namespace {
+
+std::optional<std::vector<std::byte>> read_file(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return std::nullopt;
+    std::vector<char> chars((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (in.bad()) return std::nullopt;
+    std::vector<std::byte> bytes(chars.size());
+    std::memcpy(bytes.data(), chars.data(), chars.size());
+    return bytes;
+}
+
+void install_core_devices(Machine& m, std::ostream& err) {
+    m.install_device(devices::DEBUG_KEY, std::make_unique<devices::DebugDevice>(err));
+}
+
+int run_static(const Options& o, std::ostream& err) {
+    const std::string& path = o.files.front();
+    const auto bytes = read_file(path);
+    if (!bytes) {
+        err << "furca-emu: " << path << ": cannot read the file\n";
+        return EXIT_LOAD;
+    }
+    Machine m{o.config};
+    install_core_devices(m, err);
+    Loader loader{m, LoadOptions{.grant_all = o.grant_all}};
+    const std::string name = std::filesystem::path(path).stem().string();
+    if (const auto r = loader.load_image(*bytes, name); !r) {
+        err << "furca-emu: " << path << ": " << r.error().to_string() << '\n';
+        return EXIT_LOAD;
+    }
+    bool aborted = false;
+    m.set_audit_fn([&](const Audit& a) {
+        aborted = true;
+        err << abort_report(m, loader, a) << '\n';
+    });
+    const Signal sig = m.run_loop(o.max_steps);
+    if (m.last_stop() == Stop::limit) {
+        err << "furca-emu: stopped after " << m.last_steps() << " steps\n";
+        return EXIT_STEPS;
+    }
+    if (sig != fix(E_OK)) {
+        const Error e = sig.is_fix() ? static_cast<Error>(sig.fix()) : E_FAIL;
+        err << "furca-emu: the root sponsor signals " << error_name(e) << '\n';
+        return EXIT_SIGNAL;
+    }
+    if (aborted && o.fail_on_abort) return EXIT_ABORT;
+    return EXIT_IDLE;
+}
+
+}  // namespace
 
 int run_cli(std::span<const std::string_view> args, std::ostream& out, std::ostream& err) {
     const auto options = parse_options(args);
@@ -15,6 +76,13 @@ int run_cli(std::span<const std::string_view> args, std::ostream& out, std::ostr
     if (options->help) {
         out << usage();
         return EXIT_IDLE;
+    }
+    switch (options->command) {
+        case Command::run:
+            return run_static(*options, err);
+        case Command::os:
+        case Command::info:
+            break;
     }
     err << "furca-emu: this command is not implemented yet\n";
     return EXIT_USAGE;
