@@ -67,8 +67,8 @@ struct Rig {
     Word dev = UNDEF;  // the proxy of the file-system device
     std::vector<Error> errors;
 
-    explicit Rig(const fs::path& root) {
-        auto b = std::make_unique<devices::BlobDevice>();
+    explicit Rig(const fs::path& root, std::size_t blob_max = std::size_t{1} << 26) {
+        auto b = std::make_unique<devices::BlobDevice>(blob_max);
         blobs = b.get();
         m.install_device(devices::BLOB_KEY, std::move(b));
         auto f =
@@ -211,6 +211,23 @@ TEST_CASE("a file is read in pieces to its end", "[devices][fs]") {
     const Reply none = r.read(f, 0);      // a read of nothing is an empty blob
     REQUIRE(none.ok);
     CHECK(r.text(none.value).empty());
+    CHECK(r.errors.empty());
+}
+
+TEST_CASE("a read is bounded by the file and by the blob device", "[devices][fs]") {
+    const auto root = fresh("bounded");
+    put(root / "a", "abcdef");
+    put(root / "big", std::string(100, 'b'));
+    Rig r{root, 64};
+    const Word a = r.file("a", false);
+    const Reply huge = r.read(a, Num{1} << 60);  // no host buffer of that size
+    REQUIRE(huge.ok);
+    CHECK(r.text(huge.value) == "abcdef");
+    const Word big = r.file("big", false);
+    CHECK_FALSE(r.read(big, 100).ok);  // beyond the blob device's cap
+    const Reply part = r.read(big, 50);
+    REQUIRE(part.ok);
+    CHECK(r.text(part.value).size() == 50);
     CHECK(r.errors.empty());
 }
 

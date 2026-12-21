@@ -3,6 +3,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <string>
 
 #include "ufork/core/machine.hpp"
@@ -71,8 +72,17 @@ Status FsDevice::file_request(HostContext& ctx, Fd& fd, const EventRef& e, Word 
     if (input.is_fix()) {
         const Num size = input.fix();
         if (size < 0) return std::unexpected(E_BOUNDS);
-        std::vector<std::uint8_t> buf(static_cast<std::size_t>(size));
-        const ssize_t n = size == 0 ? 0 : ::read(fd.get(), buf.data(), buf.size());
+        // The buffer holds no more than the file has left, and no more than
+        // the blob device may still hold: a program cannot make the host
+        // allocate what it asks for.
+        struct stat st{};
+        const off_t at = ::lseek(fd.get(), 0, SEEK_CUR);
+        if (at < 0 || ::fstat(fd.get(), &st) != 0) return fail(ctx, e, callback);
+        const auto left = static_cast<std::uint64_t>(std::max<off_t>(st.st_size - at, 0));
+        const std::uint64_t want = std::min(static_cast<std::uint64_t>(size), left);
+        if (want > blobs_.remaining()) return fail(ctx, e, callback);
+        std::vector<std::uint8_t> buf(static_cast<std::size_t>(want));
+        const ssize_t n = want == 0 ? 0 : ::read(fd.get(), buf.data(), buf.size());
         if (n < 0) return fail(ctx, e, callback);
         if (n == 0 && size > 0) return reply(ctx, e, callback, true, NIL);  // the end
         buf.resize(static_cast<std::size_t>(n));

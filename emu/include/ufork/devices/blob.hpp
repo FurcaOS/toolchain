@@ -30,6 +30,8 @@ public:
 
     [[nodiscard]] std::size_t live() const noexcept { return blobs_.size(); }
     [[nodiscard]] std::size_t bytes() const noexcept { return bytes_; }
+    // The bytes that new blobs may still hold.
+    [[nodiscard]] std::size_t remaining() const noexcept { return max_ - bytes_; }
 
 private:
     Status allocate(DeviceContext& ctx, const EventRef& e);
