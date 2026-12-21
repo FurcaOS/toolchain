@@ -1,0 +1,6 @@
+import { debug_key } from ufork.dev
+
+boot(caps) {
+    let debug is Actor = caps[debug_key]
+    send #hello to debug
+}

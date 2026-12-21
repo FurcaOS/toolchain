@@ -35,7 +35,11 @@ A missing required directive, an unknown directive, or a malformed value SHALL b
 - **THEN** the linker reports `request:3: unknown directive 'entry'` and writes nothing
 
 ### Requirement: Collecting objects
-Starting from the object of the root module, the linker SHALL collect the object of each module that `.furca.imports` names, found as `a/b/c.o` for the module `a.b.c` in the `search` directories in order, recursively. Every object SHALL have the byte order, class and flags of the target. A cycle of imports SHALL be an error that names the cycle. For each import of a Furca module, the interface hash that the importer recorded SHALL equal the hash in the imported object's `.furca.interface`.
+Starting from the object of the root module, the linker SHALL collect the object of each module that `.furca.imports` names, found as `a/b/c.o` for the module `a.b.c` in the `search` directories in order, recursively. Every object SHALL have the byte order, class and flags of the target. A cycle of imports SHALL be an error that names the cycle. For each import of a Furca module, the interface hash that the importer recorded SHALL equal the hash in the imported object's `.furca.interface`. A module imported by a src string SHALL be an error naming the module, since its object would come from converting uFork IR, which the linker does not do.
+
+#### Scenario: Import by src string
+- **WHEN** the root module imports `https://ufork.org/lib/dev.asm`
+- **THEN** the linker reports that it has no object for `https://ufork.org/lib/dev.asm`, and writes nothing
 
 #### Scenario: Object for another target
 - **WHEN** one imported object was compiled for `js` and the target is `os`

@@ -1,0 +1,20 @@
+import { debug_key, clock_key } from ufork.dev
+import { Fib } from examples.fib
+
+// The clock device takes just a customer and replies with a fixnum.
+type Clock = Service<Undef, Fixnum>
+
+// `caps` is the dictionary of device capabilities, a `Dict<Fixnum, Actor>`.
+// A lookup gives an `Actor?`, and `is` aborts the boot if a device is
+// missing. That the clock follows `Clock` is a claim the check cannot verify.
+boot(caps) {
+    let debug is Actor = caps[debug_key]
+    let clock is Clock = caps[clock_key]
+    let fib = create Fib()
+
+    let started = await clock()
+    let result is Fixnum = await fib(20)
+    let finished = await clock()
+
+    send (result, finished - started) to debug
+}

@@ -22,9 +22,10 @@
 
 ## 5. Stage 0: request and objects
 
+- [x] 5.0 Add `link/ufork/dev.furca` (module `ufork.dev`) with the device keys of `dev.asm` as exported constants, and copies of `hello.furca`, `program.furca` and `fib.furca` in `link/tests/examples/` that import the keys from it
 - [ ] 5.1 Add the target `FurcaLink` to the compiler package, on `UForkELF` and `Crypto`, with a parser for the link request format and line-numbered errors
 - [ ] 5.2 Read objects with `ELFFile`: sections, symbols, relocations, groups, `.furca.imports`, `.furca.interface` and the module note
-- [ ] 5.3 Test the request parser (minimal request, unknown directive, missing directive) and reading the object of `examples/hello.furca`
+- [ ] 5.3 Test the request parser (minimal request, unknown directive, missing directive) and reading the object of `link/tests/examples/hello.furca`
 
 ## 6. Stage 0: collecting and symbols
 
@@ -43,12 +44,12 @@
 - [ ] 8.1 Implement the checks of base §6 step 8 and the ROM capacity
 - [ ] 8.2 Write the image: `PT_LOAD`, `.rom`, `PT_NOTE` with the SHA-256 build id and `.note.furca`, `.symtab` in debug builds
 - [ ] 8.3 Add `furca link FILE|-` with exit statuses 0, 1 and 2, and refuse other targets and kinds with status 2
-- [ ] 8.4 Test the golden image of base §10.4 from the compiled `examples/hello.furca`, and the release image without symbols
+- [ ] 8.4 Test the golden image of base §10.4 from the compiled `link/tests/examples/hello.furca` and `link/ufork/dev.furca`, and the release image without symbols
 
 ## 9. First runs of compiled Furca
 
-- [ ] 9.1 Link `hello.furca` with stage 0 and run it in `furca-emu`; fix the compiler until it prints `#hello`, each fix with a compiler test
-- [ ] 9.2 Link and run `program.furca` with `fib.furca` (the timed Fibonacci); fix the compiler until it prints `fib(20)` = 6765 and a time
+- [ ] 9.1 Link `link/tests/examples/hello.furca` with stage 0 and run it in `furca-emu`; fix the compiler until it prints `#hello`, each fix with a compiler test
+- [ ] 9.2 Link and run the copies of `program.furca` and `fib.furca` in `link/tests/examples/` (the timed Fibonacci); fix the compiler until it prints `fib(20)` = 6765 and a time
 - [ ] 9.3 Add a script `link/run-tests.sh` that compiles, stage-0 links and runs a test program and compares its output with a `.expected` file; register hello and fib with it
 
 ## 10. Linker library: text and maps

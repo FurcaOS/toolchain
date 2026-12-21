@@ -86,6 +86,16 @@ Alternatives:
 - Linking at load time in `furca-emu`: that would put a second linker in C++.
 - A checked-in seed image: a binary in the repository that nobody can review.
 
+### Device keys from a Furca module, not from dev.asm
+
+The examples of the specifications import the device keys from the src string `https://ufork.org/lib/dev.asm` (base §10.1, grammar §8.3). An object for such a module comes from converting uFork IR (base §5.8), which this change leaves out, so no linker could collect it. Instead, a Furca module `ufork.dev`, in `link/ufork/dev.furca`, exports the keys of `dev.asm` as constants, such as `export const debug_key = 0`. The programs that the tests link and run are copies of the examples in `link/tests/`, with the same module names, that import the keys from `ufork.dev`; the fixtures of the compiler stay copies of the specifications. A constant that is a fixnum is an absolute symbol (base §5.2), so the module is dropped from every image (base §6 step 5), and the ROM, the build id and the symbols of the hello image are those of base §10.4.
+
+Both linkers report an import by src string as an error that names the module. Converting IR, and with it importing `dev.asm` itself, is left to the build tool.
+
+Alternatives:
+- A directive `define SYMBOL VALUE` in the request, giving imports of src strings their values: smaller, but it adds a second way to define symbols that base §6 does not have.
+- Mapping src strings to paths and writing a constants-only object for `dev.asm` with a separate tool: closer to base §6, but it adds an object writer outside the compiler and a copy of `dev.asm`'s table.
+
 ### The file-system device behind the host slot
 
 `furca-emu` gets a host device at key 11. In this change it serves one dynamic device, the file-system device. Shown its key, 103, the loader's grant logic asks the host device for a proxy and puts that proxy into the boot dictionary. Requests to a proxy of the host device reach the dynamic device that its handle names; file actors are host proxies too.
