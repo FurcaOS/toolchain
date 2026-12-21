@@ -242,9 +242,11 @@ public struct TypeSystem {
             return isSubtype(i2, i1, &visited) && isSubtype(o1, o2, &visited)
         case (.requestor, .actor), (.service, .actor):
             return true
-        case (.nominal(let x, let xArgs), .nominal(let y, _)):
-            // Declared generic types are invariant (§4.10).
-            if x == y { return false }
+        case (.nominal(let x, let xArgs), .nominal(let y, let yArgs)):
+            // Declared generic types are invariant (§4.10). A type argument
+            // `Never` is that of a case without fields, which holds no value
+            // of the parameter and so is a value of every instance.
+            if x == y { return zip(xArgs, yArgs).allSatisfy { $0 == $1 || $0 == .never } }
             guard visited.insert(x).inserted else { return false }
             defer { visited.remove(x) }
             let map = Dictionary(uniqueKeysWithValues: zip(typeParams(of: x), xArgs))

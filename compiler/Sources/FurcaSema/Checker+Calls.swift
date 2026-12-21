@@ -363,7 +363,10 @@ extension Checker {
         for (slot, argIndex) in order.enumerated() {
             guard let argIndex else { continue }
             let arg = args[argIndex]
-            let paramType = types.substitute(params[slot].type, map)
+            // A binding to a type with `Never` in it, from `[]` or a case
+            // without fields, is widened by later arguments, so it does not
+            // decide their types.
+            let paramType = types.substitute(params[slot].type, map.filter { !containsNever($0.value) })
             if generic.isEmpty || !mentions(paramType, generic) {
                 checkExpr(arg.value, expected: paramType)
             } else {
@@ -407,6 +410,18 @@ extension Checker {
         // A result that still names type parameters is inferred from the
         // body: `Any` asks nothing of it.
         return .function(params, mentions(result, generic) ? .any : result)
+    }
+
+    func containsNever(_ type: FType) -> Bool {
+        switch type {
+        case .never: return true
+        case .nominal(_, let args), .tuple(let args): return args.contains(where: containsNever)
+        case .behavior(let x), .list(let x), .optional(let x): return containsNever(x)
+        case .pair(let a, let b), .dict(let a, let b), .requestor(let a, let b), .service(let a, let b):
+            return containsNever(a) || containsNever(b)
+        case .function(let ps, let r): return ps.contains(where: containsNever) || containsNever(r)
+        default: return false
+        }
     }
 
     func mentions(_ type: FType, _ params: Set<SymbolID>) -> Bool {

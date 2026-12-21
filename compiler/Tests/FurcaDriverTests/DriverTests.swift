@@ -41,6 +41,23 @@ struct DriverTests {
         #expect(file.symbols.contains { $0.name == "examples.hello::boot" })
     }
 
+    @Test("literals are checked against the fixnums of the target", arguments: [
+        (Target.os, "16#3FFF_FFFF_FFFF_FFFF", ""),
+        (.os, "16#4000_0000_0000_0000", "the literal does not fit a 63-bit fixnum (rule 10)"),
+        (.js, "16#7FFF_FFFF", "the literal does not fit a 31-bit fixnum (rule 10)"),
+        (.js, "16#3FFF_FFFF", ""),
+        (.fpga, "20000", "the literal does not fit a 15-bit fixnum (rule 10)"),
+    ])
+    func fixnumWidth(_ target: Target, _ literal: String, _ message: String) throws {
+        let ws = try Workspace()
+        defer { ws.remove() }
+        var options = CompileOptions(input: try ws.write("big.furca", "export const big = \(literal)"), target: target)
+        options.outputDirectory = ws.path("out")
+        let result = Driver.compile(options)
+        #expect(result.status == (message.isEmpty ? 0 : 1))
+        #expect(message.isEmpty ? result.diagnostics.isEmpty : result.diagnostics.contains(message), "\(result.diagnostics)")
+    }
+
     @Test("an import is found as a/b/c.o on the search path, with its interface hash recorded")
     func importSearch() throws {
         let ws = try Workspace()

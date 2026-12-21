@@ -1,9 +1,10 @@
 import FurcaSyntax
 
 /// An open continuation: the `k` or the `f` of an instruction that does
-/// not yet name where it goes.
+/// not yet name where it goes, or a `push` of a return address that does
+/// not yet name its code.
 public struct Hole: Hashable, Sendable {
-    public enum Slot: Hashable, Sendable { case k, f }
+    public enum Slot: Hashable, Sendable { case k, f, address }
     public let instr: InstrID
     public let slot: Slot
 }
@@ -33,8 +34,6 @@ public struct IRBuilder {
     private var atEntry = false
     /// The source range that new instructions record.
     public var debug: SourceRange?
-    /// `push` instructions that push the address of the next entry.
-    private var entryFixups: [InstrID] = []
 
     public init(module: IRModule) {
         self.module = module
@@ -48,14 +47,14 @@ public struct IRBuilder {
     public mutating func begin(depth: Int = 0) {
         flow = Flow(holes: [], depth: depth)
         atEntry = true
-        entryFixups = []
     }
 
     /// Starts the code to which a call returns: the `push` instructions in
-    /// `returnAddresses` get the address of its first instruction.
+    /// `returnAddresses` get the address of its first instruction. They are
+    /// holes of the flow, so the code may begin where flows join.
     public mutating func beginReturn(depth: Int, returnAddresses: [InstrID]) {
-        begin(depth: depth)
-        entryFixups = returnAddresses
+        flow = Flow(holes: returnAddresses.map { Hole(instr: $0, slot: .address) }, depth: depth)
+        atEntry = false
     }
 
     /// Emits `op` as the continuation of the open holes.
@@ -65,10 +64,6 @@ public struct IRBuilder {
         let id = InstrID(module.instructions.count)
         module.instructions.append(Instruction(op: op, debug: range ?? debug, depth: flow.depth))
         fill(flow.holes, with: .instr(id))
-        if atEntry {
-            for fixup in entryFixups { module[fixup].op = .push(.instr(id)) }
-            entryFixups = []
-        }
         atEntry = false
         let depth = flow.depth + op.stackEffect
         precondition(depth >= 0, "\(op.name) at depth \(flow.depth) underflows the stack")
@@ -94,15 +89,13 @@ public struct IRBuilder {
     public struct State {
         fileprivate let flow: Flow
         fileprivate let atEntry: Bool
-        fileprivate let entryFixups: [InstrID]
     }
 
-    public var state: State { State(flow: flow, atEntry: atEntry, entryFixups: entryFixups) }
+    public var state: State { State(flow: flow, atEntry: atEntry) }
 
     public mutating func restore(_ state: State) {
         flow = state.flow
         atEntry = state.atEntry
-        entryFixups = state.entryFixups
     }
 
     /// Continues building at `flow`.
@@ -149,6 +142,11 @@ public struct IRBuilder {
             switch hole.slot {
             case .k: module[hole.instr].k = link
             case .f: module[hole.instr].f = link
+            case .address:
+                switch link {
+                case .instr(let id): module[hole.instr].op = .push(.instr(id))
+                case .value(let value): module[hole.instr].op = .push(value)
+                }
             }
         }
     }

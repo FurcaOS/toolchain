@@ -136,7 +136,7 @@ extension Checker {
             return symbolType(first)
         case .record, .actorType, .enumCase:
             guard let (params, result) = constructor(first, typeArgs: nil) else { return .error }
-            if case .enumCase = symbol.kind, symbol.decl.map(caseHasFields) == false { return result }
+            if case .enumCase = symbol.kind, symbol.decl.map(caseHasFields) == false { return caseValueType(result) }
             if params.isEmpty, case .record = symbol.kind, !recordHasFieldList(first) { return result }
             return .function(params.map(\.type), result)
         case .module:
@@ -161,6 +161,13 @@ extension Checker {
     /// The parameters and result of a record, enum case or actor used as a
     /// constructor; the type arguments are those of the declaration's own
     /// type parameters unless given.
+    /// The type of a case without fields, `Empty` of `Map<V>`: `Map<Never>`,
+    /// which fits every `Map<T>` (§4.10).
+    func caseValueType(_ type: FType) -> FType {
+        guard case .nominal(let owner, let args) = type else { return type }
+        return .nominal(owner, args.map { _ in .never })
+    }
+
     mutating func constructor(_ id: SymbolID, typeArgs: [FType]?) -> ([ParamInfo], FType)? {
         let symbol = model[id]
         let owner = symbol.kind == .enumCase ? symbol.parent! : id
@@ -298,7 +305,8 @@ extension Checker {
                 }
                 model.targets[expr.id] = member
                 guard let (params, result) = constructor(member, typeArgs: nil) else { return .error }
-                return model[member].decl.map(caseHasFields) == true ? .function(params.map(\.type), result) : result
+                return model[member].decl.map(caseHasFields) == true ? .function(params.map(\.type), result)
+                    : caseValueType(result)
             case .protocolType, .actorType:
                 // `Cell.read`: the tag of a member (§4.4).
                 guard let member = tagMember(of: owner, named: name.name) else {

@@ -322,6 +322,11 @@ extension Checker {
             return [.any] + row.dropFirst()
         }
         if rows.contains(where: { $0.allSatisfy { if case .any = $0 { true } else { false } } }) { return true }
+        // A column that only wildcards cover is dropped: splitting it into
+        // constructors would split the tail of a list again without end.
+        if rows.allSatisfy({ if case .any = $0[0] { true } else { false } }) {
+            return covers(rows.map { Array($0.dropFirst()) }, Array(columnTypes.dropFirst()))
+        }
         guard let ctors = constructors(of: first) else {
             let rest = rows.compactMap { row -> [Space]? in
                 if case .any = row[0] { return Array(row.dropFirst()) }

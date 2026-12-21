@@ -42,6 +42,20 @@ struct LoweringFunctionTests {
         #expect(ops[2] == .alu(alu))
     }
 
+    @Test("A call where flows join, as in 'a && g(b)', gets its return address")
+    func returnIntoJoin() {
+        let module = lower("fn g(x: Fixnum) -> Bool = x > 0\nfn f(a: Bool, b: Fixnum) -> Bool = a && g(b)").module
+        let ops = module.instructions.map(\.op)
+        #expect(!ops.contains(.push(.undef)))
+        // The return address is the instruction that the `&&` joins at.
+        guard let push = ops.firstIndex(where: { if case .push(.instr) = $0 { true } else { false } }),
+              case .push(.instr(let target)) = ops[push] else {
+            Issue.record("no return address")
+            return
+        }
+        #expect(module.instructions.contains { $0.op == .if && $0.f == .instr(target) })
+    }
+
     @Test("'/' keeps the quotient and '%' the remainder that 'alu div' leaves (vm.md: n d -> r q)")
     func division() {
         let quotient = lower("fn f(a: Fixnum, b: Fixnum) -> Fixnum = a / b").module.instructions

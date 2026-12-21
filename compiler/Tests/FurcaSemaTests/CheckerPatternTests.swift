@@ -16,6 +16,8 @@ struct CheckerPatternTests {
         "fn f(x: Fixnum?) -> Fixnum = match x { undef => 0, n is Fixnum => n }",
         "fn f(xs: List<Fixnum>) -> Fixnum = match xs { [] => 0, [x, ...rest] => x }",
         "fn f(xs: List<Fixnum>) -> Fixnum = match xs { [] => 0, [x] => x, [x, y, ...r] => y }",
+        // Two lists, where wildcards cover the tails: once looped without end.
+        "fn f(a: [Fixnum], b: [Fixnum]) -> Fixnum = match (a, b) { ([], []) => 0, ([], _) => 1, (_, []) => 2, ([c, ...x], [d, ...y]) => 3 }",
         "fn f(x: Any) -> Fixnum = match x { n is Fixnum => n, _ => 0 }",
         "fn f(x: Fixnum) -> Fixnum = match x { 1 => 1, n => n }",
         "fn f(p: (Fixnum, Bool)) -> Fixnum = match p { (n, true) => n, (_, false) => 0 }",
@@ -52,6 +54,8 @@ struct CheckerPatternTests {
          "the match is not exhaustive: some lists of the form '[x, ...rest]' are not covered (rule 20)"),
         ("fn f(x: Any) -> Fixnum = match x { n is Fixnum => n }",
          "the match does not cover every value of type 'Any'; add an arm such as '_' (rule 20)"),
+        ("fn f(a: [Fixnum], b: [Fixnum]) -> Fixnum = match (a, b) { ([], []) => 0, (_, []) => 2, ([c, ...x], [d, ...y]) => 3 }",
+         "the match does not cover every value of type '([Fixnum], [Fixnum])'; add an arm such as '_' (rule 20)"),
         ("fn f(p: (Fixnum, Bool)) -> Fixnum = match p { (n, true) => n }",
          "the match does not cover every value of type '(Fixnum, Bool)'; add an arm such as '_' (rule 20)"),
     ])

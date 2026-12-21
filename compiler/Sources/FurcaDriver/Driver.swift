@@ -88,7 +88,10 @@ public struct Driver {
         loadImports(of: module, file: file, into: &loaded, files: &files, diagnostics: &diagnostics)
 
         let imports = loaded.mapValues(\.imported)
-        let model = Sema.analyze(module, file: file, imports: imports, diagnostics: &diagnostics)
+        // A fixnum is a word without its fixnum bit (grammar §3.5).
+        let model = Sema.analyze(module, file: file, imports: imports,
+                                 options: SemaOptions(fixnumBits: options.target.format.bits - 1),
+                                 diagnostics: &diagnostics)
         guard !diagnostics.hasErrors else {
             return CompileResult(status: 1, diagnostics: diagnostics.rendered(files: files), written: [])
         }

@@ -60,4 +60,30 @@ struct CheckerGenericTests {
     func wrongUses(_ text: String, _ message: String) {
         #expect(analyze(text).errors == [message])
     }
+
+    static let m = "enum M<V> { case E, N(v: V) }\n"
+
+    @Test("A case without fields fits every instance of its generic enum (§4.10)", arguments: [
+        m + "fn e<T>() -> M<T> = M.E",
+        m + "fn e() -> M<Fixnum> = M.E",
+        m + "fn b(c: Bool) -> M<Bool> = if c { M.E } else { M.N(true) }",
+        m + "fn wrap<T>(x: T, rest: M<T>) -> M<T> = rest\nfn w<T>(x: T) -> M<T> = wrap(x, M.E)",
+        m + "fn w<T>(x: T) -> M<T> = id(M.E, x)\nfn id<T>(m: M<T>, x: T) -> M<T> = m",
+    ])
+    func caseWithoutFields(_ text: String) {
+        #expect(analyze(text).errors == [])
+    }
+
+    @Test("Other instances stay invariant")
+    func invariance() {
+        #expect(analyze(Self.m + "fn e() -> M<Fixnum> = M.N(true)").errors
+                == ["cannot use a value of type 'M<Bool>' where 'M<Fixnum>' is expected"])
+    }
+
+    @Test("'[]' does not decide a type argument that a later argument widens")
+    func emptyListInference() {
+        let text = "fn f<A>(init: A, g: fn(A) -> A) -> A = g(init)\n"
+            + "fn h() -> [Fixnum] = f([], fn (a: [Fixnum]) -> [Fixnum] => a)"
+        #expect(analyze(text).errors == [])
+    }
 }
