@@ -76,6 +76,8 @@ struct LoadedFile {
     std::vector<elf::ModuleEntry> modules;  // .furca.modules
 };
 
+struct SharedFile;  // a shared object after the checks (dynamic.cpp)
+
 // Loads files into one machine and keeps their load map.
 class Loader {
 public:
@@ -122,6 +124,14 @@ private:
         std::vector<std::string>& chain);
     [[nodiscard]] std::expected<Raw, LoadError> allocate_rom(Raw n, std::optional<Raw> at);
     [[nodiscard]] std::expected<Word, LoadError> make_symbol_t();
+    // Steps 8 and 9 of design §6.3 on the quads of a file at `base`.
+    [[nodiscard]] std::expected<void, LoadError> relocate(const SharedFile& f, Raw base,
+                                                          const std::map<std::string, Num>& tags,
+                                                          std::vector<Quad>& quads,
+                                                          const std::string& name) const;
+    [[nodiscard]] std::expected<void, LoadError> validate(const SharedFile& f, Raw base,
+                                                          const std::vector<Quad>& quads,
+                                                          const std::string& name) const;
     // Places a tag block (addendum §6.2); returns its base.
     [[nodiscard]] std::expected<Num, LoadError> place_tags(const elf::Symbol& sym,
                                                            const std::string& file);

@@ -304,9 +304,9 @@
 
 ## 54. Dynamic loader: relocation
 
-- [ ] 54.1 Apply `.relr.dyn`, then `.rela.dyn` with `R_UFORK_RELATIVE64`, `R_UFORK_VALUE64` and `R_UFORK_TAG64`, resolving symbols in the machine
-- [ ] 54.2 Reject other types, undefined symbols, and symbols of the wrong kind
-- [ ] 54.3 Validate the relocated range against loaded ROM
+- [x] 54.1 Apply `.relr.dyn`, then `.rela.dyn` with `R_UFORK_RELATIVE64`, `R_UFORK_VALUE64` and `R_UFORK_TAG64`, resolving symbols in the machine
+- [x] 54.2 Reject other types, undefined symbols, and symbols of the wrong kind
+- [x] 54.3 Validate the relocated range against loaded ROM
 
 ## 55. Dynamic loader: all or nothing
 

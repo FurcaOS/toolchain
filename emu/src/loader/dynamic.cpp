@@ -8,9 +8,19 @@
 
 #include "ufork/elf/byte_reader.hpp"
 #include "ufork/elf/dynamic.hpp"
+#include "ufork/elf/relr.hpp"
 #include "ufork/loader/loader.hpp"
 
 namespace ufork {
+
+// A shared object after the checks of step 1.
+struct SharedFile {
+    elf::Header header;
+    elf::ProgramHeader rom;  // the PT_LOAD segment with PF_X
+    elf::Dynamic dyn;
+    elf::Notes notes;
+    Raw quads = 0;
+};
 
 namespace {
 
@@ -24,15 +34,6 @@ std::string hex(std::uint64_t v) {
     std::snprintf(buf, sizeof buf, "0x%llx", static_cast<unsigned long long>(v));
     return buf;
 }
-
-// A shared object after the checks of step 1.
-struct SharedFile {
-    elf::Header header;
-    elf::ProgramHeader rom;  // the PT_LOAD segment with PF_X
-    elf::Dynamic dyn;
-    elf::Notes notes;
-    Raw quads = 0;
-};
 
 // Step 1: the header, the program headers of addendum §4.1, the dynamic
 // section and its tables, and the notes.
@@ -227,16 +228,14 @@ std::expected<std::size_t, LoadError> Loader::load_shared(std::span<const std::b
                             " than " + lib.name + " has");
         }
     }
-    // 5. Allocate and copy.
+    // 5. Allocate; the quads are copied after relocation.
     const auto base = allocate_rom(f->quads, std::nullopt);
     if (!base) {
         LoadError e = base.error();
         e.message = self + ": " + e.message;
         return std::unexpected(e);
     }
-    if (m_.rom_write(*base, rom_quads(bytes, *f)) != E_OK) {
-        return fail(LoadErrorKind::rom, self + ": ROM is full");
-    }
+    std::vector<Quad> quads = rom_quads(bytes, *f);
     // 6. Place the tag blocks the file owns.
     std::map<std::string, Num> tags;
     for (const auto& sym : f->dyn.symbols) {
@@ -250,6 +249,12 @@ std::expected<std::size_t, LoadError> Loader::load_shared(std::span<const std::b
         if (sym.type != elf::STT_UFORK_ATOM) continue;
         const auto a = sym.name == "#:symbol_t" ? make_symbol_t() : make_atom(sym.name);
         if (!a) return std::unexpected(a.error());
+    }
+    // 8. Relocate, 9. validate, and copy.
+    if (auto r = relocate(*f, *base, tags, quads, self); !r) return std::unexpected(r.error());
+    if (auto r = validate(*f, *base, quads, self); !r) return std::unexpected(r.error());
+    if (m_.rom_write(*base, quads) != E_OK) {
+        return fail(LoadErrorKind::rom, self + ": ROM is full");
     }
     // 10. Record the file in the load map.
     LoadedFile entry{.name = self,
@@ -271,6 +276,14 @@ std::expected<std::size_t, LoadError> Loader::load_shared(std::span<const std::b
     for (const auto& mod : entry.modules)
         modules_.emplace(mod.name, self);
     if (!program) {  // a program exports nothing (addendum §6.1)
+        for (const auto& sym : f->dyn.symbols) {
+            if (sym.bind == elf::STB_LOCAL || sym.shndx == elf::SHN_UNDEF) continue;
+            if (sym.type == elf::STT_FUNC || sym.type == elf::STT_OBJECT) {
+                symbols_[sym.name] = sym.shndx == elf::SHN_ABS
+                                         ? Word::from_raw(sym.value)
+                                         : Word::rom(*base + sym.value / elf::QUAD_SIZE);
+            }
+        }
         for (const auto& sym : f->dyn.symbols) {
             if (sym.type == elf::STT_UFORK_TAGS && sym.bind != elf::STB_LOCAL &&
                 tags.contains(sym.name)) {
@@ -305,6 +318,190 @@ std::expected<std::filesystem::path, LoadError> Loader::find_library(
     return fail(LoadErrorKind::library,
                 "library " + name + " not found as " + name + ".so in " +
                     (searched.empty() ? std::string("no library directory") : searched));
+}
+
+namespace {
+
+constexpr std::array<char, 4> FIELDS{'T', 'X', 'Y', 'Z'};
+
+std::string type_name(std::uint32_t t) {
+    switch (t) {
+        case elf::R_UFORK_NONE:
+            return "R_UFORK_NONE";
+        case elf::R_UFORK_VALUE32:
+            return "R_UFORK_VALUE32";
+        case elf::R_UFORK_TAG32:
+            return "R_UFORK_TAG32";
+        case elf::R_UFORK_VALUE64:
+            return "R_UFORK_VALUE64";
+        case elf::R_UFORK_TAG64:
+            return "R_UFORK_TAG64";
+        case elf::R_UFORK_ABS64:
+            return "R_UFORK_ABS64";
+        case elf::R_UFORK_RELATIVE32:
+            return "R_UFORK_RELATIVE32";
+        case elf::R_UFORK_RELATIVE64:
+            return "R_UFORK_RELATIVE64";
+        default:
+            return "type " + std::to_string(t);
+    }
+}
+
+}  // namespace
+
+std::expected<void, LoadError> Loader::relocate(const SharedFile& f, Raw base,
+                                                const std::map<std::string, Num>& tags,
+                                                std::vector<Quad>& quads,
+                                                const std::string& name) const {
+    // The word at a byte offset of the ROM segment.
+    const auto word_at = [&](std::uint64_t offset,
+                             const std::string& what) -> std::expected<Word*, LoadError> {
+        if (offset % elf::WORD_SIZE != 0 || offset >= f.quads * elf::QUAD_SIZE) {
+            return fail(LoadErrorKind::relocation, name + ": " + what + " at " + hex(offset) +
+                                                       " is not a word of the ROM segment");
+        }
+        return &quads[offset / elf::QUAD_SIZE][(offset % elf::QUAD_SIZE) / elf::WORD_SIZE];
+    };
+    const auto rom_plus = [](Word w, std::int64_t addend) -> std::optional<Word> {
+        if (!w.is_rom() || addend % static_cast<std::int64_t>(elf::QUAD_SIZE) != 0)
+            return std::nullopt;
+        const std::int64_t q =
+            static_cast<std::int64_t>(w.ofs()) + addend / static_cast<std::int64_t>(elf::QUAD_SIZE);
+        if (q < 0) return std::nullopt;
+        return Word::rom(static_cast<Raw>(q));
+    };
+    // .relr.dyn: add B to each word it names.
+    const auto offsets = elf::decode_relr(f.dyn.relr_entries, f.dyn.relr.file_offset);
+    if (!offsets) return std::unexpected(offsets.error());
+    for (const std::uint64_t offset : *offsets) {
+        const auto w = word_at(offset, "a .relr.dyn relocation");
+        if (!w) return std::unexpected(w.error());
+        if (!(*w)->is_rom()) {
+            return fail(LoadErrorKind::relocation,
+                        name + ": the word at " + hex(offset) +
+                            " of a .relr.dyn relocation is not a ROM pointer");
+        }
+        **w = Word::rom(base + (*w)->ofs());
+    }
+    // .rela.dyn.
+    for (std::size_t i = 0; i < f.dyn.relocations.size(); ++i) {
+        const elf::Relocation& r = f.dyn.relocations[i];
+        const std::uint64_t at = f.dyn.rela.file_offset + i * elf::RELA_SIZE;
+        const std::string where = type_name(r.type) + " at " + hex(r.offset);
+        const auto w = word_at(r.offset, type_name(r.type));
+        if (!w) return std::unexpected(w.error());
+        if (r.type == elf::R_UFORK_RELATIVE64) {
+            const auto v = rom_plus(Word::rom(base), r.addend);
+            if (!v)
+                return fail(LoadErrorKind::relocation,
+                            name + ": " + where + " has the addend " + std::to_string(r.addend) +
+                                ", not a quad",
+                            at);
+            **w = *v;
+            continue;
+        }
+        if (r.type != elf::R_UFORK_VALUE64 && r.type != elf::R_UFORK_TAG64) {
+            return fail(LoadErrorKind::relocation,
+                        name + ": " + where + " is not supported in a shared object", at);
+        }
+        if (r.symbol == 0 || r.symbol > f.dyn.symbols.size()) {
+            return fail(LoadErrorKind::relocation, name + ": " + where + " has no symbol", at);
+        }
+        const elf::Symbol& sym = f.dyn.symbols[r.symbol - 1];
+        const bool undefined = sym.shndx == elf::SHN_UNDEF;
+        if (r.type == elf::R_UFORK_TAG64) {
+            std::optional<Num> block;
+            if (sym.type == elf::STT_UFORK_TAGS && !undefined) {
+                if (const auto it = tags.find(sym.name); it != tags.end()) block = it->second;
+            } else if (undefined && sym.type == elf::STT_NOTYPE) {
+                if (const auto it = tag_symbols_.find(sym.name); it != tag_symbols_.end())
+                    block = it->second;
+                else if (!symbols_.contains(sym.name)) {
+                    return fail(LoadErrorKind::symbol,
+                                name + ": undefined symbol " + sym.name + " (" + where + ")", at);
+                }
+            }
+            if (!block) {
+                return fail(
+                    LoadErrorKind::symbol,
+                    name + ": " + where + " refers to " + sym.name + ", which is not a tag block",
+                    at);
+            }
+            const Num tag = *block + r.addend;
+            if (tag < FIX_MIN || tag > FIX_MAX) {
+                return fail(LoadErrorKind::relocation,
+                            name + ": the tag of " + where + " is not a fixnum", at);
+            }
+            **w = fix(tag);
+            continue;
+        }
+        // R_UFORK_VALUE64.
+        std::optional<Word> value;
+        if (sym.type == elf::STT_UFORK_TAGS) {
+            return fail(
+                LoadErrorKind::symbol,
+                name + ": " + where + " refers to the tag block " + sym.name + ", not a value", at);
+        }
+        if (sym.type == elf::STT_UFORK_ATOM) {
+            const auto it = atoms_.find(sym.name);
+            if (it == atoms_.end() || r.addend != 0) {
+                return fail(
+                    LoadErrorKind::symbol,
+                    name + ": " + where + " refers to " + sym.name + ", which is not an atom", at);
+            }
+            value = it->second;
+        } else if (undefined) {
+            const auto it = symbols_.find(sym.name);
+            if (it == symbols_.end()) {
+                const std::string why =
+                    tag_symbols_.contains(sym.name) ? ", a tag block, not a value" : "";
+                return fail(LoadErrorKind::symbol,
+                            name + ": undefined symbol " + sym.name + why + " (" + where + ")", at);
+            }
+            value = it->second.is_rom()
+                        ? rom_plus(it->second, r.addend)
+                        : (r.addend == 0 ? std::optional<Word>{it->second} : std::nullopt);
+        } else if (sym.shndx == elf::SHN_ABS) {
+            if (r.addend == 0) value = Word::from_raw(sym.value);
+        } else {
+            value = rom_plus(Word::rom(base), static_cast<std::int64_t>(sym.value) + r.addend);
+        }
+        if (!value) {
+            return fail(LoadErrorKind::relocation,
+                        name + ": " + where + " against " + sym.name + " has a bad addend", at);
+        }
+        **w = *value;
+    }
+    return {};
+}
+
+std::expected<void, LoadError> Loader::validate(const SharedFile& f, Raw base,
+                                                const std::vector<Quad>& quads,
+                                                const std::string& name) const {
+    for (Raw q = 0; q < quads.size(); ++q) {
+        for (std::size_t i = 0; i < 4; ++i) {
+            const Word w = quads[q][i];
+            if (w.is_fix()) continue;
+            const std::uint64_t at = f.rom.offset + q * elf::QUAD_SIZE + i * elf::WORD_SIZE;
+            const std::string field = name + ": quad " + std::to_string(q) + " (^" +
+                                      hex(base + q).substr(2) + ") field " + FIELDS[i];
+            if (!w.is_rom()) {
+                return fail(LoadErrorKind::word,
+                            field + (w.is_ram()   ? " is a RAM pointer"
+                                     : w.is_cap() ? " is a capability"
+                                                  : " is not a word a file may hold"),
+                            at);
+            }
+            const Raw o = w.ofs();
+            const bool loaded = o < ROM_BASE_OFS || (o < m_.config().rom_max && !rom_.is_free(o));
+            if (!loaded) {
+                return fail(LoadErrorKind::word,
+                            field + " points to ^" + hex(o).substr(2) + ", which is not loaded ROM",
+                            at);
+            }
+        }
+    }
+    return {};
 }
 
 std::expected<Raw, LoadError> Loader::allocate_rom(Raw n, std::optional<Raw> at) {
