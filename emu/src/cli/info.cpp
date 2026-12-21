@@ -1,0 +1,179 @@
+#include "ufork/cli/info.hpp"
+
+#include <array>
+#include <cstdarg>
+#include <cstdio>
+#include <ostream>
+#include <string>
+
+#include "ufork/elf/byte_reader.hpp"
+#include "ufork/elf/elf.hpp"
+#include "ufork/elf/notes.hpp"
+#include "ufork/elf/symbols.hpp"
+
+namespace ufork::cli {
+
+namespace {
+
+using namespace ufork::elf;
+
+[[gnu::format(printf, 1, 2)]] std::string fmt(const char* format, ...) {
+    std::array<char, 256> buf{};
+    va_list args;
+    va_start(args, format);
+    std::vsnprintf(buf.data(), buf.size(), format, args);
+    va_end(args);
+    return buf.data();
+}
+
+unsigned long long ull(std::uint64_t v) {
+    return static_cast<unsigned long long>(v);
+}
+
+std::string type_name(std::uint16_t type) {
+    switch (type) {
+        case ET_EXEC:
+            return "ET_EXEC (static image)";
+        case ET_DYN:
+            return "ET_DYN (shared object)";
+        default:
+            return fmt("%u", type);
+    }
+}
+
+std::string segment_name(std::uint32_t type) {
+    switch (type) {
+        case PT_NULL:
+            return "PT_NULL";
+        case PT_LOAD:
+            return "PT_LOAD";
+        case PT_DYNAMIC:
+            return "PT_DYNAMIC";
+        case PT_NOTE:
+            return "PT_NOTE";
+        default:
+            return fmt("0x%x", type);
+    }
+}
+
+std::string flags_name(std::uint32_t flags) {
+    std::string s;
+    s += (flags & PF_R) != 0 ? 'R' : '-';
+    s += (flags & PF_W) != 0 ? 'W' : '-';
+    s += (flags & PF_X) != 0 ? 'X' : '-';
+    return s;
+}
+
+std::string machine_name(std::uint8_t machine) {
+    constexpr std::array<const char*, 4> names{"Js", "Rust", "Fpga", "Os"};
+    return machine < names.size() ? names[machine] : fmt("%u", machine);
+}
+
+std::string symbol_type(std::uint8_t type) {
+    switch (type) {
+        case STT_NOTYPE:
+            return "NOTYPE";
+        case STT_OBJECT:
+            return "OBJECT";
+        case STT_FUNC:
+            return "FUNC";
+        case STT_SECTION:
+            return "SECTION";
+        case STT_FILE:
+            return "FILE";
+        case STT_UFORK_TAGS:
+            return "TAGS";
+        case STT_UFORK_ATOM:
+            return "ATOM";
+        default:
+            return fmt("%u", type);
+    }
+}
+
+std::string symbol_bind(std::uint8_t bind) {
+    switch (bind) {
+        case STB_LOCAL:
+            return "LOCAL";
+        case STB_GLOBAL:
+            return "GLOBAL";
+        case STB_WEAK:
+            return "WEAK";
+        default:
+            return fmt("%u", bind);
+    }
+}
+
+void print_notes(const Notes& notes, std::ostream& out) {
+    if (notes.build_id) {
+        std::string hex;
+        for (const std::byte b : *notes.build_id)
+            hex += fmt("%02x", static_cast<unsigned>(b));
+        out << "  build id  " << hex << '\n';
+    }
+    if (notes.target) {
+        const auto& t = *notes.target;
+        out << "  target    machine " << machine_name(t.machine) << ", profile "
+            << (t.profile == 0   ? "debug"
+                : t.profile == 1 ? "release"
+                                 : fmt("%u", t.profile))
+            << ", ROM capacity "
+            << (t.rom_capacity == 0xFFFF'FFFF ? std::string("any")
+                                              : fmt("%u quads", t.rom_capacity))
+            << '\n';
+    }
+    if (notes.devices) {
+        out << "  devices  ";
+        if (notes.devices->empty()) out << " none";
+        for (const std::int32_t d : *notes.devices)
+            out << ' ' << d;
+        out << '\n';
+    }
+}
+
+}  // namespace
+
+std::expected<void, LoadError> print_info(std::span<const std::byte> bytes, std::ostream& out) {
+    const ByteReader file{bytes};
+    const auto header = read_header(file);
+    if (!header) return std::unexpected(header.error());
+    const auto segments = read_program_headers(file, *header);
+    if (!segments) return std::unexpected(segments.error());
+    const auto symbols = read_static_symbols(file, *header);
+    if (!symbols) return std::unexpected(symbols.error());
+
+    out << "ELF header\n"
+        << "  type      " << type_name(header->type) << '\n'
+        << "  entry     " << fmt("0x%llx", ull(header->entry)) << '\n'
+        << "  segments  " << header->phnum << fmt(" at 0x%llx", ull(header->phoff)) << '\n'
+        << "  sections  " << header->shnum << fmt(" at 0x%llx", ull(header->shoff)) << '\n';
+
+    out << "Segments\n";
+    for (const ProgramHeader& p : *segments) {
+        out << fmt("  %-10s offset 0x%06llx vaddr 0x%06llx filesz 0x%06llx memsz 0x%06llx %s",
+                   segment_name(p.type).c_str(), ull(p.offset), ull(p.vaddr), ull(p.filesz),
+                   ull(p.memsz), flags_name(p.flags).c_str());
+        if (p.type == PT_LOAD) out << fmt(" (%llu quads)", ull(p.memsz / QUAD_SIZE));
+        out << '\n';
+    }
+
+    out << "Notes\n";
+    for (const ProgramHeader& p : *segments) {
+        if (p.type != PT_NOTE) continue;
+        const auto notes = read_notes(file, p);
+        if (!notes) return std::unexpected(notes.error());
+        print_notes(*notes, out);
+    }
+
+    out << "Symbols\n";
+    if (symbols->empty()) out << "  none (stripped)\n";
+    for (const Symbol& s : symbols->symbols()) {
+        const std::string where =
+            s.shndx == SHN_ABS ? "ABS" : fmt("^%04llx", ull(s.value / QUAD_SIZE));
+        out << fmt("  %-6s 0x%06llx size 0x%04llx %-7s %-6s %s\n", where.c_str(), ull(s.value),
+                   ull(s.size), symbol_type(s.type).c_str(), symbol_bind(s.bind).c_str(),
+                   s.name.c_str());
+    }
+    return {};
+}
+
+}  // namespace ufork::cli

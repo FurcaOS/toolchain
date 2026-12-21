@@ -116,3 +116,53 @@ TEST_CASE("a load error exits with 1", "[cli][e2e]") {
 TEST_CASE("a usage error exits with 64", "[cli][e2e]") {
     CHECK(run("run x --ram-max lots").status == 64);
 }
+
+TEST_CASE("info prints the header, segments, notes and symbols", "[cli][e2e]") {
+    const auto f = write("hello-info.elf", elf::write_image(test::hello_image()));
+    const auto r = run("info '" + f.string() + "'");
+    CHECK(r.status == 0);
+    CHECK(r.err.empty());
+    const auto has = [&](const std::string& s) {
+        INFO(r.out);
+        CHECK(r.out.find(s) != std::string::npos);
+    };
+    has("type      ET_EXEC (static image)\n");
+    has("entry     0x200\n");
+    has("PT_LOAD    offset 0x");
+    has("R-X (45 quads)\n");
+    has("PT_NOTE");
+    has("target    machine Os, profile debug, ROM capacity any\n");
+    has("devices   0\n");
+    has("build id  ");
+    has("^0011  0x000220 size 0x0180 FUNC    GLOBAL examples.hello::boot\n");
+}
+
+TEST_CASE("info of a stripped image says so", "[cli][e2e]") {
+    const auto f = write("stripped-info.elf", elf::write_image(test::hello_image(true, false)));
+    const auto r = run("info '" + f.string() + "'");
+    CHECK(r.status == 0);
+    CHECK(r.out.find("Symbols\n  none (stripped)\n") != std::string::npos);
+}
+
+TEST_CASE("info of a broken file is a load error", "[cli][e2e]") {
+    auto bytes = elf::write_image(test::hello_image());
+    bytes[18] = std::byte{0};  // e_machine
+    const auto f = write("broken-info.elf", bytes);
+    CHECK(run("info '" + f.string() + "'").status == 1);
+}
+
+TEST_CASE("trace prints each instruction with the stack", "[cli][e2e]") {
+    elf::ImageSpec spec;
+    const auto rr = reserved_rom();
+    spec.rom.assign(rr.begin(), rr.end());
+    spec.rom.push_back(Quad{INSTR_T, fix(static_cast<Num>(Op::dup)), fix(0), Word::rom(0x11)});
+    spec.rom.push_back(Quad{INSTR_T, fix(static_cast<Num>(Op::push)), fix(1), Word::rom(0x12)});
+    spec.rom.push_back(Quad{INSTR_T, fix(static_cast<Num>(Op::end)), fix(1), UNDEF});
+    const auto f = write("traced.elf", elf::write_image(spec));
+    const auto r = run("run '" + f.string() + "' --trace");
+    CHECK(r.status == 0);
+    CHECK(r.err ==
+          "^0010  dup 0                  stack: empty\n"
+          "^0011  push +1                stack: empty\n"
+          "^0012  end commit             stack: +1\n");
+}

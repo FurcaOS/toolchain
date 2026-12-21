@@ -20,7 +20,7 @@ endfunction()
 
 furca_emu_test(word_tests    LIBS ufork_word    SOURCES word/word_test.cpp word/fixnum_test.cpp word/shift_test.cpp)
 furca_emu_test(elf_tests     LIBS ufork_elf     SOURCES elf/byte_reader_test.cpp elf/header_test.cpp elf/notes_test.cpp elf/symbols_test.cpp elf/dynamic_test.cpp elf/dynamic_tables_test.cpp elf/relr_test.cpp elf/writer_test.cpp elf/golden_image_test.cpp elf/golden_program_test.cpp)
-furca_emu_test(core_tests    LIBS ufork_core    SOURCES core/memory_test.cpp core/alloc_test.cpp core/stack_test.cpp core/decode_test.cpp core/immediate_test.cpp core/stack_instr_test.cpp core/pair_instr_test.cpp core/alu_instr_test.cpp core/dict_instr_test.cpp core/deque_instr_test.cpp core/msg_state_test.cpp core/sponsor_test.cpp core/actor_test.cpp core/scheduler_test.cpp core/suspension_test.cpp core/run_loop_test.cpp core/ported_rust_test.cpp core/ported_rust_sched_test.cpp core/gc_test.cpp core/device_test.cpp)
+furca_emu_test(core_tests    LIBS ufork_core    SOURCES core/memory_test.cpp core/alloc_test.cpp core/stack_test.cpp core/decode_test.cpp core/immediate_test.cpp core/stack_instr_test.cpp core/pair_instr_test.cpp core/alu_instr_test.cpp core/dict_instr_test.cpp core/deque_instr_test.cpp core/msg_state_test.cpp core/sponsor_test.cpp core/actor_test.cpp core/scheduler_test.cpp core/suspension_test.cpp core/run_loop_test.cpp core/ported_rust_test.cpp core/ported_rust_sched_test.cpp core/gc_test.cpp core/device_test.cpp core/disasm_test.cpp)
 furca_emu_test(loader_tests  LIBS ufork_loader ufork_devices SOURCES loader/check_test.cpp loader/boot_test.cpp)
 furca_emu_test(devices_tests LIBS ufork_devices SOURCES devices/debug_test.cpp)
 furca_emu_test(cli_tests     LIBS furca_cli     SOURCES cli/options_test.cpp)

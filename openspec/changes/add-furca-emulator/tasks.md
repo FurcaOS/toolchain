@@ -235,9 +235,9 @@
 
 ## 42. Command line: info and trace
 
-- [ ] 42.1 Implement `furca-emu info` for static images
-- [ ] 42.2 Implement the disassembler and `--trace`
-- [ ] 42.3 Test `info` output and a traced `push +1`
+- [x] 42.1 Implement `furca-emu info` for static images
+- [x] 42.2 Implement the disassembler and `--trace`
+- [x] 42.3 Test `info` output and a traced `push +1`
 
 ## 43. Phase 1 checkpoint
 

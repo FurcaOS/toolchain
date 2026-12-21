@@ -71,6 +71,7 @@ Result<void> Machine::execute_instruction() noexcept {
         end_continuation(kp, target);
         return {};
     }
+    if (trace_fn_) trace_fn_(k[T], k[X]);
     const auto r = perform_op(k[T]);
     if (r) {
         (void)cont_dequeue();

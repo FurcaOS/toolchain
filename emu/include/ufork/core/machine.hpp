@@ -52,6 +52,9 @@ struct Audit {
 };
 using AuditFn = std::function<void(const Audit&)>;
 
+// Called before each instruction with its address and the stack.
+using TraceFn = std::function<void(Word ip, Word sp)>;
+
 // The errors that suspend an event instead of aborting it (core.rs).
 [[nodiscard]] bool is_recoverable(Error e) noexcept;
 
@@ -221,6 +224,7 @@ public:
     // --- Transactions (actor.cpp) ---------------------------------------------
 
     void set_audit_fn(AuditFn fn) { audit_fn_ = std::move(fn); }
+    void set_trace_fn(TraceFn fn) { trace_fn_ = std::move(fn); }
 
     // --- Interpreter (interpret.cpp) -----------------------------------------
 
@@ -278,6 +282,7 @@ private:
     std::vector<Quad> ram_;
     mutable Error fault_ = E_OK;
     AuditFn audit_fn_;
+    TraceFn trace_fn_;
     std::array<std::unique_ptr<Device>, DEVICE_MAX> devices_;
     Stop stop_ = Stop::idle;
     std::int64_t gc_count_ = 0;

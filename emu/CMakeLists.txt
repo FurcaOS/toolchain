@@ -45,7 +45,7 @@ target_link_libraries(ufork_elf PUBLIC ufork_word)
 
 # The machine: memory, sponsors, scheduler, interpreter, collector, devices.
 add_library(ufork_core STATIC
-    src/core/machine.cpp src/core/interpret.cpp src/core/queues.cpp src/core/sponsor.cpp src/core/actor.cpp src/core/scheduler.cpp src/core/gc.cpp src/core/device.cpp src/core/printer.cpp)
+    src/core/machine.cpp src/core/interpret.cpp src/core/queues.cpp src/core/sponsor.cpp src/core/actor.cpp src/core/scheduler.cpp src/core/gc.cpp src/core/device.cpp src/core/printer.cpp src/core/disasm.cpp)
 target_link_libraries(ufork_core PUBLIC ufork_word)
 
 # The static and the dynamic loader.
@@ -60,7 +60,7 @@ target_link_libraries(ufork_devices PUBLIC ufork_core)
 
 # The command-line tool: its logic in a library, so that tests can call it.
 add_library(furca_cli STATIC
-    src/cli/options.cpp src/cli/cli.cpp src/cli/report.cpp)
+    src/cli/options.cpp src/cli/cli.cpp src/cli/report.cpp src/cli/info.cpp)
 target_link_libraries(furca_cli PUBLIC ufork_loader ufork_devices)
 
 add_executable(furca-emu
