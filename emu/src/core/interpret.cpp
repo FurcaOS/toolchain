@@ -114,6 +114,45 @@ Result<void> stack_dup(Machine& m, Num n) noexcept {
     return {};
 }
 
+// --- Pairs (core.rs stack_pairs, stack_parts) ------------------------------
+
+Result<void> stack_pairs(Machine& m, Num n) noexcept {
+    if (n < 0) return m.stack_push(UNDEF);
+    if (n == 0) return {};
+    const auto lst = m.cons(m.stack_pop(), NIL);
+    if (!lst) return std::unexpected(lst.error());
+    Word p = *lst;
+    for (; n > 1; --n) {
+        const auto q = m.cons(m.stack_pop(), NIL);
+        if (!q) return std::unexpected(q.error());
+        set_cdr(m, p, *q);
+        p = *q;
+    }
+    set_cdr(m, p, m.stack_pop());
+    return m.stack_push(*lst);
+}
+
+Result<void> stack_parts(Machine& m, Num n) noexcept {
+    Word s = m.stack_pop();  // the list to take apart
+    if (n < 0) return m.stack_push(UNDEF);
+    if (n == 0) return {};
+    const auto lst = m.cons(m.car(s), NIL);
+    if (!lst) return std::unexpected(lst.error());
+    Word p = *lst;
+    for (; n > 1; --n) {
+        s = m.cdr(s);
+        const auto q = m.cons(m.car(s), NIL);
+        if (!q) return std::unexpected(q.error());
+        set_cdr(m, p, *q);
+        p = *q;
+    }
+    const auto rest = m.cons(m.cdr(s), m.sp());
+    if (!rest) return std::unexpected(rest.error());
+    set_cdr(m, p, *rest);
+    m.set_sp(*lst);
+    return {};
+}
+
 }  // namespace
 
 // Follows a chain of resolved forward references ("promises"), at most
@@ -151,6 +190,34 @@ Result<void> Machine::perform_op(Word ip) noexcept {
     if (fault_ != E_OK) return std::unexpected(fault_);
     set_ip(*next);
     return {};
+}
+
+// `quad n`: makes a quad of n fields for n of 1 to 4, takes one apart for
+// -1 to -4, and pushes #? otherwise (core.rs VM_QUAD).
+Result<void> Machine::quad_op(Word imm) noexcept {
+    if (!imm.is_fix()) return stack_push(UNDEF);
+    const Num n = imm.fix();
+    if (n >= 1 && n <= 4) {
+        const Word t = stack_pop();
+        const Word x = n > 1 ? stack_pop() : UNDEF;
+        const Word y = n > 2 ? stack_pop() : UNDEF;
+        const Word z = n > 3 ? stack_pop() : UNDEF;
+        if (!t.is_ptr()) return stack_push(UNDEF);  // a type is a pointer
+        const Quad tq = get(t);
+        if (tq[T] != TYPE_T || tq[X] != fix(n - 1)) return stack_push(UNDEF);  // type or arity
+        const auto v = alloc(Quad{t, x, y, z});
+        if (!v) return std::unexpected(v.error());
+        return stack_push(*v);
+    }
+    if (n <= -1 && n >= -4) {
+        const Word v = stack_pop();
+        const Quad q = get(v.is_ptr() ? v : UNDEF);
+        for (Num f = -n - 1; f >= 0; --f) {
+            if (auto r = stack_push(q[static_cast<std::size_t>(f)]); !r) return r;
+        }
+        return {};
+    }
+    return stack_push(UNDEF);  // bad field count
 }
 
 // Returns the next instruction pointer.
@@ -215,6 +282,30 @@ Result<Word> Machine::execute(const Instr& in) noexcept {
                 (void)stack_pop();
             return in.next;
         }
+        case Op::pair: {
+            const auto n = index_operand(in.imm);
+            if (!n) return std::unexpected(n.error());
+            if (auto r = stack_pairs(*this, *n); !r) return std::unexpected(r.error());
+            return in.next;
+        }
+        case Op::part: {
+            const auto n = index_operand(in.imm);
+            if (!n) return std::unexpected(n.error());
+            if (auto r = stack_parts(*this, *n); !r) return std::unexpected(r.error());
+            return in.next;
+        }
+        case Op::nth: {
+            const Word lst = stack_pop();
+            const auto n = index_operand(in.imm);
+            if (!n) return std::unexpected(n.error());
+            if (auto r = stack_push(extract_nth(*this, lst, *n)); !r) {
+                return std::unexpected(r.error());
+            }
+            return in.next;
+        }
+        case Op::quad:
+            if (auto r = quad_op(in.imm); !r) return std::unexpected(r.error());
+            return in.next;
         case Op::assert_:
             if (stack_pop() != in.imm) return std::unexpected(E_ASSERT);
             return in.next;

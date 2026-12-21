@@ -127,8 +127,8 @@
 
 ## 23. Pair and quad instructions
 
-- [ ] 23.1 Implement `pair`, `part`, `nth` and `quad` with their operand ranges
-- [ ] 23.2 Test them, including `nth` past the end of a list and `quad` on a non-quad
+- [x] 23.1 Implement `pair`, `part`, `nth` and `quad` with their operand ranges
+- [x] 23.2 Test them, including `nth` past the end of a list and `quad` on a non-quad
 
 ## 24. ALU and comparison
 
