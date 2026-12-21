@@ -87,3 +87,20 @@ TEST_CASE("RAM full gives E_NO_MEM to the root sponsor", "[core][gc]") {
     test::send(m, test::make_actor(m, b.at("loop")), NIL);
     CHECK(m.run_loop(0) == fix(E_NO_MEM));
 }
+
+TEST_CASE("a ROM pointer in an actor's behavior marks its range", "[core][gc][unload]") {
+    Machine m;
+    m.set_rom_ranges({RomRange{.base = 0x100, .quads = 0x10, .id = 7},
+                      RomRange{.base = 0x200, .quads = 0x10, .id = 8},
+                      RomRange{.base = 0x300, .quads = 0x10, .id = 9}});
+    const Word a = test::make_actor(m, Word::rom(0x20f));  // last quad of 0x200
+    test::send(m, a, NIL);
+    const Word lost = test::make_actor(m, Word::rom(0x300));  // nobody keeps it
+    (void)lost;
+    m.gc_collect();
+    CHECK(m.rom_marks() == std::vector<std::uint8_t>{0, 1, 0});
+    // Marks are found anew by each collection.
+    m.set_rom_ranges({RomRange{.base = 0x210, .quads = 0x10, .id = 1}});
+    m.gc_collect();
+    CHECK(m.rom_marks() == std::vector<std::uint8_t>{0});  // 0x20f is outside
+}

@@ -62,6 +62,14 @@ using TraceFn = std::function<void(Word ip, Word sp)>;
 // Why run_loop returned.
 enum class Stop { idle, limit, error };
 
+// The ROM range of a loaded file, which the collector marks when a word of
+// RAM points into it (addendum A §10.2). `id` is the loader's name for it.
+struct RomRange {
+    Raw base = 0;
+    Raw quads = 0;
+    std::size_t id = 0;
+};
+
 class Machine {
 public:
     explicit Machine(const Config& config = Config{});
@@ -231,6 +239,12 @@ public:
     // Collects when the free quads fall below 1/gc_free_divisor of used RAM.
     void gc_maybe() noexcept;
     [[nodiscard]] std::int64_t gc_count() const noexcept { return gc_count_; }
+    // The ranges to mark, sorted by base and disjoint; clears the marks.
+    void set_rom_ranges(std::vector<RomRange> ranges);
+    [[nodiscard]] const std::vector<RomRange>& rom_ranges() const noexcept { return rom_ranges_; }
+    // For each range, after a collection: 1 if a word of RAM, or a word that
+    // a device holds, points into it.
+    [[nodiscard]] const std::vector<std::uint8_t>& rom_marks() const noexcept { return rom_marks_; }
 
     // --- Transactions (actor.cpp) ---------------------------------------------
 
@@ -287,6 +301,7 @@ private:
     }
     void init_reserved_ram();
     void drop_proxy(Word proxy) noexcept;  // tells the proxy's device
+    void mark_rom(Raw ofs) noexcept;       // the range that holds `ofs`
 
     Config config_;
     std::vector<Quad> rom_;
@@ -298,6 +313,8 @@ private:
     Stop stop_ = Stop::idle;
     std::int64_t gc_count_ = 0;
     Raw gc_next_top_ = 0;
+    std::vector<RomRange> rom_ranges_;
+    std::vector<std::uint8_t> rom_marks_;
     std::int64_t steps_ = 0;
     std::int64_t instructions_ = 0;
     std::unique_ptr<HostClock> clock_ = std::make_unique<RealClock>();

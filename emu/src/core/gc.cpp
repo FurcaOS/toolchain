@@ -1,6 +1,7 @@
 // The garbage collector: non-moving, stop-the-world mark and sweep with the
 // roots of uFork's vm.md (emulator design P3). It runs only between
 // instructions: after a transaction ends, and before run_loop returns idle.
+#include <algorithm>
 #include <vector>
 
 #include "ufork/core/machine.hpp"
@@ -11,8 +12,13 @@ void Machine::gc_collect() noexcept {
     const Raw top = ram_top();
     std::vector<bool> marked(top, false);
     std::vector<Raw> todo;
+    std::fill(rom_marks_.begin(), rom_marks_.end(), std::uint8_t{0});
     const auto visit = [&](Word w) {
-        if (!w.is_ram() && !w.is_cap()) return;  // ROM pointers and fixnums
+        if (w.is_rom()) {
+            mark_rom(w.ofs());
+            return;
+        }
+        if (!w.is_ram() && !w.is_cap()) return;  // fixnums
         const Raw o = w.ofs();
         if (o < RAM_BASE_OFS || o >= top || marked[o]) return;
         marked[o] = true;
@@ -47,6 +53,21 @@ void Machine::gc_collect() noexcept {
     ram_[MEMORY.ofs()][X] = free;
     ram_[MEMORY.ofs()][Y] = fix(count);
     ++gc_count_;
+}
+
+void Machine::set_rom_ranges(std::vector<RomRange> ranges) {
+    rom_ranges_ = std::move(ranges);
+    rom_marks_.assign(rom_ranges_.size(), 0);
+}
+
+// A binary search of the ranges, sorted by base.
+void Machine::mark_rom(Raw ofs) noexcept {
+    auto it = std::upper_bound(rom_ranges_.begin(), rom_ranges_.end(), ofs,
+                               [](Raw o, const RomRange& r) { return o < r.base; });
+    if (it == rom_ranges_.begin()) return;
+    --it;
+    if (ofs - it->base < it->quads)
+        rom_marks_[static_cast<std::size_t>(it - rom_ranges_.begin())] = 1;
 }
 
 // Collects when fewer than 1/divisor of the used RAM is free. After a

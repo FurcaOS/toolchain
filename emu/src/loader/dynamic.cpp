@@ -332,9 +332,11 @@ std::expected<void, LoadError> Loader::load_program(std::span<const std::byte> f
         for (auto it = undo_.rbegin(); it != undo_.rend(); ++it)
             (*it)();
         undo_.clear();
+        sync_ranges();
         return std::unexpected(program ? started.error() : program.error());
     }
     undo_.clear();
+    sync_ranges();
     return {};
 }
 

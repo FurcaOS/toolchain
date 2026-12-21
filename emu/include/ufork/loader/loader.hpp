@@ -88,6 +88,9 @@ class Loader {
 public:
     explicit Loader(Machine& m, LoadOptions options = {})
         : m_{m}, options_{std::move(options)}, rom_{ROM_BASE_OFS, m.config().rom_max} {}
+    Loader(const Loader&) = delete;
+    Loader& operator=(const Loader&) = delete;
+    ~Loader() { m_.set_rom_ranges({}); }
 
     // Loads a static image and boots it (design §5.1): checks, validates
     // every word, copies the segment into ROM, and puts the bootstrap event
@@ -125,6 +128,9 @@ public:
         std::optional<Raw> at = std::nullopt);
     // The file whose ROM range holds the ROM pointer `w`.
     [[nodiscard]] const LoadedFile* file_at(Word w) const noexcept;
+    // Whether the last collection found a word pointing into file `i` of
+    // the load map.
+    [[nodiscard]] bool marked(std::size_t i) const noexcept;
 
 private:
     // The device keys a program gets: those its note lists, or with
@@ -142,6 +148,8 @@ private:
         std::span<const std::byte> file, const std::string& name, bool program,
         std::vector<std::string>& chain);
     [[nodiscard]] std::expected<Raw, LoadError> allocate_rom(Raw n, std::optional<Raw> at);
+    // Gives the machine the ranges of the load map, sorted by base.
+    void sync_ranges();
     // Steps 8 and 9 of design §6.3 on the quads of a file at `base`.
     [[nodiscard]] std::expected<void, LoadError> relocate(const SharedFile& f, Raw base,
                                                           const std::map<std::string, Num>& tags,

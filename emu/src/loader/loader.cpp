@@ -183,6 +183,7 @@ std::expected<void, LoadError> Loader::load_image(std::span<const std::byte> fil
                               .quads = layout->quads,
                               .symbols = *symbols,
                               .is_static = true});
+    sync_ranges();
     return boot(Word::rom(ROM_BASE_OFS), grants_for(layout->notes.devices));
 }
 
@@ -218,6 +219,24 @@ std::expected<void, LoadError> Loader::boot(Word beh, const std::vector<std::int
     if (!ep) return full();
     m_.event_enqueue(*ep);
     return {};
+}
+
+void Loader::sync_ranges() {
+    std::vector<RomRange> ranges;
+    ranges.reserve(map_.size());
+    for (std::size_t i = 0; i < map_.size(); ++i)
+        ranges.push_back(RomRange{.base = map_[i].base, .quads = map_[i].quads, .id = i});
+    std::sort(ranges.begin(), ranges.end(),
+              [](const RomRange& a, const RomRange& b) { return a.base < b.base; });
+    m_.set_rom_ranges(std::move(ranges));
+}
+
+bool Loader::marked(std::size_t i) const noexcept {
+    const auto& ranges = m_.rom_ranges();
+    for (std::size_t r = 0; r < ranges.size(); ++r) {
+        if (ranges[r].id == i) return m_.rom_marks()[r] != 0;
+    }
+    return false;
 }
 
 const LoadedFile* Loader::file_at(Word w) const noexcept {

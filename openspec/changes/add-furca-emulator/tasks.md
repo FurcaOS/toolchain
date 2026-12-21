@@ -332,8 +332,8 @@
 
 ## 59. Unloading: marking
 
-- [ ] 59.1 Implement the sorted range table of the load map and the per-file mark bit set during marking
-- [ ] 59.2 Test that a ROM pointer in an actor's behavior marks its file
+- [x] 59.1 Implement the sorted range table of the load map and the per-file mark bit set during marking
+- [x] 59.2 Test that a ROM pointer in an actor's behavior marks its file
 
 ## 60. Unloading: removal
 
