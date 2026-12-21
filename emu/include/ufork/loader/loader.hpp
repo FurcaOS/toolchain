@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <optional>
 #include <span>
@@ -107,6 +108,9 @@ public:
     // The atom `#name`, if the machine has it.
     [[nodiscard]] std::optional<Word> atom(const std::string& name) const;
     [[nodiscard]] std::optional<Word> symbol_t() const noexcept { return symbol_t_; }
+    // An exported symbol, and the file that defines a module.
+    [[nodiscard]] std::optional<Word> exported(const std::string& name) const;
+    [[nodiscard]] std::optional<std::string> module_file(const std::string& module) const;
     // The atom `#name` (`name` with its #), made in ROM of its own if the
     // machine lacks it, at `at` if given, else first fit (addendum §6.3).
     [[nodiscard]] std::expected<Word, LoadError> make_atom(const std::string& name,
@@ -149,6 +153,9 @@ private:
     std::map<std::string, Word> atoms_;           // "#name" -> its quad
     std::optional<Word> symbol_t_;                // #:symbol_t
     std::map<Num, TagBlock> tags_;                // by base
+    // How to take back each change of the current load_program call, in
+    // order (design §6.3: all or nothing).
+    std::vector<std::function<void()>> undo_;
 };
 
 // Reads the quads of a segment, and checks that quads 0 to 15 equal the

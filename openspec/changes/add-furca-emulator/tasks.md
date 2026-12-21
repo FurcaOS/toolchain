@@ -310,8 +310,8 @@
 
 ## 55. Dynamic loader: all or nothing
 
-- [ ] 55.1 Record every allocation of a call in an undo log and replay it on failure
-- [ ] 55.2 Test a failure in the last relocation leaving ROM, atoms, tags, symbols and the load map unchanged
+- [x] 55.1 Record every allocation of a call in an undo log and replay it on failure
+- [x] 55.2 Test a failure in the last relocation leaving ROM, atoms, tags, symbols and the load map unchanged
 
 ## 56. Dynamic loader: start and golden program
 

@@ -29,6 +29,14 @@ std::unexpected<LoadError> fail(LoadErrorKind kind, std::string message,
     return std::unexpected(LoadError{kind, std::move(message), offset});
 }
 
+// How to give `map[key]` back the state it has now.
+template <typename Map>
+std::function<void()> restore(Map& map, const typename Map::key_type& key) {
+    const auto it = map.find(key);
+    if (it == map.end()) return [&map, key] { map.erase(key); };
+    return [&map, key, old = it->second] { map.insert_or_assign(key, old); };
+}
+
 std::string hex(std::uint64_t v) {
     char buf[24];
     std::snprintf(buf, sizeof buf, "0x%llx", static_cast<unsigned long long>(v));
@@ -273,12 +281,15 @@ std::expected<std::size_t, LoadError> Loader::load_shared(std::span<const std::b
     if (auto syms = elf::read_static_symbols(elf::ByteReader{bytes}, f->header)) {
         entry.symbols = std::move(*syms);
     }
-    for (const auto& mod : entry.modules)
+    for (const auto& mod : entry.modules) {
+        undo_.push_back(restore(modules_, mod.name));
         modules_.emplace(mod.name, self);
+    }
     if (!program) {  // a program exports nothing (addendum §6.1)
         for (const auto& sym : f->dyn.symbols) {
             if (sym.bind == elf::STB_LOCAL || sym.shndx == elf::SHN_UNDEF) continue;
             if (sym.type == elf::STT_FUNC || sym.type == elf::STT_OBJECT) {
+                undo_.push_back(restore(symbols_, sym.name));
                 symbols_[sym.name] = sym.shndx == elf::SHN_ABS
                                          ? Word::from_raw(sym.value)
                                          : Word::rom(*base + sym.value / elf::QUAD_SIZE);
@@ -287,11 +298,13 @@ std::expected<std::size_t, LoadError> Loader::load_shared(std::span<const std::b
         for (const auto& sym : f->dyn.symbols) {
             if (sym.type == elf::STT_UFORK_TAGS && sym.bind != elf::STB_LOCAL &&
                 tags.contains(sym.name)) {
+                undo_.push_back(restore(tag_symbols_, sym.name));
                 tag_symbols_[sym.name] = tags[sym.name];
             }
         }
     }
     map_.push_back(std::move(entry));
+    undo_.push_back([this] { map_.pop_back(); });
     return map_.size() - 1;
 }
 
@@ -301,8 +314,15 @@ std::expected<void, LoadError> Loader::load_program(std::span<const std::byte> f
         return fail(LoadErrorKind::rom, "the machine holds a static image");
     }
     std::vector<std::string> chain;
+    undo_.clear();
     const auto program = load_shared(file, name, true, chain);
-    if (!program) return std::unexpected(program.error());
+    if (!program) {
+        for (auto it = undo_.rbegin(); it != undo_.rend(); ++it)
+            (*it)();
+        undo_.clear();
+        return std::unexpected(program.error());
+    }
+    undo_.clear();
     return {};
 }
 
@@ -510,9 +530,16 @@ std::expected<Raw, LoadError> Loader::allocate_rom(Raw n, std::optional<Raw> at)
             return fail(LoadErrorKind::rom,
                         "ROM at " + hex(*at) + " is not free for " + std::to_string(n) + " quads");
         }
-        return *at;
     }
-    return rom_.allocate(n, options_.base_from.value_or(0));
+    const auto base =
+        at ? std::expected<Raw, LoadError>{*at} : rom_.allocate(n, options_.base_from.value_or(0));
+    if (base) {
+        undo_.push_back([this, b = *base, n] {
+            m_.rom_clear(b, n);
+            rom_.release(b, n);
+        });
+    }
+    return base;
 }
 
 std::expected<Word, LoadError> Loader::make_symbol_t() {
@@ -524,6 +551,7 @@ std::expected<Word, LoadError> Loader::make_symbol_t() {
         return fail(LoadErrorKind::rom, "ROM is full");
     }
     symbol_t_ = Word::rom(*at);
+    undo_.push_back([this] { symbol_t_.reset(); });
     return *symbol_t_;
 }
 
@@ -573,6 +601,7 @@ std::expected<Word, LoadError> Loader::make_atom(const std::string& name, std::o
         quads.push_back(Quad{PAIR_T, fix((*cps)[i]), next, UNDEF});
     }
     if (m_.rom_write(*base, quads) != E_OK) return fail(LoadErrorKind::rom, "ROM is full");
+    undo_.push_back(restore(atoms_, name));
     atoms_[name] = Word::rom(*base);
     return Word::rom(*base);
 }
@@ -609,9 +638,21 @@ std::expected<Num, LoadError> Loader::place_tags(const elf::Symbol& sym, const s
         return fail(LoadErrorKind::tags,
                     file + ": the tag block " + sym.name + " is neither placed nor fixed");
     }
-    if (size > 0)
-        tags_[base] = TagBlock{.size = size, .name = sym.name, .file = file, .fixed = fixed};
+    if (size > 0) undo_.push_back(restore(tags_, base));
+    tags_[base] = TagBlock{.size = size, .name = sym.name, .file = file, .fixed = fixed};
     return base;
+}
+
+std::optional<Word> Loader::exported(const std::string& name) const {
+    const auto it = symbols_.find(name);
+    if (it == symbols_.end()) return std::nullopt;
+    return it->second;
+}
+
+std::optional<std::string> Loader::module_file(const std::string& module) const {
+    const auto it = modules_.find(module);
+    if (it == modules_.end()) return std::nullopt;
+    return it->second;
 }
 
 std::optional<Word> Loader::atom(const std::string& name) const {
