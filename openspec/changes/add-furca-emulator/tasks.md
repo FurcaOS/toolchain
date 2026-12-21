@@ -252,9 +252,9 @@
 
 ## 45. Timer
 
-- [ ] 45.1 Implement the delayed-message request and the requestor with cancellation of `timer_dev.md`
-- [ ] 45.2 Make the run loop wait for the next deadline when idle, and jump the virtual clock to it
-- [ ] 45.3 Test a delayed message, a cancelled timer, and a pending timer event surviving a collection
+- [x] 45.1 Implement the delayed-message request and the requestor with cancellation of `timer_dev.md`
+- [x] 45.2 Make the run loop wait for the next deadline when idle, and jump the virtual clock to it
+- [x] 45.3 Test a delayed message, a cancelled timer, and a pending timer event surviving a collection
 
 ## 46. I/O
 

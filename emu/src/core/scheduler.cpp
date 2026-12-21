@@ -120,6 +120,7 @@ Signal Machine::run_loop(std::int64_t limit) noexcept {
             stop_ = Stop::idle;
             break;
         }
+        if (steps_ % BUSY_POLL_STEPS == BUSY_POLL_STEPS - 1) (void)poll_devices(false);
         if (!execute_instruction() || !dispatch_event()) {
             stop_ = Stop::error;
             break;

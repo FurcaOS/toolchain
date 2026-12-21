@@ -55,7 +55,7 @@ target_link_libraries(ufork_loader PUBLIC ufork_core ufork_elf)
 
 # The core devices on a POSIX host.
 add_library(ufork_devices STATIC
-    src/devices/debug.cpp src/devices/clock.cpp)
+    src/devices/debug.cpp src/devices/clock.cpp src/devices/timer.cpp)
 target_link_libraries(ufork_devices PUBLIC ufork_core)
 
 # The command-line tool: its logic in a library, so that tests can call it.

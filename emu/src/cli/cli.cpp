@@ -13,6 +13,7 @@
 #include "ufork/devices/clock.hpp"
 #include "ufork/devices/debug.hpp"
 #include "ufork/devices/keys.hpp"
+#include "ufork/devices/timer.hpp"
 #include "ufork/elf/byte_reader.hpp"
 #include "ufork/loader/loader.hpp"
 
@@ -33,6 +34,7 @@ std::optional<std::vector<std::byte>> read_file(const std::string& path) {
 void install_core_devices(Machine& m, std::ostream& err) {
     m.install_device(devices::DEBUG_KEY, std::make_unique<devices::DebugDevice>(err));
     m.install_device(devices::CLOCK_KEY, std::make_unique<devices::ClockDevice>());
+    m.install_device(devices::TIMER_KEY, std::make_unique<devices::TimerDevice>());
 }
 
 int run_static(const Options& o, std::ostream& err) {

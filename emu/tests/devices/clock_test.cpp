@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "support/quad_builder.hpp"
+#include "support/recorder.hpp"
 #include "ufork/core/clock.hpp"
 #include "ufork/devices/clock.hpp"
 #include "ufork/devices/keys.hpp"
@@ -10,17 +11,8 @@ using test::QuadBuilder;
 
 namespace {
 
-// Records the messages it receives.
-class Recorder final : public Device {
-public:
-    std::vector<Word> received;
-    Status handle_event(DeviceContext&, const EventRef& e) override {
-        received.push_back(e.message);
-        return {};
-    }
-};
-
-constexpr std::int64_t RECORDER = 7;
+using test::Recorder;
+constexpr std::int64_t RECORDER = test::RECORDER_KEY;
 
 // Reads the clock twice, with the recorder as the customer; returns the
 // two answers.

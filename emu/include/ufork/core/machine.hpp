@@ -217,9 +217,12 @@ public:
     void install_device(std::int64_t key, std::unique_ptr<Device> device);
     [[nodiscard]] Device* device(std::int64_t key) const noexcept;
     [[nodiscard]] std::optional<std::int64_t> device_id(Word w) const noexcept;
-    // Waits on the host clock for the earliest device wakeup, then lets the
-    // devices with pending host work deliver it; false when none has any.
-    bool poll_devices();
+    // Lets the devices whose host work is due deliver it; with `wait`, first
+    // waits on the host clock for the earliest wakeup. False when no device
+    // has pending work.
+    bool poll_devices(bool wait = true);
+    // While busy, the run loop polls due devices every this many steps.
+    static constexpr std::int64_t BUSY_POLL_STEPS = 256;
 
     // --- Garbage collector (gc.cpp) -------------------------------------------
 

@@ -82,17 +82,19 @@ void Machine::drop_proxy(Word proxy) noexcept {
     }
 }
 
-bool Machine::poll_devices() {
+bool Machine::poll_devices(bool wait) {
     std::optional<std::uint64_t> next;
     for (const auto& dev : devices_) {
         if (!dev) continue;
         if (const auto w = dev->pending()) next = next ? std::min(*next, w->at_us) : w->at_us;
     }
     if (!next) return false;
-    if (*next > clock_->now_us()) clock_->wait_until(*next);
+    if (wait && *next > clock_->now_us()) clock_->wait_until(*next);
+    const std::uint64_t now = clock_->now_us();
     DeviceContext ctx{*this};
     for (const auto& dev : devices_) {
-        if (dev && dev->pending()) dev->poll(ctx);
+        if (!dev) continue;
+        if (const auto w = dev->pending(); w && w->at_us <= now) dev->poll(ctx);
     }
     return true;
 }
