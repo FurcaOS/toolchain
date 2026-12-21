@@ -333,13 +333,34 @@ Result<void> Machine::count_cpu_cycles(std::int64_t cost) noexcept {
 Result<void> Machine::perform_op(Word ip) noexcept {
     clear_fault();
     if (auto r = count_cpu_cycles(1); !r) return r;
-    const auto in = decode(get(ip));
+    const auto in = fetch(ip);
     if (!in) return std::unexpected(in.error());
     const auto next = execute(*in);
     if (!next) return std::unexpected(next.error());
     if (fault_ != E_OK) return std::unexpected(fault_);
     set_ip(*next);
     return {};
+}
+
+// Fills the cache entry of a ROM quad on its first execution; errors are
+// not kept.
+Result<Instr> Machine::fetch(Word ip) noexcept {
+    if (!config_.decoded_cache || !ip.is_rom() || ip.ofs() >= rom_.size()) {
+        return decode(get(ip));
+    }
+    const Raw q = ip.ofs();
+    if (q < decoded_.size() && decoded_[q].valid) return decoded_[q].in;
+    const auto in = decode(rom_[q]);
+    if (!in) return in;
+    if (decoded_.size() < rom_.size()) {
+        try {
+            decoded_.resize(rom_.size());
+        } catch (...) {
+            return in;  // run without the cache
+        }
+    }
+    decoded_[q] = DecodedInstr{.in = *in, .native = nullptr, .valid = true};
+    return in;
 }
 
 // `quad n`: makes a quad of n fields for n of 1 to 4, takes one apart for

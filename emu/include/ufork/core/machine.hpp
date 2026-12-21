@@ -19,6 +19,7 @@
 #include "ufork/core/clock.hpp"
 #include "ufork/core/config.hpp"
 #include "ufork/core/device.hpp"
+#include "ufork/core/instr.hpp"
 #include "ufork/error.hpp"
 #include "ufork/word.hpp"
 
@@ -112,8 +113,13 @@ public:
     // Loaders write ROM through these, never instructions. Writing past the
     // end grows ROM up to rom_max; E_NO_MEM if it would exceed it.
     [[nodiscard]] Error rom_write(Raw base, std::span<const Quad> quads);
-    // Returns a range of ROM to the state of never-written quads.
+    // Returns a range of ROM to the state of never-written quads. Both drop
+    // the decoded instructions of the range.
     void rom_clear(Raw base, Raw count);
+    // Whether the cache holds the decoded instruction of ROM quad `q`.
+    [[nodiscard]] bool decoded_at(Raw q) const noexcept {
+        return q < decoded_.size() && decoded_[q].valid;
+    }
 
     // --- Allocation ----------------------------------------------------------
 
@@ -304,10 +310,14 @@ private:
     }
     void init_reserved_ram();
     void drop_proxy(Word proxy) noexcept;  // tells the proxy's device
-    void mark_rom(Raw ofs) noexcept;       // the range that holds `ofs`
+    // The instruction at `ip`, from the cache for ROM when it is on.
+    [[nodiscard]] Result<Instr> fetch(Word ip) noexcept;
+    void drop_decoded(Raw base, Raw end) noexcept;
+    void mark_rom(Raw ofs) noexcept;  // the range that holds `ofs`
 
     Config config_;
     std::vector<Quad> rom_;
+    std::vector<DecodedInstr> decoded_;  // by ROM quad, as far as executed
     std::vector<Quad> ram_;
     mutable Error fault_ = E_OK;
     AuditFn audit_fn_;

@@ -18,6 +18,15 @@ struct Instr {
     Word next = UNDEF;  // the Z field: the instruction that follows
 };
 
+// An entry of the decoded-instruction cache (emulator design §7.5): the
+// instruction of one ROM quad, decoded on its first execution, with room for
+// the native code of a JIT compiler.
+struct DecodedInstr {
+    Instr in;
+    void* native = nullptr;
+    bool valid = false;
+};
+
 [[nodiscard]] constexpr bool is_op(Num n) noexcept {
     return (n >= 0x00 && n <= 0x03) || (n >= 0x05 && n <= 0x0B) || (n >= 0x0D && n <= 0x19);
 }

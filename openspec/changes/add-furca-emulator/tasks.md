@@ -342,9 +342,9 @@
 
 ## 61. Decoded-instruction cache
 
-- [ ] 61.1 Implement the per-ROM-quad cache with room for a native-code pointer, filled on first execution, and a `Config` switch
-- [ ] 61.2 Clear cache entries for freed ROM ranges
-- [ ] 61.3 Run the instruction tests with the cache on and off, and test that a reloaded library never runs stale entries
+- [x] 61.1 Implement the per-ROM-quad cache with room for a native-code pointer, filled on first execution, and a `Config` switch
+- [x] 61.2 Clear cache entries for freed ROM ranges
+- [x] 61.3 Run the instruction tests with the cache on and off, and test that a reloaded library never runs stale entries
 
 ## 62. Fuzzing
 

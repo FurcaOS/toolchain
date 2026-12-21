@@ -10,6 +10,10 @@ enum class Refill {
     never,   // leave them; an exhausted quota returns its signal to the host
 };
 
+// Tests only: the default of Config::decoded_cache, so that a test run can
+// turn the cache off for every machine it makes.
+inline bool decoded_cache_default = true;
+
 struct Config {
     std::uint64_t rom_max = std::uint64_t{1} << 20;   // quads
     std::uint64_t ram_init = std::uint64_t{1} << 16;  // quads
@@ -27,7 +31,7 @@ struct Config {
     bool deterministic = false;
     std::uint64_t seed = 0;
     // Keep decoded instructions per ROM quad (§7.5).
-    bool decoded_cache = true;
+    bool decoded_cache = decoded_cache_default;
     // Tests only: move RAM on every allocation, so that the sanitizers catch
     // references into RAM held across an allocation.
     bool move_ram_on_alloc = false;

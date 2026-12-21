@@ -123,6 +123,32 @@ TEST_CASE("a static image is never unloaded", "[loader][unload]") {
     CHECK(std::vector<Quad>{m.rom().begin(), m.rom().end()} == rom);
 }
 
+TEST_CASE("ROM loaded again never runs stale decoded instructions", "[loader][os][unload]") {
+    Config c;
+    c.decoded_cache = true;
+    std::ostringstream out;
+    Machine m{c};
+    m.install_device(0, std::make_unique<devices::DebugDevice>(out));
+    Loader l{m};
+    REQUIRE(l.load_program(elf::write_shared_object(test::hello_so()), "examples.hello"));
+    const Raw base = l.load_map()[0].base;
+    const Word entry = l.load_map()[0].entry;
+    CHECK(m.run_loop(0) == fix(E_OK));
+    CHECK(out.str() == "#hello\n");
+    REQUIRE(l.load_map().empty());
+    CHECK_FALSE(m.decoded_at(entry.ofs()));
+
+    // Other code at the same base: `end commit` only.
+    int aborts = 0;
+    m.set_audit_fn([&](const Audit&) { ++aborts; });
+    REQUIRE(l.load_program(elf::write_shared_object(test::program(13)), "other"));
+    REQUIRE(l.load_map()[0].base == base);
+    REQUIRE(l.load_map()[0].entry == entry);
+    CHECK(m.run_loop(0) == fix(E_OK));
+    CHECK(out.str() == "#hello\n");
+    CHECK(aborts == 0);
+}
+
 TEST_CASE("a library loaded again runs the same, with its tags", "[loader][os][unload]") {
     Os os{"unload-reload"};
     const auto user = elf::write_shared_object(test::protocol_user());
