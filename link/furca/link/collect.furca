@@ -1,0 +1,182 @@
+// Collecting the objects of a program (object format §6 steps 1 and 2):
+// from the root module through `.furca.imports`, each module `a.b.c` read
+// as `a/b/c.o` from the first search directory that has it. The result is
+// in layout order, the depth-first post-order of the imports.
+//
+// Reading needs `await`, so it happens first, in `Loader`, which reads
+// every object that the imports reach. `collect` then walks them as stage 0
+// does, and reports the same errors in the same order.
+import { concat, equal, join } from furca.link.text
+import { Result } from furca.link.result
+import { Map, empty, insert, lookup, contains } from furca.link.map
+import { Format, Import, Object, format_name, read_object, reverse_list } from furca.link.objects
+import { Files } from furca.link.io
+
+// What reading the object of a module gave.
+export enum Loaded {
+    case Found(path: String, object: Object)
+    case Bad(message: String)
+    case Missing
+}
+
+// The objects in layout order, the root last, and the position of each
+// module among them.
+export record Collected(objects: [Object], index: Map<Fixnum>)
+
+// The path of the object of `module` relative to a search directory.
+export fn relative_path(module: String) -> String {
+    var reversed = ""
+    for c in module { reversed = [if c == '.' { '/' } else { c }, ...reversed] }
+    var result = ".o"
+    for c in reversed { result = [c, ...result] }
+    result
+}
+
+fn in_directory(directory: String, relative: String) -> String {
+    var last = 0
+    for c in directory { last = c }
+    if last == '/' { concat(directory, relative) } else { concat(concat(directory, "/"), relative) }
+}
+
+// Reads the objects that the imports from `root` reach.
+export actor Loader(files: Files) {
+    on load(root: String, search: [String]) -> Map<Loaded> {
+        var loaded: Map<Loaded> = empty()
+        var stack: [String] = [root]  // the next module on top
+        while let [module, ...rest] = stack {
+            stack = rest
+            if !contains(loaded, module) {
+                var result = Loaded.Missing
+                let relative = relative_path(module)
+                var dirs = search
+                while let [directory, ...more] = dirs {
+                    dirs = more
+                    let file = in_directory(directory, relative)
+                    let bytes = await files.read(file)
+                    if bytes != undef {
+                        result = match read_object(file, bytes) {
+                            Result.Ok(o) => Loaded.Found(file, o),
+                            Result.Failed([message, ..._]) => Loaded.Bad(message),
+                            Result.Failed([]) => Loaded.Bad(concat(file, ": cannot be read")),
+                        }
+                        dirs = []
+                    }
+                }
+                loaded = insert(loaded, module, result)
+                if let Loaded.Found(_, o) = result {
+                    for i in reverse_list(o.imports) {
+                        if !i.is_src { stack = [i.name, ...stack] }
+                    }
+                }
+            }
+        }
+        loaded
+    }
+}
+
+// The walk of stage 0's collector. Lists are kept with the last first.
+record Walk(objects: [Object], count: Fixnum, index: Map<Fixnum>, errors: [String], path: [String], failed: Map<Bool>)
+
+fn module_of(o: Object) -> String = o.note.name
+
+fn same_format(a: Format, b: Format) -> Bool = equal(format_name(a), format_name(b))
+
+fn add_error(w: Walk, message: String) -> Walk =
+    Walk(w.objects, w.count, w.index, [message, ...w.errors], w.path, w.failed)
+
+// The object of `module`, or the walk with its error.
+fn load(w: Walk, module: String, importer: String?, loaded: Map<Loaded>, format: Format) -> (Object?, Walk) {
+    let by = match importer { undef => "", i => concat(concat(", imported by ", i), ",") }
+    let result: (Object?, Walk) = match lookup(loaded, module) {
+        undef => (undef, add_error(w, join(["no object for the module ", module, by, " in the search directories"], ""))),
+        Loaded.Missing => (undef, add_error(w, join(["no object for the module ", module, by, " in the search directories"], ""))),
+        Loaded.Bad(message) => (undef, add_error(w, message)),
+        Loaded.Found(path, o) => {
+            if !same_format(o.format, format) {
+                return (undef, add_error(w, join([path, ": compiled for ", format_name(o.format), ", but the target needs ",
+                                                  format_name(format)], "")))
+            }
+            if !equal(module_of(o), module) {
+                return (undef, add_error(w, join([path, ": holds the module ", module_of(o), ", not ", module], "")))
+            }
+            (o, w)
+        },
+    }
+    result
+}
+
+fn visit(walk: Walk, module: String, importer: String?, loaded: Map<Loaded>, format: Format) -> Walk {
+    var w = walk
+    if contains(w.index, module) || contains(w.failed, module) { return w }
+    // A cycle: the path from the module's first visit, then the module.
+    var on_path = false
+    for m in w.path {
+        if equal(m, module) { on_path = true }
+    }
+    if on_path {
+        var cycle: [String] = [module]
+        var found = false
+        for m in w.path {  // the most recent first
+            if !found {
+                cycle = [m, ...cycle]
+                if equal(m, module) { found = true }
+            }
+        }
+        return add_error(w, concat("import cycle: ", join(cycle, " -> ")))
+    }
+    let (object, after) = load(w, module, importer, loaded, format)
+    w = after
+    match object {
+        undef => {
+            return Walk(w.objects, w.count, w.index, w.errors, w.path, insert(w.failed, module, true))
+        },
+        o => {
+            w = Walk(w.objects, w.count, w.index, w.errors, [module, ...w.path], w.failed)
+            for i in o.imports {
+                if i.is_src {
+                    w = add_error(w, join(["no object for '", i.name, "', imported by ", module,
+                                           ": modules imported by src string are not linked"], ""))
+                } else {
+                    w = visit(w, i.name, module, loaded, format)
+                }
+            }
+            let path = match w.path { [_, ...rest] => rest, [] => [] }
+            Walk([o, ...w.objects], w.count + 1, insert(w.index, module, w.count), w.errors, path, w.failed)
+        },
+    }
+}
+
+fn is_zero(hash: [Fixnum]) -> Bool {
+    for b in hash {
+        if b != 0 { return false }
+    }
+    true
+}
+
+// Object format §6 step 2: each importer was compiled against the
+// interface that the imported object has.
+fn check_interfaces(objects: [Object], index: Map<Fixnum>) -> [String] {
+    var errors: [String] = []  // the last first
+    for importer in objects {
+        for imported in importer.imports {
+            if let i is Fixnum = lookup(index, imported.name) {
+                let o = objects[i]
+                if equal(o.note.language, "furca") && !is_zero(imported.hash) && !equal(imported.hash, o.interface_hash) {
+                    errors = [join([module_of(importer), " is out of date with respect to ", module_of(o), ": recompile it"], ""),
+                              ...errors]
+                }
+            }
+        }
+    }
+    errors
+}
+
+// The objects from `root` in layout order, or the errors of stage 0.
+export fn collect(root: String, loaded: Map<Loaded>, format: Format) -> Result<Collected> {
+    let w = visit(Walk([], 0, empty(), [], [], empty()), root, undef, loaded, format)
+    if w.errors != [] { return Result.Failed(reverse_list(w.errors)) }
+    let objects = reverse_list(w.objects)
+    let stale = check_interfaces(objects, w.index)
+    if stale != [] { return Result.Failed(reverse_list(stale)) }
+    Result.Ok(Collected(objects, w.index))
+}

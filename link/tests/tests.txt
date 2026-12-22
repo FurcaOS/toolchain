@@ -39,6 +39,9 @@ run lib.elf_test 3 4 103 -- --fs . --quota 268435456,1048576,4294967296
 library furca.link.request
 compile lib.request_test
 run lib.request_test 3
+library furca.link.collect
+compile lib.collect_test
+run lib.collect_test 3 4 103 -- --fs . --quota 268435456,1048576,4294967296
 library furca.link.linker
 library furca.link.main
 run furca.link.main 3 4 103 -- --fs .

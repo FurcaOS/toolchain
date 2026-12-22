@@ -1,0 +1,46 @@
+// Tests of furca.link.collect with the cases of the compiler's
+// LinkFixtureTests, which also writes what stage 0 collects for them
+// (collect_test.expected), and the Fibonacci program compiled by
+// run-tests.sh.
+import { io_key, blob_key, fs_key } from ufork.dev
+import { concat, join } from furca.link.text
+import { Result } from furca.link.result
+import { Format, Object } from furca.link.objects
+import { Loader, collect } from furca.link.collect
+import { Console, Files } from furca.link.io
+
+record Case(name: String, root: String, search: [String], format: Format)
+
+fn dir(name: String) -> String = concat("fixtures/collect/", name)
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let loader = create Loader(create Files(fs, blobs))
+    let cases = [
+        Case("order", "main", [dir("none"), dir("order")], Format.Word64),
+        Case("cycle", "a", [dir("cycle")], Format.Word64),
+        Case("stale", "examples.user", [dir("stale")], Format.Word64),
+        Case("format", "main", [dir("format")], Format.Word64),
+        Case("golden", "examples.hello", ["fixtures/golden"], Format.Word64),
+        Case("src", "examples.hello", ["fixtures/js"], Format.Word32),
+        Case("fib", "examples.program", ["."], Format.Word64),
+    ]
+    for c in cases {
+        let loaded = await loader.load(c.root, c.search)
+        match collect(c.root, loaded, c.format) {
+            Result.Ok(collected) => {
+                var names: [String] = []
+                for o in collected.objects { names = [o.note.name, ...names] }
+                var ordered: [String] = []
+                for n in names { ordered = [n, ...ordered] }
+                await console.print(join([c.name, ": ok ", join(ordered, " ")], ""))
+            },
+            Result.Failed(errors) => {
+                for e in errors { await console.print(join([c.name, ": ", e], "")) }
+            },
+        }
+    }
+}

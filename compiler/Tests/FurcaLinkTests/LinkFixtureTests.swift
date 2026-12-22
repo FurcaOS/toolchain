@@ -5,13 +5,96 @@ import Testing
 import UForkELF
 
 /// The objects that the Furca linker's own tests read (link/tests/fixtures),
-/// and what stage 0 reads from them (link/tests/lib/elf_test.expected): the
-/// Furca reader must print the same. With FURCA_WRITE_LINK_FIXTURES=1 the
-/// test writes the files; otherwise it checks that they are up to date.
+/// and what stage 0 makes of them: the dump of each object
+/// (link/tests/lib/elf_test.expected) and the collection of each case of
+/// link/tests/fixtures/collect (collect_test.expected). The Furca linker
+/// must print the same. With FURCA_WRITE_LINK_FIXTURES=1 the test writes
+/// the files; otherwise it checks that they are up to date.
 @Suite("link fixtures")
 struct LinkFixtureTests {
     static let fixtures = repositoryRoot + "/link/tests/fixtures"
     static let expected = repositoryRoot + "/link/tests/lib/elf_test.expected"
+    static let collectExpected = repositoryRoot + "/link/tests/lib/collect_test.expected"
+
+    /// A case of collection: objects below fixtures/collect/<name>, the
+    /// root, the search directories and the target's word format.
+    struct CollectCase {
+        var name: String
+        var objects: [TestObject] = []
+        var root: String
+        var search: [String]
+        var format: WordFormat = .word64
+    }
+
+    static let zero = [UInt8](repeating: 0, count: 32)
+
+    static func collectCases() -> [CollectCase] {
+        func dir(_ name: String) -> String { "fixtures/collect/" + name }
+        var cell = TestObject(module: "examples.cell")
+        cell.interfaceText = "export actor Cell(var value: Any)"
+        var old = cell
+        old.interfaceText = "export actor Cell(value: Any)"
+        return [
+            CollectCase(name: "order", objects: [
+                TestObject(module: "main", imports: [("lib1", zero), ("lib2", zero)]),
+                TestObject(module: "lib1", imports: [("lib2", zero)]),
+                TestObject(module: "lib2"),
+            ], root: "main", search: [dir("none"), dir("order")]),
+            CollectCase(name: "cycle", objects: [
+                TestObject(module: "a", imports: [("b", zero)]),
+                TestObject(module: "b", imports: [("a", zero)]),
+            ], root: "a", search: [dir("cycle")]),
+            CollectCase(name: "stale", objects: [
+                cell, TestObject(module: "examples.user", imports: [("examples.cell", old.interfaceHash)]),
+            ], root: "examples.user", search: [dir("stale")]),
+            CollectCase(name: "format", objects: [
+                TestObject(module: "main", imports: [("lib", zero), ("gone", zero)]),
+                TestObject(module: "lib", format: .word32),
+            ], root: "main", search: [dir("format")]),
+            CollectCase(name: "golden", root: "examples.hello", search: ["fixtures/golden"]),
+            CollectCase(name: "src", root: "examples.hello", search: ["fixtures/js"], format: .word32),
+        ]
+    }
+
+    /// Every fixture file, by its path below link/tests.
+    static func fixtureFiles() throws -> [(path: String, bytes: [UInt8])] {
+        var result = try objects().map { ("fixtures/" + $0.path, $0.bytes) }
+        for c in collectCases() {
+            for o in c.objects {
+                result.append(("fixtures/collect/\(c.name)/" + CollectedObjects.relativePath(of: o.module), o.bytes()))
+            }
+        }
+        return result
+    }
+
+    /// What stage 0 collects for each case, one line per module order or
+    /// error; and for the Fibonacci program, compiled from link/tests.
+    static func collectText() throws -> String {
+        var files: [String: [UInt8]] = [:]
+        for (path, bytes) in try fixtureFiles() { files[path] = bytes }
+        var lines: [String] = []
+        func report(_ name: String, _ body: () throws(LinkErrors) -> CollectedObjects) {
+            do {
+                let c = try body()
+                lines.append("\(name): ok " + c.objects.map(\.module).joined(separator: " "))
+            } catch {
+                lines += error.errors.map { "\(name): \($0.message)" }
+            }
+        }
+        for c in collectCases() {
+            report(c.name) { () throws(LinkErrors) in
+                try CollectedObjects.collect(root: c.root, search: c.search, format: c.format) { files[$0] }
+            }
+        }
+        let build = try scratchDirectory("fixtures-fib")
+        try compile("ufork/dev.furca", base: repositoryRoot + "/link", into: build)
+        try compile("examples/fib.furca", base: repositoryRoot + "/link/tests", into: build)
+        try compile("examples/program.furca", base: repositoryRoot + "/link/tests", into: build)
+        report("fib") { () throws(LinkErrors) in
+            try CollectedObjects.collect(root: "examples.program", search: [build], format: .word64, read: readFile)
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
 
     /// The objects, by path below link/tests/fixtures, in the order the
     /// Furca test reads them.
@@ -72,22 +155,26 @@ struct LinkFixtureTests {
 
     @Test("the fixtures and stage 0's reading of them are up to date")
     func upToDate() throws {
-        let objects = try Self.objects()
-        let text = try objects.map { try Self.dump($0.path, $0.bytes) }.joined()
+        let tests = repositoryRoot + "/link/tests/"
+        let files = try Self.fixtureFiles()
+        let dumps = try Self.objects().map { try Self.dump($0.path, $0.bytes) }.joined()
+        let texts = [(Self.expected, dumps), (Self.collectExpected, try Self.collectText())]
         let fm = FileManager.default
         if ProcessInfo.processInfo.environment["FURCA_WRITE_LINK_FIXTURES"] == "1" {
-            for (path, bytes) in objects {
-                let url = URL(fileURLWithPath: Self.fixtures + "/" + path)
+            for (path, bytes) in files {
+                let url = URL(fileURLWithPath: tests + path)
                 try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try Data(bytes).write(to: url)
             }
-            try text.write(toFile: Self.expected, atomically: true, encoding: .utf8)
+            for (path, text) in texts { try text.write(toFile: path, atomically: true, encoding: .utf8) }
         }
-        for (path, bytes) in objects {
-            let written = fm.contents(atPath: Self.fixtures + "/" + path).map(Array.init)
+        for (path, bytes) in files {
+            let written = fm.contents(atPath: tests + path).map(Array.init)
             #expect(written == bytes, "\(path) is out of date: run with FURCA_WRITE_LINK_FIXTURES=1")
         }
-        #expect(fm.contents(atPath: Self.expected).flatMap { String(data: $0, encoding: .utf8) } == text,
-                "elf_test.expected is out of date: run with FURCA_WRITE_LINK_FIXTURES=1")
+        for (path, text) in texts {
+            #expect(fm.contents(atPath: path).flatMap { String(data: $0, encoding: .utf8) } == text,
+                    "\(path) is out of date: run with FURCA_WRITE_LINK_FIXTURES=1")
+        }
     }
 }

@@ -88,8 +88,8 @@
 
 ## 16. Linker: collecting and interfaces
 
-- [ ] 16.1 Write `furca.link.collect`: objects from the root through `.furca.imports` and the `search` directories, with word format, cycle and interface checks
-- [ ] 16.2 Test collection of the Fibonacci program, a cycle, an out-of-date importer and an object for another target
+- [x] 16.1 Write `furca.link.collect`: objects from the root through `.furca.imports` and the `search` directories, with word format, cycle and interface checks
+- [x] 16.2 Test collection of the Fibonacci program, a cycle, an out-of-date importer and an object for another target (the cases of `fixtures/collect`, with stage 0's results from LinkFixtureTests)
 
 ## 17. Linker: symbols and tags
 
