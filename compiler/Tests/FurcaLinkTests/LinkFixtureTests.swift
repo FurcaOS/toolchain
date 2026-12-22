@@ -16,6 +16,7 @@ struct LinkFixtureTests {
     static let expected = repositoryRoot + "/link/tests/lib/elf_test.expected"
     static let collectExpected = repositoryRoot + "/link/tests/lib/collect_test.expected"
     static let symbolsExpected = repositoryRoot + "/link/tests/lib/symbols_test.expected"
+    static let gcExpected = repositoryRoot + "/link/tests/lib/gc_test.expected"
 
     /// A case of collection: objects below fixtures/collect/<name>, the
     /// root, the search directories and the target's word format.
@@ -105,6 +106,105 @@ struct LinkFixtureTests {
         ]
     }
 
+    /// The modules of the garbage collection case "dropped": `t.lib` has an
+    /// unused function and an actor whose handlers nobody calls; `t.main`
+    /// calls `used` and creates the actor; `ufork.dev` only gives constants.
+    static let gcSources = [
+        ("t/lib.furca", """
+            export fn used(x: Fixnum) -> Fixnum = x + 1
+            export fn unused(x: Fixnum) -> Fixnum = x - 1
+
+            export actor Cell(var value: Fixnum) {
+                on read() -> Fixnum { value }
+                on write(v: Fixnum) -> Fixnum {
+                    value = v
+                    v
+                }
+            }
+
+            """),
+        ("t/main.furca", """
+            import { debug_key } from ufork.dev
+            import { used, Cell } from t.lib
+
+            boot(caps) {
+                let debug is Actor = caps[debug_key]
+                let cell = create Cell(used(41))
+                send cell to debug
+            }
+
+            """),
+    ]
+
+    /// The objects of the case "dropped", by path below fixtures/gc/dropped.
+    static func gcObjects() throws -> [(path: String, bytes: [UInt8])] {
+        let dir = try scratchDirectory("fixtures-gc")
+        let src = dir + "/src", build = dir + "/build"
+        try FileManager.default.createDirectory(atPath: src + "/t", withIntermediateDirectories: true)
+        for (file, text) in gcSources { try text.write(toFile: src + "/" + file, atomically: true, encoding: .utf8) }
+        try compile("ufork/dev.furca", base: repositoryRoot + "/link", into: build)
+        var result: [(String, [UInt8])] = []
+        for module in ["ufork.dev", "t.lib", "t.main"] {
+            if module != "ufork.dev" { try compile(module.replacingOccurrences(of: ".", with: "/") + ".furca",
+                                                   base: src, into: build) }
+            let relative = CollectedObjects.relativePath(of: module)
+            result.append((relative, readFile(build + "/" + relative)!))
+        }
+        return result
+    }
+
+    /// The other cases of garbage collection: a root without `boot`, and a
+    /// section that refers to its own, discarded, copy of a group.
+    static func gcCases() -> [CollectCase] {
+        func dir(_ name: String) -> String { "fixtures/gc/" + name }
+        func user(_ module: String, own: Bool) -> TestObject {
+            var o = TestObject(module: module, imports: module == "main" ? [("lib", zero)] : [])
+            o.sections = [
+                TestObject.Section(name: ".text.f", words: [instrT, fixnum(2), 0, 0] + endCommit, executable: true,
+                                   relocations: [(2, own ? ".rodata.#hello" : "#hello", .value64, 0),
+                                                 (3, ".text.f", .value64, 32)]),
+                TestObject.Section(name: ".rodata.#hello", words: [undefWord, undefWord, undefWord, undefWord],
+                                   group: "#hello"),
+            ]
+            o.symbols = [TestObject.Symbol(name: "\(module)::boot", section: ".text.f")]
+            return o
+        }
+        return [
+            CollectCase(name: "noboot", objects: [TestObject(module: "m")], root: "m", search: [dir("noboot")]),
+            CollectCase(name: "discard", objects: [user("lib", own: false), user("main", own: true)],
+                        root: "main", search: [dir("discard")]),
+        ]
+    }
+
+    /// What stage 0 keeps for each case of garbage collection: the root, then
+    /// each kept section in layout order with the section that reached it;
+    /// or the errors.
+    static func gcText() throws -> String {
+        var files: [String: [UInt8]] = [:]
+        for (path, bytes) in try fixtureFiles() { files[path] = bytes }
+        var lines: [String] = []
+        let cases = [CollectCase(name: "dropped", root: "t.main", search: ["fixtures/gc/dropped"])] + gcCases()
+        for c in cases {
+            do {
+                let collected = try CollectedObjects.collect(root: c.root, search: c.search, format: c.format) { files[$0] }
+                var t = try SymbolTable(collected)
+                try t.placeTags()
+                let kept = try KeptSections.collect(t, rootModule: c.root)
+                func name(_ ref: SectionRef) -> String {
+                    let o = t.collection.objects[ref.object]
+                    return o.module + o.file.sections[ref.section].name
+                }
+                lines.append("\(c.name): root \(name(kept.root))+\(kept.rootOffset)")
+                for ref in kept.sections {
+                    lines.append("\(c.name): keep \(name(ref))" + (kept.referrer[ref].map { " from " + name($0) } ?? ""))
+                }
+            } catch {
+                lines += error.errors.map { "\(c.name): \($0.message)" }
+            }
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
     /// What stage 0 resolves for each symbol case: the errors, or the tag
     /// blocks after placement, the discarded sections, the kept groups and
     /// the definitions, each sorted.
@@ -159,6 +259,12 @@ struct LinkFixtureTests {
         for c in symbolCases() {
             for o in c.objects {
                 result.append(("fixtures/symbols/\(c.name)/" + CollectedObjects.relativePath(of: o.module), o.bytes()))
+            }
+        }
+        for (path, bytes) in try gcObjects() { result.append(("fixtures/gc/dropped/" + path, bytes)) }
+        for c in gcCases() {
+            for o in c.objects {
+                result.append(("fixtures/gc/\(c.name)/" + CollectedObjects.relativePath(of: o.module), o.bytes()))
             }
         }
         return result
@@ -256,7 +362,7 @@ struct LinkFixtureTests {
         let files = try Self.fixtureFiles()
         let dumps = try Self.objects().map { try Self.dump($0.path, $0.bytes) }.joined()
         let texts = [(Self.expected, dumps), (Self.collectExpected, try Self.collectText()),
-                     (Self.symbolsExpected, try Self.symbolsText())]
+                     (Self.symbolsExpected, try Self.symbolsText()), (Self.gcExpected, try Self.gcText())]
         let fm = FileManager.default
         if ProcessInfo.processInfo.environment["FURCA_WRITE_LINK_FIXTURES"] == "1" {
             for (path, bytes) in files {

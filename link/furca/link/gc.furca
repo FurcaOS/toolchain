@@ -1,0 +1,98 @@
+// Garbage collection of sections (object format §6 step 5), as stage 0's
+// KeptSections does it: the root's section, and repeatedly every section
+// that a relocation of a kept section refers to.
+
+import { concat, decimal, join } from furca.link.text
+import { Result } from furca.link.result
+import { Map, empty, insert, lookup as find, contains } from furca.link.map
+import { array_size, get } from furca.link.array
+import { Relocation } from furca.link.elf
+import { Object, reverse_list } from furca.link.objects
+import { SymbolTable, SectionRef, Resolved, ref_key, lookup, resolve } from furca.link.symbols
+
+// The kept sections in layout order (by object, then section), the kept
+// section that first referred to each one (by `ref_key`; none for the
+// root's own section) and the root, `boot`, with its offset.
+export record Kept(sections: [SectionRef], referrer: Map<SectionRef>, root: SectionRef, root_offset: Fixnum)
+
+fn same(a: SectionRef, b: SectionRef) -> Bool = a.object == b.object && a.section == b.section
+
+// Whether `r` is kept.
+export fn is_kept(k: Kept, r: SectionRef) -> Bool = contains(k.referrer, ref_key(r)) || same(r, k.root)
+
+// The relocations that apply to section `section` of `o`.
+export fn relocations_of(o: Object, section: Fixnum) -> [Relocation] {
+    for r in o.relocations {
+        if r.section == section { return r.list }
+    }
+    []
+}
+
+fn section_name(o: Object, section: Fixnum) -> String = o.elf.sections[section].name
+
+// Keeps the section that defines `<root_module>::boot` and what it reaches.
+// The work list is a stack, as in stage 0, so that the errors come in the
+// same order.
+export fn keep(t: SymbolTable, root_module: String) -> Result<Kept> {
+    let root_and_offset = match lookup(t, concat(root_module, "::boot")) {
+        undef => { return no_boot(root_module) },
+        Resolved.Quad(ref, offset) => (ref, offset),
+        _ => { return no_boot(root_module) },
+    }
+    let (root, root_offset) = root_and_offset
+    var referrer: Map<SectionRef> = empty()
+    let none: Map<Bool> = empty()
+    var kept = insert(none, ref_key(root), true)
+    var work = [root]
+    var errors: [String] = []
+    while let [section, ...rest] = work {
+        work = rest
+        let o = match get(t.objects, section.object) { undef => { return Result.Failed(["no object"]) }, x => x }
+        for r in relocations_of(o, section.section) {
+            match resolve(t, section.object, r.symbol) {
+                undef => {
+                    errors = [join([o.path, ": a relocation of ", section_name(o, section.section),
+                                    " refers to the symbol ", decimal(r.symbol), ", which does not resolve"], ""),
+                              ...errors]
+                },
+                Resolved.Quad(ref, _) => {
+                    let k = ref_key(ref)
+                    if contains(t.discarded, k) {
+                        errors = [join([o.path, ": ", section_name(o, section.section),
+                                        " refers to a discarded copy of a group"], ""), ...errors]
+                    } else if !contains(kept, k) {
+                        kept = insert(kept, k, true)
+                        referrer = insert(referrer, k, section)
+                        work = [ref, ...work]
+                    }
+                },
+                _ => {},
+            }
+        }
+    }
+    if errors != [] { return Result.Failed(reverse_list(errors)) }
+    Result.Ok(Kept(in_order(t, kept), referrer, root, root_offset))
+}
+
+fn no_boot(root_module: String) -> Result<Kept> =
+    Result.Failed([join(["the root module ", root_module, " has no boot"], "")])
+
+// The kept sections by object, then section: a walk over every section
+// instead of a sort.
+fn in_order(t: SymbolTable, kept: Map<Bool>) -> [SectionRef] {
+    var result: [SectionRef] = []
+    var o = 0
+    let count = array_size(t.objects)
+    while o < count {
+        if let object is Object = get(t.objects, o) {
+            var i = 0
+            for _ in object.elf.sections {
+                let r = SectionRef(o, i)
+                if contains(kept, ref_key(r)) { result = [r, ...result] }
+                i += 1
+            }
+        }
+        o += 1
+    }
+    reverse_list(result)
+}

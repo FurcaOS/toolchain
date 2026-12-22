@@ -1,0 +1,82 @@
+// Tests of furca.link.gc with stage 0's cases of garbage collection, which
+// the compiler's LinkFixtureTests writes into fixtures/gc together with what
+// stage 0 keeps: an unused function and a constants-only module dropped,
+// the unused handlers of a created actor kept, a root without boot and a
+// reference to a discarded copy of a group.
+import { io_key, blob_key, fs_key } from ufork.dev
+import { concat, decimal, join } from furca.link.text
+import { Result } from furca.link.result
+import { lookup as find } from furca.link.map
+import { Format, Object } from furca.link.objects
+import { Loader, collect } from furca.link.collect
+import { SectionRef, build_table } from furca.link.symbols
+import { place_tags } from furca.link.tags
+import { Kept, keep } from furca.link.gc
+import { Console, Files } from furca.link.io
+
+record Case(name: String, root: String, search: [String])
+
+fn name_of(objects: [Object], r: SectionRef) -> String {
+    let o = objects[r.object]
+    concat(o.note.name, o.elf.sections[r.section].name)
+}
+
+fn dump(name: String, k: Kept, objects: [Object]) -> [String] {
+    let p = concat(name, ": ")
+    var lines = [join([p, "root ", name_of(objects, k.root), "+", decimal(k.root_offset)], "")]
+    for r in k.sections {
+        let source = match find(k.referrer, join([decimal(r.object), ":", decimal(r.section)], "")) {
+            undef => "",
+            by => concat(" from ", name_of(objects, by)),
+        }
+        lines = [join([p, "keep ", name_of(objects, r), source], ""), ...lines]
+    }
+    var result: [String] = []
+    for l in lines { result = [l, ...result] }
+    result
+}
+
+fn with_prefix(name: String, lines: [String]) -> [String] {
+    var r: [String] = []
+    for l in lines { r = [join([name, ": ", l], ""), ...r] }
+    var ordered: [String] = []
+    for l in r { ordered = [l, ...ordered] }
+    ordered
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let loader = create Loader(create Files(fs, blobs))
+    let cases = [
+        Case("dropped", "t.main", ["fixtures/gc/dropped"]),
+        Case("noboot", "m", ["fixtures/gc/noboot"]),
+        Case("discard", "main", ["fixtures/gc/discard"]),
+    ]
+    for c in cases {
+        let loaded = await loader.load(c.root, c.search)
+        var lines: [String] = []
+        match collect(c.root, loaded, Format.Word64) {
+            Result.Failed(errors) => { lines = with_prefix(c.name, errors) },
+            Result.Ok(collected) => {
+                match build_table(collected) {
+                    Result.Failed(errors) => { lines = with_prefix(c.name, errors) },
+                    Result.Ok(t) => {
+                        match place_tags(t) {
+                            Result.Failed(errors) => { lines = with_prefix(c.name, errors) },
+                            Result.Ok(placed) => {
+                                match keep(placed, c.root) {
+                                    Result.Failed(errors) => { lines = with_prefix(c.name, errors) },
+                                    Result.Ok(k) => { lines = dump(c.name, k, collected.objects) },
+                                }
+                            },
+                        }
+                    },
+                }
+            },
+        }
+        for l in lines { await console.print(l) }
+    }
+}

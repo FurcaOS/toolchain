@@ -1,0 +1,12 @@
+dropped: root t.main.text.boot+0
+dropped: keep t.lib.text.Cell from t.main.text.boot
+dropped: keep t.lib.rodata.Cell from t.lib.text.Cell
+dropped: keep t.lib.text.used from t.main.text.boot
+dropped: keep t.lib.rodata.#no_handler from t.lib.rodata.Cell
+dropped: keep t.lib.rodata.#type_check from t.lib.rodata.Cell
+dropped: keep t.lib.rodata.#:symbol_t from t.main.rodata.#pattern
+dropped: keep t.main.text.boot
+dropped: keep t.main.rodata.boot from t.main.text.boot
+dropped: keep t.main.rodata.#pattern from t.main.rodata.boot
+noboot: the root module m has no boot
+discard: fixtures/gc/discard/main.o: .text.f refers to a discarded copy of a group

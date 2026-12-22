@@ -99,8 +99,8 @@
 
 ## 18. Linker: garbage collection
 
-- [ ] 18.1 Write `furca.link.gc`: the worklist from the root, with the referring section kept for the map
-- [ ] 18.2 Test an unused function, a constants-only module and a kept unused handler
+- [x] 18.1 Write `furca.link.gc`: the worklist from the root, with the referring section kept for the map
+- [x] 18.2 Test an unused function, a constants-only module and a kept unused handler (`lib/gc_test` against stage 0's output, with a root without `boot` and a reference to a discarded copy; fixtures in `tests/fixtures/gc`)
 
 ## 19. Linker: layout and relocation
 
