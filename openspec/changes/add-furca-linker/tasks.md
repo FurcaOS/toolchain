@@ -82,9 +82,9 @@
 
 ## 15. Linker: reading objects and the request
 
-- [ ] 15.1 Write `furca.link.elf`: the ELF header, section headers, string tables, symbols, `Rela` relocations, groups and notes, for ELFCLASS32/64 and both byte orders
-- [ ] 15.2 Write `furca.link.objects` (the object model with module note, imports and interface) and `furca.link.request` (the request format of stage 0)
-- [ ] 15.3 Test reading the hello object, its symbols and relocations, against what stage 0 reads, and the request errors
+- [x] 15.1 Write `furca.link.elf`: the ELF header, section headers, string tables, symbols, `Rela` relocations, groups and notes, for ELFCLASS32/64 and both byte orders
+- [x] 15.2 Write `furca.link.objects` (the object model with module note, imports and interface) and `furca.link.request` (the request format of stage 0)
+- [x] 15.3 Test reading the hello object, its symbols and relocations, against what stage 0 reads, and the request errors (the compiler's LinkFixtureTests writes the objects of `link/tests/fixtures` for 64-, 32- and 16-bit words and stage 0's dump of them, which `lib/elf_test` must print)
 
 ## 16. Linker: collecting and interfaces
 

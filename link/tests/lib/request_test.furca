@@ -1,0 +1,57 @@
+// Tests of furca.link.request with the cases of stage 0's RequestTests:
+// each request prints its parse, or its errors, one per line.
+import { io_key } from ufork.dev
+import { concat, decimal, join } from furca.link.text
+import { Result } from furca.link.result
+import { Request, Kind, Target, Profile, parse_request } from furca.link.request
+import { Console } from furca.link.io
+
+fn describe(r: Request) -> String {
+    var keys: [String] = []
+    for k in r.devices { keys = [decimal(k), ...keys] }
+    var ordered: [String] = []
+    for k in keys { ordered = [k, ...ordered] }
+    join([
+        "output", r.output,
+        "kind", match r.kind { Kind.Image => "image", Kind.Program => "program", Kind.Library => "library" },
+        "target", match r.target { Target.Js => "js", Target.Rust => "rust", Target.Fpga => "fpga", Target.Os => "os" },
+        "profile", match r.profile { Profile.Debug => "debug", Profile.Release => "release" },
+        "root", match r.root { undef => "-", x => x },
+        "modules", join(r.modules, ","),
+        "search", join(r.search, ","),
+        "libraries", join(r.libraries, ","),
+        "devices", join(ordered, ","),
+        "rom", match r.rom { undef => "-", x => decimal(x) },
+        "map", match r.map { undef => "-", x => x },
+    ], " ")
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let console = create Console(io)
+    let cases: [(String, String)] = [
+        ("minimal", "output hello.elf\nkind image\ntarget os\nroot examples.hello\nsearch build\n\n"),
+        ("full", "# The linker itself.\noutput link.elf   # the image\nkind image\ntarget os\nprofile release\nroot furca.link.main\nsearch build\nsearch lib\ndevices 0 3 4 103\nrom 1048576\nmap link.map"),
+        ("library", "output cell.so\nkind library\ntarget os\nmodule examples.cell\nmodule examples.util\n"),
+        ("no-module", "output a\nkind library\ntarget os\n"),
+        ("library-root", "output a\nkind library\ntarget os\nmodule m\nroot r\n"),
+        ("unknown", "output a\nkind image\nentry boot\ntarget os\nroot m\n"),
+        ("missing", "output a\nkind image\n"),
+        ("empty", ""),
+        ("bad-kind", "output a\nkind exe\ntarget os\nroot m\n"),
+        ("two-outputs", "output a b\nkind image\ntarget os\nroot m\n"),
+        ("bad-values", "output a\nkind image\ntarget os\nroot m\ndevices 0 x\nrom 8\n"),
+        ("repeated", "output a\noutput b\nkind image\ntarget os\nroot m\n"),
+        ("end", "output a\nkind image\ntarget os\nroot m\nend\nentry boot\n"),
+        ("end-early", "output a\nkind image\nend # done\ntarget os\n"),
+        ("end-value", "output a\nkind image\ntarget os\nroot m\nend now\n"),
+    ]
+    for (label, text) in cases {
+        match parse_request(text) {
+            Result.Ok(r) => { await console.print(concat(concat(label, ": ok "), describe(r))) },
+            Result.Failed(errors) => {
+                for e in errors { await console.print(concat(concat(label, ": "), e)) }
+            },
+        }
+    }
+}

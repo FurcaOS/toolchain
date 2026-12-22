@@ -135,6 +135,7 @@ The alternative was a static device at a free key from 6 to 10. Rejected: progra
 ### Tests
 
 - **Library modules.** Test programs in `link/tests/` print results through the debug device. `link/run-tests.sh` compiles them, links them with stage 0, runs them in `furca-emu`, and compares their output with `.expected` files. Furca's own `test` declarations need a harness and a judge device (emulator P4, still open), so they wait.
+- **Agreement with stage 0.** The compiler's `LinkFixtureTests` writes objects into `link/tests/fixtures`, the golden objects of base §10.2 and `hello` compiled for 32-bit and 16-bit words, with what stage 0 reads from them as `lib/elf_test.expected`; run with `FURCA_WRITE_LINK_FIXTURES=1` to rewrite them. Without it, the test fails when they are out of date. The Furca reader prints the same dump.
 - **End to end.**
   - Golden images: base §10.4 for `os`.
   - Golden program: addendum §12.

@@ -1,0 +1,20 @@
+minimal: ok output hello.elf kind image target os profile debug root examples.hello modules  search build libraries  devices  rom - map -
+full: ok output link.elf kind image target os profile release root furca.link.main modules  search build,lib libraries  devices 0,3,4,103 rom 1048576 map link.map
+library: ok output cell.so kind library target os profile debug root - modules examples.cell,examples.util search  libraries  devices  rom - map -
+no-module: request:3: a library needs at least one 'module'
+library-root: request:5: a library has no 'root'
+unknown: request:3: unknown directive 'entry'
+missing: request:2: missing directive 'target'
+missing: request:2: missing directive 'root'
+empty: request:1: missing directive 'output'
+empty: request:1: missing directive 'kind'
+empty: request:1: missing directive 'target'
+bad-kind: request:2: 'exe' is not a kind: image, program, library
+two-outputs: request:1: 'output' takes one value, not 2
+bad-values: request:5: 'x' is not a device key
+bad-values: request:6: '8' is not a ROM capacity in quads above 16
+repeated: request:2: 'output' was already given on line 1
+end: ok output a kind image target os profile debug root m modules  search  libraries  devices  rom - map -
+end-early: request:3: missing directive 'target'
+end-early: request:3: missing directive 'root'
+end-value: request:5: 'end' takes no value

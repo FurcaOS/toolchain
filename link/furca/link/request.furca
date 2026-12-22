@@ -1,0 +1,269 @@
+// The link request (furca-linker spec, "Link request"): UTF-8 text with
+// one directive per line, `#` starting a comment, ending with the line
+// `end` or the end of the text. The messages are those of stage 0.
+import { concat, decimal, equal, join, words } from furca.link.text
+import { Result } from furca.link.result
+
+export enum Kind {
+    case Image
+    case Program
+    case Library
+}
+
+export enum Target {
+    case Js
+    case Rust
+    case Fpga
+    case Os
+}
+
+export enum Profile {
+    case Debug
+    case Release
+}
+
+// `rom` is `undef` for a ROM of any size.
+export record Request(output: String, kind: Kind, target: Target, profile: Profile, root: String?, modules: [String],
+                      search: [String], libraries: [String], devices: [Fixnum], rom: Fixnum?, map: String?)
+
+fn cat(parts: [String]) -> String = join(parts, "")
+
+// The lines of `text`, empty ones included, as `split` on "\n" with
+// empty subsequences kept.
+fn all_lines(text: String) -> [String] {
+    var result: [String] = []
+    var line = ""
+    for c in text {
+        if c == 10 {
+            result = [reverse_string(line), ...result]
+            line = ""
+        } else {
+            line = [c, ...line]
+        }
+    }
+    result = [reverse_string(line), ...result]
+    var ordered: [String] = []
+    for l in result { ordered = [l, ...ordered] }
+    ordered
+}
+
+fn reverse_string(s: String) -> String {
+    var r = ""
+    for c in s { r = [c, ...r] }
+    r
+}
+
+fn before_hash(line: String) -> String {
+    var r = ""
+    for c in line {
+        if c == '#' { break }
+        r = [c, ...r]
+    }
+    reverse_string(r)
+}
+
+// A decimal integer with an optional sign, as Swift's integer parsing
+// reads it, or `undef`.
+fn integer(s: String) -> Fixnum? {
+    var negative = false
+    var digits = s
+    match s {
+        ['-', ...rest] => {
+            negative = true
+            digits = rest
+        },
+        ['+', ...rest] => { digits = rest },
+        _ => {},
+    }
+    if digits == [] { return undef }
+    var n = 0
+    for c in digits {
+        if c < '0' || c > '9' { return undef }
+        n = n * 10 + (c - '0')
+        if n > 16#1_0000_0000_0000 { return undef }  // far beyond 32 bits
+    }
+    if negative { -n } else { n }
+}
+
+fn count_of<T>(xs: [T]) -> Fixnum {
+    var n = 0
+    for _ in xs { n += 1 }
+    n
+}
+
+fn line_of(seen: [(String, Fixnum)], name: String) -> Fixnum? {
+    for (n, line) in seen {
+        if equal(n, name) { return line }
+    }
+    undef
+}
+
+fn quoted(s: String) -> String = cat(["'", s, "'"])
+
+// Parses a request; every error names its line as `request:N:`.
+export fn parse_request(text: String) -> Result<Request> {
+    var errors: [String] = []  // the last first
+    var seen: [(String, Fixnum)] = []
+    var output: String? = undef
+    var kind: Kind? = undef
+    var target: Target? = undef
+    var profile: Profile? = undef
+    var root: String? = undef
+    var modules: [String] = []
+    var search: [String] = []
+    var libraries: [String] = []
+    var devices: [Fixnum]? = undef
+    var rom: Fixnum? = undef
+    var map: String? = undef
+
+    let lines = all_lines(text)
+    var end_line = 0
+    var number = 0
+    for raw in lines {
+        number += 1
+        let ws = words(before_hash(raw))
+        if ws == [] { continue }
+        let directive = ws[0]
+        let values = match ws { [_, ...rest] => rest, [] => [] }
+        let prefix = cat(["request:", decimal(number), ": "])
+        let repeatable = equal(directive, "module") || equal(directive, "search") || equal(directive, "library")
+        if !repeatable {
+            if let first is Fixnum = line_of(seen, directive) {
+                errors = [cat([prefix, quoted(directive), " was already given on line ", decimal(first)]), ...errors]
+                continue
+            }
+            seen = [(directive, number), ...seen]
+        }
+        let n = count_of(values)
+        let one = if n == 1 { values[0] } else { undef }
+        let wrong_count = cat([prefix, quoted(directive), " takes one value, not ", decimal(n)])
+        if equal(directive, "end") {
+            if n != 0 { errors = [cat([prefix, "'end' takes no value"]), ...errors] }
+            end_line = number
+            break
+        } else if equal(directive, "output") || equal(directive, "root") || equal(directive, "module")
+                  || equal(directive, "search") || equal(directive, "library") || equal(directive, "map") {
+            match one {
+                undef => { errors = [wrong_count, ...errors] },
+                v => {
+                    if equal(directive, "output") {
+                        output = v
+                    } else if equal(directive, "root") {
+                        root = v
+                    } else if equal(directive, "module") {
+                        modules = [v, ...modules]
+                    } else if equal(directive, "search") {
+                        search = [v, ...search]
+                    } else if equal(directive, "library") {
+                        libraries = [v, ...libraries]
+                    } else {
+                        map = v
+                    }
+                },
+            }
+        } else if equal(directive, "kind") || equal(directive, "target") || equal(directive, "profile") {
+            if let v is String = one {
+                var ok = true
+                if equal(directive, "kind") {
+                    if equal(v, "image") { kind = Kind.Image }
+                    else if equal(v, "program") { kind = Kind.Program }
+                    else if equal(v, "library") { kind = Kind.Library }
+                    else { ok = false }
+                } else if equal(directive, "target") {
+                    if equal(v, "js") { target = Target.Js }
+                    else if equal(v, "rust") { target = Target.Rust }
+                    else if equal(v, "fpga") { target = Target.Fpga }
+                    else if equal(v, "os") { target = Target.Os }
+                    else { ok = false }
+                } else {
+                    if equal(v, "debug") { profile = Profile.Debug }
+                    else if equal(v, "release") { profile = Profile.Release }
+                    else { ok = false }
+                }
+                if !ok {
+                    let allowed = if equal(directive, "kind") { "image, program, library" }
+                                  else if equal(directive, "target") { "js, rust, fpga, os" }
+                                  else { "debug, release" }
+                    errors = [cat([prefix, quoted(v), " is not a ", directive, ": ", allowed]), ...errors]
+                }
+            } else {
+                errors = [wrong_count, ...errors]
+            }
+        } else if equal(directive, "devices") {
+            var keys: [Fixnum] = []
+            for v in values {
+                var ok = false
+                if let k is Fixnum = integer(v) {
+                    if k >= -16#8000_0000 && k <= 16#7FFF_FFFF {
+                        keys = [k, ...keys]
+                        ok = true
+                    }
+                }
+                if !ok { errors = [cat([prefix, quoted(v), " is not a device key"]), ...errors] }
+            }
+            var ordered: [Fixnum] = []
+            for k in keys { ordered = [k, ...ordered] }
+            devices = ordered
+        } else if equal(directive, "rom") {
+            if let v is String = one {
+                if let q is Fixnum = integer(v) {
+                    if q > 16 && q <= 16#FFFF_FFFF && v[0] != '-' {
+                        rom = q
+                    } else {
+                        errors = [cat([prefix, quoted(v), " is not a ROM capacity in quads above 16"]), ...errors]
+                    }
+                } else {
+                    errors = [cat([prefix, quoted(v), " is not a ROM capacity in quads above 16"]), ...errors]
+                }
+            } else {
+                errors = [wrong_count, ...errors]
+            }
+        } else {
+            errors = [cat([prefix, "unknown directive ", quoted(directive)]), ...errors]
+        }
+    }
+
+    // Missing directives are reported at the last line of the request.
+    let line_count = count_of(lines)
+    let last = if end_line > 0 { end_line }
+               else if text != [] && last_char(text) == 10 { if line_count - 1 > 1 { line_count - 1 } else { 1 } }
+               else if line_count > 1 { line_count } else { 1 }
+    let at_end = cat(["request:", decimal(last), ": "])
+    if output == undef && line_of(seen, "output") == undef { errors = [cat([at_end, "missing directive 'output'"]), ...errors] }
+    if kind == undef && line_of(seen, "kind") == undef { errors = [cat([at_end, "missing directive 'kind'"]), ...errors] }
+    if target == undef && line_of(seen, "target") == undef { errors = [cat([at_end, "missing directive 'target'"]), ...errors] }
+    let is_library = match kind { Kind.Library => true, _ => false }
+    if kind != undef && !is_library && root == undef && line_of(seen, "root") == undef {
+        errors = [cat([at_end, "missing directive 'root'"]), ...errors]
+    }
+    if is_library && modules == [] { errors = [cat([at_end, "a library needs at least one 'module'"]), ...errors] }
+    if is_library {
+        if let line is Fixnum = line_of(seen, "root") {
+            errors = [cat(["request:", decimal(line), ": a library has no 'root'"]), ...errors]
+        }
+    }
+    if errors != [] {
+        var ordered: [String] = []
+        for e in errors { ordered = [e, ...ordered] }
+        return Result.Failed(ordered)
+    }
+    let o = match output { undef => { return Result.Failed([]) }, x => x }
+    let k = match kind { undef => { return Result.Failed([]) }, x => x }
+    let t = match target { undef => { return Result.Failed([]) }, x => x }
+    let p = match profile { undef => Profile.Debug, x => x }
+    let d = match devices { undef => [], x => x }
+    Result.Ok(Request(o, k, t, p, root, reverse_strings(modules), reverse_strings(search), reverse_strings(libraries),
+                      d, rom, map))
+}
+
+fn reverse_strings(xs: [String]) -> [String] {
+    var r: [String] = []
+    for x in xs { r = [x, ...r] }
+    r
+}
+
+fn last_char(s: String) -> Fixnum {
+    var c = 0
+    for x in s { c = x }
+    c
+}

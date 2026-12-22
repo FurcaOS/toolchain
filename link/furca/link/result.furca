@@ -1,0 +1,7 @@
+// What a step of the linker gives: a value, or the errors that stop it.
+export enum Result<T> {
+    case Ok(value: T)
+    case Failed(errors: [String])
+}
+
+export fn fail<T>(message: String) -> Result<T> = Result.Failed([message])

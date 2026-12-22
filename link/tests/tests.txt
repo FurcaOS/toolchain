@@ -12,6 +12,8 @@ compile examples.await
 run examples.await 0
 compile examples.await_abort
 run examples.await_abort 0
+compile examples.deep
+run examples.deep 0
 library furca.link.text
 library furca.link.map
 compile lib.text_test
@@ -29,6 +31,14 @@ compile lib.io_test
 # io_test reads the hello image and checks its build id.
 link examples.hello 0
 run lib.io_test 3 4 103 -- --fs . --quota 268435456,1048576,4294967296
+library furca.link.result
+library furca.link.elf
+library furca.link.objects
+compile lib.elf_test
+run lib.elf_test 3 4 103 -- --fs . --quota 268435456,1048576,4294967296
+library furca.link.request
+compile lib.request_test
+run lib.request_test 3
 library furca.link.linker
 library furca.link.main
 run furca.link.main 3 4 103 -- --fs .

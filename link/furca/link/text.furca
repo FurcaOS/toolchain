@@ -132,3 +132,50 @@ fn split(s: String, is_separator: fn(Fixnum) -> Bool, keep_empty: Bool) -> [Stri
     for part in parts { result = [part, ...result] }
     result
 }
+
+// The string that UTF-8 `bytes` encode. A malformed sequence gives
+// U+FFFD for its first byte.
+export fn from_utf8(bytes: [Fixnum]) -> String {
+    var reversed = ""
+    var rest = bytes
+    while let [b, ...more] = rest {
+        rest = more
+        var count = 0
+        var c = b
+        if b >= 16#F0 && b < 16#F8 {
+            count = 3
+            c = b & 7
+        } else if b >= 16#E0 && b < 16#F0 {
+            count = 2
+            c = b & 15
+        } else if b >= 16#C0 && b < 16#E0 {
+            count = 1
+            c = b & 31
+        } else if b >= 16#80 {
+            c = 16#FFFD
+        }
+        var ok = true
+        var follow = rest
+        var k = 0
+        while k < count {
+            if let [x, ...tail] = follow {
+                if x & 16#C0 == 16#80 {
+                    c = (c << 6) | (x & 63)
+                    follow = tail
+                } else {
+                    ok = false
+                }
+            } else {
+                ok = false
+            }
+            k += 1
+        }
+        if ok {
+            rest = follow
+            reversed = [c, ...reversed]
+        } else {
+            reversed = [16#FFFD, ...reversed]
+        }
+    }
+    reverse(reversed)
+}

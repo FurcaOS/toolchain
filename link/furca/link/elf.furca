@@ -1,0 +1,272 @@
+// Reading ELF files (object format §3): the header, section headers,
+// string tables, symbols, `Rela` relocations, groups and notes, for
+// ELFCLASS32 and ELFCLASS64 in both byte orders. Every offset is checked
+// against the file before it is read, so a malformed file gives an error,
+// never a read past its end.
+import { Bytes, Order, Word64, byte_count, in_range, slice, read_u8, read_u16, read_u32, read_u64, to_list } from furca.link.bytes
+import { concat, decimal, from_utf8 } from furca.link.text
+import { Result, fail } from furca.link.result
+
+export const et_rel = 1
+export const et_exec = 2
+export const et_dyn = 3
+
+export const sht_null = 0
+export const sht_progbits = 1
+export const sht_symtab = 2
+export const sht_strtab = 3
+export const sht_rela = 4
+export const sht_note = 7
+export const sht_nobits = 8
+export const sht_group = 17
+export const sht_dynsym = 11
+
+export const shf_alloc = 2
+export const shf_execinstr = 4
+
+export const shn_undef = 0
+export const shn_loreserve = 16#FF00
+export const shn_abs = 16#FFF1
+
+export record Header(is64: Bool, order: Order, kind: Fixnum, machine: Fixnum, flags: Fixnum, entry: Word64)
+
+export record Section(name: String, kind: Fixnum, flags: Fixnum, offset: Fixnum, size: Fixnum, link: Fixnum,
+                      info: Fixnum, align: Fixnum, entsize: Fixnum, data: Bytes)
+
+export record Symbol(name: String, value: Word64, size: Fixnum, kind: Fixnum, binding: Fixnum, visibility: Fixnum,
+                     shndx: Fixnum)
+
+// `addend` is the 64-bit or 32-bit addend as a fixnum.
+export record Relocation(offset: Fixnum, symbol: Fixnum, kind: Fixnum, addend: Fixnum)
+
+export record Note(owner: String, kind: Fixnum, desc: Bytes)
+
+export record GroupSection(flags: Fixnum, members: [Fixnum])
+
+// `sections` and `symbols` start with the null section and symbol.
+export record Elf(header: Header, sections: [Section], symbols: [Symbol], first_global: Fixnum)
+
+// A 64-bit word as a fixnum, or -1 when it does not fit 62 bits, which no
+// offset or size of a real file reaches.
+fn small(w: Word64) -> Fixnum = if w.hi < 16#4000_0000 { (w.hi << 32) | w.lo } else { -1 }
+
+// An address-sized field: 8 bytes in ELFCLASS64, 4 in ELFCLASS32.
+fn addr(b: Bytes, offset: Fixnum, h: Header) -> Fixnum =
+    if h.is64 { small(read_u64(b, offset, h.order)) } else { read_u32(b, offset, h.order) }
+
+// The NUL-terminated string at `offset` of a string table.
+export fn string_at(table: Bytes, offset: Fixnum) -> String {
+    var reversed: [Fixnum] = []
+    var i = offset
+    let end = byte_count(table)
+    while i < end {
+        let c = read_u8(table, i)
+        if c == 0 { break }
+        reversed = [c, ...reversed]
+        i += 1
+    }
+    var bytes: [Fixnum] = []
+    for c in reversed { bytes = [c, ...bytes] }
+    from_utf8(bytes)
+}
+
+fn read_header(b: Bytes) -> Result<Header> {
+    if byte_count(b) < 52 || read_u32(b, 0, Order.Big) != 16#7F45_4C46 { return fail("not an ELF file") }
+    let class = read_u8(b, 4)
+    let data = read_u8(b, 5)
+    if class != 1 && class != 2 { return fail(concat("unknown ELF class ", decimal(class))) }
+    if data != 1 && data != 2 { return fail(concat("unknown ELF byte order ", decimal(data))) }
+    let is64 = class == 2
+    if is64 && byte_count(b) < 64 { return fail("the ELF header is truncated") }
+    let order = if data == 1 { Order.Little } else { Order.Big }
+    let entry = if is64 { read_u64(b, 24, order) } else { Word64(0, read_u32(b, 24, order)) }
+    let flags_at = if is64 { 48 } else { 36 }
+    Result.Ok(Header(is64, order, read_u16(b, 16, order), read_u16(b, 18, order), read_u32(b, flags_at, order), entry))
+}
+
+// Reads the header, the sections with their names and data, and the
+// symbols of the first `SHT_SYMTAB`.
+export fn read_elf(b: Bytes) -> Result<Elf> {
+    let h = match read_header(b) {
+        Result.Ok(x) => x,
+        Result.Failed(e) => { return Result.Failed(e) },
+    }
+    let word = if h.is64 { 8 } else { 4 }
+    let shoff = addr(b, 24 + 2 * word, h)
+    let flags_at = 24 + 3 * word
+    let shentsize = read_u16(b, flags_at + 10, h.order)
+    let shnum = read_u16(b, flags_at + 12, h.order)
+    let shstrndx = read_u16(b, flags_at + 14, h.order)
+    let needed = if h.is64 { 64 } else { 40 }
+    if shnum > 0 && (shentsize < needed || shoff < 0 || !in_range(b, shoff, shnum * shentsize)) {
+        return fail("the section header table lies outside the file")
+    }
+    if shnum > 0 && shstrndx >= shnum { return fail("no section name table") }
+
+    // The headers, with their name offsets; names follow once the name
+    // table is known.
+    var raw: [(Fixnum, Section)] = []
+    var i = 0
+    while i < shnum {
+        let o = shoff + i * shentsize
+        let kind = read_u32(b, o + 4, h.order)
+        let offset = addr(b, o + 8 + 2 * word, h)
+        let size = addr(b, o + 8 + 3 * word, h)
+        let has_data = kind != sht_nobits && kind != sht_null
+        if has_data && (offset < 0 || size < 0 || !in_range(b, offset, size)) {
+            return fail(concat(concat("section ", decimal(i)), " lies outside the file"))
+        }
+        let data = if has_data { slice(b, offset, size) } else { slice(b, 0, 0) }
+        let s = Section("", kind, addr(b, o + 8, h), offset, size, read_u32(b, o + 8 + 4 * word, h.order),
+                        read_u32(b, o + 12 + 4 * word, h.order), addr(b, o + 16 + 4 * word, h),
+                        addr(b, o + 16 + 5 * word, h), data)
+        raw = [(read_u32(b, o, h.order), s), ...raw]
+        i += 1
+    }
+    var names = slice(b, 0, 0)
+    var k = shnum - 1
+    for (_, s) in raw {
+        if k == shstrndx { names = s.data }
+        k -= 1
+    }
+    var sections: [Section] = []
+    for (name, s) in raw {
+        sections = [Section(string_at(names, name), s.kind, s.flags, s.offset, s.size, s.link, s.info, s.align,
+                            s.entsize, s.data), ...sections]
+    }
+
+    // The symbols.
+    var symbols: [Symbol] = []
+    var first_global = 0
+    for s in sections {
+        if s.kind == sht_symtab {
+            if s.link >= shnum { return fail("the symbol table has no string table") }
+            let strings = section_at(sections, s.link).data
+            let size = if h.is64 { 24 } else { 16 }
+            first_global = s.info
+            var reversed: [Symbol] = []
+            var j = 0
+            while (j + 1) * size <= s.size {
+                let o = j * size
+                let d = s.data
+                let sym = if h.is64 {
+                    let info = read_u8(d, o + 4)
+                    Symbol(string_at(strings, read_u32(d, o, h.order)), read_u64(d, o + 8, h.order),
+                           small(read_u64(d, o + 16, h.order)), info & 15, info >> 4, read_u8(d, o + 5) & 3,
+                           read_u16(d, o + 6, h.order))
+                } else {
+                    let info = read_u8(d, o + 12)
+                    Symbol(string_at(strings, read_u32(d, o, h.order)), Word64(0, read_u32(d, o + 4, h.order)),
+                           read_u32(d, o + 8, h.order), info & 15, info >> 4, read_u8(d, o + 13) & 3,
+                           read_u16(d, o + 14, h.order))
+                }
+                reversed = [sym, ...reversed]
+                j += 1
+            }
+            for sym in reversed { symbols = [sym, ...symbols] }
+            break
+        }
+    }
+    Result.Ok(Elf(h, sections, symbols, first_global))
+}
+
+// The section at `index`; the caller checks that it exists.
+export fn section_at(sections: [Section], index: Fixnum) -> Section = sections[index]
+
+// The index of the first section named `name`, or -1.
+export fn index_of(e: Elf, name: String) -> Fixnum {
+    var i = 0
+    for s in e.sections {
+        if equal_names(s.name, name) { return i }
+        i += 1
+    }
+    -1
+}
+
+fn equal_names(a: String, b: String) -> Bool {
+    var x = a
+    var y = b
+    while true {
+        match (x, y) {
+            ([], []) => { return true },
+            ([c, ...xs], [d, ...ys]) => {
+                if c != d { return false }
+                x = xs
+                y = ys
+            },
+            _ => { return false },
+        }
+    }
+    false
+}
+
+// A signed 64-bit word as a fixnum, or `undef` outside -2^62 to 2^62 - 1.
+fn signed64(w: Word64) -> Fixnum? {
+    if w.hi < 16#4000_0000 { return (w.hi << 32) | w.lo }
+    if w.hi >= 16#C000_0000 { return ((w.hi - 16#1_0000_0000) << 32) | w.lo }
+    undef
+}
+
+// The relocations of a `SHT_RELA` section.
+export fn relocations(e: Elf, s: Section) -> Result<[Relocation]> {
+    let h = e.header
+    let size = if h.is64 { 24 } else { 12 }
+    let d = s.data
+    var reversed: [Relocation] = []
+    var j = 0
+    while (j + 1) * size <= s.size {
+        let o = j * size
+        if h.is64 {
+            let info = read_u64(d, o + 8, h.order)
+            if let addend is Fixnum = signed64(read_u64(d, o + 16, h.order)) {
+                reversed = [Relocation(small(read_u64(d, o, h.order)), info.hi, info.lo, addend), ...reversed]
+            } else {
+                return fail(concat(concat("the addend of relocation ", decimal(j)), " is out of range"))
+            }
+        } else {
+            let info = read_u32(d, o + 4, h.order)
+            let a = read_u32(d, o + 8, h.order)
+            reversed = [Relocation(read_u32(d, o, h.order), info >> 8, info & 255,
+                                   if a >= 16#8000_0000 { a - 16#1_0000_0000 } else { a }), ...reversed]
+        }
+        j += 1
+    }
+    var result: [Relocation] = []
+    for r in reversed { result = [r, ...result] }
+    Result.Ok(result)
+}
+
+// The flag word and member indices of a `SHT_GROUP` section.
+export fn group_of(e: Elf, s: Section) -> GroupSection {
+    var flags = 0
+    var reversed: [Fixnum] = []
+    var o = 0
+    while o + 4 <= s.size {
+        let w = read_u32(s.data, o, e.header.order)
+        if o == 0 { flags = w } else { reversed = [w, ...reversed] }
+        o += 4
+    }
+    var members: [Fixnum] = []
+    for m in reversed { members = [m, ...members] }
+    GroupSection(flags, members)
+}
+
+// The notes of a `SHT_NOTE` section; a truncated note ends the list.
+export fn notes(e: Elf, s: Section) -> [Note] {
+    let d = s.data
+    let order = e.header.order
+    var reversed: [Note] = []
+    var o = 0
+    while o + 12 <= s.size {
+        let namesz = read_u32(d, o, order)
+        let descsz = read_u32(d, o + 4, order)
+        let desc_at = o + 12 + (namesz + 3) / 4 * 4
+        if !in_range(d, o + 12, namesz) || !in_range(d, desc_at, descsz) { break }
+        reversed = [Note(string_at(slice(d, o + 12, namesz), 0), read_u32(d, o + 8, order), slice(d, desc_at, descsz)),
+                    ...reversed]
+        o = desc_at + (descsz + 3) / 4 * 4
+    }
+    var result: [Note] = []
+    for n in reversed { result = [n, ...result] }
+    result
+}

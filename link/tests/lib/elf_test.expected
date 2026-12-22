@@ -1,0 +1,218 @@
+object golden/examples/hello.o
+header class 64 order little type 1 machine 21830 flags 0
+module examples.hello profile 0 language furca producer test source 0000000000000000000000000000000000000000000000000000000000000000
+import ufork.dev src 0 hash 709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c
+interface 709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c
+section 1 .group type 17 flags 0 size 12 link 16 info 6
+section 2 .group type 17 flags 0 size 12 link 16 info 7
+section 3 .group type 17 flags 0 size 8 link 16 info 8
+section 4 .text.boot type 1 flags 6 size 384 link 0 info 0
+section 5 .rodata.boot type 1 flags 2 size 32 link 0 info 0
+section 6 .rodata.#hello type 1 flags 514 size 192 link 0 info 0
+section 7 .rodata.#pattern type 1 flags 514 size 256 link 0 info 0
+section 8 .rodata.#:symbol_t type 1 flags 514 size 32 link 0 info 0
+section 9 .rela.text.boot type 4 flags 64 size 336 link 16 info 4
+section 10 .rela.rodata.boot type 4 flags 64 size 48 link 16 info 5
+section 11 .rela.rodata.#hello type 4 flags 576 size 144 link 16 info 6
+section 12 .rela.rodata.#pattern type 4 flags 576 size 192 link 16 info 7
+section 13 .note.furca type 7 flags 0 size 80 link 0 info 0
+section 14 .furca.imports type 1879048193 flags 0 size 46 link 0 info 0
+section 15 .furca.interface type 1879048194 flags 0 size 35 link 0 info 0
+section 16 .symtab type 2 flags 0 size 240 link 17 info 5
+section 17 .strtab type 3 flags 0 size 70 link 0 info 0
+section 18 .shstrtab type 3 flags 0 size 229 link 0 info 0
+symbol 1  value 0000000000000000 size 0 type 3 bind 0 vis 0 shndx 4
+symbol 2  value 0000000000000000 size 0 type 3 bind 0 vis 0 shndx 5
+symbol 3  value 0000000000000000 size 0 type 3 bind 0 vis 0 shndx 6
+symbol 4  value 0000000000000000 size 0 type 3 bind 0 vis 0 shndx 7
+symbol 5 examples.hello::boot value 0000000000000000 size 384 type 2 bind 1 vis 0 shndx 4
+symbol 6 #hello value 0000000000000000 size 192 type 1 bind 2 vis 0 shndx 6
+symbol 7 #pattern value 0000000000000000 size 256 type 1 bind 2 vis 0 shndx 7
+symbol 8 #:symbol_t value 0000000000000000 size 32 type 1 bind 2 vis 0 shndx 8
+symbol 9 ufork.dev::debug_key value 0000000000000000 size 0 type 0 bind 1 vis 0 shndx 0
+rela 4 offset 24 symbol 1 type 6 addend 32
+rela 4 offset 56 symbol 1 type 6 addend 64
+rela 4 offset 88 symbol 1 type 6 addend 96
+rela 4 offset 120 symbol 1 type 6 addend 128
+rela 4 offset 152 symbol 1 type 6 addend 160
+rela 4 offset 216 symbol 1 type 6 addend 224
+rela 4 offset 280 symbol 1 type 6 addend 288
+rela 4 offset 312 symbol 1 type 6 addend 320
+rela 4 offset 344 symbol 1 type 6 addend 352
+rela 4 offset 48 symbol 9 type 6 addend 0
+rela 4 offset 176 symbol 1 type 6 addend 256
+rela 4 offset 184 symbol 1 type 6 addend 192
+rela 4 offset 208 symbol 2 type 6 addend 0
+rela 4 offset 272 symbol 6 type 6 addend 0
+rela 5 offset 8 symbol 7 type 6 addend 0
+rela 5 offset 16 symbol 1 type 6 addend 192
+rela 6 offset 0 symbol 8 type 6 addend 0
+rela 6 offset 8 symbol 3 type 6 addend 32
+rela 6 offset 48 symbol 3 type 6 addend 64
+rela 6 offset 80 symbol 3 type 6 addend 96
+rela 6 offset 112 symbol 3 type 6 addend 128
+rela 6 offset 144 symbol 3 type 6 addend 160
+rela 7 offset 0 symbol 8 type 6 addend 0
+rela 7 offset 8 symbol 4 type 6 addend 32
+rela 7 offset 48 symbol 4 type 6 addend 64
+rela 7 offset 80 symbol 4 type 6 addend 96
+rela 7 offset 112 symbol 4 type 6 addend 128
+rela 7 offset 144 symbol 4 type 6 addend 160
+rela 7 offset 176 symbol 4 type 6 addend 192
+rela 7 offset 208 symbol 4 type 6 addend 224
+group 1 #hello flags 1 members 6,11
+group 2 #pattern flags 1 members 7,12
+group 3 #:symbol_t flags 1 members 8
+object golden/ufork/dev.o
+header class 64 order little type 1 machine 21830 flags 0
+module ufork.dev profile 0 language furca producer test source 0000000000000000000000000000000000000000000000000000000000000000
+interface 709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c
+section 1 .note.furca type 7 flags 0 size 76 link 0 info 0
+section 2 .furca.imports type 1879048193 flags 0 size 3 link 0 info 0
+section 3 .furca.interface type 1879048194 flags 0 size 35 link 0 info 0
+section 4 .symtab type 2 flags 0 size 48 link 5 info 1
+section 5 .strtab type 3 flags 0 size 22 link 0 info 0
+section 6 .shstrtab type 3 flags 0 size 71 link 0 info 0
+symbol 1 ufork.dev::debug_key value 8000000000000000 size 0 type 1 bind 1 vis 0 shndx 65521
+object js/examples/hello.o
+header class 32 order little type 1 machine 21830 flags 0
+module examples.hello profile 0 language furca producer furca 0.1.0 source 51e81f593ca1a3eb0965d8cdee9f886e48c24d77a9e9714404de47227ff3c0ec
+import https://ufork.org/lib/dev.asm src 1 hash 0000000000000000000000000000000000000000000000000000000000000000
+typed https://ufork.org/lib/dev.asm::debug_key Fixnum
+interface 709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c
+section 1 .group type 17 flags 0 size 12 link 16 info 6
+section 2 .group type 17 flags 0 size 12 link 16 info 7
+section 3 .group type 17 flags 0 size 8 link 16 info 8
+section 4 .text.boot type 1 flags 6 size 272 link 0 info 0
+section 5 .rela.text.boot type 4 flags 64 size 228 link 16 info 4
+section 6 .rodata.boot type 1 flags 2 size 16 link 0 info 0
+section 7 .rela.rodata.boot type 4 flags 64 size 24 link 16 info 6
+section 8 .rodata.#hello type 1 flags 514 size 96 link 0 info 0
+section 9 .rela.rodata.#hello type 4 flags 576 size 72 link 16 info 8
+section 10 .rodata.#pattern type 1 flags 514 size 128 link 0 info 0
+section 11 .rela.rodata.#pattern type 4 flags 576 size 96 link 16 info 10
+section 12 .rodata.#:symbol_t type 1 flags 514 size 16 link 0 info 0
+section 13 .note.furca type 7 flags 0 size 88 link 0 info 0
+section 14 .furca.imports type 1879048193 flags 0 size 114 link 0 info 0
+section 15 .furca.interface type 1879048194 flags 0 size 35 link 0 info 0
+section 16 .symtab type 2 flags 0 size 160 link 17 info 5
+section 17 .strtab type 3 flags 0 size 90 link 0 info 0
+section 18 .shstrtab type 3 flags 0 size 229 link 0 info 0
+symbol 1  value 00000000 size 0 type 3 bind 0 vis 0 shndx 4
+symbol 2  value 00000000 size 0 type 3 bind 0 vis 0 shndx 6
+symbol 3  value 00000000 size 0 type 3 bind 0 vis 0 shndx 8
+symbol 4  value 00000000 size 0 type 3 bind 0 vis 0 shndx 10
+symbol 5 examples.hello::boot value 00000000 size 272 type 2 bind 1 vis 0 shndx 4
+symbol 6 #hello value 00000000 size 96 type 1 bind 2 vis 0 shndx 8
+symbol 7 #pattern value 00000000 size 128 type 1 bind 2 vis 0 shndx 10
+symbol 8 #:symbol_t value 00000000 size 16 type 1 bind 2 vis 0 shndx 12
+symbol 9 https://ufork.org/lib/dev.asm::debug_key value 00000000 size 0 type 0 bind 1 vis 0 shndx 0
+rela 4 offset 12 symbol 1 type 1 addend 16
+rela 4 offset 28 symbol 1 type 1 addend 32
+rela 4 offset 40 symbol 9 type 1 addend 0
+rela 4 offset 44 symbol 1 type 1 addend 48
+rela 4 offset 60 symbol 1 type 1 addend 64
+rela 4 offset 76 symbol 1 type 1 addend 80
+rela 4 offset 92 symbol 1 type 1 addend 96
+rela 4 offset 104 symbol 1 type 1 addend 112
+rela 4 offset 108 symbol 1 type 1 addend 240
+rela 4 offset 120 symbol 6 type 1 addend 0
+rela 4 offset 124 symbol 1 type 1 addend 128
+rela 4 offset 140 symbol 1 type 1 addend 144
+rela 4 offset 156 symbol 1 type 1 addend 160
+rela 4 offset 172 symbol 1 type 1 addend 176
+rela 4 offset 188 symbol 1 type 1 addend 192
+rela 4 offset 204 symbol 1 type 1 addend 208
+rela 4 offset 220 symbol 1 type 1 addend 224
+rela 4 offset 248 symbol 2 type 1 addend 0
+rela 4 offset 252 symbol 1 type 1 addend 256
+rela 6 offset 4 symbol 7 type 1 addend 0
+rela 6 offset 8 symbol 1 type 1 addend 240
+rela 8 offset 0 symbol 8 type 1 addend 0
+rela 8 offset 4 symbol 3 type 1 addend 16
+rela 8 offset 24 symbol 3 type 1 addend 32
+rela 8 offset 40 symbol 3 type 1 addend 48
+rela 8 offset 56 symbol 3 type 1 addend 64
+rela 8 offset 72 symbol 3 type 1 addend 80
+rela 10 offset 0 symbol 8 type 1 addend 0
+rela 10 offset 4 symbol 4 type 1 addend 16
+rela 10 offset 24 symbol 4 type 1 addend 32
+rela 10 offset 40 symbol 4 type 1 addend 48
+rela 10 offset 56 symbol 4 type 1 addend 64
+rela 10 offset 72 symbol 4 type 1 addend 80
+rela 10 offset 88 symbol 4 type 1 addend 96
+rela 10 offset 104 symbol 4 type 1 addend 112
+group 1 #hello flags 1 members 8,9
+group 2 #pattern flags 1 members 10,11
+group 3 #:symbol_t flags 1 members 12
+object fpga/examples/hello.o
+header class 32 order big type 1 machine 21830 flags 1
+module examples.hello profile 0 language furca producer furca 0.1.0 source 51e81f593ca1a3eb0965d8cdee9f886e48c24d77a9e9714404de47227ff3c0ec
+import https://ufork.org/lib/dev.asm src 1 hash 0000000000000000000000000000000000000000000000000000000000000000
+typed https://ufork.org/lib/dev.asm::debug_key Fixnum
+interface 709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c
+section 1 .group type 17 flags 0 size 12 link 16 info 6
+section 2 .group type 17 flags 0 size 12 link 16 info 7
+section 3 .group type 17 flags 0 size 8 link 16 info 8
+section 4 .text.boot type 1 flags 6 size 136 link 0 info 0
+section 5 .rela.text.boot type 4 flags 64 size 228 link 16 info 4
+section 6 .rodata.boot type 1 flags 2 size 8 link 0 info 0
+section 7 .rela.rodata.boot type 4 flags 64 size 24 link 16 info 6
+section 8 .rodata.#hello type 1 flags 514 size 48 link 0 info 0
+section 9 .rela.rodata.#hello type 4 flags 576 size 72 link 16 info 8
+section 10 .rodata.#pattern type 1 flags 514 size 64 link 0 info 0
+section 11 .rela.rodata.#pattern type 4 flags 576 size 96 link 16 info 10
+section 12 .rodata.#:symbol_t type 1 flags 514 size 8 link 0 info 0
+section 13 .note.furca type 7 flags 0 size 88 link 0 info 0
+section 14 .furca.imports type 1879048193 flags 0 size 114 link 0 info 0
+section 15 .furca.interface type 1879048194 flags 0 size 35 link 0 info 0
+section 16 .symtab type 2 flags 0 size 160 link 17 info 5
+section 17 .strtab type 3 flags 0 size 90 link 0 info 0
+section 18 .shstrtab type 3 flags 0 size 229 link 0 info 0
+symbol 1  value 00000000 size 0 type 3 bind 0 vis 0 shndx 4
+symbol 2  value 00000000 size 0 type 3 bind 0 vis 0 shndx 6
+symbol 3  value 00000000 size 0 type 3 bind 0 vis 0 shndx 8
+symbol 4  value 00000000 size 0 type 3 bind 0 vis 0 shndx 10
+symbol 5 examples.hello::boot value 00000000 size 136 type 2 bind 1 vis 0 shndx 4
+symbol 6 #hello value 00000000 size 48 type 1 bind 2 vis 0 shndx 8
+symbol 7 #pattern value 00000000 size 64 type 1 bind 2 vis 0 shndx 10
+symbol 8 #:symbol_t value 00000000 size 8 type 1 bind 2 vis 0 shndx 12
+symbol 9 https://ufork.org/lib/dev.asm::debug_key value 00000000 size 0 type 0 bind 1 vis 0 shndx 0
+rela 4 offset 6 symbol 1 type 3 addend 8
+rela 4 offset 14 symbol 1 type 3 addend 16
+rela 4 offset 20 symbol 9 type 3 addend 0
+rela 4 offset 22 symbol 1 type 3 addend 24
+rela 4 offset 30 symbol 1 type 3 addend 32
+rela 4 offset 38 symbol 1 type 3 addend 40
+rela 4 offset 46 symbol 1 type 3 addend 48
+rela 4 offset 52 symbol 1 type 3 addend 56
+rela 4 offset 54 symbol 1 type 3 addend 120
+rela 4 offset 60 symbol 6 type 3 addend 0
+rela 4 offset 62 symbol 1 type 3 addend 64
+rela 4 offset 70 symbol 1 type 3 addend 72
+rela 4 offset 78 symbol 1 type 3 addend 80
+rela 4 offset 86 symbol 1 type 3 addend 88
+rela 4 offset 94 symbol 1 type 3 addend 96
+rela 4 offset 102 symbol 1 type 3 addend 104
+rela 4 offset 110 symbol 1 type 3 addend 112
+rela 4 offset 124 symbol 2 type 3 addend 0
+rela 4 offset 126 symbol 1 type 3 addend 128
+rela 6 offset 2 symbol 7 type 3 addend 0
+rela 6 offset 4 symbol 1 type 3 addend 120
+rela 8 offset 0 symbol 8 type 3 addend 0
+rela 8 offset 2 symbol 3 type 3 addend 8
+rela 8 offset 12 symbol 3 type 3 addend 16
+rela 8 offset 20 symbol 3 type 3 addend 24
+rela 8 offset 28 symbol 3 type 3 addend 32
+rela 8 offset 36 symbol 3 type 3 addend 40
+rela 10 offset 0 symbol 8 type 3 addend 0
+rela 10 offset 2 symbol 4 type 3 addend 8
+rela 10 offset 12 symbol 4 type 3 addend 16
+rela 10 offset 20 symbol 4 type 3 addend 24
+rela 10 offset 28 symbol 4 type 3 addend 32
+rela 10 offset 36 symbol 4 type 3 addend 40
+rela 10 offset 44 symbol 4 type 3 addend 48
+rela 10 offset 52 symbol 4 type 3 addend 56
+group 1 #hello flags 1 members 8,9
+group 2 #pattern flags 1 members 10,11
+group 3 #:symbol_t flags 1 members 12

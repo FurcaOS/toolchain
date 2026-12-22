@@ -1,0 +1,93 @@
+import Foundation
+import FurcaDriver
+import Testing
+@testable import FurcaLink
+import UForkELF
+
+/// The objects that the Furca linker's own tests read (link/tests/fixtures),
+/// and what stage 0 reads from them (link/tests/lib/elf_test.expected): the
+/// Furca reader must print the same. With FURCA_WRITE_LINK_FIXTURES=1 the
+/// test writes the files; otherwise it checks that they are up to date.
+@Suite("link fixtures")
+struct LinkFixtureTests {
+    static let fixtures = repositoryRoot + "/link/tests/fixtures"
+    static let expected = repositoryRoot + "/link/tests/lib/elf_test.expected"
+
+    /// The objects, by path below link/tests/fixtures, in the order the
+    /// Furca test reads them.
+    static func objects() throws -> [(path: String, bytes: [UInt8])] {
+        let golden = goldenObjects().files
+        var result: [(String, [UInt8])] = [
+            ("golden/examples/hello.o", golden["build/examples/hello.o"]!),
+            ("golden/ufork/dev.o", golden["build/ufork/dev.o"]!),
+        ]
+        let build = try scratchDirectory("fixtures")
+        for (name, target) in [("js", Target.js), ("fpga", Target.fpga)] {
+            let path = try compile("examples/hello.furca", base: repositoryRoot + "/compiler/Tests/Fixtures", into: build + "/" + name,
+                                   target: target)
+            result.append(("\(name)/examples/hello.o", Array(try Data(contentsOf: URL(fileURLWithPath: path)))))
+        }
+        return result
+    }
+
+    static func hex(_ bytes: [UInt8]) -> String { bytes.map { String(format: "%02x", $0) }.joined() }
+
+    /// What stage 0 reads from an object, one fact per line.
+    static func dump(_ path: String, _ bytes: [UInt8]) throws -> String {
+        let o = try LinkObject(path: path, bytes: bytes)
+        let f = o.file
+        let width = f.header.is64 ? 16 : 8
+        func h(_ v: UInt64) -> String {
+            let s = String(v, radix: 16)
+            return String(repeating: "0", count: max(0, width - s.count)) + s
+        }
+        var lines = ["object \(path)"]
+        lines.append("header class \(f.header.is64 ? 64 : 32) order \(f.header.order == .little ? "little" : "big") "
+                     + "type \(f.header.type) machine \(f.header.machine) flags \(f.header.flags)")
+        lines.append("module \(o.note.name) profile \(o.note.profile) language \(o.note.language) "
+                     + "producer \(o.note.producer) source \(hex(o.note.source))")
+        for i in o.imports { lines.append("import \(i.name) src \(i.isSrc ? 1 : 0) hash \(hex(i.interfaceHash))") }
+        for t in o.typedNames { lines.append("typed \(t.symbol) \(t.type)") }
+        for a in o.aliases { lines.append("alias \(a.symbol) \(a.target)") }
+        lines.append("interface \(hex(o.interfaceHash))")
+        for (index, s) in f.sections.enumerated() where index > 0 {
+            lines.append("section \(index) \(s.name) type \(s.type) flags \(s.flags) size \(s.size) "
+                         + "link \(s.link) info \(s.info)")
+        }
+        for (index, s) in f.symbols.enumerated() where index > 0 {
+            lines.append("symbol \(index) \(s.name) value \(h(s.value)) size \(s.size) type \(s.type) "
+                         + "bind \(s.binding) vis \(s.visibility) shndx \(s.sectionIndex)")
+        }
+        for section in o.relocations.keys.sorted() {
+            for r in o.relocations[section]! {
+                lines.append("rela \(section) offset \(r.offset) symbol \(r.symbol) type \(r.type) addend \(r.addend)")
+            }
+        }
+        for g in o.groups {
+            lines.append("group \(g.section) \(g.signature) flags \(g.flags) members "
+                         + g.members.map(String.init).joined(separator: ","))
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    @Test("the fixtures and stage 0's reading of them are up to date")
+    func upToDate() throws {
+        let objects = try Self.objects()
+        let text = try objects.map { try Self.dump($0.path, $0.bytes) }.joined()
+        let fm = FileManager.default
+        if ProcessInfo.processInfo.environment["FURCA_WRITE_LINK_FIXTURES"] == "1" {
+            for (path, bytes) in objects {
+                let url = URL(fileURLWithPath: Self.fixtures + "/" + path)
+                try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data(bytes).write(to: url)
+            }
+            try text.write(toFile: Self.expected, atomically: true, encoding: .utf8)
+        }
+        for (path, bytes) in objects {
+            let written = fm.contents(atPath: Self.fixtures + "/" + path).map(Array.init)
+            #expect(written == bytes, "\(path) is out of date: run with FURCA_WRITE_LINK_FIXTURES=1")
+        }
+        #expect(fm.contents(atPath: Self.expected).flatMap { String(data: $0, encoding: .utf8) } == text,
+                "elf_test.expected is out of date: run with FURCA_WRITE_LINK_FIXTURES=1")
+    }
+}

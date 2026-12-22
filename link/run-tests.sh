@@ -37,6 +37,8 @@ fi
 build=$here/build/tests
 rm -rf "$build"
 mkdir -p "$build"
+# The objects that tests read, made by the compiler's LinkFixtureTests.
+cp -R "$here/tests/fixtures" "$build/fixtures"
 steps=$build/steps.txt
 cp "$here/tests/tests.txt" "$steps"
 if [ "${1:-}" = --slow ]; then

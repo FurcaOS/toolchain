@@ -1,0 +1,97 @@
+// Tests of furca.link.elf and furca.link.objects: each object of
+// link/tests/fixtures, which run-tests.sh copies into the build directory,
+// read and dumped as stage 0 reads it. LinkFixtureTests in the compiler
+// writes the objects and the expected dump (elf_test.expected).
+import { io_key, blob_key, fs_key } from ufork.dev
+import { Bytes, Order, Word64 } from furca.link.bytes
+import { concat, decimal, hex, join } from furca.link.text
+import { Result } from furca.link.result
+import { Object, read_object } from furca.link.objects
+import { Console, Files } from furca.link.io
+
+fn hex_bytes(bytes: [Fixnum]) -> String {
+    var parts: [String] = []
+    for b in bytes { parts = [hex(b, 2), ...parts] }
+    var text = ""
+    for p in parts { text = concat(p, text) }
+    text
+}
+
+fn words(parts: [String]) -> String = join(parts, " ")
+
+fn dump(path: String, o: Object) -> [String] {
+    let e = o.elf
+    let h = e.header
+    var lines: [String] = []
+    lines = [concat("object ", path), ...lines]
+    lines = [words(["header class", if h.is64 { "64" } else { "32" }, "order",
+                    match h.order { Order.Little => "little", Order.Big => "big" },
+                    "type", decimal(h.kind), "machine", decimal(h.machine), "flags", decimal(h.flags)]), ...lines]
+    let n = o.note
+    lines = [words(["module", n.name, "profile", decimal(n.profile), "language", n.language, "producer", n.producer,
+                    "source", hex_bytes(n.source)]), ...lines]
+    for i in o.imports {
+        lines = [words(["import", i.name, "src", if i.is_src { "1" } else { "0" }, "hash", hex_bytes(i.hash)]), ...lines]
+    }
+    for t in o.typed { lines = [words(["typed", t.symbol, t.typename]), ...lines] }
+    for a in o.aliases { lines = [words(["alias", a.symbol, a.target]), ...lines] }
+    lines = [concat("interface ", hex_bytes(o.interface_hash)), ...lines]
+    var index = 0
+    for s in e.sections {
+        if index > 0 {
+            lines = [words(["section", decimal(index), s.name, "type", decimal(s.kind), "flags", decimal(s.flags),
+                            "size", decimal(s.size), "link", decimal(s.link), "info", decimal(s.info)]), ...lines]
+        }
+        index += 1
+    }
+    index = 0
+    for s in e.symbols {
+        if index > 0 {
+            let value = if h.is64 { concat(hex(s.value.hi, 8), hex(s.value.lo, 8)) } else { hex(s.value.lo, 8) }
+            lines = [words(["symbol", decimal(index), s.name, "value", value, "size", decimal(s.size), "type",
+                            decimal(s.kind), "bind", decimal(s.binding), "vis", decimal(s.visibility), "shndx",
+                            decimal(s.shndx)]), ...lines]
+        }
+        index += 1
+    }
+    for r in o.relocations {
+        for x in r.list {
+            lines = [words(["rela", decimal(r.section), "offset", decimal(x.offset), "symbol", decimal(x.symbol),
+                            "type", decimal(x.kind), "addend", decimal(x.addend)]), ...lines]
+        }
+    }
+    for g in o.groups {
+        var members: [String] = []
+        for m in g.members { members = [decimal(m), ...members] }
+        var ordered: [String] = []
+        for m in members { ordered = [m, ...ordered] }
+        lines = [words(["group", decimal(g.section), g.signature, "flags", decimal(g.flags), "members",
+                        join(ordered, ",")]), ...lines]
+    }
+    var result: [String] = []
+    for l in lines { result = [l, ...result] }
+    result
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let files = create Files(fs, blobs)
+    for path in ["golden/examples/hello.o", "golden/ufork/dev.o", "js/examples/hello.o", "fpga/examples/hello.o"] {
+        let bytes = await files.read(concat("fixtures/", path))
+        if bytes != undef {
+            match read_object(path, bytes) {
+                Result.Ok(o) => {
+                    for line in dump(path, o) { await console.print(line) }
+                },
+                Result.Failed(errors) => {
+                    for line in errors { await console.print(line) }
+                },
+            }
+        } else {
+            await console.print(concat("cannot read ", path))
+        }
+    }
+}
