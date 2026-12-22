@@ -7,11 +7,15 @@ The emulator's garbage collector and the unloading of shared objects that it dri
 ## Requirements
 
 ### Requirement: When to collect
-The garbage collector SHALL run only between transactions: after a commit or an abort when the free quads are fewer than a configured share of RAM, default one eighth, and before `run_loop` returns. It SHALL never run inside an instruction.
+The garbage collector SHALL run only between instructions: after a commit or an abort, every 256 instructions of a transaction that is still running, and before `run_loop` returns, each time only when the free quads are fewer than a configured share of RAM, default one eighth. After a collection that left fewer free than that share, the next SHALL wait until RAM has grown by another share, unless RAM is within a share of its maximum. It SHALL never run inside an instruction.
 
 #### Scenario: No collection mid-instruction
 - **WHEN** an instruction allocates and the free list is empty
-- **THEN** RAM grows, the instruction completes, and the collector runs only after the transaction ends
+- **THEN** RAM grows, the instruction completes, and the collector runs only at a later check between instructions
+
+#### Scenario: Long transaction collected
+- **WHEN** a transaction runs a loop that makes garbage on every round, with RAM limited to 256 quads
+- **THEN** the collector runs between its instructions, and the transaction runs on without `E_NO_MEM`
 
 ### Requirement: Mark and sweep
 The collector SHALL be a non-moving, stop-the-world mark and sweep with the roots of uFork's `vm.md`: the reserved RAM with the queues, the device actors and the root sponsor, the `STUB_T` chain, and the words that devices hold for the host. Sweeping SHALL link every unmarked RAM quad into the free list of the memory descriptor.

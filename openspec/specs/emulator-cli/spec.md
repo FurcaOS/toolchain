@@ -26,7 +26,7 @@ The `furca-emu` tool SHALL provide `run FILE`, which boots a static image, or fo
 - **THEN** standard output lists the header, the two `PT_LOAD` segments, the notes, the dynamic entries, the module `examples.hello` and the symbols `#hello` and `#pattern`
 
 ### Requirement: Options
-The tool SHALL accept `--lib-path DIR` (repeatable), `--rom-max N`, `--ram-max N` and `--ram-init N` in quads with the defaults 2^20, 2^22 and 2^16, `--quota MEMORY,EVENTS,CYCLES` with the defaults 2^20, 2^16 and 2^24, `--refill always|never` with the default `always`, `--max-steps N`, `--deterministic`, `--seed N` with the default 0, `--grant-all`, `--trace` and `--fail-on-abort`. An unknown option or a malformed value SHALL print the usage on standard error and exit with status 64.
+The tool SHALL accept `--lib-path DIR` (repeatable), `--fs DIR` (repeatable, the directories that the file-system device may use; without it the device is not installed), `--rom-max N`, `--ram-max N` and `--ram-init N` in quads with the defaults 2^20, 2^22 and 2^16, `--quota MEMORY,EVENTS,CYCLES` with the defaults 2^20, 2^16 and 2^24, `--refill always|never` with the default `always`, `--max-steps N`, `--deterministic`, `--seed N` with the default 0, `--grant-all`, `--trace`, `--stats` and `--fail-on-abort`. An unknown option or a malformed value SHALL print the usage on standard error and exit with status 64.
 
 #### Scenario: Bad number
 - **WHEN** the user passes `--ram-max lots`
@@ -35,6 +35,10 @@ The tool SHALL accept `--lib-path DIR` (repeatable), `--rom-max N`, `--ram-max N
 #### Scenario: Init above maximum
 - **WHEN** `--ram-init` is larger than `--ram-max`
 - **THEN** the tool reports both values and exits with status 64
+
+#### Scenario: Missing fs directory
+- **WHEN** the user passes `--fs` with a directory that does not exist
+- **THEN** the tool names the directory and exits with status 64
 
 ### Requirement: Abort reports
 For each aborted transaction, the tool SHALL print one line on standard error: `abort:` followed by the reason. When the reason is a pair of an atom and a ROM pointer, the generated-abort form of base §8.7, the line SHALL give the kind by atom name and the site with its address, the loaded file and offset in it, and the nearest preceding symbol and offset, taken from `.symtab` if the file has one and from `.dynsym` otherwise; without a symbol, it SHALL give the address alone.
@@ -68,3 +72,10 @@ The tool SHALL exit with 0 when the machine became idle, 1 for a load error, 2 f
 #### Scenario: Abort is fatal on request
 - **WHEN** the hello image without a debug capability runs with `--fail-on-abort`
 - **THEN** the tool prints the abort report and exits with status 4
+
+### Requirement: Statistics
+With `--stats`, the tool SHALL print one line on standard error after the run: `furca-emu: ` followed by the steps of the run loop, the instructions executed and the garbage collections, as `N steps, M instructions, K garbage collections`.
+
+#### Scenario: Counting a run
+- **WHEN** the hello image is run with `--stats`
+- **THEN** standard error shows `#hello` and then a line with the steps, the instructions and the collections of the run
