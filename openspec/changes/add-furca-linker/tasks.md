@@ -77,8 +77,8 @@
 
 ## 14. Checkpoint: running time
 
-- [ ] 14.1 Measure reading all objects of the linker into `Bytes` in the emulator, with instruction counts and wall time
-- [ ] 14.2 If reading takes more than a minute, add a bulk read (`source` of the blob device, as the reference devices have) before continuing, and record the decision in `design.md`
+- [x] 14.1 Measure reading all objects of the linker into `Bytes` in the emulator, with instruction counts and wall time
+- [x] 14.2 If reading takes more than a minute, add a bulk read (`source` of the blob device, as the reference devices have) before continuing, and record the decision in `design.md`
 
 ## 15. Linker: reading objects and the request
 

@@ -116,6 +116,12 @@ The alternatives were to raise `--ram-max` for each test that needs it, which on
 
 Even with the collector, the million-`a` vector of FIPS 180-4 takes about two minutes in the release build, a quarter of it in the collector. `link/run-tests.sh --slow` runs it, from `tests/slow.txt`; the regular run uses a 1000-byte vector instead, which still reads sixteen blocks across chunk boundaries.
 
+### Reading objects needs no bulk read (checkpoint, group 14)
+
+Measured on 2026-12-22 with the release `furca-emu` on an Apple silicon Mac, in deterministic mode, where the clock counts one microsecond per instruction: reading the eight objects of the linker so far, 280 712 bytes, into `Bytes` through `furca.link.io` takes 39.9 million instructions and 3.2 s. That is about 142 instructions and 11 µs per byte, one blob read and one `put_u8` each, at about 12.7 million instructions a second. The finished linker's objects, estimated at under a megabyte, would take about 11 s to read, well below the minute at which task 14.2 would add a bulk read (`source` of the blob device). So reads stay byte by byte.
+
+SHA-256 costs far more per byte: about 108 µs (the million-`a` vector takes 108 s, a quarter of it in the collector). A build id covers only the segment, but the linker's own segment may hold a few hundred kilobytes, so linking stage 2 in the bootstrap (group 23) may spend tens of seconds on its build id. A faster digest would need a native one, from a device, which this change does not add.
+
 ### The file-system device behind the host slot
 
 `furca-emu` gets a host device at key 11. In this change it serves one dynamic device, the file-system device. Shown its key, 103, the loader's grant logic asks the host device for a proxy and puts that proxy into the boot dictionary. Requests to a proxy of the host device reach the dynamic device that its handle names; file actors are host proxies too.
