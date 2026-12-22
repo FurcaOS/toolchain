@@ -280,3 +280,6 @@ $RECYCLE.BIN/
 
 
 # End of https://www.toptal.com/developers/gitignore/api/macos,linux,windows,visualstudiocode,xcode,xcodeinjection,c,c++,swift,swiftpm,swiftpackagemanager
+
+# Objects that the linker tests read; written by the compiler's LinkFixtureTests.
+!link/tests/fixtures/**/*.o
