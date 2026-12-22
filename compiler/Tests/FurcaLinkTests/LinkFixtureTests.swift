@@ -584,6 +584,11 @@ struct LinkFixtureTests {
             ("golden/examples/hello.o", golden["build/examples/hello.o"]!),
             ("golden/ufork/dev.o", golden["build/ufork/dev.o"]!),
         ]
+        let golden32 = goldenObjects(.word32).files
+        result += [
+            ("golden32/examples/hello.o", golden32["build/examples/hello.o"]!),
+            ("golden32/ufork/dev.o", golden32["build/ufork/dev.o"]!),
+        ]
         let build = try scratchDirectory("fixtures")
         for (name, target) in [("js", Target.js), ("fpga", Target.fpga)] {
             let path = try compile("examples/hello.furca", base: repositoryRoot + "/compiler/Tests/Fixtures", into: build + "/" + name,

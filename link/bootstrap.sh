@@ -41,9 +41,10 @@ mkdir -p "$build"
 
 # The modules in dependency order: ufork.dev from link/, then the linker.
 modules="ufork.dev furca.link.text furca.link.map furca.link.bytes furca.link.sha256 furca.link.io
-    furca.link.result furca.link.elf furca.link.objects furca.link.request furca.link.collect furca.link.array
-    furca.link.symbols furca.link.tags furca.link.gc furca.link.reloc furca.link.layout furca.link.check
-    furca.link.image furca.link.mapfile furca.link.linker furca.link.main"
+    furca.link.result furca.link.elf furca.link.objects furca.link.request furca.link.library
+    furca.link.collect furca.link.array furca.link.symbols furca.link.tags furca.link.gc furca.link.reloc
+    furca.link.layout furca.link.check furca.link.image furca.link.mapfile furca.link.dynamic
+    furca.link.shared furca.link.linker furca.link.main"
 
 echo "bootstrap: compiling the linker"
 for module in $modules; do

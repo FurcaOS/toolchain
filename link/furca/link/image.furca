@@ -81,7 +81,7 @@ export fn image_symbols(t: SymbolTable, k: Kept, laid: Laid) -> [ImageSymbol] {
     reverse_list(out)
 }
 
-fn order_of(f: Format) -> Order = match f {
+export fn order_of(f: Format) -> Order = match f {
     Format.Word16 => Order.Big,
     _ => Order.Little,
 }
@@ -91,19 +91,19 @@ fn flags_of(f: Format) -> Fixnum = match f {
     _ => 0,
 }
 
-fn is64_of(f: Format) -> Bool = match f {
+export fn is64_of(f: Format) -> Bool = match f {
     Format.Word64 => true,
     _ => false,
 }
 
 // An address, offset or size: 4 bytes in ELFCLASS32, 8 in ELFCLASS64.
-fn addr(b: Builder, v: Fixnum, is64: Bool, order: Order) -> Builder =
+export fn addr(b: Builder, v: Fixnum, is64: Bool, order: Order) -> Builder =
     if is64 { put_u64(b, word_of(v), order) } else { put_u32(b, v & 16#FFFF_FFFF, order) }
 
-fn bytes_of(b: Builder) -> [Fixnum] = to_list(finish(b))
+export fn bytes_of(b: Builder) -> [Fixnum] = to_list(finish(b))
 
 // A note: owner with its NUL, padded to 4, descriptor, padded to 4.
-fn note(b: Builder, owner: String, kind: Fixnum, descriptor: [Fixnum], order: Order) -> Builder {
+export fn note(b: Builder, owner: String, kind: Fixnum, descriptor: [Fixnum], order: Order) -> Builder {
     let name = utf8(owner)
     let r = put_u32(put_u32(put_u32(b, length(owner) + 1, order), count(descriptor), order), kind, order)
     pad_to(put_bytes(pad_to(put_u8(put_bytes(r, name), 0), 4), descriptor), 4)
@@ -115,19 +115,19 @@ fn count<T>(xs: [T]) -> Fixnum {
     n
 }
 
-fn target_machine(t: Target) -> Fixnum = match t {
+export fn target_machine(t: Target) -> Fixnum = match t {
     Target.Js => 0,
     Target.Rust => 1,
     Target.Fpga => 2,
     Target.Os => 3,
 }
 
-fn is_debug(r: Request) -> Bool = match r.profile {
+export fn is_debug(r: Request) -> Bool = match r.profile {
     Profile.Debug => true,
     Profile.Release => false,
 }
 
-fn align(n: Fixnum, a: Fixnum) -> Fixnum = (n + a - 1) / a * a
+export fn align(n: Fixnum, a: Fixnum) -> Fixnum = (n + a - 1) / a * a
 
 // The bytes of an image of `laid`, for `request`, with `symbols` in a debug
 // image.

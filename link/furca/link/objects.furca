@@ -51,18 +51,18 @@ export record Object(path: String, elf: Elf, format: Format, note: ModuleNote, i
 
 // A position in the bytes of a section; `ok` turns false at the first read
 // past the end, and stays false.
-record Cursor(data: Bytes, offset: Fixnum, ok: Bool)
+export record Cursor(data: Bytes, offset: Fixnum, ok: Bool)
 
-fn cursor(data: Bytes) -> Cursor = Cursor(data, 0, true)
+export fn cursor(data: Bytes) -> Cursor = Cursor(data, 0, true)
 
-fn u8(c: Cursor) -> (Fixnum, Cursor) =
+export fn u8(c: Cursor) -> (Fixnum, Cursor) =
     if c.ok && c.offset < byte_count(c.data) {
         (read_u8(c.data, c.offset), Cursor(c.data, c.offset + 1, true))
     } else {
         (0, Cursor(c.data, c.offset, false))
     }
 
-fn uleb(c: Cursor) -> (Fixnum, Cursor) {
+export fn uleb(c: Cursor) -> (Fixnum, Cursor) {
     var result = 0
     var shift = 0
     var pos = c
@@ -77,14 +77,14 @@ fn uleb(c: Cursor) -> (Fixnum, Cursor) {
     (result, pos)
 }
 
-fn raw(c: Cursor, count: Fixnum) -> ([Fixnum], Cursor) =
+export fn raw(c: Cursor, count: Fixnum) -> ([Fixnum], Cursor) =
     if c.ok && count >= 0 && in_range(c.data, c.offset, count) {
         (to_list(slice(c.data, c.offset, count)), Cursor(c.data, c.offset + count, true))
     } else {
         ([], Cursor(c.data, c.offset, false))
     }
 
-fn str(c: Cursor) -> (String, Cursor) {
+export fn str(c: Cursor) -> (String, Cursor) {
     let (count, next) = uleb(c)
     let (bytes, after) = raw(next, count)
     (from_utf8(bytes), after)
@@ -92,7 +92,7 @@ fn str(c: Cursor) -> (String, Cursor) {
 
 // MARK: Reading
 
-fn format_of(e: Elf) -> Format? {
+export fn format_of(e: Elf) -> Format? {
     let h = e.header
     if h.machine != machine { return undef }
     match h.order {

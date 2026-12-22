@@ -1,0 +1,5 @@
+output shared/cell16.so
+kind library
+target fpga
+module examples.cell
+search .

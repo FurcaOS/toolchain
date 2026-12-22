@@ -1,0 +1,3 @@
+furca-link: examples.user is out of date with respect to examples.cell of shared/stale/examples.cell.so: recompile it
+abort: #link_failed
+exit status 4

@@ -1,0 +1,7 @@
+# The library of an examples.cell whose interface changed since
+# examples.user was compiled.
+output shared/stale/examples.cell.so
+kind library
+target os
+module examples.cell
+search fixtures/collect/stale

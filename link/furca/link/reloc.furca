@@ -47,7 +47,7 @@ export fn big_endian(f: Format) -> Bool = match f {
 // The word of `n` as a 64-bit pattern: two's complement for a negative `n`.
 export fn word_of(n: Fixnum) -> Word64 = Word64((n >> 32) & mask32, n & mask32)
 
-fn add64(w: Word64, n: Fixnum) -> Word64 {
+export fn add64(w: Word64, n: Fixnum) -> Word64 {
     let lo = w.lo + (n & mask32)
     Word64((w.hi + ((n >> 32) & mask32) + (lo >> 32)) & mask32, lo & mask32)
 }
@@ -92,13 +92,13 @@ export fn write_word(bytes: Array<Fixnum>, offset: Fixnum, width: Fixnum, big: B
 }
 
 // The size in bytes of the word that a relocation fills in, 0 for none.
-fn size_of(kind: Fixnum) -> Fixnum =
+export fn size_of(kind: Fixnum) -> Fixnum =
     if kind == r_value16 || kind == r_tag16 { 2 }
     else if kind == r_value32 || kind == r_tag32 || kind == r_abs32 { 4 }
     else if kind == r_value64 || kind == r_tag64 || kind == r_abs64 { 8 }
     else { 0 }
 
-fn signed_hex(n: Fixnum) -> String = if n < 0 { concat("-", hex(-n, 0)) } else { hex(n, 0) }
+export fn signed_hex(n: Fixnum) -> String = if n < 0 { concat("-", hex(-n, 0)) } else { hex(n, 0) }
 
 // What a relocation needs of the layout: the first quad of each kept
 // section, by `ref_key`, and the size of the ROM in quads.
@@ -175,6 +175,8 @@ export fn apply(p: Placement, t: SymbolTable, o: Object, section: SectionRef, by
                 word = word_of(n)
             }
         },
+        Resolved.Import(name, _) => { return failed(concat("an image cannot refer to the library symbol ", name)) },
+        Resolved.Atom(name) => { return failed(concat("the atom is not in the image: ", name)) },
     }
     Result.Ok(write_word(bytes, r.offset, width, big_endian(p.format), word))
 }

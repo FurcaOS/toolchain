@@ -7,15 +7,20 @@ import { Result } from furca.link.result
 import { Map } from furca.link.map
 import { Format, reverse_list } from furca.link.objects
 import { Kind, Profile, Request, Target } from furca.link.request
-import { Loaded, collect } from furca.link.collect
-import { build_table } from furca.link.symbols
+import { Inputs, Loaded, collect, collect_shared } from furca.link.collect
+import { SymbolTable, build_table, shared_table, stb_local, stt_tags } from furca.link.symbols
 import { place_tags } from furca.link.tags
-import { keep } from furca.link.gc
-import { lay_out } from furca.link.layout
+import { Kept, keep, keep_exports } from furca.link.gc
+import { Laid, lay_out } from furca.link.layout
+import { Library } from furca.link.library
+import { SharedLaid, DynSymbol, lay_out_shared, loader_view } from furca.link.dynamic
+import { write_shared } from furca.link.shared
+import { shn_abs } from furca.link.elf
 import { check } from furca.link.check
 import { image_symbols, write_image } from furca.link.image
 import { map_text } from furca.link.mapfile
 import { utf8 } from furca.link.io
+import { join } from furca.link.text
 
 // A file to write: its path below the --fs directory and its bytes.
 export record Output(path: String, data: Builder)
@@ -34,24 +39,49 @@ export fn format_of(t: Target) -> Format = match t {
 
 fn failed(errors: [String]) -> Outcome = Outcome(errors, [])
 
-// What the linker links so far: static images. Programs and libraries
-// come with shared objects (groups 24 to 27 of add-furca-linker).
+// What the request asks that the linker cannot do: shared objects need the
+// words of an operating system (addendum A §1, §3.1); images link no
+// libraries, and the loader checks the room of a shared object.
 export fn unsupported(r: Request) -> [String] {
     var errors: [String] = []  // the last first
-    match r.kind {
-        Kind.Image => {},
-        Kind.Program => { errors = ["the linker links static images only, not 'kind program'"] },
-        Kind.Library => { errors = ["the linker links static images only, not 'kind library'"] },
+    let shared = match r.kind { Kind.Image => false, _ => true }
+    let kind = match r.kind { Kind.Image => "image", Kind.Program => "program", Kind.Library => "library" }
+    if shared {
+        match r.target {
+            Target.Fpga => {
+                errors = [join(["'kind ", kind, "' needs the target rust or os: shared objects need 32-bit or 64-bit ",
+                                "words, and fpga has 16-bit words"], ""), ...errors]
+            },
+            Target.Js => {
+                errors = [join(["'kind ", kind, "' needs the target rust or os: the playground of js runs static ",
+                                "images only"], ""), ...errors]
+            },
+            _ => {},
+        }
+        if r.rom != undef {
+            errors = ["'rom' is for images: the loader checks the room of a shared object", ...errors]
+        }
+    } else if r.libraries != [] {
+        errors = ["an image links no libraries: 'library' needs 'kind program' or 'kind library'", ...errors]
     }
-    if r.libraries != [] { errors = ["the linker links static images only, without 'library'", ...errors] }
     reverse_list(errors)
 }
 
 // Links the image that `r` asks for from `loaded`, the objects that the
 // Loader read from the root.
-export fn link_loaded(r: Request, loaded: Map<Loaded>) -> Outcome {
+export fn link_loaded(r: Request, loaded: Map<Loaded>) -> Outcome = link_inputs(r, Inputs(loaded, []))
+
+// Links what `r` asks for from `inputs`: an image, or a shared object.
+export fn link_inputs(r: Request, inputs: Inputs) -> Outcome {
     let refused = unsupported(r)
     if refused != [] { return failed(refused) }
+    match r.kind {
+        Kind.Image => link_image(r, inputs.loaded),
+        _ => link_shared(r, inputs),
+    }
+}
+
+fn link_image(r: Request, loaded: Map<Loaded>) -> Outcome {
     let root = match r.root { undef => { return failed(["the request has no root"]) }, x => x }
     let f = format_of(r.target)
     let collected = match collect(root, loaded, f) { Result.Failed(e) => { return failed(e) }, Result.Ok(c) => c }
@@ -67,4 +97,68 @@ export fn link_loaded(r: Request, loaded: Map<Loaded>) -> Outcome {
         undef => Outcome([], [image]),
         path => Outcome([], [image, Output(path, put_bytes(builder(), utf8(map_text(t, k, laid))))]),
     }
+}
+
+// The steps of addendum A §9: a program from its root's `boot`, a library
+// from the exports of its modules; the tags are left to the loader.
+fn link_shared(r: Request, inputs: Inputs) -> Outcome {
+    var errors: [String] = []  // the last first
+    var read: [Library] = []  // the last first
+    for l in inputs.libraries {
+        match l {
+            Result.Ok(library) => { read = [library, ...read] },
+            Result.Failed(e) => { for m in e { errors = [m, ...errors] } },
+        }
+    }
+    if errors != [] { return failed(reverse_list(errors)) }
+    let libraries = reverse_list(read)
+    let program = match r.kind { Kind.Program => true, _ => false }
+    let roots = if program {
+        match r.root { undef => { return failed(["the request has no root"]) }, x => [x] }
+    } else { r.modules }
+    let f = format_of(r.target)
+    let collected = match collect_shared(roots, inputs.loaded, f, libraries) {
+        Result.Failed(e) => { return failed(e) },
+        Result.Ok(c) => c,
+    }
+    let t = match shared_table(collected, libraries) { Result.Failed(e) => { return failed(e) }, Result.Ok(x) => x }
+    let kept = if program { keep(t, roots[0]) } else { keep_exports(t, r.modules) }
+    let k = match kept { Result.Failed(e) => { return failed(e) }, Result.Ok(x) => x }
+    let laid = match lay_out_shared(t, k, f, program, r.modules) {
+        Result.Failed(e) => { return failed(e) },
+        Result.Ok(x) => x,
+    }
+    let checked = check(loader_view(laid), t, undef)
+    if checked != [] { return failed(checked) }
+    let in_file = Laid(f, laid.address, laid.quads, laid.rom, laid.entry)
+    let symbols = match r.profile { Profile.Debug => debug_symbols(t, k, in_file, laid), Profile.Release => [] }
+    var names: [String] = []  // the last first
+    for i in collected.libraries { names = [libraries[i].name, ...names] }
+    let file = Output(r.output, write_shared(laid, t, r, reverse_list(names), collected.needed, symbols))
+    match r.map {
+        undef => Outcome([], [file]),
+        path => Outcome([], [file, Output(path, put_bytes(builder(), utf8(map_text(t, k, in_file))))]),
+    }
+}
+
+// The `.symtab` of a debug shared object: the symbols of a debug image at
+// their addresses in the file, with the tag blocks as `.dynsym` has them.
+fn debug_symbols(t: SymbolTable, k: Kept, in_file: Laid, laid: SharedLaid) -> [DynSymbol] {
+    var out: [DynSymbol] = []  // the last first
+    for s in image_symbols(t, k, in_file) {
+        if s.kind != stt_tags {
+            out = [DynSymbol(s.name, s.value, s.size, s.binding, s.kind, if s.absolute { shn_abs } else { 1 }), ...out]
+        }
+    }
+    for s in laid.symbols {
+        if s.kind == stt_tags { out = [s, ...out] }
+    }
+    var locals: [DynSymbol] = []
+    var globals: [DynSymbol] = []
+    for s in out {
+        if s.binding == stb_local { locals = [s, ...locals] } else { globals = [s, ...globals] }
+    }
+    var ordered = globals
+    for s in reverse_list(locals) { ordered = [s, ...ordered] }
+    ordered
 }

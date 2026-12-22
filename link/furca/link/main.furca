@@ -9,7 +9,7 @@ import { Result } from furca.link.result
 import { parse_request } from furca.link.request
 import { Loader } from furca.link.collect
 import { Console, Files } from furca.link.io
-import { Outcome, link_loaded } from furca.link.linker
+import { Outcome, link_inputs } from furca.link.linker
 
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
@@ -19,15 +19,14 @@ boot(caps) {
     let files = create Files(fs, blobs)
 
     let text = await console.read_request()
-    var outcome = Outcome(["the request has no root"], [])
+    var outcome = Outcome([], [])
     match parse_request(text) {
         Result.Failed(errors) => { outcome = Outcome(errors, []) },
         Result.Ok(r) => {
-            if let root is String = r.root {
-                let loader = create Loader(files)
-                let loaded = await loader.load(root, r.search)
-                outcome = link_loaded(r, loaded)
-            }
+            let roots = match r.root { undef => r.modules, root => [root] }
+            let loader = create Loader(files)
+            let inputs = await loader.load_all(roots, r.search, r.libraries)
+            outcome = link_inputs(r, inputs)
         },
     }
     var failed = outcome.errors != []

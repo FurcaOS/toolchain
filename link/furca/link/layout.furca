@@ -58,6 +58,14 @@ fn reserved() -> [[W]] {
     ]
 }
 
+// The reserved quads 0 to 15, as uFork's machines build them, in the words
+// of `f`.
+export fn reserved_rom(f: Format) -> Builder {
+    var rom = builder()
+    for quad in reserved() { rom = put_quad(rom, f, quad) }
+    rom
+}
+
 fn object_at(t: SymbolTable, i: Fixnum) -> Object? = get(t.objects, i)
 
 // Lays out the kept sections of `t` and relocates them.
@@ -85,9 +93,7 @@ export fn lay_out(t: SymbolTable, k: Kept, f: Format) -> Result<Laid> {
         return Result.Failed([join(["the image needs ", decimal(next), " quads; ", format_name(f), " reach ",
                                     decimal(rom_limit(f))], "")])
     }
-    var rom = builder()
-    for quad in reserved() { rom = put_quad(rom, f, quad) }
-    rom = put_quad(rom, f, [W.Rom(instr_t), W.Fix(dup_op), W.Fix(0), W.Rom(entry)])
+    var rom = put_quad(reserved_rom(f), f, [W.Rom(instr_t), W.Fix(dup_op), W.Fix(0), W.Rom(entry)])
 
     let p = Placement(f, address, next)
     for r in k.sections {

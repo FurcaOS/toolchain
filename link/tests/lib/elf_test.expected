@@ -74,6 +74,82 @@ section 4 .symtab type 2 flags 0 size 48 link 5 info 1
 section 5 .strtab type 3 flags 0 size 22 link 0 info 0
 section 6 .shstrtab type 3 flags 0 size 71 link 0 info 0
 symbol 1 ufork.dev::debug_key value 8000000000000000 size 0 type 1 bind 1 vis 0 shndx 65521
+object golden32/examples/hello.o
+header class 32 order little type 1 machine 21830 flags 0
+module examples.hello profile 0 language furca producer test source 0000000000000000000000000000000000000000000000000000000000000000
+import ufork.dev src 0 hash 709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c
+interface 709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c
+section 1 .group type 17 flags 0 size 12 link 16 info 6
+section 2 .group type 17 flags 0 size 12 link 16 info 7
+section 3 .group type 17 flags 0 size 8 link 16 info 8
+section 4 .text.boot type 1 flags 6 size 192 link 0 info 0
+section 5 .rodata.boot type 1 flags 2 size 16 link 0 info 0
+section 6 .rodata.#hello type 1 flags 514 size 96 link 0 info 0
+section 7 .rodata.#pattern type 1 flags 514 size 128 link 0 info 0
+section 8 .rodata.#:symbol_t type 1 flags 514 size 16 link 0 info 0
+section 9 .rela.text.boot type 4 flags 64 size 168 link 16 info 4
+section 10 .rela.rodata.boot type 4 flags 64 size 24 link 16 info 5
+section 11 .rela.rodata.#hello type 4 flags 576 size 72 link 16 info 6
+section 12 .rela.rodata.#pattern type 4 flags 576 size 96 link 16 info 7
+section 13 .note.furca type 7 flags 0 size 80 link 0 info 0
+section 14 .furca.imports type 1879048193 flags 0 size 46 link 0 info 0
+section 15 .furca.interface type 1879048194 flags 0 size 35 link 0 info 0
+section 16 .symtab type 2 flags 0 size 160 link 17 info 5
+section 17 .strtab type 3 flags 0 size 70 link 0 info 0
+section 18 .shstrtab type 3 flags 0 size 229 link 0 info 0
+symbol 1  value 00000000 size 0 type 3 bind 0 vis 0 shndx 4
+symbol 2  value 00000000 size 0 type 3 bind 0 vis 0 shndx 5
+symbol 3  value 00000000 size 0 type 3 bind 0 vis 0 shndx 6
+symbol 4  value 00000000 size 0 type 3 bind 0 vis 0 shndx 7
+symbol 5 examples.hello::boot value 00000000 size 192 type 2 bind 1 vis 0 shndx 4
+symbol 6 #hello value 00000000 size 96 type 1 bind 2 vis 0 shndx 6
+symbol 7 #pattern value 00000000 size 128 type 1 bind 2 vis 0 shndx 7
+symbol 8 #:symbol_t value 00000000 size 16 type 1 bind 2 vis 0 shndx 8
+symbol 9 ufork.dev::debug_key value 00000000 size 0 type 0 bind 1 vis 0 shndx 0
+rela 4 offset 12 symbol 1 type 1 addend 16
+rela 4 offset 28 symbol 1 type 1 addend 32
+rela 4 offset 44 symbol 1 type 1 addend 48
+rela 4 offset 60 symbol 1 type 1 addend 64
+rela 4 offset 76 symbol 1 type 1 addend 80
+rela 4 offset 108 symbol 1 type 1 addend 112
+rela 4 offset 140 symbol 1 type 1 addend 144
+rela 4 offset 156 symbol 1 type 1 addend 160
+rela 4 offset 172 symbol 1 type 1 addend 176
+rela 4 offset 24 symbol 9 type 1 addend 0
+rela 4 offset 88 symbol 1 type 1 addend 128
+rela 4 offset 92 symbol 1 type 1 addend 96
+rela 4 offset 104 symbol 2 type 1 addend 0
+rela 4 offset 136 symbol 6 type 1 addend 0
+rela 5 offset 4 symbol 7 type 1 addend 0
+rela 5 offset 8 symbol 1 type 1 addend 96
+rela 6 offset 0 symbol 8 type 1 addend 0
+rela 6 offset 4 symbol 3 type 1 addend 16
+rela 6 offset 24 symbol 3 type 1 addend 32
+rela 6 offset 40 symbol 3 type 1 addend 48
+rela 6 offset 56 symbol 3 type 1 addend 64
+rela 6 offset 72 symbol 3 type 1 addend 80
+rela 7 offset 0 symbol 8 type 1 addend 0
+rela 7 offset 4 symbol 4 type 1 addend 16
+rela 7 offset 24 symbol 4 type 1 addend 32
+rela 7 offset 40 symbol 4 type 1 addend 48
+rela 7 offset 56 symbol 4 type 1 addend 64
+rela 7 offset 72 symbol 4 type 1 addend 80
+rela 7 offset 88 symbol 4 type 1 addend 96
+rela 7 offset 104 symbol 4 type 1 addend 112
+group 1 #hello flags 1 members 6,11
+group 2 #pattern flags 1 members 7,12
+group 3 #:symbol_t flags 1 members 8
+object golden32/ufork/dev.o
+header class 32 order little type 1 machine 21830 flags 0
+module ufork.dev profile 0 language furca producer test source 0000000000000000000000000000000000000000000000000000000000000000
+interface 709e80c88487a2411e1ee4dfb9f22a861492d20c4765150c0c794abd70f8147c
+section 1 .note.furca type 7 flags 0 size 76 link 0 info 0
+section 2 .furca.imports type 1879048193 flags 0 size 3 link 0 info 0
+section 3 .furca.interface type 1879048194 flags 0 size 35 link 0 info 0
+section 4 .symtab type 2 flags 0 size 32 link 5 info 1
+section 5 .strtab type 3 flags 0 size 22 link 0 info 0
+section 6 .shstrtab type 3 flags 0 size 71 link 0 info 0
+symbol 1 ufork.dev::debug_key value 80000000 size 0 type 1 bind 1 vis 0 shndx 65521
 object js/examples/hello.o
 header class 32 order little type 1 machine 21830 flags 0
 module examples.hello profile 0 language furca producer furca 0.1.0 source 51e81f593ca1a3eb0965d8cdee9f886e48c24d77a9e9714404de47227ff3c0ec

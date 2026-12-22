@@ -1,0 +1,3 @@
+furca-link: 'kind library' needs the target rust or os: shared objects need 32-bit or 64-bit words, and fpga has 16-bit words
+abort: #link_failed
+exit status 4

@@ -30,6 +30,13 @@
 #                          if there is one, otherwise the image it writes,
 #                          images/NAME.elf, with stage 0's in
 #                          fixtures/images
+#   shared NAME            run link/furca-link on tests/shared/NAME.request
+#                          in link/build/tests; compare what it prints and
+#                          its exit status with tests/shared/NAME.expected
+#   dynamic NAME FILE      run FILE, a dynamic program that a `shared` step
+#                          wrote, in link/build/tests with
+#                          `furca-emu run --lib-path shared`; compare its
+#                          output with tests/shared/NAME.run.expected
 # With names, only the runs of those modules happen. The modules of link/
 # (ufork.dev) are compiled first.
 #
@@ -215,6 +222,25 @@ while read -r step module words; do
                 echo "FAIL image $module"
                 cat "$build/images/$module.actual"
                 failed=$((failed + 1))
+            fi
+            ;;
+        shared | dynamic)
+            if [ $# -gt 0 ]; then
+                wanted=no
+                for name in "$@"; do [ "$name" = "$module" ] && wanted=yes; done
+                [ $wanted = yes ] || continue
+            fi
+            mkdir -p "$build/shared"
+            if [ "$step" = shared ]; then
+                # The file-system device makes no directories.
+                output=$(sed -n 's/^output //p' "$here/tests/shared/$module.request")
+                mkdir -p "$build/$(dirname "$output")"
+                check "shared $module" "shared/$module" "$here/tests/shared/$module.expected" \
+                    "$here/furca-link" --linker "$linker_image" --fs "$build" "$here/tests/shared/$module.request"
+            else
+                check "dynamic $module" "shared/$module.run" "$here/tests/shared/$module.run.expected" \
+                    sh -c 'cd "$1" && shift && exec "$@"' sh "$build" \
+                    "$FURCA_EMU" run "$words" --lib-path shared --deterministic --fail-on-abort < /dev/null
             fi
             ;;
         *) echo "run-tests: unknown step '$step'" >&2; exit 2 ;;

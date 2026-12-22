@@ -6,11 +6,12 @@
 // Reading needs `await`, so it happens first, in `Loader`, which reads
 // every object that the imports reach. `collect` then walks them as stage 0
 // does, and reports the same errors in the same order.
-import { concat, equal, join } from furca.link.text
-import { Result } from furca.link.result
+import { concat, decimal, equal, join } from furca.link.text
+import { Result, fail } from furca.link.result
 import { Map, empty, insert, lookup, contains } from furca.link.map
 import { Format, Import, Object, format_name, read_object, reverse_list } from furca.link.objects
 import { Files } from furca.link.io
+import { Library, LibraryModule, read_library } from furca.link.library
 
 // What reading the object of a module gave.
 export enum Loaded {
@@ -19,9 +20,16 @@ export enum Loaded {
     case Missing
 }
 
+// A module imported from a library (addendum A §8.2): its name, the
+// position of its library among the libraries that the link imports from,
+// and the interface hash that the importers recorded.
+export record Needed(module: String, library: Fixnum, hash: [Fixnum])
+
 // The objects in layout order, the root last, and the position of each
-// module among them.
-export record Collected(objects: [Object], index: Map<Fixnum>)
+// module among them; for a shared object, the libraries that it imports
+// from, as positions among the request's libraries in the order of the
+// imports, and the modules that it needs from them.
+export record Collected(objects: [Object], index: Map<Fixnum>, libraries: [Fixnum], needed: [Needed])
 
 // The path of the object of `module` relative to a search directory.
 export fn relative_path(module: String) -> String {
@@ -38,14 +46,50 @@ fn in_directory(directory: String, relative: String) -> String {
     if last == '/' { concat(directory, relative) } else { concat(concat(directory, "/"), relative) }
 }
 
+// The inputs of a shared object: the objects that the imports reach from
+// its roots, and the libraries, in the order of the request.
+export record Inputs(loaded: Map<Loaded>, libraries: [Result<Library>])
+
 // Reads the objects that the imports from `root` reach.
 export actor Loader(files: Files) {
     on load(root: String, search: [String]) -> Map<Loaded> {
+        let stop: Map<Fixnum> = empty()
+        let loaded = await self.walk([root], search, stop)
+        loaded
+    }
+
+    // Reads the libraries at `libraries`, then the objects that the imports
+    // from `roots` reach, stopping at the modules of the libraries.
+    on load_all(roots: [String], search: [String], libraries: [String]) -> Inputs {
+        var read: [Result<Library>] = []  // the last first
+        var stop: Map<Fixnum> = empty()
+        var index = 0
+        for path in libraries {
+            let bytes = await files.read(path)
+            let result: Result<Library> = match bytes {
+                undef => fail(concat("cannot read the library ", path)),
+                b => read_library(path, b),
+            }
+            if let Result.Ok(library) = result {
+                for m in library.modules {
+                    if !contains(stop, m.name) { stop = insert(stop, m.name, index) }
+                }
+            }
+            read = [result, ...read]
+            index += 1
+        }
+        let loaded = await self.walk(roots, search, stop)
+        Inputs(loaded, reverse_list(read))
+    }
+
+    // Reads the objects that the imports from `roots` reach, except the
+    // modules in `stop`.
+    on walk(roots: [String], search: [String], stop: Map<Fixnum>) -> Map<Loaded> {
         var loaded: Map<Loaded> = empty()
-        var stack: [String] = [root]  // the next module on top
+        var stack: [String] = roots  // the next module on top
         while let [module, ...rest] = stack {
             stack = rest
-            if !contains(loaded, module) {
+            if !contains(loaded, module) && !contains(stop, module) {
                 var result = Loaded.Missing
                 let relative = relative_path(module)
                 var dirs = search
@@ -105,9 +149,9 @@ fn load(w: Walk, module: String, importer: String?, loaded: Map<Loaded>, format:
     result
 }
 
-fn visit(walk: Walk, module: String, importer: String?, loaded: Map<Loaded>, format: Format) -> Walk {
+fn visit(walk: Walk, module: String, importer: String?, loaded: Map<Loaded>, format: Format, stop: Map<Fixnum>) -> Walk {
     var w = walk
-    if contains(w.index, module) || contains(w.failed, module) { return w }
+    if contains(w.index, module) || contains(w.failed, module) || contains(stop, module) { return w }
     // A cycle: the path from the module's first visit, then the module.
     var on_path = false
     for m in w.path {
@@ -137,7 +181,7 @@ fn visit(walk: Walk, module: String, importer: String?, loaded: Map<Loaded>, for
                     w = add_error(w, join(["no object for '", i.name, "', imported by ", module,
                                            ": modules imported by src string are not linked"], ""))
                 } else {
-                    w = visit(w, i.name, module, loaded, format)
+                    w = visit(w, i.name, module, loaded, format, stop)
                 }
             }
             let path = match w.path { [_, ...rest] => rest, [] => [] }
@@ -173,10 +217,92 @@ fn check_interfaces(objects: [Object], index: Map<Fixnum>) -> [String] {
 
 // The objects from `root` in layout order, or the errors of stage 0.
 export fn collect(root: String, loaded: Map<Loaded>, format: Format) -> Result<Collected> {
-    let w = visit(Walk([], 0, empty(), [], [], empty()), root, undef, loaded, format)
+    let stop: Map<Fixnum> = empty()
+    let w = visit(Walk([], 0, empty(), [], [], empty()), root, undef, loaded, format, stop)
     if w.errors != [] { return Result.Failed(reverse_list(w.errors)) }
     let objects = reverse_list(w.objects)
     let stale = check_interfaces(objects, w.index)
     if stale != [] { return Result.Failed(reverse_list(stale)) }
-    Result.Ok(Collected(objects, w.index))
+    Result.Ok(Collected(objects, w.index, [], []))
+}
+
+// The objects of a shared object (addendum A §9 step 1): from each of
+// `roots` in turn, in layout order, stopping at the modules of `libraries`.
+// Each module imported from a library must be one that the library
+// exports, with the interface that the importer was compiled against.
+export fn collect_shared(roots: [String], loaded: Map<Loaded>, format: Format, libraries: [Library]) -> Result<Collected> {
+    var errors: [String] = []  // the last first
+    var stop: Map<Fixnum> = empty()
+    var modules: Map<LibraryModule> = empty()
+    var index = 0
+    for l in libraries {
+        if !same_format(l.format, format) {
+            errors = [join([l.path, ": linked for ", format_name(l.format), ", but the target needs ", format_name(format)],
+                           ""), ...errors]
+        }
+        for m in l.modules {
+            if let other is Fixnum = lookup(stop, m.name) {
+                errors = [join(["the module ", m.name, " is in two libraries: ", libraries[other].path, " and ", l.path], ""),
+                          ...errors]
+            } else {
+                stop = insert(stop, m.name, index)
+                modules = insert(modules, m.name, m)
+            }
+        }
+        index += 1
+    }
+    for root in roots {
+        if let i is Fixnum = lookup(stop, root) {
+            errors = [join(["the module ", root, " is linked here, but it is in the library ", libraries[i].path], ""),
+                      ...errors]
+        }
+    }
+    if errors != [] { return Result.Failed(reverse_list(errors)) }
+
+    var w = Walk([], 0, empty(), [], [], empty())
+    for root in roots { w = visit(w, root, undef, loaded, format, stop) }
+    if w.errors != [] { return Result.Failed(reverse_list(w.errors)) }
+    let objects = reverse_list(w.objects)
+    let stale = check_interfaces(objects, w.index)
+    if stale != [] { return Result.Failed(reverse_list(stale)) }
+
+    // The modules imported from libraries, in the order of the imports.
+    var used: Map<Fixnum> = empty()  // library → its position among the used ones
+    var order: [Fixnum] = []  // the last first
+    var needed: [Needed] = []  // the last first
+    var seen: Map<Bool> = empty()
+    for importer in objects {
+        for i in importer.imports {
+            if let l is Fixnum = lookup(stop, i.name) {
+                let path = libraries[l].path
+                if let m is LibraryModule = lookup(modules, i.name) {
+                    if !m.exported {
+                        errors = [join([module_of(importer), " imports ", i.name, ", a private module of ", path], ""),
+                                  ...errors]
+                    } else if !is_zero(m.hash) && !is_zero(i.hash) && !equal(m.hash, i.hash) {
+                        errors = [join([module_of(importer), " is out of date with respect to ", i.name, " of ", path,
+                                        ": recompile it"], ""), ...errors]
+                    }
+                }
+                let key = decimal(l)
+                if !contains(used, key) {
+                    used = insert(used, key, count_of(order))
+                    order = [l, ...order]
+                }
+                if !contains(seen, i.name) {
+                    seen = insert(seen, i.name, true)
+                    let position = match lookup(used, key) { undef => 0, p => p }
+                    needed = [Needed(i.name, position, i.hash), ...needed]
+                }
+            }
+        }
+    }
+    if errors != [] { return Result.Failed(reverse_list(errors)) }
+    Result.Ok(Collected(objects, w.index, reverse_list(order), reverse_list(needed)))
+}
+
+fn count_of<T>(xs: [T]) -> Fixnum {
+    var n = 0
+    for _ in xs { n += 1 }
+    n
 }

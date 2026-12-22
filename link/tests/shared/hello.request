@@ -1,0 +1,6 @@
+output shared/hello.elf
+kind program
+target os
+root examples.hello
+search .
+devices 0

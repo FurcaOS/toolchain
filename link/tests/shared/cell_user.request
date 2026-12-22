@@ -1,0 +1,7 @@
+output shared/cell_user.elf
+kind program
+target os
+root examples.cell_user
+search .
+library shared/examples.cell.so
+devices 0

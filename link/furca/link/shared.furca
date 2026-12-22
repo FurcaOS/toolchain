@@ -1,0 +1,414 @@
+// Writing a shared object (addendum A §3 to §8): the ELF header; the
+// program headers PT_LOAD R+X, PT_LOAD R, PT_DYNAMIC and PT_NOTE; the ROM at
+// the first multiple of Q, from address 0; the loader's tables at the
+// addresses after the ROM: .dynsym, .dynstr, .hash, .rela.dyn, .relr.dyn,
+// .furca.modules, .furca.needed and .dynamic; the notes .note.gnu.build-id
+// and .note.furca; the interfaces .furca.interface.<module>; in a debug
+// build .symtab and .strtab, aligned to the size of an address; .shstrtab;
+// the section headers, aligned to the size of an address. A table that
+// would be empty, and its dynamic tags, is left out.
+
+import { Word64, Builder, Order, builder, builder_size, put_u8, put_u16, put_u32, put_u64, put_bytes, put_zeros,
+         pad_to, finish, to_list } from furca.link.bytes
+import { join, length } from furca.link.text
+import { sha256 } from furca.link.sha256
+import { utf8 } from furca.link.io
+import { Map, empty, insert, contains, lookup as import_lookup } from furca.link.map
+import { get } from furca.link.array
+import { Format, Object, reverse_list, sht_interface } from furca.link.objects
+import { shn_abs } from furca.link.elf
+import { SymbolTable, stb_local } from furca.link.symbols
+import { quad_size, word_of } from furca.link.reloc
+import { Request, Kind } from furca.link.request
+import { Needed } from furca.link.collect
+import { sht_modules, sht_needed } from furca.link.library
+import { SharedLaid, DynSymbol, DynReloc, encode_relr } from furca.link.dynamic
+import { addr, align, bytes_of, is64_of, is_debug, note, order_of, target_machine } from furca.link.image
+
+const machine = 16#5546
+const nt_gnu_build_id = 3
+const nt_target = 2
+const nt_devices = 3
+
+const dt_null = 0
+const dt_needed = 1
+const dt_hash = 4
+const dt_strtab = 5
+const dt_symtab = 6
+const dt_rela = 7
+const dt_relasz = 8
+const dt_relaent = 9
+const dt_strsz = 10
+const dt_syment = 11
+const dt_soname = 14
+const dt_flags = 30
+const dt_relrsz = 35
+const dt_relr = 36
+const dt_relrent = 37
+const dt_flags_1 = 16#6FFF_FFFB
+const dt_ufork_modules = 16#7000_0001
+const dt_ufork_modulessz = 16#7000_0002
+const dt_ufork_needed = 16#7000_0003
+const dt_ufork_neededsz = 16#7000_0004
+const df_textrel = 4
+const df_bind_now = 8
+const df_1_now = 1
+const df_1_pie = 16#0800_0000
+
+const sht_progbits = 1
+const sht_symtab = 2
+const sht_strtab = 3
+const sht_rela = 4
+const sht_hash = 5
+const sht_dynamic = 6
+const sht_note = 7
+const sht_dynsym = 11
+const sht_relr = 19
+const shf_alloc = 2
+const shf_execinstr = 4
+
+// A section of the file: its name, type, flags, address, offset in the
+// file, size, link, info, alignment and entry size. `link` names a section
+// by its name, resolved to an index when the headers are written.
+record Header(name: String, kind: Fixnum, flags: Fixnum, address: Fixnum, offset: Fixnum, size: Fixnum, link: String,
+              info: Fixnum, alignment: Fixnum, entsize: Fixnum)
+
+fn count<T>(xs: [T]) -> Fixnum {
+    var n = 0
+    for _ in xs { n += 1 }
+    n
+}
+
+fn uleb(b: Builder, n: Fixnum) -> Builder {
+    var out = b
+    var v = n
+    while true {
+        let low = v & 127
+        v = v >> 7
+        if v == 0 {
+            out = put_u8(out, low)
+            break
+        }
+        out = put_u8(out, low | 128)
+    }
+    out
+}
+
+// A `str` of object format §3.4: the length in bytes as a uleb, then the
+// bytes.
+fn field_str(b: Builder, s: String) -> Builder {
+    let bytes = utf8(s)
+    put_bytes(uleb(b, count(bytes)), bytes)
+}
+
+// The name of the library written to `output`: its file name without the
+// directories and without `.so` (addendum A §5, P11).
+export fn soname_of(output: String) -> String {
+    var base: [Fixnum] = []  // reversed
+    for c in output {
+        if c == '/' { base = [] } else { base = [c, ...base] }
+    }
+    let stem = match base {
+        ['o', 's', '.', ...rest] => rest,
+        _ => base,
+    }
+    reverse_list(stem)
+}
+
+fn is_program(r: Request) -> Bool = match r.kind {
+    Kind.Program => true,
+    _ => false,
+}
+
+// A symbol of `.dynsym` or `.symtab`.
+fn put_symbol(b: Builder, name: Fixnum, s: DynSymbol, is64: Bool, order: Order) -> Builder {
+    let info = (s.binding << 4) | (s.kind & 15)
+    if is64 {
+        put_u64(put_u64(put_u16(put_u8(put_u8(put_u32(b, name, order), info), 0), s.shndx, order), s.value, order),
+                word_of(s.size), order)
+    } else {
+        put_u16(put_u8(put_u8(put_u32(put_u32(put_u32(b, name, order), s.value.lo, order), s.size & 16#FFFF_FFFF, order),
+                              info), 0), s.shndx, order)
+    }
+}
+
+// A string table being built: its bytes, and the offset of each string.
+record Strings(bytes: Builder, offsets: Map<Fixnum>)
+
+fn strings() -> Strings {
+    let none: Map<Fixnum> = empty()
+    Strings(put_u8(builder(), 0), none)
+}
+
+fn intern(s: Strings, name: String) -> Strings {
+    if name == "" || contains(s.offsets, name) { return s }
+    Strings(put_u8(put_bytes(s.bytes, utf8(name)), 0), insert(s.offsets, name, builder_size(s.bytes)))
+}
+
+fn offset_of(s: Strings, name: String) -> Fixnum = if name == "" { 0 } else {
+    match import_lookup(s.offsets, name) { undef => 0, x => x }
+}
+
+// The bytes of the shared object of `s`, for `request`. `needed_names` are
+// the `DT_NEEDED` entries, `needed` the modules imported from them;
+// `symtab` the symbols of a debug build, none in a release build.
+export fn write_shared(s: SharedLaid, t: SymbolTable, request: Request, needed_names: [String], needed: [Needed],
+                       symtab: [DynSymbol]) -> Builder {
+    let f = s.format
+    let is64 = is64_of(f)
+    let order = order_of(f)
+    let q = quad_size(f)
+    let ehsize = if is64 { 64 } else { 52 }
+    let phentsize = if is64 { 56 } else { 32 }
+    let shentsize = if is64 { 64 } else { 40 }
+    let a = if is64 { 8 } else { 4 }  // the size of an address
+    let symentsize = if is64 { 24 } else { 16 }
+    let relaentsize = if is64 { 24 } else { 12 }
+    let dynentsize = if is64 { 16 } else { 8 }
+    let relative_kind = if is64 { 10 } else { 9 }
+    let program = is_program(request)
+    let debug = is_debug(request)
+    let rom = bytes_of(s.rom)
+    let rom_size = builder_size(s.rom)
+
+    var listed: Map<Bool> = empty()
+    if !program {
+        for m in request.modules { listed = insert(listed, m, true) }
+    }
+    var objects: [Object] = []  // the file's modules, the last first
+    for i in s.modules {
+        if let o is Object = get(t.objects, i) { objects = [o, ...objects] }
+    }
+    let modules = reverse_list(objects)
+
+    // .dynstr: the DT_NEEDED names, the DT_SONAME, then the symbols.
+    var dynstr = strings()
+    for n in needed_names { dynstr = intern(dynstr, n) }
+    let soname = soname_of(request.output)
+    if !program { dynstr = intern(dynstr, soname) }
+    for sym in s.symbols { dynstr = intern(dynstr, sym.name) }
+
+    // The loader's tables, at the addresses from `rom_size`.
+    var tables = builder()
+    let dynsym_at = rom_size
+    tables = put_zeros(tables, symentsize)
+    for sym in s.symbols { tables = put_symbol(tables, offset_of(dynstr, sym.name), sym, is64, order) }
+    let dynsym_size = builder_size(tables)
+    let dynstr_at = rom_size + builder_size(tables)
+    let dynstr_size = builder_size(dynstr.bytes)
+    tables = pad_to(put_bytes(tables, bytes_of(dynstr.bytes)), a)
+    // .hash: one bucket, whose chain runs through every symbol.
+    let hash_at = rom_size + builder_size(tables)
+    let nchain = count(s.symbols) + 1
+    tables = put_u32(put_u32(put_u32(put_u32(tables, 1, order), nchain, order), nchain - 1, order), 0, order)
+    var i = 1
+    while i < nchain {
+        tables = put_u32(tables, i - 1, order)
+        i += 1
+    }
+    let hash_size = rom_size + builder_size(tables) - hash_at
+    tables = pad_to(tables, a)
+    let rela_at = rom_size + builder_size(tables)
+    for r in s.rela {
+        if is64 {
+            tables = put_u64(put_u32(put_u32(addr(tables, r.offset, true, order), r.kind, order), r.symbol, order),
+                             word_of(r.addend), order)
+        } else {
+            tables = put_u32(put_u32(addr(tables, r.offset, false, order), (r.symbol << 8) | (r.kind & 255), order),
+                             r.addend & 16#FFFF_FFFF, order)
+        }
+    }
+    let rela_size = rom_size + builder_size(tables) - rela_at
+    let relr_at = rom_size + builder_size(tables)
+    for e in relr_entries(s.relative, a) {
+        tables = if is64 { put_u64(tables, e, order) } else { put_u32(tables, e.lo, order) }
+    }
+    let relr_size = rom_size + builder_size(tables) - relr_at
+    let modules_at = rom_size + builder_size(tables)
+    tables = uleb(tables, count(modules))
+    for o in modules {
+        tables = put_u8(put_bytes(field_str(tables, o.note.name), o.interface_hash),
+                        if contains(listed, o.note.name) { 1 } else { 0 })
+    }
+    let modules_size = rom_size + builder_size(tables) - modules_at
+    let needed_at = rom_size + builder_size(tables)
+    if needed != [] {
+        tables = uleb(tables, count(needed))
+        for n in needed { tables = put_bytes(uleb(field_str(tables, n.module), n.library), n.hash) }
+    }
+    let needed_size = rom_size + builder_size(tables) - needed_at
+    tables = pad_to(tables, a)
+    let dynamic_at = rom_size + builder_size(tables)
+    var entries: [(Fixnum, Fixnum)] = []  // the last first
+    for n in needed_names { entries = [(dt_needed, offset_of(dynstr, n)), ...entries] }
+    if !program { entries = [(dt_soname, offset_of(dynstr, soname)), ...entries] }
+    entries = [(dt_syment, symentsize), (dt_strsz, dynstr_size), (dt_strtab, dynstr_at), (dt_symtab, dynsym_at),
+               (dt_hash, hash_at), ...entries]
+    if rela_size > 0 { entries = [(dt_relaent, relaentsize), (dt_relasz, rela_size), (dt_rela, rela_at), ...entries] }
+    if relr_size > 0 { entries = [(dt_relrent, a), (dt_relrsz, relr_size), (dt_relr, relr_at), ...entries] }
+    entries = [(dt_flags_1, df_1_now | (if program { df_1_pie } else { 0 })), (dt_flags, df_bind_now | df_textrel),
+               ...entries]
+    entries = [(dt_ufork_modulessz, modules_size), (dt_ufork_modules, modules_at), ...entries]
+    if needed_size > 0 { entries = [(dt_ufork_neededsz, needed_size), (dt_ufork_needed, needed_at), ...entries] }
+    entries = [(dt_null, 0), ...entries]
+    for (tag, value) in reverse_list(entries) {
+        tables = addr(addr(tables, tag, is64, order), value, is64, order)
+    }
+    let dynamic_size = rom_size + builder_size(tables) - dynamic_at
+    let tables_bytes = bytes_of(tables)
+    let tables_size = builder_size(tables)
+
+    // The notes, and the build id over what the loader reads.
+    let entry = s.entry * q
+    let target = bytes_of(put_u32(put_u16(put_u8(put_u8(builder(), target_machine(request.target)),
+                                                 if debug { 0 } else { 1 }), 0, order), 0, order))
+    var devices_b = builder()
+    for key in request.devices { devices_b = put_u32(devices_b, key & 16#FFFF_FFFF, order) }
+    let devices = if program { bytes_of(devices_b) } else { [] }
+    let covered = put_bytes(put_bytes(put_bytes(put_bytes(addr(put_u16(put_u32(put_u16(put_u8(builder(), 1), machine, order),
+                                                                                0, order), 3, order), entry, is64, order),
+                                                          target), devices), rom), tables_bytes)
+    let notes_head = note(builder(), "GNU", nt_gnu_build_id, sha256(finish(covered)), order)
+    let build_id_size = builder_size(notes_head)
+    var notes_b = note(notes_head, "Furca", nt_target, target, order)
+    if program { notes_b = note(notes_b, "Furca", nt_devices, devices, order) }
+    let notes = bytes_of(notes_b)
+    let notes_size = builder_size(notes_b)
+
+    // File offsets.
+    let phnum = 4
+    let rom_offset = align(ehsize + phnum * phentsize, q)
+    let tables_offset = rom_offset + rom_size
+    let notes_offset = tables_offset + tables_size
+    var after = notes_offset + notes_size
+    let table_offset = fn (address: Fixnum) -> Fixnum => tables_offset + address - rom_size
+
+    var headers: [Header] = []  // the last first
+    headers = [Header(".rom", sht_progbits, shf_alloc | shf_execinstr, 0, rom_offset, rom_size, "", 0, q, 0), ...headers]
+    headers = [Header(".dynsym", sht_dynsym, shf_alloc, dynsym_at, table_offset(dynsym_at), dynsym_size, ".dynstr",
+                      s.first_global, a, symentsize), ...headers]
+    headers = [Header(".dynstr", sht_strtab, shf_alloc, dynstr_at, table_offset(dynstr_at), dynstr_size, "", 0, 1, 0),
+               ...headers]
+    headers = [Header(".hash", sht_hash, shf_alloc, hash_at, table_offset(hash_at), hash_size, ".dynsym", 0, a, 4),
+               ...headers]
+    if rela_size > 0 {
+        headers = [Header(".rela.dyn", sht_rela, shf_alloc, rela_at, table_offset(rela_at), rela_size, ".dynsym", 0, a,
+                          relaentsize), ...headers]
+    }
+    if relr_size > 0 {
+        headers = [Header(".relr.dyn", sht_relr, shf_alloc, relr_at, table_offset(relr_at), relr_size, "", 0, a, a),
+                   ...headers]
+    }
+    headers = [Header(".furca.modules", sht_modules, shf_alloc, modules_at, table_offset(modules_at), modules_size, "",
+                      0, 1, 0), ...headers]
+    if needed_size > 0 {
+        headers = [Header(".furca.needed", sht_needed, shf_alloc, needed_at, table_offset(needed_at), needed_size, "", 0,
+                          1, 0), ...headers]
+    }
+    headers = [Header(".dynamic", sht_dynamic, shf_alloc, dynamic_at, table_offset(dynamic_at), dynamic_size, ".dynstr",
+                      0, a, dynentsize), ...headers]
+    headers = [Header(".note.gnu.build-id", sht_note, 0, 0, notes_offset, build_id_size, "", 0, 4, 0), ...headers]
+    headers = [Header(".note.furca", sht_note, 0, 0, notes_offset + build_id_size, notes_size - build_id_size, "", 0, 4,
+                      0), ...headers]
+
+    // The interfaces of the file's Furca modules.
+    var interfaces = builder()
+    for o in modules {
+        for section in o.elf.sections {
+            if section.kind == sht_interface && !all_zero(o.interface_hash) {
+                headers = [Header(join([".furca.interface.", o.note.name], ""), sht_interface, 0, 0,
+                                  after + builder_size(interfaces), section.size, "", 0, 1, 0), ...headers]
+                interfaces = put_bytes(interfaces, to_list(section.data))
+            }
+        }
+    }
+    after += builder_size(interfaces)
+
+    // .symtab and .strtab of a debug build.
+    var strtab = strings()
+    var symtab_b = put_zeros(builder(), symentsize)
+    var locals = 0
+    if debug {
+        for sym in symtab { strtab = intern(strtab, sym.name) }
+        for sym in symtab {
+            symtab_b = put_symbol(symtab_b, offset_of(strtab, sym.name), sym, is64, order)
+            if sym.binding == stb_local { locals += 1 }
+        }
+        let symtab_offset = align(after, a)
+        let strtab_offset = symtab_offset + builder_size(symtab_b)
+        headers = [Header(".symtab", sht_symtab, 0, 0, symtab_offset, builder_size(symtab_b), ".strtab", locals + 1, a,
+                          symentsize), ...headers]
+        headers = [Header(".strtab", sht_strtab, 0, 0, strtab_offset, builder_size(strtab.bytes), "", 0, 1, 0),
+                   ...headers]
+        after = strtab_offset + builder_size(strtab.bytes)
+    }
+
+    // .shstrtab, last.
+    var shstrtab = strings()
+    for h in reverse_list(headers) { shstrtab = intern(shstrtab, h.name) }
+    shstrtab = intern(shstrtab, ".shstrtab")
+    headers = [Header(".shstrtab", sht_strtab, 0, 0, after, builder_size(shstrtab.bytes), "", 0, 1, 0), ...headers]
+    let section_headers = reverse_list(headers)
+    let shoff = align(after + builder_size(shstrtab.bytes), a)
+    let section_count = count(section_headers) + 1
+    var index: Map<Fixnum> = empty()
+    var k = 1
+    for h in section_headers {
+        index = insert(index, h.name, k)
+        k += 1
+    }
+
+    // ELF header.
+    var out = put_bytes(builder(), [16#7f, 16#45, 16#4c, 16#46, if is64 { 2 } else { 1 }, 1, 1, 0])
+    out = put_zeros(out, 8)
+    out = put_u32(put_u16(put_u16(out, 3, order), machine, order), 1, order)  // ET_DYN, e_version
+    out = addr(addr(addr(out, entry, is64, order), ehsize, is64, order), shoff, is64, order)
+    out = put_u32(out, 0, order)  // e_flags
+    out = put_u16(put_u16(put_u16(put_u16(out, ehsize, order), phentsize, order), phnum, order), shentsize, order)
+    out = put_u16(put_u16(out, section_count, order), section_count - 1, order)  // .shstrtab is last
+
+    // Program headers.
+    out = program_header(out, 1, 5, rom_offset, 0, rom_size, q, is64, order)  // PT_LOAD, PF_R | PF_X
+    out = program_header(out, 1, 4, tables_offset, rom_size, tables_size, q, is64, order)  // PT_LOAD, PF_R
+    out = program_header(out, 2, 4, table_offset(dynamic_at), dynamic_at, dynamic_size, a, is64, order)  // PT_DYNAMIC
+    out = program_header(out, 4, 4, notes_offset, 0, notes_size, 4, is64, order)  // PT_NOTE
+    out = put_zeros(out, rom_offset - builder_size(out))
+    out = put_bytes(put_bytes(put_bytes(put_bytes(out, rom), tables_bytes), notes), bytes_of(interfaces))
+    if debug {
+        out = pad_to(out, a)
+        out = put_bytes(put_bytes(out, bytes_of(symtab_b)), bytes_of(strtab.bytes))
+    }
+    out = pad_to(put_bytes(out, bytes_of(shstrtab.bytes)), a)
+
+    // Section headers.
+    out = put_zeros(out, shentsize)
+    for h in section_headers {
+        let link = if h.link == "" { 0 } else { match import_lookup(index, h.link) { undef => 0, x => x } }
+        out = put_u32(put_u32(out, offset_of(shstrtab, h.name), order), h.kind, order)
+        out = addr(addr(out, h.flags, is64, order), h.address, is64, order)
+        out = addr(addr(out, h.offset, is64, order), h.size, is64, order)
+        out = put_u32(put_u32(out, link, order), h.info, order)
+        out = addr(addr(out, h.alignment, is64, order), h.entsize, is64, order)
+    }
+    out
+}
+
+fn all_zero(hash: [Fixnum]) -> Bool {
+    for b in hash {
+        if b != 0 { return false }
+    }
+    true
+}
+
+// The entries of `.relr.dyn` for the relative relocations at `offsets`.
+fn relr_entries(offsets: [Fixnum], word: Fixnum) -> [Word64] = encode_relr(offsets, word)
+
+fn program_header(b: Builder, kind: Fixnum, flags: Fixnum, offset: Fixnum, address: Fixnum, size: Fixnum,
+                  alignment: Fixnum, is64: Bool, order: Order) -> Builder {
+    var out = put_u32(b, kind, order)
+    if is64 { out = put_u32(out, flags, order) }
+    out = addr(addr(addr(out, offset, is64, order), address, is64, order), address, is64, order)  // p_vaddr, p_paddr
+    out = addr(addr(out, size, is64, order), size, is64, order)
+    if !is64 { out = put_u32(out, flags, order) }
+    addr(out, alignment, is64, order)
+}

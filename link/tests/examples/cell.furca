@@ -1,0 +1,27 @@
+// A library module (addendum A §2): a storage cell with a protocol whose
+// tag block the loader places. `swap` is an export that no module of the
+// library uses; `check` is a private helper that nothing calls.
+export protocol Cell {
+    on read() -> Fixnum
+    on write(value: Fixnum) -> Fixnum
+}
+
+export actor StorageCell(var value: Fixnum): Cell {
+    on read() -> Fixnum {
+        value
+    }
+
+    // Replies with the previous value.
+    on write(new_value: Fixnum) -> Fixnum {
+        let previous = value
+        value = new_value
+        previous
+    }
+}
+
+export fn swap(pair: (Fixnum, Fixnum)) -> (Fixnum, Fixnum) {
+    let (a, b) = pair
+    (b, a)
+}
+
+fn check(n: Fixnum) -> Bool = n > 0

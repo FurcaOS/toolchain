@@ -1,0 +1,3 @@
+furca-link: the module examples.cell is in two libraries: shared/examples.cell.so and shared/stale/examples.cell.so
+abort: #link_failed
+exit status 4

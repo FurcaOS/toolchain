@@ -69,6 +69,8 @@ Sources live in `link/furca/link/*.furca`, so the module names follow the compil
 - `text`, `map`, `array`, `bytes`, `result`, `sha256`: utilities;
 - `elf`, `objects`: reading;
 - `request`, `collect`, `symbols`, `tags`, `gc`, `layout`, `reloc`, `check`: the steps;
+- `library`: reading shared objects that a request links against;
+- `dynamic`: the layout and relocation of a shared object;
 - `image`, `shared`, `mapfile`: writing;
 - `linker`: the pipeline from a parsed request and the loaded objects to the outputs, without devices;
 - `io` and `main`: the edges, `main` being the root with `boot`.
@@ -134,6 +136,19 @@ The first run took 3 hours 5 minutes. With the default `--ram-max` of 2^22 quads
 ### The map format
 
 The map is text, one line per entry under three headings, in layout order: `kept sections: address, quads, module and section, referrer`, each line `  ADDRESS QUADS MODULE SECTION from MODULE SECTION` or `... root`; `dropped sections: quads, module and section`, each quad section that is not kept, marked `(a discarded copy)` for a COMDAT copy that lost; `tag blocks: base, size, name`, marked `fixed` for a fixed block. Addresses and sizes are decimal quads. Stage 0 writes no map, but `LinkFixtureTests` builds the same text from stage 0's kept sections, so the Furca map is checked against stage 0's data.
+
+### Shared objects without an oracle (groups 24 to 27)
+
+Stage 0 writes no shared objects, so nothing gives their bytes for comparison. Three things check them instead. The golden program of addendum §12 is checked for 64-bit words and, from `fixtures/golden32` (the hand-built objects of base §10.2 in 32-bit words), for 32-bit words. Programs are loaded and run by `furca-emu`, whose loader was written from the addendum independently of the linker. During development, `llvm-readelf` read every file without complaint and decoded its RELR entries.
+
+The implementation fixed these points, which the addendum leaves open or which follow from it:
+
+- **The modules of a file** (§8.1) are those with a kept section, the listed modules of a library, and those that own a tag block that the kept sections use. A module of absolute symbols alone, such as `ufork.dev`, is copied into every file that uses it, as into images. It has no quad and no tag whose identity two copies could make differ, so the rule that a module is in the machine once does not need it. This is why §12 lists only `examples.hello`.
+- **`DT_NEEDED`** lists the libraries from which the file imports, in the order of its imports (the importers in layout order, then their imports), with their `DT_SONAME`; `.furca.needed` lists the imported modules in the same order. A library that the request names but the file does not use gets no entry.
+- **Tags.** Every tag relocation goes to `.rela.dyn`, against the block's symbol, including blocks fixed by `at`, whose symbol is `SHN_ABS`, so that the loader checks every block for overlaps. A program's blocks are `LOCAL`, because a program exports nothing. A library's blocks are `GLOBAL` when their module is listed and the object makes them global.
+- **Atoms** are the names that begin with `#`. A reference to `#:symbol_t` is an error, because the loader makes it but exports no symbol for it.
+- **Tables.** `.rela.dyn`, `.relr.dyn` and `.furca.needed`, and their dynamic tags, are left out when they would be empty, as in §12. `.hash` has a single bucket, which the gABI allows and the loader does not read. A library whose modules define nothing in a section has an empty ROM.
+- **Checks.** The checks of base §6 step 8 run on the ROM as the loader places it at the base 16: the reserved quads, then the file's ROM with `.relr.dyn` applied. The words of `.rela.dyn` stay 0 (`#?`), which no check follows. Messages name quads by their address in that view. `rom` is refused for shared objects, because the loader checks their room.
 
 ### The file-system device behind the host slot
 

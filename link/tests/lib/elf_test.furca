@@ -79,7 +79,8 @@ boot(caps) {
     let blobs is Actor = caps[blob_key]
     let console = create Console(io)
     let files = create Files(fs, blobs)
-    for path in ["golden/examples/hello.o", "golden/ufork/dev.o", "js/examples/hello.o", "fpga/examples/hello.o"] {
+    for path in ["golden/examples/hello.o", "golden/ufork/dev.o", "golden32/examples/hello.o", "golden32/ufork/dev.o",
+                 "js/examples/hello.o", "fpga/examples/hello.o"] {
         let bytes = await files.read(concat("fixtures/", path))
         if bytes != undef {
             match read_object(path, bytes) {

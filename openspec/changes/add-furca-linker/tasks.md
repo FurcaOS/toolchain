@@ -132,26 +132,26 @@
 
 ## 24. Shared objects: requests and libraries
 
-- [ ] 24.1 Accept `kind program|library` for `rust` and `os` and refuse `js` and `fpga`; read `library` inputs: `.dynsym`, `.furca.modules`, interfaces
-- [ ] 24.2 Stop collection at modules of libraries; record `DT_NEEDED` and `.furca.needed`; check interface hashes against the library
-- [ ] 24.3 Test a stale interface, a module in two inputs, and the refusal of `fpga`
+- [x] 24.1 Accept `kind program|library` for `rust` and `os` and refuse `js` and `fpga`; read `library` inputs: `.dynsym`, `.furca.modules`, interfaces (`furca.link.library` reads `DT_SONAME`, `.furca.modules`, the exports of `.dynsym` and checks each `.furca.interface.<module>` against its hash; `unsupported` refuses `js` and `fpga`, `rom` for shared objects and `library` for images)
+- [x] 24.2 Stop collection at modules of libraries; record `DT_NEEDED` and `.furca.needed`; check interface hashes against the library (`Loader.load_all` reads the libraries first and stops the walk at their modules; `collect_shared` checks formats, a module in two libraries, private modules and interface hashes, and lists the used libraries in the order of the imports)
+- [x] 24.3 Test a stale interface, a module in two inputs, and the refusal of `fpga` (tests/shared: `stale`, `twice`, `fpga`, run by the new `shared` step of run-tests.sh)
 
 ## 25. Shared objects: symbols and relocations
 
-- [ ] 25.1 Make library symbols undefined dynamic symbols (absolute ones written directly), atom groups undefined `STT_UFORK_ATOM` symbols, tag references `R_UFORK_TAG*`; keep tag placement to the loader
-- [ ] 25.2 Collect garbage from `boot` for programs and from all exports of the listed modules for libraries
-- [ ] 25.3 Lay out from address 0, write relative relocations into `.relr.dyn` (encoded as addendum §7) and the rest into `.rela.dyn`
-- [ ] 25.4 Test a library keeping an unused export and dropping a private helper, and the RELR encoding of a few patterns
+- [x] 25.1 Make library symbols undefined dynamic symbols (absolute ones written directly), atom groups undefined `STT_UFORK_ATOM` symbols, tag references `R_UFORK_TAG*`; keep tag placement to the loader (`shared_table`: `Resolved.Import` and `Resolved.Atom`; a fixed tag block is relocated by the loader too, against its `SHN_ABS` symbol)
+- [x] 25.2 Collect garbage from `boot` for programs and from all exports of the listed modules for libraries (`keep_exports`; a library of types and constants alone keeps nothing)
+- [x] 25.3 Lay out from address 0, write relative relocations into `.relr.dyn` (encoded as addendum §7) and the rest into `.rela.dyn` (`furca.link.dynamic`: `lay_out_shared`, `encode_relr`; the checks of step 8 run on `loader_view`, the ROM as the loader places it at the base 16)
+- [x] 25.4 Test a library keeping an unused export and dropping a private helper, and the RELR encoding of a few patterns (lib/shared_test: examples.cell keeps `swap` and drops `check`; six RELR patterns)
 
 ## 26. Shared objects: writing
 
-- [ ] 26.1 Write `furca.link.shared`: the two `PT_LOAD` segments, `PT_DYNAMIC` and `PT_NOTE`, `.dynamic`, `.dynsym`, `.dynstr`, `.furca.modules`, `.furca.needed`, the interfaces, notes, `.symtab` in debug builds
-- [ ] 26.2 Test the golden program of addendum §12 and a library in both profiles differing only in `.symtab` and `.strtab`
+- [x] 26.1 Write `furca.link.shared`: the two `PT_LOAD` segments, `PT_DYNAMIC` and `PT_NOTE`, `.dynamic`, `.dynsym`, `.dynstr`, `.furca.modules`, `.furca.needed`, the interfaces, notes, `.symtab` in debug builds (empty tables and their dynamic tags are left out, as §12 shows; `.hash` has one bucket)
+- [x] 26.2 Test the golden program of addendum §12 and a library in both profiles differing only in `.symtab` and `.strtab` (lib/shared_test, for 64-bit words and, with the new fixtures/golden32, for 32-bit words; the profiles also differ in the target note and the build id, see the spec delta)
 
 ## 27. Shared objects: running
 
-- [ ] 27.1 Link the hello program as `kind program` and run it with `furca-emu run`
-- [ ] 27.2 Link `examples.cell` as a library and its user as a program, and run them in operating-system mode with `--lib-path`; check the placed tags
+- [x] 27.1 Link the hello program as `kind program` and run it with `furca-emu run` (`shared hello`, `dynamic hello`)
+- [x] 27.2 Link `examples.cell` as a library and its user as a program, and run them in operating-system mode with `--lib-path`; check the placed tags (`Cell.read` and `Cell.write` get 2^29 and 2^29 + 1)
 
 ## 28. CI
 

@@ -39,6 +39,7 @@ run lib.elf_test 3 4 103 -- --fs . --quota 268435456,1048576,4294967296
 library furca.link.request
 compile lib.request_test
 run lib.request_test 3
+library furca.link.library
 library furca.link.collect
 compile lib.collect_test
 run lib.collect_test 3 4 103 -- --fs . --quota 268435456,1048576,4294967296
@@ -51,6 +52,8 @@ library furca.link.layout
 library furca.link.check
 library furca.link.image
 library furca.link.mapfile
+library furca.link.dynamic
+library furca.link.shared
 compile lib.symbols_test
 run lib.symbols_test 3 4 103 -- --fs . --quota 268435456,1048576,4294967296
 compile lib.gc_test
@@ -72,3 +75,21 @@ agree examples.program 0 1 -- --quota 16777216,1048576,268435456
 image hello32
 image hello16
 image missing
+# Shared objects (addendum A): the golden program for 64- and 32-bit
+# words, a library and its user, a library in both profiles, RELR.
+compile examples.cell
+compile examples.cell_user
+compile lib.shared_test
+run lib.shared_test 3 4 103 -- --fs . --quota 268435456,1048576,4294967296
+# Through link/furca-link, then run in furca-emu's operating-system mode:
+# hello as a program; examples.cell as a library and its user.
+shared hello
+dynamic hello shared/hello.elf
+shared cell
+shared cell_user
+dynamic cell_user shared/cell_user.elf
+# Refused: a stale interface, a module in two libraries, fpga.
+shared stale_library
+shared stale
+shared twice
+shared fpga

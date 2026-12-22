@@ -1,0 +1,214 @@
+// Tests of shared objects (addendum A) through furca.link.linker, read back
+// with furca.link.elf: the golden program of addendum §12 for 64-bit and
+// 32-bit words, the library examples.cell and its user, a library in both
+// profiles, and the encoding of `.relr.dyn`.
+import { io_key, blob_key, fs_key } from ufork.dev
+import { Word64, Bytes, Order, finish, read_u32, read_u64, slice, to_list } from furca.link.bytes
+import { concat, decimal, equal, hex, join } from furca.link.text
+import { Result } from furca.link.result
+import { Elf, Section, read_elf, string_at, symbols_in, sht_dynsym } from furca.link.elf
+import { cursor, u8 as field_u8, uleb as field_uleb, str as field_str, raw as field_raw, reverse_list } from furca.link.objects
+import { parse_request } from furca.link.request
+import { Loader } from furca.link.collect
+import { Outcome, link_inputs } from furca.link.linker
+import { encode_relr } from furca.link.dynamic
+import { Console, Files } from furca.link.io
+
+fn hex64(w: Word64) -> String = concat(hex(w.hi, 8), hex(w.lo, 8))
+
+fn section_named(e: Elf, name: String) -> Section? {
+    for s in e.sections {
+        if equal(s.name, name) { return s }
+    }
+    undef
+}
+
+fn dynamic_name(tag: Fixnum) -> String =
+    if tag == 0 { "NULL" } else if tag == 1 { "NEEDED" } else if tag == 4 { "HASH" } else if tag == 5 { "STRTAB" } else if tag == 6 { "SYMTAB" }
+    else if tag == 7 { "RELA" } else if tag == 8 { "RELASZ" } else if tag == 9 { "RELAENT" }
+    else if tag == 10 { "STRSZ" } else if tag == 11 { "SYMENT" } else if tag == 14 { "SONAME" }
+    else if tag == 30 { "FLAGS" } else if tag == 35 { "RELRSZ" } else if tag == 36 { "RELR" }
+    else if tag == 37 { "RELRENT" } else if tag == 16#6FFF_FFFB { "FLAGS_1" }
+    else if tag == 16#7000_0001 { "UFORK_MODULES" } else if tag == 16#7000_0002 { "UFORK_MODULESSZ" }
+    else if tag == 16#7000_0003 { "UFORK_NEEDED" } else if tag == 16#7000_0004 { "UFORK_NEEDEDSZ" }
+    else { concat("tag 0x", hex(tag, 0)) }
+
+// What a shared object holds, one fact per line.
+fn describe(name: String, b: Bytes) -> [String] {
+    let e = match read_elf(b) { Result.Ok(x) => x, Result.Failed(_) => { return [concat(name, ": not an ELF file")] } }
+    let is64 = e.header.is64
+    let a = if is64 { 8 } else { 4 }
+    var out: [String] = []  // the last first
+    fn line(parts: [String]) -> String = join([name, ": ", join(parts, "")], "")
+    out = [line(["type ", decimal(e.header.kind), ", ELF", if is64 { "64" } else { "32" }, ", entry 0x",
+                 hex(e.header.entry.lo, 0)]), ...out]
+    var names: [String] = []
+    for s in e.sections { if s.name != "" { names = [s.name, ...names] } }
+    out = [line(["sections ", join(reverse_list(names), " ")]), ...out]
+    if let rom is Section = section_named(e, ".rom") { out = [line([".rom 0x", hex(rom.size, 0), " bytes"]), ...out] }
+    let strings = match section_named(e, ".dynstr") { undef => slice(b, 0, 0), s => s.data }
+    if let d is Section = section_named(e, ".dynamic") {
+        var o = 0
+        while o + 2 * a <= d.size {
+            let tag = if is64 { read_u64(d.data, o, Order.Little).lo } else { read_u32(d.data, o, Order.Little) }
+            let value = if is64 { read_u64(d.data, o + a, Order.Little).lo } else { read_u32(d.data, o + a, Order.Little) }
+            let shown = if tag == 1 || tag == 14 { string_at(strings, value) } else { concat("0x", hex(value, 0)) }
+            out = [line(["dynamic ", dynamic_name(tag), " ", shown]), ...out]
+            o += 2 * a
+        }
+    }
+    var symbol_names: [String] = [""]  // the last first; the null symbol
+    if let ds is Section = section_named(e, ".dynsym") {
+        var symbols = symbols_in(e, ds)
+        if let [_, ...rest] = symbols { symbols = rest }
+        for s in symbols {
+            symbol_names = [s.name, ...symbol_names]
+            out = [line(["dynsym ", s.name, " type ", decimal(s.kind), " bind ", decimal(s.binding), " shndx 0x",
+                         hex(s.shndx, 0), " value 0x", hex64(s.value), " size ", decimal(s.size)]), ...out]
+        }
+    }
+    let symbol_list = reverse_list(symbol_names)
+    if let st is Section = section_named(e, ".symtab") {
+        var listed: [String] = []
+        for s in symbols_in(e, st) { if s.name != "" { listed = [s.name, ...listed] } }
+        out = [line(["symtab ", join(reverse_list(listed), " ")]), ...out]
+    }
+    if let r is Section = section_named(e, ".rela.dyn") {
+        let size = if is64 { 24 } else { 12 }
+        var o = 0
+        while o + size <= r.size {
+            let offset = if is64 { read_u64(r.data, o, Order.Little).lo } else { read_u32(r.data, o, Order.Little) }
+            let info = if is64 { read_u64(r.data, o + 8, Order.Little) } else { Word64(0, read_u32(r.data, o + 4, Order.Little)) }
+            let kind = if is64 { info.lo } else { info.lo & 255 }
+            let symbol = if is64 { info.hi } else { info.lo >> 8 }
+            let addend = if is64 { read_u64(r.data, o + 16, Order.Little).lo } else { read_u32(r.data, o + 8, Order.Little) }
+            out = [line(["rela 0x", hex(offset, 0), " type ", decimal(kind), " ", symbol_list[symbol], " + ",
+                         decimal(addend)]), ...out]
+            o += size
+        }
+    }
+    if let r is Section = section_named(e, ".relr.dyn") {
+        var o = 0
+        while o + a <= r.size {
+            out = [line(["relr 0x", if is64 { hex64(read_u64(r.data, o, Order.Little)) }
+                                    else { hex(read_u32(r.data, o, Order.Little), 8) }]), ...out]
+            o += a
+        }
+    }
+    if let m is Section = section_named(e, ".furca.modules") {
+        let (n, c0) = field_uleb(cursor(m.data))
+        var c = c0
+        var i = 0
+        while i < n {
+            let (module, c1) = field_str(c)
+            let (_, c2) = field_raw(c1, 32)
+            let (exported, c3) = field_u8(c2)
+            out = [line(["module ", module, " exported ", decimal(exported)]), ...out]
+            c = c3
+            i += 1
+        }
+    }
+    if let m is Section = section_named(e, ".furca.needed") {
+        let (n, c0) = field_uleb(cursor(m.data))
+        var c = c0
+        var i = 0
+        while i < n {
+            let (module, c1) = field_str(c)
+            let (library, c2) = field_uleb(c1)
+            let (_, c3) = field_raw(c2, 32)
+            out = [line(["needed ", module, " library ", decimal(library)]), ...out]
+            c = c3
+            i += 1
+        }
+    }
+    reverse_list(out)
+}
+
+// The sections whose contents differ between two files, by name.
+fn differences(name: String, a: Bytes, b: Bytes) -> [String] {
+    let x = match read_elf(a) { Result.Ok(e) => e, Result.Failed(_) => { return [concat(name, ": not an ELF file")] } }
+    let y = match read_elf(b) { Result.Ok(e) => e, Result.Failed(_) => { return [concat(name, ": not an ELF file")] } }
+    var out: [String] = []  // the last first
+    for s in x.sections {
+        if s.name != "" {
+            match section_named(y, s.name) {
+                undef => { out = [join([name, ": only in debug: ", s.name], ""), ...out] },
+                t => { if !equal(to_list(s.data), to_list(t.data)) { out = [join([name, ": differs: ", s.name], ""), ...out] } },
+            }
+        }
+    }
+    for s in y.sections {
+        if s.name != "" && section_named(x, s.name) == undef { out = [join([name, ": only in release: ", s.name], ""), ...out] }
+    }
+    reverse_list(out)
+}
+
+fn relr_line(label: String, offsets: [Fixnum], word: Fixnum) -> String {
+    var entries: [String] = []
+    for e in encode_relr(offsets, word) {
+        entries = [if word == 8 { hex64(e) } else { hex(e.lo, 8) }, ...entries]
+    }
+    join(["relr ", label, ":", if entries == [] { "" } else { " " }, join(reverse_list(entries), " ")], "")
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let files = create Files(fs, blobs)
+    let loader = create Loader(files)
+    let golden = "kind program\ntarget os\nroot examples.hello\nsearch fixtures/golden\ndevices 0\n"
+    let golden32 = "kind program\ntarget rust\nprofile release\nroot examples.hello\nsearch fixtures/golden32\ndevices 0\n"
+    let library = "kind library\ntarget os\nmodule examples.cell\nsearch .\n"
+    let user = "kind program\ntarget os\nroot examples.cell_user\nsearch .\nlibrary examples.cell.so\ndevices 0\n"
+    let cases = [
+        ("golden", concat("output golden.elf\n", golden), false),
+        ("golden32", concat("output golden32.elf\n", golden32), false),
+        ("cell", concat("output examples.cell.so\n", library), true),
+        ("cell-release", concat("output examples.cell.so\nprofile release\n", library), false),
+        ("cell_user", concat("output cell_user.elf\n", user), false),
+    ]
+    var outputs: [(String, Bytes)] = []  // the last first
+    for (name, text, write) in cases {
+        var lines: [String] = []
+        match parse_request(text) {
+            Result.Failed(errors) => { lines = errors },
+            Result.Ok(r) => {
+                let roots = match r.root { undef => r.modules, root => [root] }
+                let inputs = await loader.load_all(roots, r.search, r.libraries)
+                let outcome = link_inputs(r, inputs)
+                lines = outcome.errors
+                if let [file, ..._] = outcome.outputs {
+                    let bytes = finish(file.data)
+                    outputs = [(name, bytes), ...outputs]
+                    lines = describe(name, bytes)
+                    if write {
+                        let written = await files.write(file.path, file.data)
+                        if !written { lines = [concat("cannot write ", file.path), ...lines] }
+                    }
+                }
+            },
+        }
+        for l in lines { await console.print(l) }
+    }
+    var debug_cell: Bytes? = undef
+    var release_cell: Bytes? = undef
+    for (name, bytes) in outputs {
+        if equal(name, "cell") { debug_cell = bytes }
+        if equal(name, "cell-release") { release_cell = bytes }
+    }
+    if let d is Bytes = debug_cell {
+        if let r is Bytes = release_cell {
+            for l in differences("cell profiles", d, r) { await console.print(l) }
+        }
+    }
+    await console.print(relr_line("none", [], 8))
+    await console.print(relr_line("one", [16#18], 8))
+    await console.print(relr_line("three words", [0, 8, 16], 8))
+    await console.print(relr_line("last bit", [0, 504], 8))
+    await console.print(relr_line("past the bitmap", [0, 512], 8))
+    await console.print(relr_line("bitmaps in a row", [0, 8, 512, 1016], 8))
+    await console.print(relr_line("golden32", [16#c, 16#1c, 16#2c, 16#3c, 16#4c, 16#58, 16#5c, 16#68, 16#6c, 16#8c, 16#9c,
+                                               16#ac, 16#c8], 4))
+}

@@ -1,0 +1,5 @@
+output shared/examples.cell.so
+kind library
+target os
+module examples.cell
+search .

@@ -16,10 +16,13 @@ export const sht_progbits = 1
 export const sht_symtab = 2
 export const sht_strtab = 3
 export const sht_rela = 4
+export const sht_hash = 5
+export const sht_dynamic = 6
 export const sht_note = 7
 export const sht_nobits = 8
 export const sht_group = 17
 export const sht_dynsym = 11
+export const sht_relr = 19
 
 export const shf_alloc = 2
 export const shf_execinstr = 4
@@ -141,33 +144,51 @@ export fn read_elf(b: Bytes) -> Result<Elf> {
     for s in sections {
         if s.kind == sht_symtab {
             if s.link >= shnum { return fail("the symbol table has no string table") }
-            let strings = section_at(sections, s.link).data
-            let size = if h.is64 { 24 } else { 16 }
+            symbols = read_symbols(h, s, section_at(sections, s.link).data)
             first_global = s.info
-            var reversed: [Symbol] = []
-            var j = 0
-            while (j + 1) * size <= s.size {
-                let o = j * size
-                let d = s.data
-                let sym = if h.is64 {
-                    let info = read_u8(d, o + 4)
-                    Symbol(string_at(strings, read_u32(d, o, h.order)), read_u64(d, o + 8, h.order),
-                           small(read_u64(d, o + 16, h.order)), info & 15, info >> 4, read_u8(d, o + 5) & 3,
-                           read_u16(d, o + 6, h.order))
-                } else {
-                    let info = read_u8(d, o + 12)
-                    Symbol(string_at(strings, read_u32(d, o, h.order)), Word64(0, read_u32(d, o + 4, h.order)),
-                           read_u32(d, o + 8, h.order), info & 15, info >> 4, read_u8(d, o + 13) & 3,
-                           read_u16(d, o + 14, h.order))
-                }
-                reversed = [sym, ...reversed]
-                j += 1
-            }
-            for sym in reversed { symbols = [sym, ...symbols] }
             break
         }
     }
     Result.Ok(Elf(h, sections, symbols, first_global))
+}
+
+// The symbols of the symbol table `s` (`SHT_SYMTAB` or `SHT_DYNSYM`), whose
+// names are in `strings`, from the null symbol.
+fn read_symbols(h: Header, s: Section, strings: Bytes) -> [Symbol] {
+    let size = if h.is64 { 24 } else { 16 }
+    var reversed: [Symbol] = []
+    var j = 0
+    while (j + 1) * size <= s.size {
+        let o = j * size
+        let d = s.data
+        let sym = if h.is64 {
+            let info = read_u8(d, o + 4)
+            Symbol(string_at(strings, read_u32(d, o, h.order)), read_u64(d, o + 8, h.order),
+                   small(read_u64(d, o + 16, h.order)), info & 15, info >> 4, read_u8(d, o + 5) & 3,
+                   read_u16(d, o + 6, h.order))
+        } else {
+            let info = read_u8(d, o + 12)
+            Symbol(string_at(strings, read_u32(d, o, h.order)), Word64(0, read_u32(d, o + 4, h.order)),
+                   read_u32(d, o + 8, h.order), info & 15, info >> 4, read_u8(d, o + 13) & 3,
+                   read_u16(d, o + 14, h.order))
+        }
+        reversed = [sym, ...reversed]
+        j += 1
+    }
+    var symbols: [Symbol] = []
+    for sym in reversed { symbols = [sym, ...symbols] }
+    symbols
+}
+
+// The symbols of the section `s` of `e`, a symbol table whose `link` names
+// its string table; none when the link is out of range.
+export fn symbols_in(e: Elf, s: Section) -> [Symbol] {
+    var i = 0
+    for t in e.sections {
+        if i == s.link { return read_symbols(e.header, s, t.data) }
+        i += 1
+    }
+    []
 }
 
 // The section at `index`; the caller checks that it exists.

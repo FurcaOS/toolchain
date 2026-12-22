@@ -1,0 +1,9 @@
+# Two libraries that both define examples.cell.
+output shared/twice.elf
+kind program
+target os
+root examples.cell_user
+search .
+library shared/examples.cell.so
+library shared/stale/examples.cell.so
+devices 0

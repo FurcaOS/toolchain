@@ -1,0 +1,13 @@
+// The program that uses the library examples.cell: it creates a cell,
+// writes and reads it, and prints the tags of the protocol, which the
+// loader placed when it loaded the library.
+import { debug_key } from ufork.dev
+import { Cell, StorageCell } from examples.cell
+
+boot(caps) {
+    let debug is Actor = caps[debug_key]
+    let cell: Cell = create StorageCell(41)
+    let old = await cell.write(42)
+    let now = await cell.read()
+    send (old, now, Cell.read, Cell.write) to debug
+}

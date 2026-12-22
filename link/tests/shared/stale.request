@@ -1,0 +1,7 @@
+output shared/stale.elf
+kind program
+target os
+root examples.user
+search fixtures/collect/stale
+library shared/stale/examples.cell.so
+devices 0

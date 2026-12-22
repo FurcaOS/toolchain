@@ -20,6 +20,8 @@ fn describe(r: Resolved?) -> String = match r {
     Resolved.Quad(ref, offset) => join(["quad ", decimal(ref.object), ":", decimal(ref.section), "+", decimal(offset)], ""),
     Resolved.Absolute(w) => concat("abs ", concat(hex(w.hi, 8), hex(w.lo, 8))),
     Resolved.Tags(b) => concat("tags ", decimal(b)),
+    Resolved.Import(name, tags) => concat(if tags { "imported tags " } else { "imported " }, name),
+    Resolved.Atom(name) => concat("atom ", name),
 }
 
 fn dump(name: String, t: SymbolTable, objects: [Object]) -> [String] {

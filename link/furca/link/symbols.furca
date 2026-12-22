@@ -9,6 +9,7 @@ import { Array, array_of, get, array_size } from furca.link.array
 import { Symbol, shn_undef, shn_abs } from furca.link.elf
 import { Object, defining_section, reverse_list } from furca.link.objects
 import { Collected } from furca.link.collect
+import { Library, Export } from furca.link.library
 
 export const stt_section = 3
 export const stt_tags = 13
@@ -24,10 +25,16 @@ export record SectionRef(object: Fixnum, section: Fixnum)
 export fn ref_key(r: SectionRef) -> String = join([decimal(r.object), ":", decimal(r.section)], "")
 
 // What a symbol stands for once it is resolved.
+//
+// Only shared objects have the last two: a symbol that a library exports,
+// a value or (`tags`) a tag block, and an atom, which the loader makes
+// (addendum A §6).
 export enum Resolved {
     case Quad(ref: SectionRef, offset: Fixnum)
     case Absolute(value: Word64)
     case Tags(block: Fixnum)
+    case Import(name: String, tags: Bool)
+    case Atom(name: String)
 }
 
 // A tag block (object format §5.3); the base of a placed block is set by
@@ -97,6 +104,13 @@ export fn resolve(t: SymbolTable, object: Fixnum, symbol: Fixnum) -> Resolved? {
 
 // Object format §6 step 3, as stage 0's SymbolTable does it.
 export fn build_table(c: Collected) -> Result<SymbolTable> {
+    let none: Map<Resolved> = empty()
+    build_table_with(c, none)
+}
+
+// The table of `c`, in which the names that the objects do not define
+// resolve to `imports`.
+fn build_table_with(c: Collected, imports: Map<Resolved>) -> Result<SymbolTable> {
     let objects = array_of(c.objects)
     var symbol_tables: [Array<Symbol>] = []
     for o in c.objects { symbol_tables = [array_of(o.elf.symbols), ...symbol_tables] }
@@ -134,6 +148,15 @@ export fn build_table(c: Collected) -> Result<SymbolTable> {
         b = Building(b.definitions, b.defined_in, aliases, b.blocks, b.count, b.block_of, b.errors)
         index += 1
     }
+
+    // The imports, for the names that no object defines.
+    var definitions = b.definitions
+    for name in keys(imports) {
+        if !contains(definitions, name) {
+            if let r is Resolved = find(imports, name) { definitions = insert(definitions, name, r) }
+        }
+    }
+    b = Building(definitions, b.defined_in, b.aliases, b.blocks, b.count, b.block_of, b.errors)
 
     // Every undefined symbol must resolve.
     var undefined: Map<[String]> = empty()  // the referring modules, the last first
@@ -195,4 +218,35 @@ fn define(b: Building, objects: Array<Object>, o: Object, index: Fixnum, i: Fixn
     }
     Building(insert(b.definitions, s.name, value), insert(b.defined_in, s.name, index), b.aliases, b.blocks, b.count,
              b.block_of, b.errors)
+}
+
+// The table of a shared object (addendum A §9 step 2): each atom, a name
+// with `#`, becomes `Atom`, and the names that `libraries` export resolve
+// to them, except absolute ones, which resolve to their words. Undefined
+// symbols are checked again, now with the libraries.
+export fn shared_table(c: Collected, libraries: [Library]) -> Result<SymbolTable> {
+    var imports: Map<Resolved> = empty()
+    for l in libraries {
+        for name in keys(l.exports) {
+            let r = match find(l.exports, name) {
+                undef => Resolved.Import(name, false),
+                Export.Absolute(w) => Resolved.Absolute(w),
+                Export.Tags => Resolved.Import(name, true),
+                Export.Rom => Resolved.Import(name, false),
+            }
+            if !contains(imports, name) { imports = insert(imports, name, r) }
+        }
+    }
+    let t = match build_table_with(c, imports) { Result.Failed(e) => { return Result.Failed(e) }, Result.Ok(x) => x }
+    var definitions = t.definitions
+    for name in keys(t.definitions) {
+        if is_atom_name(name) { definitions = insert(definitions, name, Resolved.Atom(name)) }
+    }
+    Result.Ok(SymbolTable(t.objects, t.symbols, definitions, t.aliases, t.blocks, t.block_of, t.discarded, t.groups))
+}
+
+// Whether `name` is that of an atom or of `#:symbol_t` (object format §5.4).
+export fn is_atom_name(name: String) -> Bool = match name {
+    ['#', ..._] => true,
+    _ => false,
 }

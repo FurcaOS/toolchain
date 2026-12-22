@@ -5,19 +5,20 @@ import Testing
 @testable import FurcaLink
 import UForkELF
 
-/// The object of base §10.2, for 64-bit words, built by hand; `debug_key`
-/// comes from `ufork.dev`.
-func goldenObjects() -> TestFiles {
-    let f = WordFormat.word64
+/// The object of base §10.2, for 64-bit words or (`f`) 32-bit words, built
+/// by hand; `debug_key` comes from `ufork.dev`.
+func goldenObjects(_ f: WordFormat = .word64) -> TestFiles {
+    let quad = Int64(f.quadSize)
+    let value: UForkRelocation = f == .word64 ? .value64 : .value32
     func fx(_ n: Int64) -> UInt64 { fixnum(n, f) }
     func op(_ name: String) -> UInt64 { fx(UForkOpcode.codes[name]!) }
     let actorT = ReservedQuad.actorT.rawValue, pairT = ReservedQuad.pairT.rawValue
     let typeT = ReservedQuad.typeT.rawValue, nilW = ReservedQuad.nil_.rawValue
 
-    var dev = TestObject(module: "ufork.dev")
+    var dev = TestObject(module: "ufork.dev", format: f)
     dev.symbols = [TestObject.Symbol(name: "ufork.dev::debug_key", section: nil, value: fx(0), type: ELF.sttOBJECT)]
 
-    var hello = TestObject(module: "examples.hello", imports: [("ufork.dev", dev.interfaceHash)])
+    var hello = TestObject(module: "examples.hello", format: f, imports: [("ufork.dev", dev.interfaceHash)])
     // q0 to q11 of .text.boot; 0 where a relocation fills in the word.
     let text: [[UInt64]] = [
         [instrT, op("msg"), fx(0), 0],
@@ -35,24 +36,24 @@ func goldenObjects() -> TestFiles {
     ]
     var textRelocations: [(word: Int, symbol: String, type: UForkRelocation, addend: Int64)] = []
     for q in [0, 1, 2, 3, 4, 6, 8, 9, 10] {
-        textRelocations.append((4 * q + 3, ".text.boot", .value64, Int64(32 * (q + 1))))
+        textRelocations.append((4 * q + 3, ".text.boot", value, Int64(q + 1) * quad))
     }
     textRelocations += [
-        (4 * 1 + 2, "ufork.dev::debug_key", .value64, 0),
-        (4 * 5 + 2, ".text.boot", .value64, 0x100), (4 * 5 + 3, ".text.boot", .value64, 0xc0),
-        (4 * 6 + 2, ".rodata.boot", .value64, 0),
-        (4 * 8 + 2, "#hello", .value64, 0),
+        (4 * 1 + 2, "ufork.dev::debug_key", value, 0),
+        (4 * 5 + 2, ".text.boot", value, 8 * quad), (4 * 5 + 3, ".text.boot", value, 6 * quad),
+        (4 * 6 + 2, ".rodata.boot", value, 0),
+        (4 * 8 + 2, "#hello", value, 0),
     ]
     func atom(_ name: String) -> TestObject.Section {
         let section = ".rodata.#" + name
         var words: [UInt64] = [0, 0, undefWord, undefWord]
         var relocations: [(word: Int, symbol: String, type: UForkRelocation, addend: Int64)] = [
-            (0, "#:symbol_t", .value64, 0), (1, section, .value64, 32),
+            (0, "#:symbol_t", value, 0), (1, section, value, quad),
         ]
         for (i, c) in name.unicodeScalars.enumerated() {
             let last = i == name.unicodeScalars.count - 1
             words += [pairT, fx(Int64(c.value)), last ? nilW : 0, undefWord]
-            if !last { relocations.append((4 * (i + 1) + 2, section, .value64, Int64(32 * (i + 2)))) }
+            if !last { relocations.append((4 * (i + 1) + 2, section, value, Int64(i + 2) * quad)) }
         }
         return TestObject.Section(name: section, words: words, relocations: relocations, group: "#" + name)
     }
@@ -60,13 +61,13 @@ func goldenObjects() -> TestFiles {
         TestObject.Section(name: ".text.boot", words: text.flatMap { $0 }, executable: true,
                            relocations: textRelocations),
         TestObject.Section(name: ".rodata.boot", words: [pairT, 0, 0, undefWord],
-                           relocations: [(1, "#pattern", .value64, 0), (2, ".text.boot", .value64, 0xc0)]),
+                           relocations: [(1, "#pattern", value, 0), (2, ".text.boot", value, 6 * quad)]),
         atom("hello"),
         atom("pattern"),
         TestObject.Section(name: ".rodata.#:symbol_t", words: [typeT, fx(1), undefWord, undefWord],
                            group: "#:symbol_t"),
     ]
-    hello.symbols = [TestObject.Symbol(name: "examples.hello::boot", section: ".text.boot", size: 0x180)]
+    hello.symbols = [TestObject.Symbol(name: "examples.hello::boot", section: ".text.boot", size: UInt64(12 * quad))]
     var files = TestFiles()
     files.add(dev)
     files.add(hello)

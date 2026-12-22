@@ -223,6 +223,22 @@ fn typed_imports(r: Rom, laid: Laid, t: SymbolTable, errors: [String]) -> [Strin
                         out = [wrong("a tag block"), ...out]
                     }
                 },
+                // A quad of a library: whether it is a list of fixnums is
+                // left to the interface hash (addendum A §10.2).
+                Resolved.Import(_, tags) => {
+                    if equal(typed.typename, "Fixnum") {
+                        out = [wrong("not a fixnum"), ...out]
+                    } else if tags && equal(typed.typename, "[Fixnum]") {
+                        out = [wrong("a tag block"), ...out]
+                    }
+                },
+                Resolved.Atom(_) => {
+                    if equal(typed.typename, "Fixnum") {
+                        out = [wrong("not a fixnum"), ...out]
+                    } else if equal(typed.typename, "[Fixnum]") {
+                        out = [wrong("not a list of fixnums"), ...out]
+                    }
+                },
             }
         }
     }

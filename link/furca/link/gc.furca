@@ -5,20 +5,22 @@
 import { concat, decimal, join } from furca.link.text
 import { Result } from furca.link.result
 import { Map, empty, insert, lookup as find, contains } from furca.link.map
-import { array_size, get } from furca.link.array
+import { array_size, elements, get } from furca.link.array
 import { Relocation } from furca.link.elf
 import { Object, reverse_list } from furca.link.objects
-import { SymbolTable, SectionRef, Resolved, ref_key, lookup, resolve } from furca.link.symbols
+import { SymbolTable, SectionRef, Resolved, ref_key, lookup, resolve, is_atom_name, stb_global, stb_weak, stt_tags } from furca.link.symbols
+import { shn_undef } from furca.link.elf
 
 // The kept sections in layout order (by object, then section), the kept
 // section that first referred to each one (by `ref_key`; none for the
-// root's own section) and the root, `boot`, with its offset.
-export record Kept(sections: [SectionRef], referrer: Map<SectionRef>, root: SectionRef, root_offset: Fixnum)
-
-fn same(a: SectionRef, b: SectionRef) -> Bool = a.object == b.object && a.section == b.section
+// roots' own sections), the root, `boot`, with its offset, and the roots by
+// `ref_key`. A library has no `boot`: its roots are the sections of its
+// exports, and `root` is the first of them.
+export record Kept(sections: [SectionRef], referrer: Map<SectionRef>, root: SectionRef, root_offset: Fixnum,
+                   roots: Map<Bool>)
 
 // Whether `r` is kept.
-export fn is_kept(k: Kept, r: SectionRef) -> Bool = contains(k.referrer, ref_key(r)) || same(r, k.root)
+export fn is_kept(k: Kept, r: SectionRef) -> Bool = contains(k.referrer, ref_key(r)) || contains(k.roots, ref_key(r))
 
 // The relocations that apply to section `section` of `o`.
 export fn relocations_of(o: Object, section: Fixnum) -> [Relocation] {
@@ -31,8 +33,6 @@ export fn relocations_of(o: Object, section: Fixnum) -> [Relocation] {
 fn section_name(o: Object, section: Fixnum) -> String = o.elf.sections[section].name
 
 // Keeps the section that defines `<root_module>::boot` and what it reaches.
-// The work list is a stack, as in stage 0, so that the errors come in the
-// same order.
 export fn keep(t: SymbolTable, root_module: String) -> Result<Kept> {
     let root_and_offset = match lookup(t, concat(root_module, "::boot")) {
         undef => { return no_boot(root_module) },
@@ -40,10 +40,50 @@ export fn keep(t: SymbolTable, root_module: String) -> Result<Kept> {
         _ => { return no_boot(root_module) },
     }
     let (root, root_offset) = root_and_offset
+    keep_from(t, [root], root_offset)
+}
+
+// Keeps the sections that define the exports of `modules`, every global
+// symbol of their objects (addendum A §9 step 4), and what they reach.
+export fn keep_exports(t: SymbolTable, modules: [String]) -> Result<Kept> {
+    var roots: [SectionRef] = []  // the last first
+    let none: Map<Bool> = empty()
+    var listed = none
+    for m in modules { listed = insert(listed, m, true) }
+    var o = 0
+    for object in elements(t.objects) {
+        if contains(listed, object.note.name) {
+            for s in object.elf.symbols {
+                if (s.binding == stb_global || s.binding == stb_weak) && s.shndx != shn_undef && s.kind != stt_tags
+                   && !is_atom_name(s.name) {
+                    if let Resolved.Quad(ref, _) = lookup(t, s.name) {
+                        if ref.object == o { roots = [ref, ...roots] }
+                    }
+                }
+            }
+        }
+        o += 1
+    }
+    keep_from(t, reverse_list(roots), 0)
+}
+
+// Keeps `roots` and what they reach. The work list is a stack, as in stage
+// 0, so that the errors come in the same order.
+// A library of types and constants alone has no roots, and keeps nothing.
+fn keep_from(t: SymbolTable, roots: [SectionRef], root_offset: Fixnum) -> Result<Kept> {
+    let root = match roots { [first, ..._] => first, [] => SectionRef(-1, -1) }
     var referrer: Map<SectionRef> = empty()
     let none: Map<Bool> = empty()
-    var kept = insert(none, ref_key(root), true)
-    var work = [root]
+    var kept = none
+    var work: [SectionRef] = []
+    var root_keys = none
+    for r in reverse_list(roots) {
+        if !contains(kept, ref_key(r)) {
+            kept = insert(kept, ref_key(r), true)
+            root_keys = insert(root_keys, ref_key(r), true)
+            work = [r, ...work]
+        }
+    }
     var errors: [String] = []
     while let [section, ...rest] = work {
         work = rest
@@ -71,7 +111,7 @@ export fn keep(t: SymbolTable, root_module: String) -> Result<Kept> {
         }
     }
     if errors != [] { return Result.Failed(reverse_list(errors)) }
-    Result.Ok(Kept(in_order(t, kept), referrer, root, root_offset))
+    Result.Ok(Kept(in_order(t, kept), referrer, root, root_offset, root_keys))
 }
 
 fn no_boot(root_module: String) -> Result<Kept> =
