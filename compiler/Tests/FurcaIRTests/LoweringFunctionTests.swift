@@ -56,6 +56,38 @@ struct LoweringFunctionTests {
         #expect(module.instructions.contains { $0.op == .if && $0.f == .instr(target) })
     }
 
+    @Test("Stack indices beyond 31 become sequences that set 30 items aside (vm.md: -32 to +31)")
+    func deepStack() {
+        let params = (0..<40).map { "a\($0): Fixnum" }.joined(separator: ", ")
+        let (module, errors) = lower("fn wide(\(params)) -> Fixnum {\n var s = a0\n s = a39\n s + a20\n}")
+        #expect(errors.isEmpty, "\(errors)")
+        for op in module.instructions.map(\.op) {
+            switch op {
+            case .pick(let n), .roll(let n), .drop(let n), .dup(let n), .pair(let n), .part(let n):
+                #expect((-32...31).contains(n), "\(op)")
+            default:
+                break
+            }
+        }
+        #expect(module.instructions.contains { $0.op == .pair(29) })
+    }
+
+    @Test("A local function takes the variables it captures as parameters after its own")
+    func liftedLocalFunction() {
+        let (module, errors) = lower("""
+            fn outer(p: Fixnum) -> Fixnum {
+                fn inner(x: Fixnum) -> Fixnum = p * 10 + x
+                let f = inner
+                inner(1) + f(2)
+            }
+            """)
+        #expect(errors.isEmpty, "\(errors)")
+        // `inner` reads `p` as its second argument, under the return address.
+        let ops = module.instructions.map(\.op)
+        #expect(!ops.contains(.push(.ref(IRRef(name: "p")))))  // not a top-level name
+        #expect(ops.contains(.part(1)))  // the closure's code unpacks its environment
+    }
+
     @Test("'/' keeps the quotient and '%' the remainder that 'alu div' leaves (vm.md: n d -> r q)")
     func division() {
         let quotient = lower("fn f(a: Fixnum, b: Fixnum) -> Fixnum = a / b").module.instructions

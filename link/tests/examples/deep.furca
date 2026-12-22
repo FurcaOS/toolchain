@@ -1,0 +1,56 @@
+// Stacks deeper than the 31 items that `pick` and `roll` reach: a
+// function of 40 parameters, a `var` assigned under them, and an `await`
+// whose continuation copies a deep stack.
+import { debug_key } from ufork.dev
+
+actor Echo {
+    on echo(x: Fixnum) -> Fixnum { x }
+}
+
+fn wide(a0: Fixnum, a1: Fixnum, a2: Fixnum, a3: Fixnum, a4: Fixnum, a5: Fixnum, a6: Fixnum, a7: Fixnum, a8: Fixnum, a9: Fixnum, a10: Fixnum, a11: Fixnum, a12: Fixnum, a13: Fixnum, a14: Fixnum, a15: Fixnum, a16: Fixnum, a17: Fixnum, a18: Fixnum, a19: Fixnum, a20: Fixnum, a21: Fixnum, a22: Fixnum, a23: Fixnum, a24: Fixnum, a25: Fixnum, a26: Fixnum, a27: Fixnum, a28: Fixnum, a29: Fixnum, a30: Fixnum, a31: Fixnum, a32: Fixnum, a33: Fixnum, a34: Fixnum, a35: Fixnum, a36: Fixnum, a37: Fixnum, a38: Fixnum, a39: Fixnum) -> Fixnum {
+    var sum = 0
+    sum = a0 + a39 * 100
+    sum + a20 * 10000
+}
+
+boot(caps) {
+    let debug is Actor = caps[debug_key]
+    let echo = create Echo()
+    let v0 = 0
+    let v1 = 1
+    let v2 = 2
+    let v3 = 3
+    let v4 = 4
+    let v5 = 5
+    let v6 = 6
+    let v7 = 7
+    let v8 = 8
+    let v9 = 9
+    let v10 = 10
+    let v11 = 11
+    let v12 = 12
+    let v13 = 13
+    let v14 = 14
+    let v15 = 15
+    let v16 = 16
+    let v17 = 17
+    let v18 = 18
+    let v19 = 19
+    let v20 = 20
+    let v21 = 21
+    let v22 = 22
+    let v23 = 23
+    let v24 = 24
+    let v25 = 25
+    let v26 = 26
+    let v27 = 27
+    let v28 = 28
+    let v29 = 29
+    let v30 = 30
+    let v31 = 31
+    let v32 = 32
+    let v33 = 33
+    let w = wide(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39)
+    let e = await echo.echo(v0 + v33)
+    send (w, e, v1, v32) to debug
+}

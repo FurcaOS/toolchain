@@ -21,3 +21,21 @@ The compiler SHALL lower `/` and `%`, and `/=` and `%=`, to one `alu div`, which
 #### Scenario: Division in a handler
 - **WHEN** a handler sends `(true, n / 2)` for `n` = 84
 - **THEN** it sends the pair of `#t` and 42, and the stack below holds what it held before the division
+
+### Requirement: Stack indices beyond the machine's range
+The IR generator SHALL emit `pick`, `roll`, `drop` and `dup` only with operands from −32 to +31, the range that the machine accepts. Reaching deeper, it SHALL set the top 30 items aside as one list with `pair 29` until the item is in reach, and restore them with `part 29`; `drop` SHALL be split into drops of at most 31. The state that an `await` copies SHALL be packed the same way when it holds more than 32 items, and unpacked in the reverse order.
+
+#### Scenario: A function of 40 parameters
+- **WHEN** a function with 40 parameters reads its first parameter and assigns a local below them
+- **THEN** no instruction has an index outside −32 to +31, and the function computes the same value as with direct indices
+
+#### Scenario: Await with a deep stack
+- **WHEN** a boot handler with 34 locals awaits a reply
+- **THEN** the continuation restores all 34 locals
+
+### Requirement: Local functions that capture
+A local function SHALL take the variables it captures as parameters after its own (lambda lifting). A call by name SHALL push their values; inside the function, its recursive calls SHALL pass the values bound to those parameters. A local function used as a value SHALL be a closure whose environment holds the captured values, which its code unpacks into those parameters.
+
+#### Scenario: Recursion with a capture
+- **WHEN** `fn go(n: Fixnum) -> Fixnum = if n == 0 { p - q } else { go(n - 1) + 1 }` is declared inside a function with parameters `p` and `q`, and called as `go(3)` and through `let f = go` as `f(2)`
+- **THEN** both calls see `p` and `q`

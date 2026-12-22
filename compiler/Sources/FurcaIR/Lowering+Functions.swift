@@ -14,16 +14,38 @@ extension Lowering {
         return model[parent].kind == .record || model[parent].kind == .enumType
     }
 
+    /// The variables that a local function captures. It takes them as
+    /// parameters after its own (lambda lifting): a call by name pushes
+    /// them, and inside the function, a recursive call finds them bound
+    /// to those parameters.
+    func liftedCaptures(_ id: SymbolID) -> [SymbolID] {
+        guard model[id].parent == nil, case .fn(let fn) = model[id].decl else { return [] }
+        return model.captures[fn.id] ?? []
+    }
+
+    /// Pushes the captured values of a local function for a call: the
+    /// last first, so that the first lies next to the return address.
+    mutating func pushCaptures(_ captured: [SymbolID], debug range: SourceRange?) {
+        for id in captured.reversed() {
+            if let local = local(id) { load(local, debug: range) } else { builder.emit(.push(ref(id)), debug: range) }
+        }
+    }
+
     mutating func lowerFunction(_ fn: FnDecl, id: SymbolID) {
         guard let body = fn.body else { return }
         let saved = (scopes, frame, receiver, builder.state)
         let hasReceiver = takesReceiver(id)
-        let arguments = fn.params.count + (hasReceiver ? 1 : 0)
+        let captured = liftedCaptures(id)
+        let own = fn.params.count + (hasReceiver ? 1 : 0)
+        let arguments = own + captured.count
         scopes = [[:]]
         receiver = hasReceiver ? .stack(0) : nil
         frame = Frame(kind: .function(arguments: arguments))
         for (index, param) in fn.params.enumerated() {
             if let symbol = model.declared[param.id] { bind(symbol, .stack(index + (hasReceiver ? 1 : 0))) }
+        }
+        for (offset, symbol) in captured.enumerated() {
+            bind(symbol, .stack(own + captured.count - 1 - offset))
         }
         builder.begin(depth: arguments + 1)
         let entry = InstrID(builder.module.instructions.count)
@@ -81,8 +103,11 @@ extension Lowering {
                     lowerExpr(receiverExpr)
                 }
                 lowerArguments(expr, args: args, params: fnParams(target))
+                let captured = liftedCaptures(target)
+                pushCaptures(captured, debug: expr.range)
                 let pushed = builder.emit(.push(.undef), debug: expr.range)
                 let depth = builder.depth - 1 - fnParams(target).count - (takesReceiver(target) ? 1 : 0)
+                    - captured.count
                 builder.link(to: ref(target))
                 builder.beginReturn(depth: depth + 1, returnAddresses: [pushed])
                 return
@@ -149,6 +174,28 @@ extension Lowering {
     /// A named function as a value: a closure with an empty environment
     /// whose code drops it and enters the function.
     mutating func lowerFunctionValue(_ id: SymbolID, debug range: SourceRange?) {
+        let captured = liftedCaptures(id)
+        if !captured.isEmpty {
+            // The environment holds the captured values; the code unpacks
+            // them into the parameters that the lifted function takes.
+            for symbol in captured {
+                if let local = local(symbol) { load(local, debug: range) } else { builder.emit(.push(ref(symbol)), debug: range) }
+            }
+            builder.emit(.push(.nil), debug: range)
+            buildPairs(captured.count + 1, debug: range)
+            let saved = builder.state
+            let n = captured.count
+            builder.begin(depth: fnParams(id).count + 2)
+            let entry = builder.emit(.part(n), debug: range)  // the first value on top, nil below the last
+            builder.emit(.roll(n + 1), debug: range)
+            builder.emit(.drop(1), debug: range)
+            builder.emit(.roll(n + 1), debug: range)  // the return address on top again
+            builder.link(to: ref(id))
+            builder.restore(saved)
+            builder.emit(.push(.instr(entry)), debug: range)
+            builder.emit(.pair(1), debug: range)
+            return
+        }
         let name = "\(names[id] ?? model[id].name).closure"
         if builder.module.definition(named: name) == nil {
             let saved = builder.state

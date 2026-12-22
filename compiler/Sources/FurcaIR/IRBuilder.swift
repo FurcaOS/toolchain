@@ -57,9 +57,89 @@ public struct IRBuilder {
         atEntry = false
     }
 
-    /// Emits `op` as the continuation of the open holes.
+    /// The largest index that `pick`, `roll`, `drop` and `dup` take: the
+    /// machine accepts -32 to +31 (vm.md).
+    public static let maxIndex = 31
+
+    /// Emits `op` as the continuation of the open holes. A `pick`, `roll`, `drop` or `dup` that reaches deeper
+    /// than `maxIndex` becomes a sequence that sets the top 30 items aside
+    /// as one list (`pair 29`) until the item is in reach, and restores
+    /// them with `part 29`.
     @discardableResult
     public mutating func emit(_ op: IROp, debug range: SourceRange? = nil) -> InstrID {
+        let limit = Self.maxIndex
+        switch op {
+        case .pick(let n) where n > limit: return emitDeep(n, roll: false, range)
+        case .roll(let n) where n > limit: return emitDeep(n, roll: true, range)
+        case .roll(let n) where n < -limit: return emitDeepRollDown(-n, range)
+        case .drop(let n) where n > limit:
+            var left = n
+            var last = emitOne(.drop(limit), range)
+            left -= limit
+            while left > 0 {
+                last = emitOne(.drop(min(left, limit)), range)
+                left -= limit
+            }
+            return last
+        case .dup(let n) where n > limit:
+            // Each `pick n` copies the next of the n items.
+            var last = emit(.pick(n), debug: range)
+            for _ in 1..<n { last = emit(.pick(n), debug: range) }
+            return last
+        default:
+            return emitOne(op, range)
+        }
+    }
+
+    /// `pick d` or `roll d` for any depth.
+    @discardableResult
+    private mutating func emitDeep(_ d: Int, roll: Bool, _ range: SourceRange?) -> InstrID {
+        if d <= Self.maxIndex { return emitOne(roll ? .roll(d) : .pick(d), range) }
+        emitOne(.pair(29), range)  // the top 30 items as one: the item is 29 nearer
+        emitDeep(d - 29, roll: roll, range)
+        emitOne(.roll(2), range)
+        emitOne(.part(29), range)
+        return emitOne(.roll(31), range)  // the item above the 30 again
+    }
+
+    /// `roll -n` for any depth: the top item moves below n - 1 others.
+    @discardableResult
+    private mutating func emitDeepRollDown(_ n: Int, _ range: SourceRange?) -> InstrID {
+        if n <= Self.maxIndex { return emitOne(.roll(-n), range) }
+        emitOne(.roll(-31), range)  // below the next 30 items
+        emitOne(.pair(29), range)  // which become one
+        emitOne(.roll(2), range)
+        emitDeepRollDown(n - 29, range)
+        return emitOne(.part(29), range)
+    }
+
+    /// Packs the top `count` items into one value, as `pair (count - 1)`
+    /// does when it can reach them; deeper stacks become nested lists of
+    /// 30. `unpack` with the same count restores them.
+    public mutating func pack(_ count: Int, debug range: SourceRange? = nil) {
+        guard count > 1 else { return }
+        var k = count
+        while k - 1 > Self.maxIndex {
+            emitOne(.pair(29), range)
+            k -= 29
+        }
+        emitOne(.pair(k - 1), range)
+    }
+
+    public mutating func unpack(_ count: Int, debug range: SourceRange? = nil) {
+        guard count > 1 else { return }
+        var k = count
+        var groups = 0
+        while k - 1 > Self.maxIndex {
+            groups += 1
+            k -= 29
+        }
+        emitOne(.part(k - 1), range)
+        for _ in 0..<groups { emitOne(.part(29), range) }  // each group's list is on top in turn
+    }
+
+    @discardableResult
+    private mutating func emitOne(_ op: IROp, _ range: SourceRange?) -> InstrID {
         precondition(isReachable, "emitting \(op.name) in unreachable code")
         let id = InstrID(module.instructions.count)
         module.instructions.append(Instruction(op: op, debug: range ?? debug, depth: flow.depth))

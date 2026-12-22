@@ -27,7 +27,7 @@ extension Lowering {
             builder.emit(.push(.nil), debug: range)
         } else {
             builder.emit(.dup(depth), debug: range)
-            if depth > 1 { builder.emit(.pair(depth - 1), debug: range) }
+            builder.pack(depth, debug: range)
         }
         let code = builder.emit(.push(.undef), debug: range)  // the entry of the continuation
         builder.emit(.actor(.create), debug: range)
@@ -69,7 +69,7 @@ extension Lowering {
         // The continuation.
         builder.beginReturn(depth: 0, returnAddresses: [code])
         if depth > 0 { builder.emit(.state(0), debug: range) }
-        if depth > 1 { builder.emit(.part(depth - 1), debug: range) }
+        builder.unpack(depth, debug: range)
         switch kind {
         case .service, .selector:
             builder.emit(.msg(0), debug: range)
