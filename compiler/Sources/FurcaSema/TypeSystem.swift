@@ -275,6 +275,9 @@ public struct TypeSystem {
         if case .optional(let y) = b { return .optionalOf(join(a, y)) }
         switch (a, b) {
         case (.list(let x), .list(let y)): return .list(join(x, y))
+        case (.tuple(let xs), .tuple(let ys)) where xs.count == ys.count:
+            // Tuples are covariant: the join of each element.
+            return .tuple(zip(xs, ys).map { join($0, $1) })
         case (.nominal(let x, _), .nominal(let y, _)):
             // A protocol that both declare, in the order of the first.
             var visited: Set<SymbolID> = []

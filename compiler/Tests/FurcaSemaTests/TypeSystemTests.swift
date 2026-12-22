@@ -140,5 +140,8 @@ struct TypeSystemTests {
         #expect(types.join(t("Cell"), t("Running")) == .actor)
         #expect(types.join(.fixnum, .bool) == .any)
         #expect(types.join(.never, .fixnum) == .fixnum)
+        // Tuples join element by element.
+        #expect(types.join(.tuple([.undef, .bool]), .tuple([.fixnum, .bool])) == .tuple([.optional(.fixnum), .bool]))
+        #expect(types.join(.tuple([.fixnum]), .tuple([.fixnum, .bool])) == .any)
     }
 }
