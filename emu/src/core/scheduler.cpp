@@ -121,6 +121,9 @@ Signal Machine::run_loop(std::int64_t limit) noexcept {
             break;
         }
         if (steps_ % BUSY_POLL_STEPS == BUSY_POLL_STEPS - 1) (void)poll_devices(false);
+        // A long transaction makes garbage that waiting for its end would
+        // let fill RAM: no instruction is half done here (design P3).
+        if (steps_ % GC_CHECK_STEPS == GC_CHECK_STEPS - 1) gc_maybe();
         if (!execute_instruction() || !dispatch_event()) {
             stop_ = Stop::error;
             break;

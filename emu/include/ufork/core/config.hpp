@@ -22,8 +22,8 @@ struct Config {
     std::int64_t quota_events = std::int64_t{1} << 16;
     std::int64_t quota_cycles = std::int64_t{1} << 24;
     Refill refill = Refill::always;
-    // Collect garbage after a transaction when fewer than ram_size / divisor
-    // quads are free.
+    // Collect garbage between instructions, after a transaction or during a
+    // long one, when fewer than ram_size / divisor quads are free.
     std::uint64_t gc_free_divisor = 8;
     // Deterministic mode (§10.2): a virtual clock of 1 µs per instruction
     // that jumps to the next deadline when idle; devices use `seed` and read

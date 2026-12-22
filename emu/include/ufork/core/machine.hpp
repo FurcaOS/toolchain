@@ -245,12 +245,15 @@ public:
     bool poll_devices(bool wait = true);
     // While busy, the run loop polls due devices every this many steps.
     static constexpr std::int64_t BUSY_POLL_STEPS = 256;
+    // How often run_loop checks, between instructions, whether to collect.
+    static constexpr std::int64_t GC_CHECK_STEPS = 256;
 
     // --- Garbage collector (gc.cpp) -------------------------------------------
 
     // A full collection; only between instructions.
     void gc_collect() noexcept;
-    // Collects when the free quads fall below 1/gc_free_divisor of used RAM.
+    // Collects when the free quads fall below 1/gc_free_divisor of used RAM
+    // and RAM has grown since the last collection or nears ram_max.
     void gc_maybe() noexcept;
     [[nodiscard]] std::int64_t gc_count() const noexcept { return gc_count_; }
     // The ranges to mark, sorted by base and disjoint; clears the marks.

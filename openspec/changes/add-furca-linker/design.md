@@ -106,6 +106,14 @@ The alternative was a CPS transformation of the syntax tree: one behavior per re
 
 Compiling the examples also showed that `alu div` leaves the remainder under the quotient (vm.md: `n d -> r q`) while the compiler expected one result; `/` and `%` now drop the half they do not need.
 
+### The emulator collects garbage inside long transactions
+
+SHA-256 over a megabyte runs in one transaction: a handler that calls functions for a long time. `furca-emu` collected garbage only between transactions (emulator P3), so the transaction filled RAM with stack pairs and lists it no longer used, and failed with `E_NO_MEM`. The run loop now also checks every 256 instructions, between two instructions, where nothing is half done. There the running continuation, with its stack and event, is in the continuation queue, which is a root, so the collector sees everything the transaction still needs. Collection still never happens inside an instruction, which grows RAM instead. The check costs a modulo and a comparison per instruction; collections themselves stay rare, because after one the next waits until RAM has grown by an eighth, unless RAM nears its maximum.
+
+The alternatives were to raise `--ram-max` for each test that needs it, which only moves the limit, or to split long computations across messages, which pushes a limit of the emulator into every Furca program.
+
+Even with the collector, the million-`a` vector of FIPS 180-4 takes about two minutes in the release build, a quarter of it in the collector. `link/run-tests.sh --slow` runs it, from `tests/slow.txt`; the regular run uses a 1000-byte vector instead, which still reads sixteen blocks across chunk boundaries.
+
 ### The file-system device behind the host slot
 
 `furca-emu` gets a host device at key 11. In this change it serves one dynamic device, the file-system device. Shown its key, 103, the loader's grant logic asks the host device for a proxy and puts that proxy into the boot dictionary. Requests to a proxy of the host device reach the dynamic device that its handle names; file actors are host proxies too.

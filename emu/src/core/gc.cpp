@@ -1,6 +1,9 @@
 // The garbage collector: non-moving, stop-the-world mark and sweep with the
 // roots of uFork's vm.md (emulator design P3). It runs only between
-// instructions: after a transaction ends, and before run_loop returns idle.
+// instructions: after a transaction ends, every GC_CHECK_STEPS instructions
+// inside a long one, and before run_loop returns idle. Between instructions
+// the running continuation, with its stack and its event, is in the
+// continuation queue, so the roots hold everything that is live.
 #include <algorithm>
 #include <vector>
 
@@ -74,13 +77,19 @@ void Machine::mark_rom(Raw ofs) noexcept {
 // Collects when fewer than 1/divisor of the used RAM is free. After a
 // collection that left too little free, the next waits until RAM has grown
 // by another 1/divisor, so a large live heap is not marked after every
-// transaction.
+// transaction, unless RAM nears its maximum, where waiting would end in
+// E_NO_MEM.
 void Machine::gc_maybe() noexcept {
     const Raw top = ram_top();
     const Raw used = top - RAM_BASE_OFS;
     const auto div = static_cast<Raw>(config_.gc_free_divisor);
     if (div == 0 || static_cast<Raw>(free_count()) * div >= used) return;
-    if (top < gc_next_top_) return;
+    // The margin covers what GC_CHECK_STEPS instructions of a long
+    // transaction allocate before the next check.
+    const auto max = static_cast<Raw>(config_.ram_max);
+    const Raw margin = std::max<Raw>(max / div, 4 * GC_CHECK_STEPS);
+    const bool near_max = top + margin >= max;
+    if (top < gc_next_top_ && !near_max) return;
     gc_collect();
     gc_next_top_ = top + top / div;
 }

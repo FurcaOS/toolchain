@@ -61,7 +61,7 @@ This document designs `furca-emu`, a program that loads uFork ELF files with 64-
 | A word's type is in its top bits whatever its width ([vm.md]); base §4.1 defines 64-bit fixnums and ROM pointers. | One `Word(u64)` type with the encodings of §4.1. RAM pointers and capabilities never appear in files; base §4.1 defines their 64-bit encodings for debuggers, following the 32-bit ones (P2). |
 | The base format makes a loader read only headers, program headers and notes (base §7.4); addendum A adds the dynamic section and the Furca tables (addendum §5, §8). | The loader reads exactly these. Section headers are read only for the optional `.symtab`, which improves abort reports (§10.3). |
 | ROM never changes once loaded (base §7.2, addendum §10.1 step 9). | The interpreter has no path that writes ROM, and may cache decoded instructions per ROM quad (§7.5). |
-| [core.rs] collects garbage after every transaction and before the machine idles, and marks its allocation inside an instruction with `FIXME! HOW DO WE ENSURE CONSISTENCY WHILE EXECUTING AN INSTRUCTION?` | The emulator collects only between transactions, and grows RAM instead of collecting inside an instruction (§8, P3). |
+| [core.rs] collects garbage after every transaction and before the machine idles, and marks its allocation inside an instruction with `FIXME! HOW DO WE ENSURE CONSISTENCY WHILE EXECUTING AN INSTRUCTION?` | The emulator collects only between instructions, after a transaction or during a long one, and grows RAM instead of collecting inside an instruction (§8, P3). |
 | Addendum A unloads a file when the collector finds no ROM pointer into it (addendum §10.2). | The collector records, while it marks, which loaded files RAM points into (§8.2). |
 | Device keys are fixed by [dev.asm]: debug 0, clock 1, timer 2, I/O 3, blob 4, random 5, host 11. Programs list the devices they need in `NT_FURCA_DEVICES` (base §7.3). | The boot message is a dictionary from these keys to device capabilities. The emulator grants the devices that the note lists (§9, P1). |
 
@@ -276,11 +276,11 @@ The JIT compiler is not part of this design, but the design keeps its way clear:
 
 ### 8.1 Collector
 
-The collector is a non-moving, stop-the-world mark and sweep, like [core.rs]'s, run only between transactions: after a commit or an abort when the free list is below a threshold (default an eighth of RAM), and before the run loop returns. The roots are those of [vm.md]: the reserved RAM, which holds the queues, the device actors and the root sponsor, the `STUB_T` chain, and the words that devices hold for the host, such as pending timer events and blob proxies. Sweeping links the unmarked quads into the free list of the memory descriptor; devices learn of their dropped proxies as [core.rs]'s `drop_proxy` tells them.
+The collector is a non-moving, stop-the-world mark and sweep, like [core.rs]'s, run only between instructions: after a commit or an abort, every 256 instructions of a long transaction, and before the run loop returns, each time only when the free list is below a threshold (default an eighth of RAM). After a collection that left too little free, the next waits until RAM has grown by another eighth, unless RAM is near its maximum. Between instructions the running continuation, with its stack and its event, is in the continuation queue, so the roots below hold everything that a transaction still needs. The roots are those of [vm.md]: the reserved RAM, which holds the queues, the device actors and the root sponsor, the `STUB_T` chain, and the words that devices hold for the host, such as pending timer events and blob proxies. Sweeping links the unmarked quads into the free list of the memory descriptor; devices learn of their dropped proxies as [core.rs]'s `drop_proxy` tells them.
 
-Inside an instruction, an allocation that finds no free quad grows RAM instead of collecting, so that no instruction ever sees a collection half done; [core.rs] collects there and marks it as unresolved. RAM that reaches its maximum gives `E_NO_MEM`, which goes into the sponsor's signal as the recoverable errors do (`report_error` in [core.rs]); for the root sponsor, the run loop returns it to the host.
+Inside an instruction, an allocation that finds no free quad grows RAM instead of collecting, so that no instruction ever sees a collection half done; [core.rs] collects there and marks it as unresolved. A transaction that runs long, such as a hash over a megabyte, makes garbage faster than RAM can grow; it is collected at its next check. RAM that reaches its maximum gives `E_NO_MEM`, which goes into the sponsor's signal as the recoverable errors do (`report_error` in [core.rs]); for the root sponsor, the run loop returns it to the host.
 
-[gc.md] describes an incremental collector but is marked as out of date; the emulator does not need incremental collection, because a transaction is short and the collector runs between them.
+[gc.md] describes an incremental collector but is marked as out of date; the emulator does not need incremental collection: most transactions are short, and a long one is collected between its instructions.
 
 ### 8.2 Unloading
 
@@ -420,7 +420,7 @@ The proposals of draft 0.2 were decided on 2026-12-20, all but P4 as proposed; t
 |---|---|---|---|
 | P1 | Device grant | Only the devices of `NT_FURCA_DEVICES`, with `--grant-all` for other toolchains | §9.3 |
 | P2 | RAM and capability words | `0x4…` and `0x6…` with 60-bit offsets, as §4.1; defined in base §4.1, so that a debugger reads RAM the same way | §4.1 |
-| P3 | When to collect | Only between transactions; RAM grows inside an instruction | §8.1 |
+| P3 | When to collect | Only between instructions: after a transaction, and every 256 instructions of a long one (amended 2026-12-22, when the linker's SHA-256 ran out of RAM inside one transaction); RAM grows inside an instruction | §8.1 |
 | P5 | Project | The six CMake targets of §3.2 in `emu/` of the Furca repository | §3.2 |
 | P6 | Defaults | The memory sizes and quotas of §10.2 | §10.2 |
 | P7 | Static images | Only machine 3, `Os`, in the target note of a 64-bit image | §5 |

@@ -88,6 +88,22 @@ TEST_CASE("RAM full gives E_NO_MEM to the root sponsor", "[core][gc]") {
     CHECK(m.run_loop(0) == fix(E_NO_MEM));
 }
 
+TEST_CASE("a long transaction is collected between its instructions", "[core][gc]") {
+    Config c;
+    c.ram_init = 64;
+    c.ram_max = 256;
+    Machine m{c};
+    QuadBuilder b;
+    b.label("loop").push(fix(1)).op_to(Op::drop, fix(1),
+                                       "loop");  // a stack pair of garbage per round
+    b.load(m);
+    test::send(m, test::make_actor(m, b.at("loop")), NIL);
+    CHECK(m.run_loop(100000) == UNDEF);  // stopped by the limit, not by E_NO_MEM
+    CHECK(m.k_first().is_ram());         // still inside the one transaction
+    CHECK(m.gc_count() >= 1);
+    CHECK(m.ram_size() <= c.ram_max);
+}
+
 TEST_CASE("a ROM pointer in an actor's behavior marks its range", "[core][gc][unload]") {
     Machine m;
     m.set_rom_ranges({RomRange{.base = 0x100, .quads = 0x10, .id = 7},
