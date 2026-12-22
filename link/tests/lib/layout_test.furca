@@ -1,0 +1,99 @@
+// Tests of furca.link.layout and furca.link.reloc with stage 0's cases of
+// layout and relocation, which the compiler's LinkFixtureTests writes into
+// fixtures/layout together with what stage 0 lays out: one module for each
+// word format, a tag out of the fixnums of 16-bit words and relocations
+// that fail.
+import { io_key, blob_key, fs_key } from ufork.dev
+import { finish, to_list } from furca.link.bytes
+import { concat, decimal, hex, join } from furca.link.text
+import { Result } from furca.link.result
+import { lookup as find } from furca.link.map
+import { Format, Object, reverse_list } from furca.link.objects
+import { Loader, collect } from furca.link.collect
+import { build_table, ref_key } from furca.link.symbols
+import { place_tags } from furca.link.tags
+import { keep, Kept } from furca.link.gc
+import { quad_size } from furca.link.reloc
+import { Laid, lay_out } from furca.link.layout
+import { Console, Files } from furca.link.io
+
+record Case(name: String, root: String, search: [String], format: Format)
+
+fn dump(name: String, k: Kept, laid: Laid, objects: [Object]) -> [String] {
+    let p = concat(name, ": ")
+    var lines: [String] = []  // the last first
+    for r in k.sections {
+        let o = objects[r.object]
+        let first = match find(laid.address, ref_key(r)) { undef => -1, x => x }
+        lines = [join([p, "at ", o.note.name, o.elf.sections[r.section].name, " ", decimal(first)], ""), ...lines]
+    }
+    lines = [join([p, "quads ", decimal(laid.quads), " entry ", decimal(laid.entry)], ""), ...lines]
+    let q = quad_size(laid.format)
+    var quad = 0
+    var n = 0
+    var digits: [String] = []  // the last first
+    for b in to_list(finish(laid.rom)) {
+        digits = [hex(b, 2), ...digits]
+        n += 1
+        if n == q {
+            lines = [join([p, "quad ", decimal(quad), " ", join(reverse_list(digits), "")], ""), ...lines]
+            digits = []
+            n = 0
+            quad += 1
+        }
+    }
+    reverse_list(lines)
+}
+
+fn with_prefix(name: String, lines: [String]) -> [String] {
+    var r: [String] = []
+    for l in lines { r = [join([name, ": ", l], ""), ...r] }
+    reverse_list(r)
+}
+
+fn dir(name: String) -> String = concat("fixtures/layout/", name)
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let loader = create Loader(create Files(fs, blobs))
+    let cases = [
+        Case("dropped", "t.main", ["fixtures/gc/dropped"], Format.Word64),
+        Case("relocs64", "m", [dir("relocs64")], Format.Word64),
+        Case("relocs32", "m", [dir("relocs32")], Format.Word32),
+        Case("relocs16", "m", [dir("relocs16")], Format.Word16),
+        Case("tag16", "m", [dir("tag16")], Format.Word16),
+        Case("bad", "m", [dir("bad")], Format.Word64),
+    ]
+    for c in cases {
+        let loaded = await loader.load(c.root, c.search)
+        var lines: [String] = []
+        match collect(c.root, loaded, c.format) {
+            Result.Failed(errors) => { lines = with_prefix(c.name, errors) },
+            Result.Ok(collected) => {
+                match build_table(collected) {
+                    Result.Failed(errors) => { lines = with_prefix(c.name, errors) },
+                    Result.Ok(t) => {
+                        match place_tags(t) {
+                            Result.Failed(errors) => { lines = with_prefix(c.name, errors) },
+                            Result.Ok(placed) => {
+                                match keep(placed, c.root) {
+                                    Result.Failed(errors) => { lines = with_prefix(c.name, errors) },
+                                    Result.Ok(k) => {
+                                        match lay_out(placed, k, c.format) {
+                                            Result.Failed(errors) => { lines = with_prefix(c.name, errors) },
+                                            Result.Ok(laid) => { lines = dump(c.name, k, laid, collected.objects) },
+                                        }
+                                    },
+                                }
+                            },
+                        }
+                    },
+                }
+            },
+        }
+        for l in lines { await console.print(l) }
+    }
+}

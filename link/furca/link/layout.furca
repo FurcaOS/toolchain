@@ -1,0 +1,113 @@
+// The ROM of an image (object format §6 steps 6 and 7), as stage 0's
+// LaidOut builds it, for 16-, 32- and 64-bit words: the reserved quads 0 to
+// 15, the entry quad 16, then the kept sections in layout order, relocated.
+
+import { Word64, Builder, builder, put_bytes, to_list } from furca.link.bytes
+import { concat, decimal, join } from furca.link.text
+import { Result } from furca.link.result
+import { Map, empty, insert, lookup as find } from furca.link.map
+import { array_of, elements, get } from furca.link.array
+import { Format, format_name, Object, is_quad_section, reverse_list } from furca.link.objects
+import { SymbolTable, ref_key } from furca.link.symbols
+import { Kept, relocations_of } from furca.link.gc
+import { Placement, apply, big_endian, encode_fixnum, quad_size, rom_limit, word_bytes, word_of, word_size } from furca.link.reloc
+
+// The first quad of each kept section, by `ref_key`; the size of the ROM in
+// quads; the ROM from quad 0, relocated; and the quad of the root.
+export record Laid(format: Format, address: Map<Fixnum>, quads: Fixnum, rom: Builder, entry: Fixnum)
+
+// The first quad after the reserved quads and the entry.
+export const first_section_quad = 17
+
+// The quads of the reserved ROM and of the entry: a word is a ROM pointer
+// (a quad number) or, as `fix(n)`, a fixnum.
+const undef_q = 0
+const nil_q = 1
+const type_t = 5
+const instr_t = 11
+const pair_t = 12
+const dup_op = 22
+
+enum W {
+    case Rom(quad: Fixnum)
+    case Fix(n: Fixnum)
+}
+
+fn word(f: Format, w: W) -> Word64 = match w {
+    W.Rom(q) => word_of(q),
+    W.Fix(n) => match encode_fixnum(f, n) { undef => Word64(0, 0), x => x },
+}
+
+fn put_quad(b: Builder, f: Format, quad: [W]) -> Builder {
+    var result = b
+    for w in quad { result = put_bytes(result, word_bytes(word(f, w), word_size(f), big_endian(f))) }
+    result
+}
+
+// The reserved quads 0 to 15, as uFork's machines build them.
+fn reserved() -> [[W]] {
+    let u = W.Rom(undef_q)
+    let literal = [u, u, u, u]
+    fn typed(arity: W) -> [W] = [W.Rom(type_t), arity, u, u]
+    [
+        literal, literal, literal, literal,
+        [W.Rom(pair_t), W.Rom(nil_q), W.Rom(nil_q), u],  // EMPTY_DQ
+        typed(W.Fix(1)), typed(u), typed(W.Fix(3)), typed(W.Fix(2)),  // type, fixnum, sponsor, actor
+        typed(W.Fix(2)), typed(W.Fix(2)), typed(W.Fix(3)), typed(W.Fix(2)),  // proxy, stub, instr, pair
+        typed(W.Fix(3)), typed(W.Fix(-1)), typed(W.Fix(0)),  // dict, fwd_ref, free
+    ]
+}
+
+fn object_at(t: SymbolTable, i: Fixnum) -> Object? = get(t.objects, i)
+
+// Lays out the kept sections of `t` and relocates them.
+export fn lay_out(t: SymbolTable, k: Kept, f: Format) -> Result<Laid> {
+    let q = quad_size(f)
+    let none: Map<Fixnum> = empty()
+    var address = none
+    var next = first_section_quad
+    var errors: [String] = []
+    for r in k.sections {
+        if let o is Object = object_at(t, r.object) {
+            let s = o.elf.sections[r.section]
+            if !is_quad_section(s) || s.size % q != 0 {
+                errors = [join([o.path, ": ", s.name, " is kept but is not a section of whole quads"], ""), ...errors]
+            } else {
+                address = insert(address, ref_key(r), next)
+                next += s.size / q
+            }
+        }
+    }
+    if errors != [] { return Result.Failed(reverse_list(errors)) }
+    let root_quad = match find(address, ref_key(k.root)) { undef => 0, x => x }
+    let entry = root_quad + k.root_offset / q
+    if next > rom_limit(f) {
+        return Result.Failed([join(["the image needs ", decimal(next), " quads; ", format_name(f), " reach ",
+                                    decimal(rom_limit(f))], "")])
+    }
+    var rom = builder()
+    for quad in reserved() { rom = put_quad(rom, f, quad) }
+    rom = put_quad(rom, f, [W.Rom(instr_t), W.Fix(dup_op), W.Fix(0), W.Rom(entry)])
+
+    let p = Placement(f, address, next)
+    for r in k.sections {
+        if let o is Object = object_at(t, r.object) {
+            let data = to_list(o.elf.sections[r.section].data)
+            let relocations = relocations_of(o, r.section)
+            if relocations == [] {
+                rom = put_bytes(rom, data)
+            } else {
+                var bytes = array_of(data)
+                for rel in relocations {
+                    match apply(p, t, o, r, bytes, rel) {
+                        Result.Ok(b) => { bytes = b },
+                        Result.Failed(e) => { for m in e { errors = [m, ...errors] } },
+                    }
+                }
+                rom = put_bytes(rom, elements(bytes))
+            }
+        }
+    }
+    if errors != [] { return Result.Failed(reverse_list(errors)) }
+    Result.Ok(Laid(f, address, next, rom, entry))
+}

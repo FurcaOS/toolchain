@@ -104,9 +104,9 @@
 
 ## 19. Linker: layout and relocation
 
-- [ ] 19.1 Write `furca.link.layout`: reserved quads and entry quad for 16-, 32- and 64-bit words, post-order of modules, section order
-- [ ] 19.2 Write `furca.link.reloc`: the value, tag and plain relocations for each word width, with range checks
-- [ ] 19.3 Test layout addresses and each relocation type, including a tag out of range for 16-bit words
+- [x] 19.1 Write `furca.link.layout`: reserved quads and entry quad for 16-, 32- and 64-bit words, post-order of modules, section order
+- [x] 19.2 Write `furca.link.reloc`: the value, tag and plain relocations for each word width, with range checks
+- [x] 19.3 Test layout addresses and each relocation type, including a tag out of range for 16-bit words (`lib/layout_test` against stage 0's layout of each word format, whose `LaidOut` takes the format; fixtures in `tests/fixtures/layout`)
 
 ## 20. Linker: checks
 

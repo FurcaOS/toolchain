@@ -17,6 +17,7 @@ struct LinkFixtureTests {
     static let collectExpected = repositoryRoot + "/link/tests/lib/collect_test.expected"
     static let symbolsExpected = repositoryRoot + "/link/tests/lib/symbols_test.expected"
     static let gcExpected = repositoryRoot + "/link/tests/lib/gc_test.expected"
+    static let layoutExpected = repositoryRoot + "/link/tests/lib/layout_test.expected"
 
     /// A case of collection: objects below fixtures/collect/<name>, the
     /// root, the search directories and the target's word format.
@@ -205,6 +206,98 @@ struct LinkFixtureTests {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    /// The cases of layout and relocation, below fixtures/layout/<name>: the
+    /// same module for each word format, with value, tag and plain
+    /// relocations to quads, absolute symbols and tag blocks; a tag out of
+    /// the fixnums of 16-bit words; and relocations that fail.
+    static func layoutCases() -> [CollectCase] {
+        func dir(_ name: String) -> String { "fixtures/layout/" + name }
+        func relocations(_ f: WordFormat) -> TestObject {
+            func fix(_ n: Int64) -> UInt64 { fixnum(n, f) }
+            let q = Int64(f.quadSize)
+            let value = f.valueRelocation, tag = f.tagRelocation
+            let plain: UForkRelocation = switch f { case .word16: .none; case .word32: .abs32; case .word64: .abs64 }
+            var m = TestObject(module: "m", format: f)
+            m.tags = [("m::P#tags", 3, nil), ("m::F#tags", 2, 0)]
+            m.symbols = [
+                TestObject.Symbol(name: "m::boot", section: ".text.boot"),
+                TestObject.Symbol(name: "m::k", section: nil, value: fix(7), type: ELF.sttOBJECT),
+            ]
+            m.sections = [
+                TestObject.Section(name: ".text.boot", words: [instrT, fix(2), 0, 0, instrT, fix(15), fix(1), undefWord],
+                                   executable: true,
+                                   relocations: [(2, ".rodata.boot", value, 0), (3, ".text.boot", value, q)]),
+                TestObject.Section(name: ".rodata.boot",
+                                   words: [ReservedQuad.pairT.rawValue, 0, 0, 0, ReservedQuad.pairT.rawValue, 0, 0, undefWord],
+                                   relocations: [(1, "m::P#tags", tag, 2), (2, ".text.boot", plain, 8), (3, "m::k", value, 0),
+                                                 (5, "m::P#tags", plain, 1), (6, "m::k", plain, 5)]),
+                TestObject.Section(name: ".text.unused", words: [instrT, fix(15), fix(1), undefWord], executable: true),
+            ]
+            return m
+        }
+        var tag16 = TestObject(module: "m", format: .word16)
+        tag16.tags = [("m::High#tags", 600, 16000)]
+        tag16.symbols = [TestObject.Symbol(name: "m::boot", section: ".text.boot")]
+        tag16.sections = [TestObject.Section(name: ".text.boot",
+                                             words: [instrT, fixnum(2, .word16), 0, 0, instrT, fixnum(15, .word16),
+                                                     fixnum(1, .word16), undefWord],
+                                             executable: true,
+                                             relocations: [(2, "m::High#tags", .tag16, 100), (3, "m::High#tags", .tag16, 500)])]
+        var bad = TestObject(module: "m")
+        bad.tags = [("m::T#tags", 1, nil)]
+        bad.symbols = [
+            TestObject.Symbol(name: "m::boot", section: ".text.boot"),
+            TestObject.Symbol(name: "m::k", section: nil, value: fixnum(7), type: ELF.sttOBJECT),
+        ]
+        bad.sections = [TestObject.Section(name: ".text.boot", words: [instrT, fixnum(2), 0, 0] + endCommit,
+                                           executable: true,
+                                           relocations: [(2, ".text.boot", .value64, 8), (2, ".text.boot", .value32, 0),
+                                                         (2, "m::k", .value64, 3), (2, ".text.boot", .tag64, 0),
+                                                         (2, "m::T#tags", .value64, 0), (2, "m::k", .tag64, 0),
+                                                         (8, ".text.boot", .abs64, 0), (3, ".text.boot", .value64, -576),
+                                                         (3, ".text.boot", .value64, 64)])]
+        return [
+            CollectCase(name: "relocs64", objects: [relocations(.word64)], root: "m", search: [dir("relocs64")]),
+            CollectCase(name: "relocs32", objects: [relocations(.word32)], root: "m", search: [dir("relocs32")],
+                        format: .word32),
+            CollectCase(name: "relocs16", objects: [relocations(.word16)], root: "m", search: [dir("relocs16")],
+                        format: .word16),
+            CollectCase(name: "tag16", objects: [tag16], root: "m", search: [dir("tag16")], format: .word16),
+            CollectCase(name: "bad", objects: [bad], root: "m", search: [dir("bad")]),
+        ]
+    }
+
+    /// What stage 0 lays out for each case: the first quad of each kept
+    /// section, the size and entry, and the ROM quad by quad in hex; or the
+    /// errors.
+    static func layoutText() throws -> String {
+        var files: [String: [UInt8]] = [:]
+        for (path, bytes) in try fixtureFiles() { files[path] = bytes }
+        var lines: [String] = []
+        let cases = [CollectCase(name: "dropped", root: "t.main", search: ["fixtures/gc/dropped"])] + layoutCases()
+        for c in cases {
+            do {
+                let collected = try CollectedObjects.collect(root: c.root, search: c.search, format: c.format) { files[$0] }
+                var t = try SymbolTable(collected)
+                try t.placeTags()
+                let kept = try KeptSections.collect(t, rootModule: c.root)
+                let laid = try LaidOut.layOut(t, kept: kept, format: c.format)
+                for ref in kept.sections {
+                    let o = t.collection.objects[ref.object]
+                    lines.append("\(c.name): at \(o.module)\(o.file.sections[ref.section].name) \(laid.address[ref]!)")
+                }
+                lines.append("\(c.name): quads \(laid.quads) entry \(laid.entry)")
+                let q = c.format.quadSize
+                for i in 0..<Int(laid.quads) {
+                    lines.append("\(c.name): quad \(i) " + hex(Array(laid.rom[(i * q)..<((i + 1) * q)])))
+                }
+            } catch {
+                lines += error.errors.map { "\(c.name): \($0.message)" }
+            }
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
     /// What stage 0 resolves for each symbol case: the errors, or the tag
     /// blocks after placement, the discarded sections, the kept groups and
     /// the definitions, each sorted.
@@ -259,6 +352,11 @@ struct LinkFixtureTests {
         for c in symbolCases() {
             for o in c.objects {
                 result.append(("fixtures/symbols/\(c.name)/" + CollectedObjects.relativePath(of: o.module), o.bytes()))
+            }
+        }
+        for c in layoutCases() {
+            for o in c.objects {
+                result.append(("fixtures/layout/\(c.name)/" + CollectedObjects.relativePath(of: o.module), o.bytes()))
             }
         }
         for (path, bytes) in try gcObjects() { result.append(("fixtures/gc/dropped/" + path, bytes)) }
@@ -362,7 +460,8 @@ struct LinkFixtureTests {
         let files = try Self.fixtureFiles()
         let dumps = try Self.objects().map { try Self.dump($0.path, $0.bytes) }.joined()
         let texts = [(Self.expected, dumps), (Self.collectExpected, try Self.collectText()),
-                     (Self.symbolsExpected, try Self.symbolsText()), (Self.gcExpected, try Self.gcText())]
+                     (Self.symbolsExpected, try Self.symbolsText()), (Self.gcExpected, try Self.gcText()),
+                     (Self.layoutExpected, try Self.layoutText())]
         let fm = FileManager.default
         if ProcessInfo.processInfo.environment["FURCA_WRITE_LINK_FIXTURES"] == "1" {
             for (path, bytes) in files {

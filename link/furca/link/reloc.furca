@@ -1,0 +1,180 @@
+// Relocations (object format §4.2) for 16-, 32- and 64-bit words, as stage
+// 0 applies them, with the same messages.
+
+import { Word64 } from furca.link.bytes
+import { concat, decimal, hex, join } from furca.link.text
+import { Result } from furca.link.result
+import { Map, lookup as find } from furca.link.map
+import { Array, get, set, array_size } from furca.link.array
+import { Relocation } from furca.link.elf
+import { Format, format_name, Object } from furca.link.objects
+import { SymbolTable, SectionRef, Resolved, ref_key, resolve } from furca.link.symbols
+
+export const r_none = 0
+export const r_value32 = 1
+export const r_tag32 = 2
+export const r_value16 = 3
+export const r_tag16 = 4
+export const r_abs32 = 5
+export const r_value64 = 6
+export const r_tag64 = 7
+export const r_abs64 = 8
+
+const mask32 = 16#FFFF_FFFF
+
+// *W*, the size of a word in bytes.
+export fn word_size(f: Format) -> Fixnum = match f {
+    Format.Word16 => 2,
+    Format.Word32 => 4,
+    Format.Word64 => 8,
+}
+
+// *Q*, the size of a quad in bytes.
+export fn quad_size(f: Format) -> Fixnum = 4 * word_size(f)
+
+// The largest quad a ROM pointer reaches, plus one.
+export fn rom_limit(f: Format) -> Fixnum = match f {
+    Format.Word16 => 1 << 14,
+    Format.Word32 => 1 << 28,
+    Format.Word64 => 1 << 60,
+}
+
+export fn big_endian(f: Format) -> Bool = match f {
+    Format.Word16 => true,
+    _ => false,
+}
+
+// The word of `n` as a 64-bit pattern: two's complement for a negative `n`.
+export fn word_of(n: Fixnum) -> Word64 = Word64((n >> 32) & mask32, n & mask32)
+
+fn add64(w: Word64, n: Fixnum) -> Word64 {
+    let lo = w.lo + (n & mask32)
+    Word64((w.hi + ((n >> 32) & mask32) + (lo >> 32)) & mask32, lo & mask32)
+}
+
+// The word of the fixnum `n` (object format §4.1), or undef when `n` is out
+// of the fixnums of `f`. The fixnums of 64-bit words are Furca's own.
+export fn encode_fixnum(f: Format, n: Fixnum) -> Word64? {
+    match f {
+        Format.Word64 => { return Word64(16#8000_0000 | ((n >> 32) & 16#7FFF_FFFF), n & mask32) },
+        _ => {},
+    }
+    let bits = word_size(f) * 8 - 2
+    if n < -(1 << bits) || n >= (1 << bits) { return undef }
+    let top = 1 << (bits + 1)
+    Word64(0, top | (n & (top - 1)))
+}
+
+// The lowest `width` bytes of `w`, in the given byte order.
+export fn word_bytes(w: Word64, width: Fixnum, big: Bool) -> [Fixnum] {
+    var result: [Fixnum] = []  // the last first
+    var i = 0
+    while i < width {
+        let shift = if big { (width - 1 - i) * 8 } else { i * 8 }
+        let b = if shift < 32 { (w.lo >> shift) & 255 } else { (w.hi >> (shift - 32)) & 255 }
+        result = [b, ...result]
+        i += 1
+    }
+    var ordered: [Fixnum] = []
+    for b in result { ordered = [b, ...ordered] }
+    ordered
+}
+
+// Writes the lowest `width` bytes of `w` at `offset`.
+export fn write_word(bytes: Array<Fixnum>, offset: Fixnum, width: Fixnum, big: Bool, w: Word64) -> Array<Fixnum> {
+    var result = bytes
+    var i = offset
+    for b in word_bytes(w, width, big) {
+        result = set(result, i, b)
+        i += 1
+    }
+    result
+}
+
+// The size in bytes of the word that a relocation fills in, 0 for none.
+fn size_of(kind: Fixnum) -> Fixnum =
+    if kind == r_value16 || kind == r_tag16 { 2 }
+    else if kind == r_value32 || kind == r_tag32 || kind == r_abs32 { 4 }
+    else if kind == r_value64 || kind == r_tag64 || kind == r_abs64 { 8 }
+    else { 0 }
+
+fn signed_hex(n: Fixnum) -> String = if n < 0 { concat("-", hex(-n, 0)) } else { hex(n, 0) }
+
+// What a relocation needs of the layout: the first quad of each kept
+// section, by `ref_key`, and the size of the ROM in quads.
+export record Placement(format: Format, address: Map<Fixnum>, quads: Fixnum)
+
+// Applies `r` to `bytes`, the bytes of `section` of `o`.
+export fn apply(p: Placement, t: SymbolTable, o: Object, section: SectionRef, bytes: Array<Fixnum>,
+                r: Relocation) -> Result<Array<Fixnum>> {
+    let section_name = o.elf.sections[section.section].name
+    let symbol_name = match get(t.symbols, section.object) {
+        undef => "",
+        table => match get(table, r.symbol) { undef => "", s => s.name },
+    }
+    fn failed(why: String) -> Result<Array<Fixnum>> {
+        let against = if symbol_name == "" { "" } else { concat(" against ", symbol_name) }
+        Result.Failed([join([o.path, ": the relocation at 0x", hex(r.offset, 0), " of ", section_name, against, ": ",
+                             why], "")])
+    }
+    let kind = r.kind
+    if kind < 0 || kind > r_abs64 { return failed(concat("unknown type ", decimal(kind))) }
+    if kind == r_none { return Result.Ok(bytes) }
+    let width = size_of(kind)
+    let is_value = kind == r_value16 || kind == r_value32 || kind == r_value64
+    let is_tag = kind == r_tag16 || kind == r_tag32 || kind == r_tag64
+    if (is_value || is_tag) && width != word_size(p.format) {
+        return failed(join(["a ", decimal(width * 8), "-bit relocation in an image of ", format_name(p.format)], ""))
+    }
+    if r.offset + width > array_size(bytes) { return failed("past the end of the section") }
+    let target = match resolve(t, section.object, r.symbol) {
+        undef => { return failed("the symbol does not resolve") },
+        x => x,
+    }
+    let q = quad_size(p.format)
+    var word = Word64(0, 0)
+    match target {
+        Resolved.Quad(ref, offset) => {
+            let quad = match find(p.address, ref_key(ref)) {
+                undef => { return failed("the section it refers to is not kept") },
+                x => x,
+            }
+            let byte = quad * q + offset + r.addend
+            if is_tag { return failed("a tag relocation refers to a quad") }
+            if is_value {
+                if byte % q != 0 || byte < 0 || byte >= p.quads * q {
+                    return failed(join(["the address 0x", signed_hex(byte), " is not a quad of the image"], ""))
+                }
+                word = word_of(byte / q)
+            } else {
+                word = word_of(byte)
+            }
+        },
+        Resolved.Absolute(value) => {
+            if is_tag { return failed("a tag relocation refers to an absolute symbol") }
+            if is_value {
+                if r.addend != 0 { return failed(concat("an absolute symbol with the addend ", decimal(r.addend))) }
+                word = value
+            } else {
+                word = add64(value, r.addend)
+            }
+        },
+        Resolved.Tags(b) => {
+            let base = match get(t.blocks, b) { undef => 0, block => block.base }
+            let n = base + r.addend
+            if is_value { return failed("a value relocation refers to a tag block") }
+            if is_tag {
+                match encode_fixnum(p.format, n) {
+                    undef => {
+                        return failed(join(["the tag ", decimal(n), " does not fit the fixnums of ",
+                                            format_name(p.format)], ""))
+                    },
+                    w => { word = w },
+                }
+            } else {
+                word = word_of(n)
+            }
+        },
+    }
+    Result.Ok(write_word(bytes, r.offset, width, big_endian(p.format), word))
+}
