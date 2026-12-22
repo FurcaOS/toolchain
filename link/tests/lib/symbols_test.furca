@@ -1,0 +1,97 @@
+// Tests of furca.link.symbols and furca.link.tags with stage 0's symbol
+// cases, which the compiler's LinkFixtureTests writes into
+// fixtures/symbols together with what stage 0 resolves for them.
+import { io_key, blob_key, fs_key } from ufork.dev
+import { Word64 } from furca.link.bytes
+import { concat, decimal, hex, join } from furca.link.text
+import { Result } from furca.link.result
+import { Map, keys, lookup as find, contains } from furca.link.map
+import { elements } from furca.link.array
+import { Format, Object } from furca.link.objects
+import { Loader, collect } from furca.link.collect
+import { SymbolTable, Resolved, build_table, lookup } from furca.link.symbols
+import { place_tags } from furca.link.tags
+import { Console, Files } from furca.link.io
+
+record Case(name: String, root: String, search: [String])
+
+fn describe(r: Resolved?) -> String = match r {
+    undef => "none",
+    Resolved.Quad(ref, offset) => join(["quad ", decimal(ref.object), ":", decimal(ref.section), "+", decimal(offset)], ""),
+    Resolved.Absolute(w) => concat("abs ", concat(hex(w.hi, 8), hex(w.lo, 8))),
+    Resolved.Tags(b) => concat("tags ", decimal(b)),
+}
+
+fn dump(name: String, t: SymbolTable, objects: [Object]) -> [String] {
+    var lines: [String] = []  // the last first
+    let p = concat(name, ": ")
+    for b in elements(t.blocks) {
+        lines = [join([p, "block ", b.name, " base ", decimal(b.base), " size ", decimal(b.size), " fixed ",
+                       if b.fixed { "1" } else { "0" }], ""), ...lines]
+    }
+    var o = 0
+    for object in objects {
+        var s = 0
+        for _ in object.elf.sections {
+            let k = join([decimal(o), ":", decimal(s)], "")
+            if contains(t.discarded, k) { lines = [join([p, "discarded ", k], ""), ...lines] }
+            s += 1
+        }
+        o += 1
+    }
+    for g in keys(t.groups) {
+        let owner = match find(t.groups, g) { undef => -1, x => x }
+        lines = [join([p, "group ", g, " ", decimal(owner)], ""), ...lines]
+    }
+    for d in keys(t.definitions) { lines = [join([p, "def ", d, " ", describe(lookup(t, d))], ""), ...lines] }
+    for a in keys(t.aliases) { lines = [join([p, "alias ", a, " ", describe(lookup(t, a))], ""), ...lines] }
+    var result: [String] = []
+    for l in lines { result = [l, ...result] }
+    result
+}
+
+fn with_prefix(name: String, lines: [String]) -> [String] {
+    var r: [String] = []
+    for l in lines { r = [join([name, ": ", l], ""), ...r] }
+    var ordered: [String] = []
+    for l in r { ordered = [l, ...ordered] }
+    ordered
+}
+
+fn dir(name: String) -> String = concat("fixtures/symbols/", name)
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let loader = create Loader(create Files(fs, blobs))
+    let cases = [
+        Case("undefined", "main", [dir("undefined")]),
+        Case("duplicate", "a", [dir("duplicate")]),
+        Case("atom", "main", [dir("atom")]),
+        Case("alias", "config", [dir("alias")]),
+        Case("tags", "m", [dir("tags")]),
+        Case("overlap", "m", [dir("overlap")]),
+        Case("golden", "examples.hello", ["fixtures/golden"]),
+    ]
+    for c in cases {
+        let loaded = await loader.load(c.root, c.search)
+        var lines: [String] = []
+        match collect(c.root, loaded, Format.Word64) {
+            Result.Failed(errors) => { lines = with_prefix(c.name, errors) },
+            Result.Ok(collected) => {
+                match build_table(collected) {
+                    Result.Failed(errors) => { lines = with_prefix(c.name, errors) },
+                    Result.Ok(t) => {
+                        match place_tags(t) {
+                            Result.Failed(errors) => { lines = with_prefix(c.name, errors) },
+                            Result.Ok(placed) => { lines = dump(c.name, placed, collected.objects) },
+                        }
+                    },
+                }
+            },
+        }
+        for l in lines { await console.print(l) }
+    }
+}

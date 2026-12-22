@@ -1,0 +1,198 @@
+// Resolving symbols (object format §6 step 3): global definitions,
+// aliases, duplicates, undefined symbols and COMDAT groups, as stage 0
+// does, with its messages.
+import { Word64 } from furca.link.bytes
+import { concat, decimal, equal, join } from furca.link.text
+import { Result } from furca.link.result
+import { Map, empty, insert, lookup as find, contains, keys } from furca.link.map
+import { Array, array_of, get, array_size } from furca.link.array
+import { Symbol, shn_undef, shn_abs } from furca.link.elf
+import { Object, defining_section, reverse_list } from furca.link.objects
+import { Collected } from furca.link.collect
+
+export const stt_section = 3
+export const stt_tags = 13
+export const stb_local = 0
+export const stb_global = 1
+export const stb_weak = 2
+export const shn_tags = 16#FF00
+export const grp_comdat = 1
+
+// A section of a collected object.
+export record SectionRef(object: Fixnum, section: Fixnum)
+
+export fn ref_key(r: SectionRef) -> String = join([decimal(r.object), ":", decimal(r.section)], "")
+
+// What a symbol stands for once it is resolved.
+export enum Resolved {
+    case Quad(ref: SectionRef, offset: Fixnum)
+    case Absolute(value: Word64)
+    case Tags(block: Fixnum)
+}
+
+// A tag block (object format §5.3); the base of a placed block is set by
+// `place_tags`.
+export record TagBlock(name: String, object: Fixnum, size: Fixnum, base: Fixnum, fixed: Bool)
+
+// `symbols` holds the symbol table of each object; `block_of` the tag block
+// of each tag symbol, and `discarded` the sections of discarded COMDAT
+// copies, both by `object:index`; `groups` the object that keeps each
+// group.
+export record SymbolTable(objects: Array<Object>, symbols: Array<Array<Symbol>>, definitions: Map<Resolved>,
+                          aliases: Map<String>, blocks: Array<TagBlock>, block_of: Map<Fixnum>,
+                          discarded: Map<Bool>, groups: Map<Fixnum>)
+
+fn key(a: Fixnum, b: Fixnum) -> String = join([decimal(a), ":", decimal(b)], "")
+
+fn small(w: Word64) -> Fixnum = (w.hi << 32) | w.lo
+
+// The tables being built; lists with the last first.
+record Building(definitions: Map<Resolved>, defined_in: Map<Fixnum>, aliases: Map<String>, blocks: [TagBlock],
+                count: Fixnum, block_of: Map<Fixnum>, errors: [String])
+
+fn duplicate(name: String, objects: Array<Object>, first: Fixnum, second: Fixnum) -> String {
+    let a = match get(objects, first) { undef => "", o => o.path }
+    let b = match get(objects, second) { undef => "", o => o.path }
+    join([name, " is defined twice: in ", a, " and ", b], "")
+}
+
+// The global name `name`, through aliases.
+export fn lookup(t: SymbolTable, name: String) -> Resolved? = lookup_in(t.definitions, t.aliases, name)
+
+fn lookup_in(definitions: Map<Resolved>, aliases: Map<String>, name: String) -> Resolved? {
+    var current = name
+    var steps = 0
+    while true {
+        if let d is Resolved = find(definitions, current) { return d }
+        match find(aliases, current) {
+            undef => { return undef },
+            target => {
+                current = target
+                steps += 1
+                if steps > 1000 { return undef }  // a cycle of aliases
+            },
+        }
+    }
+    undef
+}
+
+// The symbol `symbol` of object `object`, as a relocation refers to it.
+export fn resolve(t: SymbolTable, object: Fixnum, symbol: Fixnum) -> Resolved? {
+    if symbol <= 0 { return undef }
+    let o = match get(t.objects, object) { undef => { return undef }, x => x }
+    let table = match get(t.symbols, object) { undef => { return undef }, x => x }
+    let s = match get(table, symbol) { undef => { return undef }, x => x }
+    if s.kind == stt_tags {
+        if let b is Fixnum = find(t.block_of, key(object, symbol)) { return Resolved.Tags(b) }
+        return lookup(t, s.name)
+    }
+    if s.binding == stb_local {
+        if s.shndx == shn_abs { return Resolved.Absolute(s.value) }
+        let section = defining_section(o, s.shndx)
+        if section < 0 { return undef }
+        return Resolved.Quad(SectionRef(object, section), small(s.value))
+    }
+    lookup(t, s.name)
+}
+
+// Object format §6 step 3, as stage 0's SymbolTable does it.
+export fn build_table(c: Collected) -> Result<SymbolTable> {
+    let objects = array_of(c.objects)
+    var symbol_tables: [Array<Symbol>] = []
+    for o in c.objects { symbol_tables = [array_of(o.elf.symbols), ...symbol_tables] }
+    let symbols = array_of(reverse_list(symbol_tables))
+
+    // COMDAT groups: the first object in layout order keeps its copy.
+    var groups: Map<Fixnum> = empty()
+    var discarded: Map<Bool> = empty()
+    var index = 0
+    for o in c.objects {
+        for g in o.groups {
+            if (g.flags & grp_comdat) != 0 {
+                if !contains(groups, g.signature) {
+                    groups = insert(groups, g.signature, index)
+                } else {
+                    discarded = insert(discarded, key(index, g.section), true)
+                    for m in g.members { discarded = insert(discarded, key(index, m), true) }
+                }
+            }
+        }
+        index += 1
+    }
+
+    // Definitions and tag blocks.
+    var b = Building(empty(), empty(), empty(), [], 0, empty(), [])
+    index = 0
+    for o in c.objects {
+        var i = 0
+        for s in o.elf.symbols {
+            if i > 0 { b = define(b, objects, o, index, i, s, discarded) }
+            i += 1
+        }
+        var aliases = b.aliases
+        for a in o.aliases { aliases = insert(aliases, a.symbol, a.target) }
+        b = Building(b.definitions, b.defined_in, aliases, b.blocks, b.count, b.block_of, b.errors)
+        index += 1
+    }
+
+    // Every undefined symbol must resolve.
+    var undefined: Map<[String]> = empty()  // the referring modules, the last first
+    for o in c.objects {
+        var i = 0
+        for s in o.elf.symbols {
+            if i > 0 && s.shndx == shn_undef && s.name != [] && lookup_in(b.definitions, b.aliases, s.name) == undef {
+                let before = match find(undefined, s.name) { undef => [], l => l }
+                undefined = insert(undefined, s.name, [o.note.name, ...before])
+            }
+            i += 1
+        }
+    }
+    var errors = b.errors
+    for name in keys(undefined) {
+        let modules = match find(undefined, name) { undef => [], l => reverse_list(l) }
+        errors = [join(["undefined symbol ", name, ", referred to by ", join(modules, ", ")], ""), ...errors]
+    }
+    if errors != [] { return Result.Failed(reverse_list(errors)) }
+    Result.Ok(SymbolTable(objects, symbols, b.definitions, b.aliases, array_of(reverse_list(b.blocks)), b.block_of,
+                          discarded, groups))
+}
+
+// One symbol `i` of object `o` at position `index`.
+fn define(b: Building, objects: Array<Object>, o: Object, index: Fixnum, i: Fixnum, s: Symbol,
+          discarded: Map<Bool>) -> Building {
+    fn error(message: String) -> Building =
+        Building(b.definitions, b.defined_in, b.aliases, b.blocks, b.count, b.block_of, [message, ...b.errors])
+    if s.kind == stt_tags {
+        if s.shndx == shn_undef { return b }
+        let fixed = s.shndx == shn_abs
+        if !fixed && s.shndx != shn_tags {
+            return error(join([o.path, ": the tag block ", s.name, " has the section index ", decimal(s.shndx)], ""))
+        }
+        if s.binding != stb_local {
+            if let other is Fixnum = find(b.defined_in, s.name) { return error(duplicate(s.name, objects, other, index)) }
+        }
+        let block = TagBlock(s.name, index, s.size, if fixed { small(s.value) } else { 0 }, fixed)
+        let block_of = insert(b.block_of, key(index, i), b.count)
+        if s.binding != stb_local {
+            return Building(insert(b.definitions, s.name, Resolved.Tags(b.count)), insert(b.defined_in, s.name, index),
+                            b.aliases, [block, ...b.blocks], b.count + 1, block_of, b.errors)
+        }
+        return Building(b.definitions, b.defined_in, b.aliases, [block, ...b.blocks], b.count + 1, block_of, b.errors)
+    }
+    if (s.binding != stb_global && s.binding != stb_weak) || s.shndx == shn_undef { return b }
+    var value = Resolved.Absolute(s.value)
+    if s.shndx != shn_abs {
+        let section = defining_section(o, s.shndx)
+        if section < 0 {
+            return error(join([o.path, ": ", s.name, " has the section index ", decimal(s.shndx)], ""))
+        }
+        if contains(discarded, key(index, section)) { return b }  // another copy is kept
+        value = Resolved.Quad(SectionRef(index, section), small(s.value))
+    }
+    if let other is Fixnum = find(b.defined_in, s.name) {
+        if s.binding == stb_weak { return b }
+        return error(duplicate(s.name, objects, other, index))
+    }
+    Building(insert(b.definitions, s.name, value), insert(b.defined_in, s.name, index), b.aliases, b.blocks, b.count,
+             b.block_of, b.errors)
+}

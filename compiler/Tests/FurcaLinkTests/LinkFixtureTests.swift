@@ -15,6 +15,7 @@ struct LinkFixtureTests {
     static let fixtures = repositoryRoot + "/link/tests/fixtures"
     static let expected = repositoryRoot + "/link/tests/lib/elf_test.expected"
     static let collectExpected = repositoryRoot + "/link/tests/lib/collect_test.expected"
+    static let symbolsExpected = repositoryRoot + "/link/tests/lib/symbols_test.expected"
 
     /// A case of collection: objects below fixtures/collect/<name>, the
     /// root, the search directories and the target's word format.
@@ -56,12 +57,108 @@ struct LinkFixtureTests {
         ]
     }
 
+    /// The cases of symbol resolution and tag placement, below
+    /// fixtures/symbols/<name>, from stage 0's SymbolTests.
+    static func symbolCases() -> [CollectCase] {
+        func dir(_ name: String) -> String { "fixtures/symbols/" + name }
+        var main = TestObject(module: "main", imports: [("lib", zero)])
+        main.sections = [TestObject.Section(name: ".text.boot", words: [instrT, fixnum(2), 0, 0] + endCommit,
+                                            executable: true,
+                                            relocations: [(2, "lib::missing", .value64, 0),
+                                                          (3, ".text.boot", .value64, 32)])]
+        main.symbols = [TestObject.Symbol(name: "main::boot", section: ".text.boot")]
+        var lib = TestObject(module: "lib")
+        lib.sections = [TestObject.Section(name: ".rodata.x", words: [undefWord, undefWord, undefWord, undefWord],
+                                           relocations: [(0, "lib::missing", .value64, 0)])]
+        var a = TestObject(module: "a", imports: [("b", zero)])
+        a.symbols = [TestObject.Symbol(name: "x::y", section: nil, value: fixnum(1), type: ELF.sttOBJECT)]
+        var b = TestObject(module: "b")
+        b.symbols = [TestObject.Symbol(name: "x::y", section: nil, value: fixnum(2), type: ELF.sttOBJECT)]
+        func user(_ module: String, imports: [(String, [UInt8])]) -> TestObject {
+            var o = TestObject(module: module, imports: imports)
+            o.sections = [
+                TestObject.Section(name: ".text.f", words: [instrT, fixnum(2), 0, 0] + endCommit, executable: true,
+                                   relocations: [(2, "#hello", .value64, 0), (3, ".text.f", .value64, 32)]),
+                TestObject.Section(name: ".rodata.#hello", words: [undefWord, undefWord, undefWord, undefWord],
+                                   group: "#hello"),
+            ]
+            o.symbols = [TestObject.Symbol(name: "\(module)::f", section: ".text.f")]
+            return o
+        }
+        var config = TestObject(module: "config", imports: [("dev", zero)])
+        config.aliases = [("config::port", "dev::port")]
+        var dev = TestObject(module: "dev")
+        dev.symbols = [TestObject.Symbol(name: "dev::port", section: nil, value: fixnum(3), type: ELF.sttOBJECT)]
+        var tags = TestObject(module: "m")
+        tags.tags = [("m::Z#tags", 1, nil), ("m::B#tags", 2, nil), ("m::Fixed#tags", 4, 0), ("m::High#tags", 2, 7)]
+        var overlap = TestObject(module: "m")
+        overlap.tags = [("m::A#tags", 4, 0), ("m::B#tags", 2, 3)]
+        return [
+            CollectCase(name: "undefined", objects: [lib, main], root: "main", search: [dir("undefined")]),
+            CollectCase(name: "duplicate", objects: [a, b], root: "a", search: [dir("duplicate")]),
+            CollectCase(name: "atom", objects: [user("lib", imports: []), user("main", imports: [("lib", zero)])],
+                        root: "main", search: [dir("atom")]),
+            CollectCase(name: "alias", objects: [dev, config], root: "config", search: [dir("alias")]),
+            CollectCase(name: "tags", objects: [tags], root: "m", search: [dir("tags")]),
+            CollectCase(name: "overlap", objects: [overlap], root: "m", search: [dir("overlap")]),
+            CollectCase(name: "golden", root: "examples.hello", search: ["fixtures/golden"]),
+        ]
+    }
+
+    /// What stage 0 resolves for each symbol case: the errors, or the tag
+    /// blocks after placement, the discarded sections, the kept groups and
+    /// the definitions, each sorted.
+    static func symbolsText() throws -> String {
+        var files: [String: [UInt8]] = [:]
+        for (path, bytes) in try fixtureFiles() { files[path] = bytes }
+        var lines: [String] = []
+        for c in symbolCases() {
+            do {
+                let collected = try CollectedObjects.collect(root: c.root, search: c.search, format: c.format) { files[$0] }
+                var t = try SymbolTable(collected)
+                try t.placeTags()
+                for block in t.blocks {
+                    lines.append("\(c.name): block \(block.name) base \(block.base) size \(block.size) fixed \(block.fixed ? 1 : 0)")
+                }
+                for d in t.discarded.sorted() { lines.append("\(c.name): discarded \(d.object):\(d.section)") }
+                for g in t.groups.keys.sorted() { lines.append("\(c.name): group \(g) \(t.groups[g]!)") }
+                for name in t.definitions.keys.sorted() {
+                    let what: String
+                    switch t.lookup(name)! {
+                    case .quad(let ref, let offset): what = "quad \(ref.object):\(ref.section)+\(offset)"
+                    case .absolute(let w): what = "abs " + String(format: "%016llx", w)
+                    case .tags(let b): what = "tags \(b)"
+                    }
+                    lines.append("\(c.name): def \(name) \(what)")
+                }
+                for name in t.aliases.keys.sorted() {
+                    let what: String
+                    switch t.lookup(name) {
+                    case .quad(let ref, let offset)?: what = "quad \(ref.object):\(ref.section)+\(offset)"
+                    case .absolute(let w)?: what = "abs " + String(format: "%016llx", w)
+                    case .tags(let b)?: what = "tags \(b)"
+                    case nil: what = "none"
+                    }
+                    lines.append("\(c.name): alias \(name) \(what)")
+                }
+            } catch {
+                lines += error.errors.map { "\(c.name): \($0.message)" }
+            }
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
     /// Every fixture file, by its path below link/tests.
     static func fixtureFiles() throws -> [(path: String, bytes: [UInt8])] {
         var result = try objects().map { ("fixtures/" + $0.path, $0.bytes) }
         for c in collectCases() {
             for o in c.objects {
                 result.append(("fixtures/collect/\(c.name)/" + CollectedObjects.relativePath(of: o.module), o.bytes()))
+            }
+        }
+        for c in symbolCases() {
+            for o in c.objects {
+                result.append(("fixtures/symbols/\(c.name)/" + CollectedObjects.relativePath(of: o.module), o.bytes()))
             }
         }
         return result
@@ -158,7 +255,8 @@ struct LinkFixtureTests {
         let tests = repositoryRoot + "/link/tests/"
         let files = try Self.fixtureFiles()
         let dumps = try Self.objects().map { try Self.dump($0.path, $0.bytes) }.joined()
-        let texts = [(Self.expected, dumps), (Self.collectExpected, try Self.collectText())]
+        let texts = [(Self.expected, dumps), (Self.collectExpected, try Self.collectText()),
+                     (Self.symbolsExpected, try Self.symbolsText())]
         let fm = FileManager.default
         if ProcessInfo.processInfo.environment["FURCA_WRITE_LINK_FIXTURES"] == "1" {
             for (path, bytes) in files {

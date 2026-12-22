@@ -1,0 +1,72 @@
+// Placing tags (object format §6 step 4): fixed blocks keep their bases
+// and must not overlap; the others, in the order of their names, get the
+// lowest base from 0 at which they overlap no block placed before.
+import { compare, join } from furca.link.text
+import { Result } from furca.link.result
+import { Array, get, set, array_size, elements } from furca.link.array
+import { reverse_list } from furca.link.objects
+import { SymbolTable, TagBlock } from furca.link.symbols
+
+// A range of tags taken by a block.
+record Taken(base: Fixnum, end: Fixnum, name: String)
+
+// The indices of the placed blocks, ordered by name, then by index.
+fn placed_order(blocks: Array<TagBlock>) -> [Fixnum] {
+    var sorted: [Fixnum] = []
+    var i = 0
+    for b in elements(blocks) {
+        if !b.fixed { sorted = insert_sorted(sorted, i, blocks) }
+        i += 1
+    }
+    sorted
+}
+
+fn before(a: Fixnum, b: Fixnum, blocks: Array<TagBlock>) -> Bool {
+    let x = match get(blocks, a) { undef => { return false }, v => v }
+    let y = match get(blocks, b) { undef => { return false }, v => v }
+    let c = compare(x.name, y.name)
+    c < 0 || (c == 0 && a < b)
+}
+
+fn insert_sorted(sorted: [Fixnum], i: Fixnum, blocks: Array<TagBlock>) -> [Fixnum] = match sorted {
+    [] => [i],
+    [first, ...rest] => if before(i, first, blocks) { [i, ...sorted] } else { [first, ...insert_sorted(rest, i, blocks)] },
+}
+
+export fn place_tags(t: SymbolTable) -> Result<SymbolTable> {
+    var taken: [Taken] = []  // the last first
+    var errors: [String] = []
+    for block in elements(t.blocks) {
+        if block.fixed {
+            let end = block.base + block.size
+            for other in reverse_list(taken) {
+                if block.base < other.end && other.base < end {
+                    errors = [join(["the fixed tag blocks ", other.name, " and ", block.name, " overlap"], ""), ...errors]
+                    break
+                }
+            }
+            if block.size > 0 { taken = [Taken(block.base, end, block.name), ...taken] }
+        }
+    }
+    if errors != [] { return Result.Failed(reverse_list(errors)) }
+    var blocks = t.blocks
+    for i in placed_order(blocks) {
+        let b = match get(blocks, i) { undef => { return Result.Failed(["a tag block is missing"]) }, v => v }
+        var base = 0
+        var moved = true
+        while moved {
+            moved = false
+            var blocking = -1
+            for x in taken {
+                if base < x.end && x.base < base + b.size && x.end > blocking { blocking = x.end }
+            }
+            if blocking >= 0 {
+                base = blocking
+                moved = true
+            }
+        }
+        blocks = set(blocks, i, TagBlock(b.name, b.object, b.size, base, false))
+        if b.size > 0 { taken = [Taken(base, base + b.size, b.name), ...taken] }
+    }
+    Result.Ok(SymbolTable(t.objects, t.symbols, t.definitions, t.aliases, blocks, t.block_of, t.discarded, t.groups))
+}

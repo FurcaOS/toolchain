@@ -42,6 +42,11 @@ run lib.request_test 3
 library furca.link.collect
 compile lib.collect_test
 run lib.collect_test 3 4 103 -- --fs . --quota 268435456,1048576,4294967296
+library furca.link.array
+library furca.link.symbols
+library furca.link.tags
+compile lib.symbols_test
+run lib.symbols_test 3 4 103 -- --fs . --quota 268435456,1048576,4294967296
 library furca.link.linker
 library furca.link.main
 run furca.link.main 3 4 103 -- --fs .

@@ -1,0 +1,93 @@
+// Persistent arrays: a perfectly balanced binary tree whose leaves hold
+// the elements in order, so that reading or replacing element `i` takes
+// O(log n). The bits of `i`, from the top, name the path to it.
+export enum Tree<T> {
+    case Empty
+    case Leaf(value: T)
+    case Branch(left: Tree<T>, right: Tree<T>)
+}
+
+export record Array<T>(tree: Tree<T>, depth: Fixnum, size: Fixnum)
+
+export fn array_size<T>(a: Array<T>) -> Fixnum = a.size
+
+// An array of the elements of `xs`, in order.
+export fn array_of<T>(xs: [T]) -> Array<T> {
+    var level: [Tree<T>] = []  // the last first
+    var size = 0
+    for x in xs {
+        level = [Tree.Leaf(x), ...level]
+        size += 1
+    }
+    var ordered: [Tree<T>] = []
+    for t in level { ordered = [t, ...ordered] }
+    var depth = 0
+    var count = size
+    while count > 1 {
+        var next: [Tree<T>] = []
+        var rest = ordered
+        while let [l, ...more] = rest {
+            match more {
+                [r, ...tail] => {
+                    next = [Tree.Branch(l, r), ...next]
+                    rest = tail
+                },
+                [] => {
+                    next = [Tree.Branch(l, Tree.Empty), ...next]
+                    rest = []
+                },
+            }
+        }
+        ordered = []
+        for t in next { ordered = [t, ...ordered] }
+        count = (count + 1) / 2
+        depth += 1
+    }
+    match ordered {
+        [t, ..._] => Array(t, depth, size),
+        [] => Array(Tree.Empty, 0, 0),
+    }
+}
+
+// Element `i`, or `undef` outside the array.
+export fn get<T>(a: Array<T>, i: Fixnum) -> T? {
+    if i < 0 || i >= a.size { return undef }
+    var t = a.tree
+    var bit = a.depth - 1
+    while bit >= 0 {
+        t = match t {
+            Tree.Branch(l, r) => if (i >> bit) & 1 == 0 { l } else { r },
+            _ => { return undef },
+        }
+        bit -= 1
+    }
+    match t {
+        Tree.Leaf(v) => v,
+        _ => undef,
+    }
+}
+
+fn replaced<T>(t: Tree<T>, i: Fixnum, bit: Fixnum, v: T) -> Tree<T> {
+    if bit < 0 { return Tree.Leaf(v) }
+    match t {
+        Tree.Branch(l, r) =>
+            if (i >> bit) & 1 == 0 { Tree.Branch(replaced(l, i, bit - 1, v), r) }
+            else { Tree.Branch(l, replaced(r, i, bit - 1, v)) },
+        _ => t,
+    }
+}
+
+// The array with element `i` replaced by `v`; outside, the same array.
+export fn set<T>(a: Array<T>, i: Fixnum, v: T) -> Array<T> =
+    if i < 0 || i >= a.size { a } else { Array(replaced(a.tree, i, a.depth - 1, v), a.depth, a.size) }
+
+// The elements in order.
+export fn elements<T>(a: Array<T>) -> [T] {
+    var result: [T] = []
+    var i = a.size - 1
+    while i >= 0 {
+        if let v is T = get(a, i) { result = [v, ...result] }
+        i -= 1
+    }
+    result
+}

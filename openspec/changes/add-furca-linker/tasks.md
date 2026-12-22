@@ -93,9 +93,9 @@
 
 ## 17. Linker: symbols and tags
 
-- [ ] 17.1 Write `furca.link.symbols`: global definitions, aliases, duplicates, undefined symbols and COMDAT groups
-- [ ] 17.2 Write `furca.link.tags`: fixed blocks with overlap checks, then placed blocks by name
-- [ ] 17.3 Test undefined and duplicate symbols, one atom copy, and tag placement
+- [x] 17.1 Write `furca.link.symbols`: global definitions, aliases, duplicates, undefined symbols and COMDAT groups (with `furca.link.array`, a persistent array for the per-object tables)
+- [x] 17.2 Write `furca.link.tags`: fixed blocks with overlap checks, then placed blocks by name
+- [x] 17.3 Test undefined and duplicate symbols, one atom copy, and tag placement (`lib/symbols_test` against stage 0's output, written by `LinkFixtureTests` with the fixtures in `tests/fixtures/symbols`)
 
 ## 18. Linker: garbage collection
 
