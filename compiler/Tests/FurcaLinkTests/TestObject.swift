@@ -35,6 +35,8 @@ struct TestObject {
     /// Tag blocks: name, size and, for a fixed block, its base.
     var tags: [(name: String, size: UInt64, base: Int64?)] = []
     var aliases: [(symbol: String, target: String)] = []
+    /// Imported names with a type: symbol and type.
+    var typed: [(symbol: String, type: String)] = []
 
     var interfaceBody: [UInt8] {
         var w = FieldWriter(order: format.order)
@@ -123,7 +125,11 @@ struct TestObject {
             imp.u8(0)
             imp.raw(i.hash)
         }
-        imp.uleb(0)
+        imp.uleb(UInt64(typed.count))
+        for t in typed {
+            imp.str(t.symbol)
+            imp.str(t.type)
+        }
         imp.uleb(UInt64(aliases.count))
         for a in aliases {
             imp.str(a.symbol)

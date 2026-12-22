@@ -18,6 +18,7 @@ struct LinkFixtureTests {
     static let symbolsExpected = repositoryRoot + "/link/tests/lib/symbols_test.expected"
     static let gcExpected = repositoryRoot + "/link/tests/lib/gc_test.expected"
     static let layoutExpected = repositoryRoot + "/link/tests/lib/layout_test.expected"
+    static let checkExpected = repositoryRoot + "/link/tests/lib/check_test.expected"
 
     /// A case of collection: objects below fixtures/collect/<name>, the
     /// root, the search directories and the target's word format.
@@ -298,6 +299,90 @@ struct LinkFixtureTests {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    /// The cases of the image checks, below fixtures/check/<name>: a custom
+    /// type, an arity, a list and a dictionary that are cycles; typed
+    /// imports of the wrong kind. The ROM capacity is checked with the
+    /// golden objects and a ROM of 40 quads.
+    static func checkCases() -> [CollectCase] {
+        func dir(_ name: String) -> String { "fixtures/check/" + name }
+        let pairT = ReservedQuad.pairT.rawValue, dictT = ReservedQuad.dictT.rawValue
+        let typeT = ReservedQuad.typeT.rawValue, nilWord = ReservedQuad.nil_.rawValue
+        var m = TestObject(module: "m")
+        m.symbols = [TestObject.Symbol(name: "m::boot", section: ".text.boot")]
+        m.sections = [
+            TestObject.Section(name: ".text.boot", words: [instrT, fixnum(2), 0, 0] + endCommit, executable: true,
+                               relocations: [(2, ".rodata.data", .value64, 0), (3, ".text.boot", .value64, 32)]),
+            // q0, q1: a list whose last pair points back to its first; q2: a
+            // quad whose T is the pair q0; q3: a type of one field; q4: a
+            // quad of that type with a second field; q5: a dictionary that
+            // refers to itself.
+            TestObject.Section(name: ".rodata.data",
+                               words: [pairT, fixnum(1), 0, undefWord, pairT, fixnum(2), 0, undefWord,
+                                       0, undefWord, undefWord, undefWord,
+                                       typeT, fixnum(1), undefWord, undefWord,
+                                       0, fixnum(5), fixnum(6), undefWord,
+                                       dictT, fixnum(1), fixnum(2), 0],
+                               relocations: [(2, ".rodata.data", .value64, 32), (6, ".rodata.data", .value64, 0),
+                                             (8, ".rodata.data", .value64, 0), (16, ".rodata.data", .value64, 96),
+                                             (23, ".rodata.data", .value64, 160)]),
+        ]
+        var lib = TestObject(module: "lib")
+        lib.tags = [("lib::T#tags", 1, nil)]
+        lib.symbols = [
+            TestObject.Symbol(name: "lib::key", section: nil, value: ReservedQuad.true_.rawValue, type: ELF.sttOBJECT),
+            TestObject.Symbol(name: "lib::empty", section: nil, value: nilWord, type: ELF.sttOBJECT),
+            TestObject.Symbol(name: "lib::one", section: nil, value: fixnum(1), type: ELF.sttOBJECT),
+            TestObject.Symbol(name: "lib::nums", section: ".rodata.nums", type: ELF.sttOBJECT),
+            TestObject.Symbol(name: "lib::bad", section: ".rodata.bad", type: ELF.sttOBJECT),
+            TestObject.Symbol(name: "lib::unused", section: ".rodata.unused", type: ELF.sttOBJECT),
+        ]
+        lib.sections = [
+            TestObject.Section(name: ".rodata.nums", words: [pairT, fixnum(1), 0, undefWord, pairT, fixnum(2), nilWord, undefWord],
+                               relocations: [(2, ".rodata.nums", .value64, 32)]),
+            TestObject.Section(name: ".rodata.bad", words: [pairT, undefWord, nilWord, undefWord]),
+            TestObject.Section(name: ".rodata.unused", words: [pairT, undefWord, nilWord, undefWord]),
+        ]
+        var main = TestObject(module: "main", imports: [("lib", lib.interfaceHash)])
+        main.typed = [("lib::key", "Fixnum"), ("lib::one", "Fixnum"), ("lib::nums", "Fixnum"), ("lib::empty", "[Fixnum]"),
+                      ("lib::key", "[Fixnum]"), ("lib::nums", "[Fixnum]"), ("lib::bad", "[Fixnum]"),
+                      ("lib::unused", "[Fixnum]"), ("lib::T#tags", "[Fixnum]"), ("lib::key", "Bool")]
+        main.symbols = [TestObject.Symbol(name: "main::boot", section: ".text.boot")]
+        main.sections = [TestObject.Section(name: ".text.boot",
+                                            words: [instrT, fixnum(2), 0, 0, instrT, fixnum(2), 0, 0] + endCommit,
+                                            executable: true,
+                                            relocations: [(2, "lib::nums", .value64, 0), (3, ".text.boot", .value64, 32),
+                                                          (6, "lib::bad", .value64, 0), (7, ".text.boot", .value64, 64)])]
+        return [
+            CollectCase(name: "types", objects: [m], root: "m", search: [dir("types")]),
+            CollectCase(name: "typed", objects: [lib, main], root: "main", search: [dir("typed")]),
+        ]
+    }
+
+    /// What stage 0's checks find for each case, or "ok" with the size of the
+    /// image.
+    static func checkText() throws -> String {
+        var files: [String: [UInt8]] = [:]
+        for (path, bytes) in try fixtureFiles() { files[path] = bytes }
+        var lines: [String] = []
+        let cases = [(CollectCase(name: "capacity", root: "examples.hello", search: ["fixtures/golden"]), UInt32?(40)),
+                     (CollectCase(name: "golden", root: "examples.hello", search: ["fixtures/golden"]), UInt32?(45))]
+            + checkCases().map { ($0, UInt32?.none) }
+        for (c, rom) in cases {
+            do {
+                let collected = try CollectedObjects.collect(root: c.root, search: c.search, format: c.format) { files[$0] }
+                var t = try SymbolTable(collected)
+                try t.placeTags()
+                let kept = try KeptSections.collect(t, rootModule: c.root)
+                let laid = try LaidOut.layOut(t, kept: kept, format: c.format)
+                try ImageChecks.run(laid, table: t, rom: rom)
+                lines.append("\(c.name): ok \(laid.quads) quads")
+            } catch {
+                lines += error.errors.map { "\(c.name): \($0.message)" }
+            }
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
     /// What stage 0 resolves for each symbol case: the errors, or the tag
     /// blocks after placement, the discarded sections, the kept groups and
     /// the definitions, each sorted.
@@ -352,6 +437,11 @@ struct LinkFixtureTests {
         for c in symbolCases() {
             for o in c.objects {
                 result.append(("fixtures/symbols/\(c.name)/" + CollectedObjects.relativePath(of: o.module), o.bytes()))
+            }
+        }
+        for c in checkCases() {
+            for o in c.objects {
+                result.append(("fixtures/check/\(c.name)/" + CollectedObjects.relativePath(of: o.module), o.bytes()))
             }
         }
         for c in layoutCases() {
@@ -461,7 +551,8 @@ struct LinkFixtureTests {
         let dumps = try Self.objects().map { try Self.dump($0.path, $0.bytes) }.joined()
         let texts = [(Self.expected, dumps), (Self.collectExpected, try Self.collectText()),
                      (Self.symbolsExpected, try Self.symbolsText()), (Self.gcExpected, try Self.gcText()),
-                     (Self.layoutExpected, try Self.layoutText())]
+                     (Self.layoutExpected, try Self.layoutText()),
+                     (Self.checkExpected, try Self.checkText())]
         let fm = FileManager.default
         if ProcessInfo.processInfo.environment["FURCA_WRITE_LINK_FIXTURES"] == "1" {
             for (path, bytes) in files {

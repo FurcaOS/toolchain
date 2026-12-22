@@ -110,8 +110,8 @@
 
 ## 20. Linker: checks
 
-- [ ] 20.1 Write `furca.link.check`: types of custom quads, arity, cycles in walked data, typed imported constants, ROM capacity
-- [ ] 20.2 Test each failing check
+- [x] 20.1 Write `furca.link.check`: types of custom quads, arity, cycles in walked data, typed imported constants, ROM capacity
+- [x] 20.2 Test each failing check (`lib/check_test` against stage 0's checks; `TestObject` now writes typed names; fixtures in `tests/fixtures/check`)
 
 ## 21. Linker: images
 

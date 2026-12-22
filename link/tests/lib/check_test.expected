@@ -1,0 +1,11 @@
+capacity: the image needs 45 quads, but the ROM of the target has 40
+golden: ok 45 quads
+types: quad ^0015: its T field ^0013 is not a type
+types: quad ^0017: its type ^0016 has 1 fields, but field 2 is not #?
+types: the list at ^0013 is a cycle through ^0013
+types: the dictionary at ^0018 is a cycle through ^0018
+typed: main imports lib::key as Fixnum, but it is not a fixnum
+typed: main imports lib::nums as Fixnum, but it is not a fixnum
+typed: main imports lib::key as [Fixnum], but it is not a list of fixnums
+typed: main imports lib::bad as [Fixnum], but it is not a list of fixnums
+typed: main imports lib::T#tags as [Fixnum], but it is a tag block

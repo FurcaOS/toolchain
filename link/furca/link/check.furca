@@ -1,0 +1,248 @@
+// The checks of a laid-out ROM (object format §6 step 8) and its capacity,
+// as stage 0's ImageChecks makes them, with the same messages.
+
+import { Word64, Bytes, Order, finish, read_u16, read_u32, read_u64 } from furca.link.bytes
+import { concat, decimal, equal, join } from furca.link.text
+import { lookup as find } from furca.link.map
+import { Array, array_of, get, set, elements } from furca.link.array
+import { Format, Object, reverse_list } from furca.link.objects
+import { SymbolTable, Resolved, ref_key, lookup } from furca.link.symbols
+import { quad_size, word_size } from furca.link.reloc
+import { Laid, first_section_quad } from furca.link.layout
+
+// A word of the ROM: a fixnum, a ROM pointer of the format's range (not
+// necessarily inside the image) or another word, kept for its name.
+enum Word {
+    case Fix(n: Fixnum)
+    case Ptr(quad: Fixnum)
+    case Other(raw: Word64)
+}
+
+const undef_q = 0
+const nil_q = 1
+const type_t = 5
+const pair_t = 12
+const dict_t = 13
+
+record Rom(format: Format, bytes: Bytes, quads: Fixnum)
+
+fn decode(f: Format, w: Word64) -> Word = match f {
+    Format.Word64 =>
+        if (w.hi & 16#8000_0000) != 0 {
+            let x = ((w.hi & 16#3FFF_FFFF) << 32) | w.lo
+            Word.Fix(if (w.hi & 16#4000_0000) != 0 { x - (1 << 61) - (1 << 61) } else { x })
+        } else if (w.hi >> 28) == 0 {
+            Word.Ptr((w.hi << 32) | w.lo)
+        } else {
+            Word.Other(w)
+        },
+    Format.Word32 =>
+        if (w.lo & 16#8000_0000) != 0 {
+            let x = w.lo & 16#7FFF_FFFF
+            Word.Fix(if (x & 16#4000_0000) != 0 { x - 16#8000_0000 } else { x })
+        } else if (w.lo >> 28) == 0 { Word.Ptr(w.lo) } else { Word.Other(w) },
+    Format.Word16 =>
+        if (w.lo & 16#8000) != 0 {
+            let x = w.lo & 16#7FFF
+            Word.Fix(if (x & 16#4000) != 0 { x - 16#8000 } else { x })
+        } else if (w.lo >> 12) == 0 { Word.Ptr(w.lo) } else { Word.Other(w) },
+}
+
+// Field `field` of quad `quad`.
+fn word(r: Rom, quad: Fixnum, field: Fixnum) -> Word {
+    let pos = quad * quad_size(r.format) + field * word_size(r.format)
+    match r.format {
+        Format.Word16 => decode(r.format, Word64(0, read_u16(r.bytes, pos, Order.Big))),
+        Format.Word32 => decode(r.format, Word64(0, read_u32(r.bytes, pos, Order.Little))),
+        Format.Word64 => decode(r.format, read_u64(r.bytes, pos, Order.Little)),
+    }
+}
+
+fn is_fixnum(w: Word) -> Bool = match w { Word.Fix(_) => true, _ => false }
+
+fn is_ptr(w: Word, quad: Fixnum) -> Bool = match w { Word.Ptr(q) => q == quad, _ => false }
+
+// A ROM pointer to a quad of the image, or undef.
+fn pointer(r: Rom, w: Word) -> Fixnum? = match w {
+    Word.Ptr(q) => if q < r.quads { q } else { undef },
+    _ => undef,
+}
+
+fn upper_hex(n: Fixnum, width: Fixnum) -> String {
+    var digits = ""
+    var m = n
+    var count = 0
+    while m > 0 || count < width {
+        let d = m % 16
+        digits = [if d < 10 { '0' + d } else { 'A' + d - 10 }, ...digits]
+        m = m / 16
+        count += 1
+    }
+    digits
+}
+
+// A ROM pointer as uFork writes it, such as `^001D`.
+fn name(q: Fixnum) -> String = concat("^", upper_hex(q, 4))
+
+fn word_name(w: Word) -> String = match w {
+    Word.Ptr(q) => name(q),
+    Word.Fix(n) => name(n),
+    Word.Other(raw) => concat("^", concat(upper_hex(raw.hi, 0), upper_hex(raw.lo, if raw.hi == 0 { 4 } else { 8 }))),
+}
+
+// Runs the checks; `capacity` is the size of the target's ROM in quads, if
+// the request gives it. The errors, or none.
+export fn check(laid: Laid, t: SymbolTable, capacity: Fixnum?) -> [String] {
+    let r = Rom(laid.format, finish(laid.rom), laid.quads)
+    var errors: [String] = []  // the last first
+    if let c is Fixnum = capacity {
+        if laid.quads > c {
+            errors = [join(["the image needs ", decimal(laid.quads), " quads, but the ROM of the target has ",
+                            decimal(c)], ""), ...errors]
+        }
+    }
+    errors = custom_types(r, errors)
+    errors = cycles(r, errors)
+    errors = typed_imports(r, laid, t, errors)
+    reverse_list(errors)
+}
+
+// The T field of a quad of a custom type is a type, and the fields beyond
+// the type's arity hold `#?`.
+fn custom_types(r: Rom, errors: [String]) -> [String] {
+    var out = errors
+    var q = first_section_quad
+    while q < r.quads {
+        let t = word(r, q, 0)
+        let custom = match t {
+            Word.Fix(_) => false,
+            Word.Ptr(p) => p >= 16,
+            Word.Other(_) => true,
+        }
+        if custom {
+            var arity = -1
+            if let ty is Fixnum = pointer(r, t) {
+                if is_ptr(word(r, ty, 0), type_t) {
+                    match word(r, ty, 1) {
+                        Word.Fix(n) => { if n >= 0 && n <= 3 { arity = n } },
+                        _ => {},
+                    }
+                }
+                if arity >= 0 {
+                    var field = arity + 1
+                    while field < 4 {
+                        if !is_ptr(word(r, q, field), undef_q) {
+                            out = [join(["quad ", name(q), ": its type ", name(ty), " has ", decimal(arity),
+                                         " fields, but field ", decimal(field), " is not #?"], ""), ...out]
+                        }
+                        field += 1
+                    }
+                }
+            }
+            if arity < 0 {
+                out = [join(["quad ", name(q), ": its T field ", word_name(t), " is not a type"], ""), ...out]
+            }
+        }
+        q += 1
+    }
+    out
+}
+
+fn zeros(n: Fixnum) -> [Fixnum] {
+    var result: [Fixnum] = []
+    var i = 0
+    while i < n {
+        result = [0, ...result]
+        i += 1
+    }
+    result
+}
+
+// The lists and dictionaries that instructions walk end: no chain of pairs
+// through their Y field, nor of dicts through their Z field, is a cycle.
+fn cycles(r: Rom, errors: [String]) -> [String] {
+    var out = errors
+    var state = array_of(zeros(r.quads))  // 0 new, 1 on the walk, 2 ends
+    var start = first_section_quad
+    while start < r.quads {
+        let t = word(r, start, 0)
+        let kind = if is_ptr(t, pair_t) { pair_t } else if is_ptr(t, dict_t) { dict_t } else { 0 }
+        if kind != 0 && get(state, start) == 0 {
+            let field = if kind == pair_t { 2 } else { 3 }
+            var walk: [Fixnum] = []
+            var current = start
+            while current >= 0 && is_ptr(word(r, current, 0), kind) && get(state, current) != 2 {
+                if get(state, current) == 1 {
+                    out = [join(["the ", if kind == pair_t { "list" } else { "dictionary" }, " at ", name(start),
+                                 " is a cycle through ", name(current)], ""), ...out]
+                    break
+                }
+                state = set(state, current, 1)
+                walk = [current, ...walk]
+                current = match pointer(r, word(r, current, field)) { undef => -1, p => p }
+            }
+            for w in walk { state = set(state, w, 2) }
+        }
+        start += 1
+    }
+    out
+}
+
+// An imported name with a type has a constant of that type (grammar §6
+// rule 19): `Fixnum` and `[Fixnum]` are checked, others taken on trust.
+fn typed_imports(r: Rom, laid: Laid, t: SymbolTable, errors: [String]) -> [String] {
+    var out = errors
+    for o in elements(t.objects) {
+        for typed in o.typed {
+            let wrong = fn (what: String) -> String =>
+                join([o.note.name, " imports ", typed.symbol, " as ", typed.typename, ", but it is ", what], "")
+            match lookup(t, typed.symbol) {
+                undef => {},
+                Resolved.Absolute(w) => {
+                    if equal(typed.typename, "Fixnum") {
+                        if !is_fixnum(decode(r.format, w)) { out = [wrong("not a fixnum"), ...out] }
+                    } else if equal(typed.typename, "[Fixnum]") {
+                        if w.hi != 0 || w.lo != nil_q { out = [wrong("not a list of fixnums"), ...out] }
+                    }
+                },
+                Resolved.Quad(ref, offset) => {
+                    if equal(typed.typename, "Fixnum") {
+                        out = [wrong("not a fixnum"), ...out]
+                    } else if equal(typed.typename, "[Fixnum]") {
+                        if let base is Fixnum = find(laid.address, ref_key(ref)) {
+                            if !is_fixnum_list(r, base + offset / quad_size(r.format)) {
+                                out = [wrong("not a list of fixnums"), ...out]
+                            }
+                        }
+                    }
+                },
+                Resolved.Tags(_) => {
+                    if equal(typed.typename, "Fixnum") {
+                        out = [wrong("not a fixnum"), ...out]
+                    } else if equal(typed.typename, "[Fixnum]") {
+                        out = [wrong("a tag block"), ...out]
+                    }
+                },
+            }
+        }
+    }
+    out
+}
+
+fn is_fixnum_list(r: Rom, first: Fixnum) -> Bool {
+    var q = first
+    var steps = 0
+    var ok = true
+    while q >= 0 && steps <= r.quads {
+        if !is_ptr(word(r, q, 0), pair_t) || !is_fixnum(word(r, q, 1)) {
+            ok = false
+            break
+        }
+        let next = word(r, q, 2)
+        if is_ptr(next, nil_q) { break }
+        q = match pointer(r, next) { undef => -1, p => p }
+        if q < 0 { ok = false }
+        steps += 1
+    }
+    ok && steps <= r.quads
+}

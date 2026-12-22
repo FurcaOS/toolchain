@@ -1,0 +1,73 @@
+// Tests of furca.link.check with stage 0's cases, which the compiler's
+// LinkFixtureTests writes into fixtures/check together with what stage 0's
+// checks find: the ROM capacity, custom types and arity, a list and a
+// dictionary that are cycles, typed imports of the wrong kind.
+import { io_key, blob_key, fs_key } from ufork.dev
+import { concat, decimal, join } from furca.link.text
+import { Result } from furca.link.result
+import { Format, reverse_list } from furca.link.objects
+import { Loader, collect } from furca.link.collect
+import { build_table } from furca.link.symbols
+import { place_tags } from furca.link.tags
+import { keep } from furca.link.gc
+import { lay_out } from furca.link.layout
+import { check } from furca.link.check
+import { Console, Files } from furca.link.io
+
+record Case(name: String, root: String, search: [String], rom: Fixnum?)
+
+fn with_prefix(name: String, lines: [String]) -> [String] {
+    var r: [String] = []
+    for l in lines { r = [join([name, ": ", l], ""), ...r] }
+    reverse_list(r)
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let loader = create Loader(create Files(fs, blobs))
+    let cases = [
+        Case("capacity", "examples.hello", ["fixtures/golden"], 40),
+        Case("golden", "examples.hello", ["fixtures/golden"], 45),
+        Case("types", "m", ["fixtures/check/types"], undef),
+        Case("typed", "main", ["fixtures/check/typed"], undef),
+    ]
+    for c in cases {
+        let loaded = await loader.load(c.root, c.search)
+        var lines: [String] = []
+        match collect(c.root, loaded, Format.Word64) {
+            Result.Failed(errors) => { lines = with_prefix(c.name, errors) },
+            Result.Ok(collected) => {
+                match build_table(collected) {
+                    Result.Failed(errors) => { lines = with_prefix(c.name, errors) },
+                    Result.Ok(t) => {
+                        match place_tags(t) {
+                            Result.Failed(errors) => { lines = with_prefix(c.name, errors) },
+                            Result.Ok(placed) => {
+                                match keep(placed, c.root) {
+                                    Result.Failed(errors) => { lines = with_prefix(c.name, errors) },
+                                    Result.Ok(k) => {
+                                        match lay_out(placed, k, Format.Word64) {
+                                            Result.Failed(errors) => { lines = with_prefix(c.name, errors) },
+                                            Result.Ok(laid) => {
+                                                let errors = check(laid, placed, c.rom)
+                                                if errors == [] {
+                                                    lines = [join([c.name, ": ok ", decimal(laid.quads), " quads"], "")]
+                                                } else {
+                                                    lines = with_prefix(c.name, errors)
+                                                }
+                                            },
+                                        }
+                                    },
+                                }
+                            },
+                        }
+                    },
+                }
+            },
+        }
+        for l in lines { await console.print(l) }
+    }
+}
