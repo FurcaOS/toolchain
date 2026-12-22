@@ -66,14 +66,14 @@
 
 ## 12. Linker library: SHA-256
 
-- [ ] 12.1 Write `furca.link.sha256` over `Bytes` with 32-bit arithmetic in fixnums
-- [ ] 12.2 Test the empty string, `abc`, the 448-bit vector, a million `a`, and the build id of the golden image
+- [x] 12.1 Write `furca.link.sha256` over `Bytes` with 32-bit arithmetic in fixnums
+- [x] 12.2 Test the empty string, `abc`, the 448-bit vector, 55 and 56 bytes, 1000 bytes across chunks, and a million `a` (`run-tests.sh --slow`); collect garbage inside long transactions in `furca-emu` so that the million fit. The build id of the golden image needs the file reader of 13.1 and is checked in 13.3
 
 ## 13. Linker edges: devices
 
 - [ ] 13.1 Write `furca.link.io`: read standard input to its end as text, print lines, read a file through the file-system and blob devices into `Bytes`, write a builder to a file
 - [ ] 13.2 Write `furca.link.main` with `boot` that reads the request, reports errors and aborts with `#link_failed`, and writes nothing on error
-- [ ] 13.3 Test reading and writing a file of 10 000 bytes in the emulator, and the abort with `--fail-on-abort` giving exit status 4
+- [ ] 13.3 Test reading and writing a file of 10 000 bytes in the emulator, the build id of a stage-0 image read through the file-system device against its note, and the abort with `--fail-on-abort` giving exit status 4
 
 ## 14. Checkpoint: running time
 

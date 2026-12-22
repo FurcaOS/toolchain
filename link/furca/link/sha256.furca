@@ -1,0 +1,100 @@
+// SHA-256 (FIPS 180-4) over `Bytes`, for build ids. Words are 32-bit
+// fixnums; sums are masked to 32 bits, and a fixnum's 63 bits hold every
+// intermediate value.
+import { Bytes, Order, byte_count, read_u8, read_u32 } from furca.link.bytes
+
+const mask = 16#FFFF_FFFF
+
+const k_table: [Fixnum] = [
+    16#428a_2f98, 16#7137_4491, 16#b5c0_fbcf, 16#e9b5_dba5, 16#3956_c25b, 16#59f1_11f1, 16#923f_82a4, 16#ab1c_5ed5,
+    16#d807_aa98, 16#1283_5b01, 16#2431_85be, 16#550c_7dc3, 16#72be_5d74, 16#80de_b1fe, 16#9bdc_06a7, 16#c19b_f174,
+    16#e49b_69c1, 16#efbe_4786, 16#0fc1_9dc6, 16#240c_a1cc, 16#2de9_2c6f, 16#4a74_84aa, 16#5cb0_a9dc, 16#76f9_88da,
+    16#983e_5152, 16#a831_c66d, 16#b003_27c8, 16#bf59_7fc7, 16#c6e0_0bf3, 16#d5a7_9147, 16#06ca_6351, 16#1429_2967,
+    16#27b7_0a85, 16#2e1b_2138, 16#4d2c_6dfc, 16#5338_0d13, 16#650a_7354, 16#766a_0abb, 16#81c2_c92e, 16#9272_2c85,
+    16#a2bf_e8a1, 16#a81a_664b, 16#c24b_8b70, 16#c76c_51a3, 16#d192_e819, 16#d699_0624, 16#f40e_3585, 16#106a_a070,
+    16#19a4_c116, 16#1e37_6c08, 16#2748_774c, 16#34b0_bcb5, 16#391c_0cb3, 16#4ed8_aa4a, 16#5b9c_ca4f, 16#682e_6ff3,
+    16#748f_82ee, 16#78a5_636f, 16#84c8_7814, 16#8cc7_0208, 16#90be_fffa, 16#a450_6ceb, 16#bef9_a3f7, 16#c671_78f2,
+]
+
+fn rotr(x: Fixnum, n: Fixnum) -> Fixnum = ((x >> n) | (x << (32 - n))) & mask
+
+fn big_sigma0(x: Fixnum) -> Fixnum = rotr(x, 2) ^ rotr(x, 13) ^ rotr(x, 22)
+fn big_sigma1(x: Fixnum) -> Fixnum = rotr(x, 6) ^ rotr(x, 11) ^ rotr(x, 25)
+fn small_sigma0(x: Fixnum) -> Fixnum = rotr(x, 7) ^ rotr(x, 18) ^ (x >> 3)
+fn small_sigma1(x: Fixnum) -> Fixnum = rotr(x, 17) ^ rotr(x, 19) ^ (x >> 10)
+
+// Byte `j` of the padded message: the message, `16#80`, zeros, and the
+// length in bits as a big-endian 64-bit number at the end of `total`.
+fn padded_byte(message: Bytes, size: Fixnum, total: Fixnum, j: Fixnum) -> Fixnum {
+    if j < size { return read_u8(message, j) }
+    if j == size { return 16#80 }
+    if j >= total - 8 { return ((size * 8) >> ((total - 1 - j) * 8)) & 255 }
+    0
+}
+
+fn word(message: Bytes, size: Fixnum, total: Fixnum, j: Fixnum) -> Fixnum {
+    if j + 4 <= size { return read_u32(message, j, Order.Big) }
+    (padded_byte(message, size, total, j) << 24) | (padded_byte(message, size, total, j + 1) << 16)
+        | (padded_byte(message, size, total, j + 2) << 8) | padded_byte(message, size, total, j + 3)
+}
+
+// The digest of `message`: 32 bytes.
+export fn sha256(message: Bytes) -> [Fixnum] {
+    let size = byte_count(message)
+    let total = (size + 9 + 63) / 64 * 64
+    var h0 = 16#6a09_e667
+    var h1 = 16#bb67_ae85
+    var h2 = 16#3c6e_f372
+    var h3 = 16#a54f_f53a
+    var h4 = 16#510e_527f
+    var h5 = 16#9b05_688c
+    var h6 = 16#1f83_d9ab
+    var h7 = 16#5be0_cd19
+    var block = 0
+    while block < total {
+        var a = h0
+        var b = h1
+        var c = h2
+        var d = h3
+        var e = h4
+        var f = h5
+        var g = h6
+        var h = h7
+        // The schedule so far, the latest word first: `w[t - n]` is at n - 1.
+        var schedule: [Fixnum] = []
+        var t = 0
+        for k in k_table {
+            let w = if t < 16 {
+                word(message, size, total, block + t * 4)
+            } else {
+                (small_sigma1(schedule[1]) + schedule[6] + small_sigma0(schedule[14]) + schedule[15]) & mask
+            }
+            schedule = [w, ...schedule]
+            let t1 = (h + big_sigma1(e) + ((e & f) ^ (~e & g)) + k + w) & mask
+            let t2 = (big_sigma0(a) + ((a & b) ^ (a & c) ^ (b & c))) & mask
+            h = g
+            g = f
+            f = e
+            e = (d + t1) & mask
+            d = c
+            c = b
+            b = a
+            a = (t1 + t2) & mask
+            t += 1
+        }
+        h0 = (h0 + a) & mask
+        h1 = (h1 + b) & mask
+        h2 = (h2 + c) & mask
+        h3 = (h3 + d) & mask
+        h4 = (h4 + e) & mask
+        h5 = (h5 + f) & mask
+        h6 = (h6 + g) & mask
+        h7 = (h7 + h) & mask
+        block += 64
+    }
+    var digest: [Fixnum] = []
+    for v in [h7, h6, h5, h4, h3, h2, h1, h0] {
+        digest = [(v >> 24) & 255, (v >> 16) & 255, (v >> 8) & 255, v & 255, ...digest]
+    }
+    digest
+}

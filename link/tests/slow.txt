@@ -1,0 +1,5 @@
+# Steps that take minutes; run-tests.sh --slow runs them after tests.txt.
+# The million-'a' vector of SHA-256 runs about two minutes in the release
+# furca-emu; its memory and cycle quotas are raised to fit.
+compile lib.sha256_long_test
+run lib.sha256_long_test 0 -- --quota 1099511627776,1048576,1099511627776

@@ -3,9 +3,10 @@
 # (`furca link`), runs them in furca-emu and compares what they print with
 # their .expected files.
 #
-#   link/run-tests.sh [NAME...]
+#   link/run-tests.sh [--slow] [NAME...]
 #
-# tests/tests.txt lists the steps, one per line:
+# tests/tests.txt lists the steps, one per line; with --slow the steps of
+# tests/slow.txt follow them (tests that take minutes):
 #   library MODULE         compile <path>.furca of link/, in the order listed
 #   compile MODULE         compile tests/<path>.furca, in the order listed
 #   run MODULE [KEY...] [-- OPTION...]
@@ -32,6 +33,12 @@ fi
 build=$here/build/tests
 rm -rf "$build"
 mkdir -p "$build"
+steps=$build/steps.txt
+cp "$here/tests/tests.txt" "$steps"
+if [ "${1:-}" = --slow ]; then
+    shift
+    cat "$here/tests/slow.txt" >> "$steps"
+fi
 
 for tool in "$FURCA" "$FURCA_EMU"; do
     [ -x "$tool" ] || { echo "run-tests: $tool is not built" >&2; exit 2; }
@@ -105,9 +112,9 @@ while read -r step module words; do
                 failed=$((failed + 1))
             fi
             ;;
-        *) echo "run-tests: tests.txt: unknown step '$step'" >&2; exit 2 ;;
+        *) echo "run-tests: unknown step '$step'" >&2; exit 2 ;;
     esac
-done < "$here/tests/tests.txt"
+done < "$steps"
 
 echo "$passed passed, $failed failed"
 [ $failed -eq 0 ]

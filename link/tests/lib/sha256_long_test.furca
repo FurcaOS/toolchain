@@ -1,0 +1,29 @@
+// The long vector of FIPS 180-4: a million 'a'. It takes about two minutes
+// in the release furca-emu, so it runs only with run-tests.sh --slow.
+import { debug_key } from ufork.dev
+import { equal, hex } from furca.link.text
+import { from_chunks } from furca.link.bytes
+import { sha256 } from furca.link.sha256
+
+fn hex_digest(digest: [Fixnum]) -> String {
+    var reversed = ""
+    for byte in digest {
+        for c in hex(byte, 2) { reversed = [c, ...reversed] }
+    }
+    var result = ""
+    for c in reversed { result = [c, ...result] }
+    result
+}
+
+boot(caps) {
+    let debug is Actor = caps[debug_key]
+    var chunks: [Fixnum] = []
+    var n = 0
+    while n < 250000 {
+        chunks = [16#6161_6161, ...chunks]
+        n += 1
+    }
+    let ok = equal(hex_digest(sha256(from_chunks(chunks, 1000000))),
+                   "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0")
+    send (#million, ok) to debug
+}

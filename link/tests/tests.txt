@@ -21,3 +21,6 @@ run lib.map_test 0 -- --quota 16777216,1048576,268435456
 library furca.link.bytes
 compile lib.bytes_test
 run lib.bytes_test 0
+library furca.link.sha256
+compile lib.sha256_test
+run lib.sha256_test 0
