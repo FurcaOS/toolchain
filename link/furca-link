@@ -1,0 +1,70 @@
+#!/bin/sh
+# Runs the Furca linker (furca-linker spec): the linker image in furca-emu,
+# with the link request on its standard input and its files in a directory
+# of the file-system device.
+#
+#   link/furca-link [--linker IMAGE] [--fs DIR] [--quota MEM,EVENTS,CYCLES] REQUEST
+#
+# REQUEST is a file, or - for standard input. The paths in the request
+# (output, search, map) are relative to DIR, by default the current
+# directory. The linker reads its request up to the line `end`, because the
+# I/O device does not answer a read at the end of the input; this script
+# appends that line when the request does not end with it.
+#
+# IMAGE is the linker image, by default $FURCA_LINKER or
+# link/build/furca-link.elf, which link/bootstrap.sh makes. FURCA_EMU names
+# the emulator, by default the release build in emu/build/release, or the
+# dev build when there is no release build. FURCA_LINK_OPTIONS adds
+# furca-emu options, such as --ram-max.
+#
+# Exit status: 0 when the linker wrote its outputs; 4 when it reported
+# errors (lines starting with `furca-link: `) and wrote nothing; 64 for a
+# usage error; otherwise the status of furca-emu.
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(dirname "$here")
+if [ -z "${FURCA_EMU:-}" ]; then
+    FURCA_EMU=$root/emu/build/release/furca-emu
+    [ -x "$FURCA_EMU" ] || FURCA_EMU=$root/emu/build/dev/furca-emu
+fi
+linker=${FURCA_LINKER:-$here/build/furca-link.elf}
+dir=.
+# Memory and cycles for linking the linker itself, which reads about
+# 300 KB of objects at some 11 µs a byte and hashes its image.
+quota=${FURCA_LINK_QUOTA:-17179869184,67108864,4398046511104}
+
+usage() {
+    echo "usage: furca-link [--linker IMAGE] [--fs DIR] [--quota MEM,EVENTS,CYCLES] REQUEST" >&2
+    exit 64
+}
+
+request=
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --linker) [ $# -ge 2 ] || usage; linker=$2; shift 2 ;;
+        --fs) [ $# -ge 2 ] || usage; dir=$2; shift 2 ;;
+        --quota) [ $# -ge 2 ] || usage; quota=$2; shift 2 ;;
+        --help) usage ;;
+        -) [ -z "$request" ] || usage; request=-; shift ;;
+        -*) echo "furca-link: unknown option $1" >&2; usage ;;
+        *) [ -z "$request" ] || usage; request=$1; shift ;;
+    esac
+done
+[ -n "$request" ] || usage
+[ "$request" = - ] || [ -f "$request" ] || { echo "furca-link: no request file $request" >&2; exit 64; }
+[ -f "$linker" ] || { echo "furca-link: no linker image $linker; run link/bootstrap.sh" >&2; exit 64; }
+[ -x "$FURCA_EMU" ] || { echo "furca-link: $FURCA_EMU is not built" >&2; exit 64; }
+
+# The request with `end` as its last line: awk ends the last line, and adds
+# `end` when no line of the request is `end`, blanks and comment aside.
+with_end() {
+    awk '
+        { print }
+        { line = $0; sub(/#.*/, "", line); gsub(/^[ \t]+|[ \t]+$/, "", line); if (line == "end") ended = 1 }
+        END { if (!ended) print "end" }
+    ' "$1"
+}
+
+# shellcheck disable=SC2086 # the options are words
+with_end "$request" | "$FURCA_EMU" run "$linker" --fs "$dir" --fail-on-abort --quota "$quota" ${FURCA_LINK_OPTIONS:-}

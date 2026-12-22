@@ -1,0 +1,9 @@
+# Ends with `end`, so furca-link adds nothing; what follows is ignored.
+output images/hello16.elf
+kind image
+target fpga
+profile release
+root examples.hello
+search fixtures/hello16
+end
+this line is not read

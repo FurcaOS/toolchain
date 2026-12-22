@@ -64,3 +64,11 @@ compile lib.image_test
 run lib.image_test 3 4 103 -- --fs . --quota 268435456,1048576,4294967296
 library furca.link.main
 run furca.link.main 3 4 103 -- --fs . --quota 268435456,1048576,4294967296
+# The Furca linker against stage 0: the same images, which then run.
+agree examples.hello 0
+agree examples.program 0 1 -- --quota 16777216,1048576,268435456
+# Through link/furca-link: hello for 32- and 16-bit words against stage 0's
+# images in fixtures/images, and a request whose root has no object.
+image hello32
+image hello16
+image missing

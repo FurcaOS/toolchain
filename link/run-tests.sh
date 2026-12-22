@@ -18,6 +18,18 @@
 #                          tests/<path>.input if there is one, and compare
 #                          standard output and standard error with
 #                          tests/<path>.expected
+#   agree MODULE [KEY...] [-- OPTION...]
+#                          link MODULE with stage 0 and with the Furca
+#                          linker (link/furca-link with the image of the
+#                          run of furca.link.main, which must come first),
+#                          compare the two images byte for byte, then run
+#                          the Furca linker's image as `run` does
+#   image NAME             run link/furca-link on tests/images/NAME.request
+#                          in link/build/tests; compare what it prints and
+#                          its exit status with tests/images/NAME.expected
+#                          if there is one, otherwise the image it writes,
+#                          images/NAME.elf, with stage 0's in
+#                          fixtures/images
 # With names, only the runs of those modules happen. The modules of link/
 # (ufork.dev) are compiled first.
 #
@@ -79,6 +91,49 @@ link() {
     "$FURCA" link "$build/$path.request"
 }
 
+# The image of the Furca linker, which the run of furca.link.main links.
+linker_image=$build/furca/link/main.elf
+
+# furca_link MODULE KEY...: links MODULE into build/<path>.furca.elf with
+# the Furca linker; its messages go to build/<path>.furca.log.
+furca_link() {
+    module=$1
+    shift
+    path=$(echo "$module" | tr . /)
+    {
+        echo "output $path.furca.elf"
+        echo "kind image"
+        echo "target os"
+        echo "root $module"
+        echo "search ."
+        echo "devices $*"
+    } > "$build/$path.furca.request"
+    "$here/furca-link" --linker "$linker_image" --fs "$build" "$build/$path.furca.request" \
+        > "$build/$path.furca.log" 2>&1
+}
+
+# check LABEL PATH EXPECTED COMMAND...: runs COMMAND, appends its exit
+# status when it is not 0, and compares what it printed with EXPECTED.
+check() {
+    label=$1
+    out=$build/$2.actual
+    expected_file=$3
+    shift 3
+    status=0
+    "$@" > "$out" 2>&1 || status=$?
+    if [ $status -ne 0 ]; then
+        echo "exit status $status" >> "$out"
+    fi
+    if cmp -s "$expected_file" "$out"; then
+        echo "ok   $label"
+        passed=$((passed + 1))
+    else
+        echo "FAIL $label"
+        diff -u "$expected_file" "$out" || true
+        failed=$((failed + 1))
+    fi
+}
+
 passed=0
 failed=0
 while read -r step module words; do
@@ -90,7 +145,7 @@ while read -r step module words; do
             # shellcheck disable=SC2086 # the keys are words
             link "$module" $words || { echo "run-tests: linking $module failed" >&2; exit 1; }
             ;;
-        run)
+        run | agree)
             if [ $# -gt 0 ]; then
                 wanted=no
                 for name in "$@"; do [ "$name" = "$module" ] && wanted=yes; done
@@ -116,21 +171,49 @@ while read -r step module words; do
                 failed=$((failed + 1))
                 continue
             fi
+            label=$module
+            if [ "$step" = agree ]; then
+                label="$module (Furca linker)"
+                # shellcheck disable=SC2086 # the keys are words
+                if ! furca_link "$module" $keys; then
+                    echo "FAIL $label: linking failed"
+                    cat "$build/$path.furca.log"
+                    failed=$((failed + 1))
+                    continue
+                fi
+                if ! cmp "$image" "$build/$path.furca.elf"; then
+                    echo "FAIL $label: the images differ"
+                    failed=$((failed + 1))
+                    continue
+                fi
+                image=$build/$path.furca.elf
+            fi
             input=/dev/null
             [ -f "$here/tests/$path.input" ] && input=$here/tests/$path.input
-            status=0
             # shellcheck disable=SC2086 # the options are words
-            (cd "$build" && "$FURCA_EMU" run "$image" --deterministic --fail-on-abort $options) \
-                < "$input" > "$build/$path.actual" 2>&1 || status=$?
-            if [ $status -ne 0 ]; then
-                echo "exit status $status" >> "$build/$path.actual"
+            check "$label" "$path" "$here/tests/$path.expected" \
+                sh -c 'cd "$1" && shift && exec "$@"' sh "$build" \
+                "$FURCA_EMU" run "$image" --deterministic --fail-on-abort $options < "$input"
+            ;;
+        image)
+            if [ $# -gt 0 ]; then
+                wanted=no
+                for name in "$@"; do [ "$name" = "$module" ] && wanted=yes; done
+                [ $wanted = yes ] || continue
             fi
-            if cmp -s "$here/tests/$path.expected" "$build/$path.actual"; then
-                echo "ok   $module"
+            mkdir -p "$build/images"
+            expected=$here/tests/images/$module.expected
+            if [ -f "$expected" ]; then
+                check "image $module" "images/$module" "$expected" \
+                    "$here/furca-link" --linker "$linker_image" --fs "$build" "$here/tests/images/$module.request"
+            elif "$here/furca-link" --linker "$linker_image" --fs "$build" "$here/tests/images/$module.request" \
+                    > "$build/images/$module.actual" 2>&1 &&
+                 cmp "$build/fixtures/images/$module.elf" "$build/images/$module.elf"; then
+                echo "ok   image $module"
                 passed=$((passed + 1))
             else
-                echo "FAIL $module"
-                diff -u "$here/tests/$path.expected" "$build/$path.actual" || true
+                echo "FAIL image $module"
+                cat "$build/images/$module.actual"
                 failed=$((failed + 1))
             fi
             ;;

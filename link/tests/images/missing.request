@@ -1,0 +1,5 @@
+output images/missing.elf
+kind image
+target os
+root examples.missing
+search fixtures/golden

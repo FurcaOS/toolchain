@@ -1,0 +1,6 @@
+output images/hello32.elf
+kind image
+target js
+root examples.hello
+search fixtures/hello32
+devices 0

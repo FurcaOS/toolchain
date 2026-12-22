@@ -121,9 +121,9 @@
 
 ## 22. Linker: end to end and agreement
 
-- [ ] 22.1 Add `link/furca-link`, the script that runs the linker image in `furca-emu` with `--fs`, `--fail-on-abort` and the quotas it needs
-- [ ] 22.2 Link hello and the Fibonacci program with the Furca linker, run them, and compare each image with stage 0's
-- [ ] 22.3 Link 32-bit and 16-bit images of hello and compare them with the word formats of base §4.1 and §10.4
+- [x] 22.1 Add `link/furca-link`, the script that runs the linker image in `furca-emu` with `--fs`, `--fail-on-abort` and the quotas it needs (it appends `end` unless the request has it)
+- [x] 22.2 Link hello and the Fibonacci program with the Furca linker, run them, and compare each image with stage 0's (the `agree` steps of `run-tests.sh`)
+- [x] 22.3 Link 32-bit and 16-bit images of hello and compare them with the word formats of base §4.1 and §10.4 (the `image` steps, against stage 0's `LaidOut` and `ImageWriter` for those formats, plus a failing request)
 
 ## 23. Bootstrap
 
