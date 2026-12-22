@@ -1,6 +1,6 @@
 # Furca object format
 
-Status: draft 1.3 (2026-12-21). Draft 1.2 resolved the gaps that the first compiler found; draft 1.3 adds the encodings of RAM pointers and capabilities, which the emulator needs (§4.1, §11). Written against the uFork sources and documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>, draft 1.2 of the [Furca grammar](grammar.md), the [ELF specification][elf] of the System V gABI and version 5 of [DWARF][dwarf].
+Status: draft 1.4 (2026-12-22). Draft 1.2 resolved the gaps that the first compiler found; draft 1.3 adds the encodings of RAM pointers and capabilities, which the emulator needs (§4.1, §11); draft 1.4 names the linker's implementations and records what implementing them made precise (§6, §11). Written against the uFork sources and documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>, draft 1.2 of the [Furca grammar](grammar.md), the [ELF specification][elf] of the System V gABI and version 5 of [DWARF][dwarf].
 
 This document defines the files that the Furca toolchain writes: the object file that the compiler makes from one module, and the image that the linker makes from the objects of a program and that a uFork virtual machine boots. Both are ELF files, and their debug information is DWARF. The document specifies what is particular to uFork: the values in the ELF headers, the encoding of quads, the relocations, the sections and symbols, what the linker does, what DWARF means on a machine of actors and linked stacks, and how debug and release builds differ. How the compiler chooses instructions is out of scope, except for the conventions that the debug information has to describe. §11 records the decisions.
 
@@ -379,6 +379,8 @@ The linker works in these steps:
 The linker never merges equal quads, although ROM is immutable: neither sections with the flag `SHF_MERGE` nor identical code. `==` compares pairs, dicts and records by identity (grammar §4.8), so a merge would make constants equal that the program sees as different, and would do so only in the builds that merge.
 
 The linker reports these errors: an object for another target, a cycle of imports, an object that is out of date, an undefined or doubly defined symbol, fixed tag blocks that overlap, a value out of range, a constant of the wrong type, an image too large for the ROM of the target, and a missing `boot`.
+
+**Implementations.** The linker is written in Furca, in `link/` of the Furca repository (the modules `furca.link.*`), and runs as a uFork program in `furca-emu`. It links images for all three word formats and the shared objects of [addendum A](object-format-dynamic.md); `link/README.md` describes how to build and run it. A second linker in Swift, `furca link` of the compiler (the target `FurcaLink`), links static images of 64-bit words only. It links the Furca linker the first time. On every static 64-bit input of the tests, the two linkers write the same bytes, and the Furca linker links itself into the same image that the Swift linker made of it. Both report the errors above with the same messages. Neither links a module imported by a src string, such as [dev.asm]: that needs an object converted from uFork IR (§5.8), which no tool writes yet. Programs take the device keys from `ufork.dev` in `link/ufork/dev.furca` instead, a module of absolute symbols that step 5 drops from every image.
 
 ## 7. Images
 
@@ -794,10 +796,12 @@ In the debug build, `.symtab` holds `examples.hello::boot` at 0x110 with the siz
 
 ## 11. Decisions
 
-The decisions were taken on 2026-12-18: the approach and the open questions of draft 0.1, the machine number, the file extensions and the DWARF vendor codes of draft 0.3, with draft 1.0 the other choices, which were proposals until then, with draft 1.1 the 64-bit word format, on 2026-12-20 with draft 1.2 the details that the first compiler needed, and on 2026-12-21 with draft 1.3 the encodings that the emulator needed. The sections above follow the decisions.
+The decisions were taken on 2026-12-18: the approach and the open questions of draft 0.1, the machine number, the file extensions and the DWARF vendor codes of draft 0.3, with draft 1.0 the other choices, which were proposals until then, with draft 1.1 the 64-bit word format, on 2026-12-20 with draft 1.2 the details that the first compiler needed, on 2026-12-21 with draft 1.3 the encodings that the emulator needed, and on 2026-12-22 with draft 1.4 what the linkers needed. The sections above follow the decisions.
 
 | Question | Decision | Where |
 |---|---|---|
+| Linker (draft 1.4) | Written in Furca and run in `furca-emu`; a Swift linker for static 64-bit images links it the first time and is its oracle; the Furca linker reaches a fixed point when it links itself | §6 |
+| Imports by src string (draft 1.4) | Not linked until a tool converts uFork IR into objects (§5.8); device keys come from the Furca module `ufork.dev` | §6 |
 | RAM pointers and capabilities (draft 1.3) | `0x4…` and `0x6…` with the offset in the low 60, 28 or 12 bits, as uFork's `MUT_RAW` and `OPQ_RAW` and the FPGA's `cap` bit, so that debuggers read RAM of 64-bit machines as the emulator writes it | §4.1 |
 | Qualifiers (draft 1.2) | The numbers of uFork's `ufork.js` | §4.1 |
 | Symbols of enum cases (draft 1.2) | `E.C.type` for the custom type, `E.C` for the value of a case without fields | §5.2 |

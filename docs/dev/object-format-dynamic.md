@@ -1,6 +1,6 @@
 # Furca object format, addendum A: shared objects
 
-Status: draft 0.3 (2026-12-18). Extends draft 1.1 of the [Furca object format](object-format.md), which this document calls the base format and cites as "base §n". Like the base format, it is written against the uFork sources at commit `9401339` (2026-12-09), draft 1.1 of the [Furca grammar](grammar.md), the [ELF specification][elf] and version 5 of [DWARF][dwarf].
+Status: draft 0.4 (2026-12-22). Draft 0.4 names the linker that implements §9 and records what implementing it made precise (§9, §13.1). Extends draft 1.4 of the [Furca object format](object-format.md), which this document calls the base format and cites as "base §n". Like the base format, it is written against the uFork sources at commit `9401339` (2026-12-09), draft 1.1 of the [Furca grammar](grammar.md), the [ELF specification][elf] and version 5 of [DWARF][dwarf].
 
 The base format links each program statically into one image that a uFork virtual machine boots (base §6, §7). This addendum defines shared objects, ELF files of the type `ET_DYN`, for an operating system that hosts one uFork virtual machine with a JIT compiler and loads programs and libraries into it while it runs. Base §2 lists such loading as out of scope; this addendum takes it in. Everything that it does not change stays as the base format defines it. §13 records the decisions and the proposals that are still open.
 
@@ -232,7 +232,16 @@ The linker makes a shared object from objects and from other shared objects, fol
 6. **Relocate.** A reference into the file's own ROM becomes a relative relocation, with the ROM pointer relative to 0 in the word. A reference to an atom, to a symbol of a library or to a tag block becomes a relocation in `.rela.dyn`. All other words are final.
 7. **Write.** It writes the two segments, the dynamic section, the Furca tables, the interfaces of the defined modules, the notes and, in a debug build, `.symtab` and the DWARF.
 
-A library built from the same objects is the same in debug and release builds except for the symbols and DWARF of base §9: the dynamic symbols, the interfaces and the Furca tables are kept in release builds, because linking and loading need them.
+A library built from the same objects is the same in debug and release builds except for the symbols and DWARF of base §9, and for what follows from them: the profile in the target note, the build id, and the names of `.shstrtab`. The dynamic symbols, the interfaces and the Furca tables are kept in release builds, because linking and loading need them.
+
+**Implementation.** The linker in Furca, in `link/` of the Furca repository (base §6), links programs and libraries for the targets `os` and `rust`. A request with `kind program` or `kind library` and one `library` line for each shared object among its inputs asks for one (`link/README.md`). Implementing it fixed these points:
+
+- **The modules of a file** (§8.1) are those with a kept section, the listed modules of a library, and those that own a tag block that the kept sections use. A module of absolute symbols alone, such as `ufork.dev`, is copied into every file that uses it, as into images, and is not listed: it has no quad and no tag that two copies could make differ. This is why §12 lists only `examples.hello`.
+- **`DT_NEEDED`** names, with their `DT_SONAME`, the libraries from which the file imports, in the order of its imports. `.furca.needed` lists the imported modules in the same order. A library among the inputs that the file does not use gets no entry. A module defined by two libraries, a module both linked and defined by a library, and an import of a module that its library does not export are errors.
+- **Relocations.** Every relative relocation is in `.relr.dyn`, and `.rela.dyn` holds only relocations against symbols. Every reference to a tag block goes to `.rela.dyn` against the block's symbol, also for a block fixed by `at`, whose symbol is then `SHN_ABS`, so that the loader checks every block for overlaps. A program's tag blocks are `LOCAL`, because a program exports nothing.
+- **Atoms** are the names that begin with `#`. A reference to `#:symbol_t` is an error: the loader makes it, but no file defines it (§6.3).
+- **Tables.** `.rela.dyn`, `.relr.dyn` and `.furca.needed`, and their dynamic tags, are left out when they would be empty. `.hash` has a single bucket. A library whose modules define nothing in a section has an empty ROM.
+- **Checks.** The checks of base §6 step 8 run on the ROM as the loader would place it at the base 16, with `.relr.dyn` applied and the words of `.rela.dyn` still 0. `rom` is refused for a shared object, because the loader checks its room.
 
 ## 10. Loading and unloading
 
@@ -352,13 +361,14 @@ The ROM pointers are the same with either word width. The operating system then 
 
 ### 13.1 Decisions
 
-Taken on 2026-12-18:
+Taken on 2026-12-18, and on 2026-12-22 with draft 0.4:
 
 | Question | Decision | Where |
 |---|---|---|
 | Tags | The loader places blocks from 2^29 upward; `at` bases must be below 2^29. The tags of unloaded files are not reused until the machine restarts | §6.2 |
 | Target | The case `Os` in the grammar's `enum Vm` (grammar §8.8), and the machine 3 in the target note (base §7.3) | §3.3 |
 | Unloading | The machine unloads a file when no loaded file needs it and its garbage collector finds no ROM pointer into its range; atoms and tags stay until the machine restarts | §10.2 |
+| Linker (draft 0.4) | The linker in Furca implements §9, with the points of its implementation note; the golden program of §12 and runs in `furca-emu` check it, as no second linker writes shared objects | §9 |
 | Word formats | Shared objects for 64-bit and 32-bit words, not for 16-bit words; `Vm.Os` has 64-bit words, and base draft 1.1 defines the 64-bit word format for objects and images too | §1, §3.1, §7 |
 
 ### 13.2 Open proposals

@@ -162,5 +162,6 @@
 
 ## 29. Documentation
 
-- [ ] 29.1 Write `link/README.md`: building, the request format, the scripts, the map
-- [ ] 29.2 Name the implementation in base §6 and addendum §9, and record any clarification the implementation needed there with a new draft
+- [x] 29.1 Write `link/README.md`: building, the request format, the scripts, the map
+- [x] 29.2 Name the implementation in base §6 and addendum §9, and record any clarification the implementation needed there with a new draft
+  - Base draft 1.4 (§6 "Implementations", two rows in §11); addendum draft 0.4 (§9 "Implementation", the profile differences, one row in §13.1).
