@@ -23,6 +23,7 @@ struct Options {
     std::int64_t max_steps = 0;  // 0: unlimited
     bool grant_all = false;
     bool trace = false;
+    bool stats = false;  // print the steps and collections of the run
     bool fail_on_abort = false;
     bool help = false;
 };

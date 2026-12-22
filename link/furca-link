@@ -15,7 +15,8 @@
 # link/build/furca-link.elf, which link/bootstrap.sh makes. FURCA_EMU names
 # the emulator, by default the release build in emu/build/release, or the
 # dev build when there is no release build. FURCA_LINK_OPTIONS adds
-# furca-emu options, such as --ram-max.
+# furca-emu options, such as --stats or a --ram-max that overrides the
+# default of 2^24 quads.
 #
 # Exit status: 0 when the linker wrote its outputs; 4 when it reported
 # errors (lines starting with `furca-link: `) and wrote nothing; 64 for a
@@ -30,9 +31,13 @@ if [ -z "${FURCA_EMU:-}" ]; then
 fi
 linker=${FURCA_LINKER:-$here/build/furca-link.elf}
 dir=.
-# Memory and cycles for linking the linker itself, which reads about
-# 300 KB of objects at some 11 µs a byte and hashes its image.
+# Memory and cycles for linking the linker itself, which reads 1.5 MB of
+# objects at some 11 µs a byte and hashes its image of 740 KB.
 quota=${FURCA_LINK_QUOTA:-17179869184,67108864,4398046511104}
+# RAM in quads: linking the linker keeps much of it live, and near the
+# limit furca-emu collects garbage every 256 instructions, which made the
+# self-link of the bootstrap take 3 hours instead of 4 minutes.
+ram_max=16777216
 
 usage() {
     echo "usage: furca-link [--linker IMAGE] [--fs DIR] [--quota MEM,EVENTS,CYCLES] REQUEST" >&2
@@ -67,4 +72,5 @@ with_end() {
 }
 
 # shellcheck disable=SC2086 # the options are words
-with_end "$request" | "$FURCA_EMU" run "$linker" --fs "$dir" --fail-on-abort --quota "$quota" ${FURCA_LINK_OPTIONS:-}
+with_end "$request" | "$FURCA_EMU" run "$linker" --fs "$dir" --fail-on-abort --quota "$quota" --ram-max "$ram_max" \
+    ${FURCA_LINK_OPTIONS:-}

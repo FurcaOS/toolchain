@@ -116,6 +116,10 @@ int run_files(const Options& o, bool os, std::ostream& out, std::ostream& err) {
         m.set_trace_fn([&](Word ip, Word sp) { err << trace_line(m, ip, sp) << '\n'; });
     }
     const Signal sig = m.run_loop(o.max_steps);
+    if (o.stats) {
+        err << "furca-emu: " << m.last_steps() << " steps, " << m.instructions() << " instructions, "
+            << m.gc_count() << " garbage collections\n";
+    }
     if (m.last_stop() == Stop::limit) {
         err << "furca-emu: stopped after " << m.last_steps() << " steps\n";
         return EXIT_STEPS;

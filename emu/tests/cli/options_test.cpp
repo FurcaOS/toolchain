@@ -41,6 +41,7 @@ TEST_CASE("defaults", "[cli][options]") {
     CHECK_FALSE(o->config.deterministic);
     CHECK_FALSE(o->grant_all);
     CHECK_FALSE(o->trace);
+    CHECK_FALSE(o->stats);
     CHECK_FALSE(o->fail_on_abort);
     CHECK(o->fs.empty());
 }
@@ -68,6 +69,7 @@ TEST_CASE("every option", "[cli][options]") {
                           "42",
                           "--grant-all",
                           "--trace",
+                          "--stats",
                           "--fail-on-abort"});
     REQUIRE(o);
     CHECK(o->command == Command::os);
@@ -85,6 +87,7 @@ TEST_CASE("every option", "[cli][options]") {
     CHECK(o->config.seed == 42);
     CHECK(o->grant_all);
     CHECK(o->trace);
+    CHECK(o->stats);
     CHECK(o->fail_on_abort);
 }
 

@@ -123,6 +123,14 @@ Measured on 2026-12-22 with the release `furca-emu` on an Apple silicon Mac, in 
 
 SHA-256 costs far more per byte: about 108 µs (the million-`a` vector takes 108 s, a quarter of it in the collector). A build id covers only the segment, but the linker's own segment may hold a few hundred kilobytes, so linking stage 2 in the bootstrap (group 23) may spend tens of seconds on its build id. A faster digest would need a native one, from a device, which this change does not add.
 
+### The bootstrap reaches its fixed point (checkpoint, group 23)
+
+`link/bootstrap.sh` compiles the 22 modules, links stage 1 with `furca link`, and runs stage 1 in `furca-emu` to link the same objects into stage 2. Stage 1 and stage 2 are the same 759 192 bytes (a debug image: 23 134 quads of ROM, 1.5 MB of objects read). On an Apple-silicon Mac with the release build of `furca-emu`, stage 1 links stage 2 in 247 s: 4.32 × 10⁹ instructions, about 57 ns each, and 346 garbage collections, as `furca-emu --stats` counts them. No change to either linker was needed: the agreement tests of groups 15 to 22 had already made them write the same bytes. `bootstrap.sh --release`, from objects compiled for the profile release, reaches its fixed point as well: 740 960 bytes in 246 s.
+
+The first run took 3 hours 5 minutes. With the default `--ram-max` of 2^22 quads the linker's live data came near the limit, and then `furca-emu` collects at every check, every 256 instructions (`gc_maybe` collects whenever the top of RAM is within a margin of the maximum and few cells are free), each collection marking the whole heap and freeing little. With `--ram-max` 2^24 the same link takes 4 minutes. `link/furca-link` therefore passes `--ram-max 16777216`. That a program near its memory limit slows down by a factor of 40 instead of failing is a property of the emulator's policy, left as it is in this change.
+
+`furca-emu --stats` (emulator-cli delta) was added to count the instructions; a step of the run loop executes at most one instruction, so steps and instructions differ only by the steps that dispatch an event alone.
+
 ### The map format
 
 The map is text, one line per entry under three headings, in layout order: `kept sections: address, quads, module and section, referrer`, each line `  ADDRESS QUADS MODULE SECTION from MODULE SECTION` or `... root`; `dropped sections: quads, module and section`, each quad section that is not kept, marked `(a discarded copy)` for a COMDAT copy that lost; `tag blocks: base, size, name`, marked `fixed` for a fixed block. Addresses and sizes are decimal quads. Stage 0 writes no map, but `LinkFixtureTests` builds the same text from stage 0's kept sections, so the Furca map is checked against stage 0's data.

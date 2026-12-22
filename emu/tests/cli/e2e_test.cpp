@@ -86,6 +86,16 @@ TEST_CASE("run the hello image", "[cli][e2e]") {
     CHECK(r.out.empty());
 }
 
+TEST_CASE("the option --stats reports the steps, instructions and collections of the run", "[cli][e2e]") {
+    const auto f = write("hello-stats.elf", elf::write_image(test::hello_image()));
+    const auto r = run("run '" + f.string() + "' --stats");
+    CHECK(r.status == 0);
+    CHECK(r.err.starts_with("#hello\nfurca-emu: "));
+    CHECK(r.err.find(" steps, ") != std::string::npos);
+    CHECK(r.err.find(" instructions, ") != std::string::npos);
+    CHECK(r.err.ends_with(" garbage collections\n"));
+}
+
 TEST_CASE("an abort is reported with its site and symbol", "[cli][e2e]") {
     const auto f = write("hello-nodebug.elf", elf::write_image(test::hello_image(false)));
     const auto r = run("run '" + f.string() + "'");

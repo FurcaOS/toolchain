@@ -127,8 +127,8 @@
 
 ## 23. Bootstrap
 
-- [ ] 23.1 Write `link/bootstrap.sh`: compile the linker, link stage 1 with `furca link`, link stage 2 with stage 1, compare; on a difference print the first offset and its section
-- [ ] 23.2 Run the bootstrap to a fixed point, fixing either linker until stage 1 and stage 2 are identical; record wall time and instruction count in `design.md`
+- [x] 23.1 Write `link/bootstrap.sh`: compile the linker, link stage 1 with `furca link`, link stage 2 with stage 1, compare; on a difference print the first offset and its section
+- [x] 23.2 Run the bootstrap to a fixed point, fixing either linker until stage 1 and stage 2 are identical; record wall time and instruction count in `design.md` (identical without changes, in both profiles; 247 s and 4.32 × 10⁹ instructions once `furca-link` raised `--ram-max`; `furca-emu --stats` added to count them)
 
 ## 24. Shared objects: requests and libraries
 

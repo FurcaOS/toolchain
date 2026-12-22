@@ -360,6 +360,7 @@ The boot message of a program is a dictionary from device key to capability. It 
 | `--deterministic`, `--seed N` | off, 0 | virtual clock and seeded random device (§9.1) |
 | `--grant-all` | off | §9.3 |
 | `--trace` | off | prints each instruction with its address, its disassembly and the top of the stack |
+| `--stats` | off | after the run, prints the steps of the run loop, the instructions executed and the garbage collections on standard error |
 | `--fail-on-abort` | off | an aborted transaction makes the exit status 4 |
 
 ### 10.3 Reports

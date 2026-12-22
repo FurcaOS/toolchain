@@ -48,6 +48,7 @@ std::string usage() {
            "  --seed N                  seed of the random device (default 0)\n"
            "  --grant-all               grant every installed device\n"
            "  --trace                   print each instruction on standard error\n"
+           "  --stats                   print the steps and garbage collections of the run\n"
            "  --fail-on-abort           exit with 4 when a transaction aborts\n"
            "  --help                    print this text\n";
 }
@@ -172,6 +173,8 @@ std::expected<Options, UsageError> parse_options(std::span<const std::string_vie
             ok = flag(o.grant_all);
         } else if (name == "--trace") {
             ok = flag(o.trace);
+        } else if (name == "--stats") {
+            ok = flag(o.stats);
         } else if (name == "--fail-on-abort") {
             ok = flag(o.fail_on_abort);
         } else {
