@@ -1,0 +1,108 @@
+// Tests of furca.link.image and furca.link.mapfile through the pipeline of
+// furca.link.linker: each image must be byte for byte the one stage 0
+// writes, which the compiler's LinkFixtureTests puts in fixtures/images
+// (the golden image of base §10.4 in both profiles, the Fibonacci program,
+// hello for 32- and 16-bit words), two links must give the same bytes, and
+// the maps must list what stage 0 keeps and drops.
+import { io_key, blob_key, fs_key } from ufork.dev
+import { Bytes, finish, to_list } from furca.link.bytes
+import { concat, decimal, equal, join, lines } from furca.link.text
+import { Result } from furca.link.result
+import { reverse_list } from furca.link.objects
+import { parse_request } from furca.link.request
+import { Loader } from furca.link.collect
+import { Outcome, link_loaded } from furca.link.linker
+import { from_utf8 } from furca.link.text
+import { Console, Files } from furca.link.io
+
+record Case(name: String, search: String, root: String, target: String, profile: String, devices: String)
+
+fn request_text(c: Case) -> String =
+    join(["output ", c.name, ".elf\nmap ", c.name, ".map\nkind image\ntarget ", c.target, "\nprofile ", c.profile,
+          "\nroot ", c.root, "\nsearch ", c.search, "\n", c.devices, "end\n"], "")
+
+// Where two byte lists first differ, or -1.
+fn first_difference(a: [Fixnum], b: [Fixnum]) -> Fixnum {
+    var x = a
+    var y = b
+    var i = 0
+    while true {
+        match (x, y) {
+            ([], []) => { return -1 },
+            ([p, ...ps], [q, ...qs]) => {
+                if p != q { return i }
+                x = ps
+                y = qs
+            },
+            _ => { return i },
+        }
+        i += 1
+    }
+    -1
+}
+
+fn count(xs: [Fixnum]) -> Fixnum {
+    var n = 0
+    for _ in xs { n += 1 }
+    n
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let files = create Files(fs, blobs)
+    let loader = create Loader(files)
+    let cases = [
+        Case("golden-debug", "fixtures/golden", "examples.hello", "os", "debug", "devices 0\n"),
+        Case("golden-release", "fixtures/golden", "examples.hello", "os", "release", "devices 0\n"),
+        Case("fib", "fixtures/fib", "examples.program", "os", "debug", "devices 0 1\n"),
+        Case("hello32", "fixtures/hello32", "examples.hello", "js", "debug", "devices 0\n"),
+        Case("hello16", "fixtures/hello16", "examples.hello", "fpga", "release", ""),
+    ]
+    var maps: [String] = []  // the last first
+    var release: [Fixnum] = []
+    for c in cases {
+        match parse_request(request_text(c)) {
+            Result.Failed(errors) => { for e in errors { await console.print(concat(c.name, concat(": ", e))) } },
+            Result.Ok(r) => {
+                let root = match r.root { undef => "", x => x }
+                let loaded = await loader.load(root, r.search)
+                let outcome = link_loaded(r, loaded)
+                for e in outcome.errors { await console.print(concat(c.name, concat(": ", e))) }
+                if let [image, map] = outcome.outputs {
+                    let made = to_list(finish(image.data))
+                    if equal(c.name, "golden-release") { release = made }
+                    let expected = await files.read(join(["fixtures/images/", c.name, ".elf"], ""))
+                    let wanted = match expected { undef => [], b => to_list(b) }
+                    let diff = first_difference(made, wanted)
+                    if diff < 0 {
+                        await console.print(join([c.name, ": the same ", decimal(count(made)), " bytes"], ""))
+                    } else {
+                        await console.print(join([c.name, ": differs from byte ", decimal(diff), " of ",
+                                                  decimal(count(wanted))], ""))
+                    }
+                    for l in lines(from_utf8(to_list(finish(map.data)))) {
+                        maps = [join([c.name, ": map: ", l], ""), ...maps]
+                    }
+                }
+            },
+        }
+    }
+    // Two links give the same bytes.
+    match parse_request(request_text(cases[1])) {
+        Result.Ok(r) => {
+            let loaded = await loader.load("examples.hello", r.search)
+            if let [image, _] = link_loaded(r, loaded).outputs {
+                if first_difference(to_list(finish(image.data)), release) < 0 && release != [] {
+                    await console.print("golden-release: two links give the same bytes")
+                } else {
+                    await console.print("golden-release: two links differ")
+                }
+            }
+        },
+        Result.Failed(_) => {},
+    }
+    for l in reverse_list(maps) { await console.print(l) }
+}

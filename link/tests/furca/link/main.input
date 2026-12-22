@@ -1,4 +1,4 @@
-output hello.elf
+output furca-hello.elf
 kind image
 target os
 root examples.hello

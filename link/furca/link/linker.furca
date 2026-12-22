@@ -1,7 +1,21 @@
-// The linker's pipeline, from the text of a link request to the files it
-// writes or the errors it reports. Groups 15 to 21 of add-furca-linker fill
-// it in; until then every request is refused.
-import { Builder } from furca.link.bytes
+// The linker's pipeline, from a parsed link request and the objects that
+// its root reaches to the files it writes or the errors it reports: the
+// steps of object format §6 and the image of §7, as stage 0 runs them, for
+// all three word formats.
+import { Builder, builder, put_bytes } from furca.link.bytes
+import { Result } from furca.link.result
+import { Map } from furca.link.map
+import { Format, reverse_list } from furca.link.objects
+import { Kind, Profile, Request, Target } from furca.link.request
+import { Loaded, collect } from furca.link.collect
+import { build_table } from furca.link.symbols
+import { place_tags } from furca.link.tags
+import { keep } from furca.link.gc
+import { lay_out } from furca.link.layout
+import { check } from furca.link.check
+import { image_symbols, write_image } from furca.link.image
+import { map_text } from furca.link.mapfile
+import { utf8 } from furca.link.io
 
 // A file to write: its path below the --fs directory and its bytes.
 export record Output(path: String, data: Builder)
@@ -10,4 +24,47 @@ export record Output(path: String, data: Builder)
 // only when there is no error.
 export record Outcome(errors: [String], outputs: [Output])
 
-export fn link(request: String) -> Outcome = Outcome(["linking is not implemented yet"], [])
+// The word format of a target (object format §2).
+export fn format_of(t: Target) -> Format = match t {
+    Target.Js => Format.Word32,
+    Target.Rust => Format.Word32,
+    Target.Fpga => Format.Word16,
+    Target.Os => Format.Word64,
+}
+
+fn failed(errors: [String]) -> Outcome = Outcome(errors, [])
+
+// What the linker links so far: static images. Programs and libraries
+// come with shared objects (groups 24 to 27 of add-furca-linker).
+export fn unsupported(r: Request) -> [String] {
+    var errors: [String] = []  // the last first
+    match r.kind {
+        Kind.Image => {},
+        Kind.Program => { errors = ["the linker links static images only, not 'kind program'"] },
+        Kind.Library => { errors = ["the linker links static images only, not 'kind library'"] },
+    }
+    if r.libraries != [] { errors = ["the linker links static images only, without 'library'", ...errors] }
+    reverse_list(errors)
+}
+
+// Links the image that `r` asks for from `loaded`, the objects that the
+// Loader read from the root.
+export fn link_loaded(r: Request, loaded: Map<Loaded>) -> Outcome {
+    let refused = unsupported(r)
+    if refused != [] { return failed(refused) }
+    let root = match r.root { undef => { return failed(["the request has no root"]) }, x => x }
+    let f = format_of(r.target)
+    let collected = match collect(root, loaded, f) { Result.Failed(e) => { return failed(e) }, Result.Ok(c) => c }
+    let table = match build_table(collected) { Result.Failed(e) => { return failed(e) }, Result.Ok(t) => t }
+    let t = match place_tags(table) { Result.Failed(e) => { return failed(e) }, Result.Ok(p) => p }
+    let k = match keep(t, root) { Result.Failed(e) => { return failed(e) }, Result.Ok(x) => x }
+    let laid = match lay_out(t, k, f) { Result.Failed(e) => { return failed(e) }, Result.Ok(x) => x }
+    let errors = check(laid, t, r.rom)
+    if errors != [] { return failed(errors) }
+    let symbols = match r.profile { Profile.Debug => image_symbols(t, k, laid), Profile.Release => [] }
+    let image = Output(r.output, write_image(laid, r, symbols))
+    match r.map {
+        undef => Outcome([], [image]),
+        path => Outcome([], [image, Output(path, put_bytes(builder(), utf8(map_text(t, k, laid))))]),
+    }
+}

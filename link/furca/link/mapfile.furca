@@ -1,0 +1,57 @@
+// The map of an image (furca-linker spec, "Map"): the kept sections with
+// their address, size in quads and the kept section that first referred to
+// them; the dropped sections with their size; the tag blocks with their
+// bases. One line each, in layout order.
+
+import { concat, decimal, join } from furca.link.text
+import { contains, lookup as find } from furca.link.map
+import { elements, get } from furca.link.array
+import { Object, is_quad_section, reverse_list } from furca.link.objects
+import { SymbolTable, SectionRef, ref_key } from furca.link.symbols
+import { Kept } from furca.link.gc
+import { Laid } from furca.link.layout
+import { quad_size } from furca.link.reloc
+
+fn section_name(t: SymbolTable, r: SectionRef) -> String = match get(t.objects, r.object) {
+    undef => "?",
+    o => join([o.note.name, " ", o.elf.sections[r.section].name], ""),
+}
+
+// The lines of the map, each ending in a line break.
+export fn map_text(t: SymbolTable, k: Kept, laid: Laid) -> String {
+    let q = quad_size(laid.format)
+    var lines: [String] = ["kept sections: address, quads, module and section, referrer"]  // the last first
+    for r in k.sections {
+        let key = ref_key(r)
+        let first = match find(laid.address, key) { undef => -1, x => x }
+        let size = match get(t.objects, r.object) { undef => 0, o => o.elf.sections[r.section].size / q }
+        let by = match find(k.referrer, key) {
+            undef => "root",
+            ref => concat("from ", section_name(t, ref)),
+        }
+        lines = [join(["  ", decimal(first), " ", decimal(size), " ", section_name(t, r), " ", by], ""), ...lines]
+    }
+    lines = ["dropped sections: quads, module and section", ...lines]
+    var o = 0
+    for object in elements(t.objects) {
+        var i = 0
+        for s in object.elf.sections {
+            let r = SectionRef(o, i)
+            let key = ref_key(r)
+            if is_quad_section(s) && !contains(laid.address, key) {
+                let why = if contains(t.discarded, key) { " (a discarded copy)" } else { "" }
+                lines = [join(["  ", decimal(s.size / q), " ", section_name(t, r), why], ""), ...lines]
+            }
+            i += 1
+        }
+        o += 1
+    }
+    lines = ["tag blocks: base, size, name", ...lines]
+    for b in elements(t.blocks) {
+        lines = [join(["  ", decimal(b.base), " ", decimal(b.size), " ", b.name, if b.fixed { " fixed" } else { "" }],
+                      ""), ...lines]
+    }
+    var text = ""
+    for l in lines { text = concat(concat(l, "\n"), text) }
+    text
+}

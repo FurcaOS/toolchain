@@ -49,6 +49,8 @@ library furca.link.gc
 library furca.link.reloc
 library furca.link.layout
 library furca.link.check
+library furca.link.image
+library furca.link.mapfile
 compile lib.symbols_test
 run lib.symbols_test 3 4 103 -- --fs . --quota 268435456,1048576,4294967296
 compile lib.gc_test
@@ -58,5 +60,7 @@ run lib.layout_test 3 4 103 -- --fs . --quota 268435456,1048576,4294967296
 compile lib.check_test
 run lib.check_test 3 4 103 -- --fs . --quota 268435456,1048576,4294967296
 library furca.link.linker
+compile lib.image_test
+run lib.image_test 3 4 103 -- --fs . --quota 268435456,1048576,4294967296
 library furca.link.main
-run furca.link.main 3 4 103 -- --fs .
+run furca.link.main 3 4 103 -- --fs . --quota 268435456,1048576,4294967296

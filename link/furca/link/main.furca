@@ -5,8 +5,11 @@
 // turns into exit status 4.
 import { io_key, blob_key, fs_key } from ufork.dev
 import { concat } from furca.link.text
+import { Result } from furca.link.result
+import { parse_request } from furca.link.request
+import { Loader } from furca.link.collect
 import { Console, Files } from furca.link.io
-import { Outcome, Output, link } from furca.link.linker
+import { Outcome, link_loaded } from furca.link.linker
 
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
@@ -15,8 +18,18 @@ boot(caps) {
     let console = create Console(io)
     let files = create Files(fs, blobs)
 
-    let request = await console.read_request()
-    let outcome = link(request)
+    let text = await console.read_request()
+    var outcome = Outcome(["the request has no root"], [])
+    match parse_request(text) {
+        Result.Failed(errors) => { outcome = Outcome(errors, []) },
+        Result.Ok(r) => {
+            if let root is String = r.root {
+                let loader = create Loader(files)
+                let loaded = await loader.load(root, r.search)
+                outcome = link_loaded(r, loaded)
+            }
+        },
+    }
     var failed = outcome.errors != []
     for error in outcome.errors { await console.print(concat("furca-link: ", error)) }
     if !failed {

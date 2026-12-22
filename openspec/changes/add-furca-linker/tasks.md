@@ -115,9 +115,9 @@
 
 ## 21. Linker: images
 
-- [ ] 21.1 Write `furca.link.image`: ELF header, `PT_LOAD`, `.rom`, notes with the build id, `.symtab` and `.strtab` in debug builds, `.shstrtab` and section headers, for all three word formats
-- [ ] 21.2 Write `furca.link.mapfile`: kept sections with address, size and referrer, dropped sections, tag blocks
-- [ ] 21.3 Test the golden image of base §10.4, a release image, the map of the Fibonacci program, and two runs giving the same bytes
+- [x] 21.1 Write `furca.link.image`: ELF header, `PT_LOAD`, `.rom`, notes with the build id, `.symtab` and `.strtab` in debug builds, `.shstrtab` and section headers, for all three word formats
+- [x] 21.2 Write `furca.link.mapfile`: kept sections with address, size and referrer, dropped sections, tag blocks
+- [x] 21.3 Test the golden image of base §10.4, a release image, the map of the Fibonacci program, and two runs giving the same bytes (`lib/image_test` through `furca.link.linker`, byte for byte against stage 0's `ImageWriter`, also for hello in 32- and 16-bit words; stage 0 writes the same map format in `LinkFixtureTests`)
 
 ## 22. Linker: end to end and agreement
 

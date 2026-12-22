@@ -1,0 +1,54 @@
+golden-debug: the same 2416 bytes
+golden-release: the same 2104 bytes
+fib: the same 9056 bytes
+hello32: the same 1500 bytes
+hello16: the same 864 bytes
+golden-release: two links give the same bytes
+golden-debug: map: kept sections: address, quads, module and section, referrer
+golden-debug: map:   17 12 examples.hello .text.boot root
+golden-debug: map:   29 1 examples.hello .rodata.boot from examples.hello .text.boot
+golden-debug: map:   30 6 examples.hello .rodata.#hello from examples.hello .text.boot
+golden-debug: map:   36 8 examples.hello .rodata.#pattern from examples.hello .rodata.boot
+golden-debug: map:   44 1 examples.hello .rodata.#:symbol_t from examples.hello .rodata.#hello
+golden-debug: map: dropped sections: quads, module and section
+golden-debug: map: tag blocks: base, size, name
+golden-release: map: kept sections: address, quads, module and section, referrer
+golden-release: map:   17 12 examples.hello .text.boot root
+golden-release: map:   29 1 examples.hello .rodata.boot from examples.hello .text.boot
+golden-release: map:   30 6 examples.hello .rodata.#hello from examples.hello .text.boot
+golden-release: map:   36 8 examples.hello .rodata.#pattern from examples.hello .rodata.boot
+golden-release: map:   44 1 examples.hello .rodata.#:symbol_t from examples.hello .rodata.#hello
+golden-release: map: dropped sections: quads, module and section
+golden-release: map: tag blocks: base, size, name
+fib: map: kept sections: address, quads, module and section, referrer
+fib: map:   17 68 examples.fib .text.Fib from examples.program .text.boot
+fib: map:   85 1 examples.fib .rodata.Fib from examples.fib .text.Fib
+fib: map:   86 21 examples.fib .text.FibJoin from examples.fib .text.Fib
+fib: map:   107 1 examples.fib .rodata.FibJoin from examples.fib .text.FibJoin
+fib: map:   108 15 examples.fib .text.FibSum from examples.fib .text.FibJoin
+fib: map:   123 1 examples.fib .rodata.FibSum from examples.fib .text.FibSum
+fib: map:   124 11 examples.fib .rodata.#no_handler from examples.fib .rodata.Fib
+fib: map:   135 1 examples.fib .rodata.#:symbol_t from examples.program .rodata.#pattern
+fib: map:   136 87 examples.program .text.boot root
+fib: map:   223 5 examples.program .rodata.boot from examples.program .text.boot
+fib: map:   228 8 examples.program .rodata.#pattern from examples.program .rodata.boot
+fib: map:   236 11 examples.program .rodata.#type_check from examples.program .rodata.boot
+fib: map: dropped sections: quads, module and section
+fib: map:   1 examples.program .rodata.#:symbol_t (a discarded copy)
+fib: map: tag blocks: base, size, name
+hello32: map: kept sections: address, quads, module and section, referrer
+hello32: map:   17 17 examples.hello .text.boot root
+hello32: map:   34 1 examples.hello .rodata.boot from examples.hello .text.boot
+hello32: map:   35 6 examples.hello .rodata.#hello from examples.hello .text.boot
+hello32: map:   41 8 examples.hello .rodata.#pattern from examples.hello .rodata.boot
+hello32: map:   49 1 examples.hello .rodata.#:symbol_t from examples.hello .rodata.#pattern
+hello32: map: dropped sections: quads, module and section
+hello32: map: tag blocks: base, size, name
+hello16: map: kept sections: address, quads, module and section, referrer
+hello16: map:   17 17 examples.hello .text.boot root
+hello16: map:   34 1 examples.hello .rodata.boot from examples.hello .text.boot
+hello16: map:   35 6 examples.hello .rodata.#hello from examples.hello .text.boot
+hello16: map:   41 8 examples.hello .rodata.#pattern from examples.hello .rodata.boot
+hello16: map:   49 1 examples.hello .rodata.#:symbol_t from examples.hello .rodata.#pattern
+hello16: map: dropped sections: quads, module and section
+hello16: map: tag blocks: base, size, name

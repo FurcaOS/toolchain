@@ -283,3 +283,4 @@ $RECYCLE.BIN/
 
 # Objects that the linker tests read; written by the compiler's LinkFixtureTests.
 !link/tests/fixtures/**/*.o
+!link/tests/fixtures/**/*.elf

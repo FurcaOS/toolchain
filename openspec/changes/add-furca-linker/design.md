@@ -66,10 +66,11 @@ The build id is SHA-256 over 32-bit words, with sums masked by `& 16#FFFF_FFFF` 
 ### Module layout
 
 Sources live in `link/furca/link/*.furca`, so the module names follow the compiler's default `furca.link.<name>`:
-- `text`, `map`, `bytes`, `sha256`: utilities;
+- `text`, `map`, `array`, `bytes`, `result`, `sha256`: utilities;
 - `elf`, `objects`: reading;
 - `request`, `collect`, `symbols`, `tags`, `gc`, `layout`, `reloc`, `check`: the steps;
 - `image`, `shared`, `mapfile`: writing;
+- `linker`: the pipeline from a parsed request and the loaded objects to the outputs, without devices;
 - `io` and `main`: the edges, `main` being the root with `boot`.
 
 The build script compiles them in dependency order with `-I`.
@@ -121,6 +122,10 @@ Even with the collector, the million-`a` vector of FIPS 180-4 takes about two mi
 Measured on 2026-12-22 with the release `furca-emu` on an Apple silicon Mac, in deterministic mode, where the clock counts one microsecond per instruction: reading the eight objects of the linker so far, 280 712 bytes, into `Bytes` through `furca.link.io` takes 39.9 million instructions and 3.2 s. That is about 142 instructions and 11 µs per byte, one blob read and one `put_u8` each, at about 12.7 million instructions a second. The finished linker's objects, estimated at under a megabyte, would take about 11 s to read, well below the minute at which task 14.2 would add a bulk read (`source` of the blob device). So reads stay byte by byte.
 
 SHA-256 costs far more per byte: about 108 µs (the million-`a` vector takes 108 s, a quarter of it in the collector). A build id covers only the segment, but the linker's own segment may hold a few hundred kilobytes, so linking stage 2 in the bootstrap (group 23) may spend tens of seconds on its build id. A faster digest would need a native one, from a device, which this change does not add.
+
+### The map format
+
+The map is text, one line per entry under three headings, in layout order: `kept sections: address, quads, module and section, referrer`, each line `  ADDRESS QUADS MODULE SECTION from MODULE SECTION` or `... root`; `dropped sections: quads, module and section`, each quad section that is not kept, marked `(a discarded copy)` for a COMDAT copy that lost; `tag blocks: base, size, name`, marked `fixed` for a fixed block. Addresses and sizes are decimal quads. Stage 0 writes no map, but `LinkFixtureTests` builds the same text from stage 0's kept sections, so the Furca map is checked against stage 0's data.
 
 ### The file-system device behind the host slot
 

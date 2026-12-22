@@ -19,6 +19,7 @@ struct LinkFixtureTests {
     static let gcExpected = repositoryRoot + "/link/tests/lib/gc_test.expected"
     static let layoutExpected = repositoryRoot + "/link/tests/lib/layout_test.expected"
     static let checkExpected = repositoryRoot + "/link/tests/lib/check_test.expected"
+    static let imageExpected = repositoryRoot + "/link/tests/lib/image_test.expected"
 
     /// A case of collection: objects below fixtures/collect/<name>, the
     /// root, the search directories and the target's word format.
@@ -383,6 +384,93 @@ struct LinkFixtureTests {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    /// Compiled objects for the images: the Fibonacci program for `os`
+    /// below fixtures/fib, and hello for `js` and `fpga` below
+    /// fixtures/hello32 and fixtures/hello16.
+    static func compiledObjects() throws -> [(path: String, bytes: [UInt8])] {
+        var result: [(String, [UInt8])] = []
+        let tests = repositoryRoot + "/link/tests"
+        for (dir, target, files) in [("fib", Target.os, ["examples/fib.furca", "examples/program.furca"]),
+                                     ("hello32", Target.js, ["examples/hello.furca"]),
+                                     ("hello16", Target.fpga, ["examples/hello.furca"])] {
+            let build = try scratchDirectory("fixtures-" + dir)
+            try compile("ufork/dev.furca", base: repositoryRoot + "/link", into: build, target: target)
+            for file in files { try compile(file, base: tests, into: build, target: target) }
+            for file in ["ufork/dev.furca"] + files {
+                let relative = String(file.dropLast(".furca".count)) + ".o"
+                result.append(("fixtures/\(dir)/" + relative, readFile(build + "/" + relative)!))
+            }
+        }
+        return result
+    }
+
+    /// The images the Furca linker must reproduce: a name, the search
+    /// directory, the root, the target, the profile and the devices.
+    static let imageCases: [(name: String, search: String, root: String, target: LinkRequest.Target,
+                             profile: LinkRequest.Profile, devices: [Int32])] = [
+        ("golden-debug", "fixtures/golden", "examples.hello", .os, .debug, [0]),
+        ("golden-release", "fixtures/golden", "examples.hello", .os, .release, [0]),
+        ("fib", "fixtures/fib", "examples.program", .os, .debug, [0, 1]),
+        ("hello32", "fixtures/hello32", "examples.hello", .js, .debug, [0]),
+        ("hello16", "fixtures/hello16", "examples.hello", .fpga, .release, []),
+    ]
+
+    /// The map of an image, as furca.link.mapfile writes it.
+    static func mapText(_ t: SymbolTable, _ kept: KeptSections, _ laid: LaidOut) -> String {
+        let q = UInt64(laid.format.quadSize)
+        func name(_ ref: SectionRef) -> String {
+            let o = t.collection.objects[ref.object]
+            return o.module + " " + o.file.sections[ref.section].name
+        }
+        var lines = ["kept sections: address, quads, module and section, referrer"]
+        for ref in kept.sections {
+            let size = t.collection.objects[ref.object].file.sections[ref.section].size / q
+            lines.append("  \(laid.address[ref]!) \(size) \(name(ref)) " + (kept.referrer[ref].map { "from " + name($0) } ?? "root"))
+        }
+        lines.append("dropped sections: quads, module and section")
+        for (o, object) in t.collection.objects.enumerated() {
+            for (i, section) in object.file.sections.enumerated() {
+                let ref = SectionRef(object: o, section: i)
+                guard object.isQuadSection(i), laid.address[ref] == nil else { continue }
+                lines.append("  \(section.size / q) \(name(ref))" + (t.discarded.contains(ref) ? " (a discarded copy)" : ""))
+            }
+        }
+        lines.append("tag blocks: base, size, name")
+        for b in t.blocks { lines.append("  \(b.base) \(b.size) \(b.name)" + (b.fixed ? " fixed" : "")) }
+        return lines.map { $0 + "\n" }.joined()
+    }
+
+    /// Stage 0's images, by path below link/tests, and what the Furca test
+    /// prints: that each image is the same, then each map.
+    static func images() throws -> (files: [(path: String, bytes: [UInt8])], text: String) {
+        var files: [String: [UInt8]] = [:]
+        for (path, bytes) in try fixtureFiles() { files[path] = bytes }
+        var out: [(String, [UInt8])] = []
+        var lines: [String] = []
+        var maps: [String] = []
+        for c in imageCases {
+            let format: WordFormat = switch c.target { case .js, .rust: .word32; case .fpga: .word16; case .os: .word64 }
+            var r = LinkRequest(output: c.name + ".elf", kind: .image, target: c.target)
+            r.root = c.root
+            r.search = [c.search]
+            r.profile = c.profile
+            r.devices = c.devices
+            let collected = try CollectedObjects.collect(root: c.root, search: r.search, format: format) { files[$0] }
+            var t = try SymbolTable(collected)
+            try t.placeTags()
+            let kept = try KeptSections.collect(t, rootModule: c.root)
+            let laid = try LaidOut.layOut(t, kept: kept, format: format)
+            try ImageChecks.run(laid, table: t, rom: nil)
+            let symbols = c.profile == .debug ? Linker.imageSymbols(t, kept: kept, laid: laid) : []
+            let image = ImageWriter.write(laid, request: r, symbols: symbols)
+            out.append(("fixtures/images/\(c.name).elf", image))
+            lines.append("\(c.name): the same \(image.count) bytes")
+            maps += mapText(t, kept, laid).split(separator: "\n").map { "\(c.name): map: \($0)" }
+        }
+        lines.append("golden-release: two links give the same bytes")
+        return (out, (lines + maps).joined(separator: "\n") + "\n")
+    }
+
     /// What stage 0 resolves for each symbol case: the errors, or the tag
     /// blocks after placement, the discarded sections, the kept groups and
     /// the definitions, each sorted.
@@ -439,6 +527,7 @@ struct LinkFixtureTests {
                 result.append(("fixtures/symbols/\(c.name)/" + CollectedObjects.relativePath(of: o.module), o.bytes()))
             }
         }
+        result += try compiledObjects()
         for c in checkCases() {
             for o in c.objects {
                 result.append(("fixtures/check/\(c.name)/" + CollectedObjects.relativePath(of: o.module), o.bytes()))
@@ -547,12 +636,14 @@ struct LinkFixtureTests {
     @Test("the fixtures and stage 0's reading of them are up to date")
     func upToDate() throws {
         let tests = repositoryRoot + "/link/tests/"
-        let files = try Self.fixtureFiles()
+        let images = try Self.images()
+        let files = try Self.fixtureFiles() + images.files
         let dumps = try Self.objects().map { try Self.dump($0.path, $0.bytes) }.joined()
         let texts = [(Self.expected, dumps), (Self.collectExpected, try Self.collectText()),
                      (Self.symbolsExpected, try Self.symbolsText()), (Self.gcExpected, try Self.gcText()),
                      (Self.layoutExpected, try Self.layoutText()),
-                     (Self.checkExpected, try Self.checkText())]
+                     (Self.checkExpected, try Self.checkText()),
+                     (Self.imageExpected, images.text)]
         let fm = FileManager.default
         if ProcessInfo.processInfo.environment["FURCA_WRITE_LINK_FIXTURES"] == "1" {
             for (path, bytes) in files {

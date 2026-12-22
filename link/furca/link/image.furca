@@ -1,0 +1,275 @@
+// Writing an image (object format §7), byte for byte as stage 0's
+// ImageWriter does, for 16-, 32- and 64-bit words: the ELF header; the
+// program headers PT_LOAD and PT_NOTE; the segment at the first multiple of
+// Q; the notes .note.gnu.build-id and .note.furca right after it; in a debug
+// image .symtab, aligned to the size of an address, and .strtab;
+// .shstrtab; the section headers, aligned to the size of an address.
+
+import { Word64, Builder, Order, builder, builder_size, put_u8, put_u16, put_u32, put_u64, put_bytes, put_zeros,
+         pad_to, finish, to_list } from furca.link.bytes
+import { decimal, length } from furca.link.text
+import { sha256 } from furca.link.sha256
+import { utf8 } from furca.link.io
+import { Map, empty, insert, contains, lookup as find } from furca.link.map
+import { elements, get } from furca.link.array
+import { Format, defining_section, reverse_list } from furca.link.objects
+import { shn_undef, shn_abs } from furca.link.elf
+import { SymbolTable, Resolved, SectionRef, ref_key, resolve, stt_section, stt_tags, stb_local } from furca.link.symbols
+import { Kept } from furca.link.gc
+import { Laid } from furca.link.layout
+import { quad_size, word_of } from furca.link.reloc
+import { Request, Target, Profile } from furca.link.request
+
+const machine = 16#5546
+const nt_gnu_build_id = 3
+const nt_target = 2
+const nt_devices = 3
+
+// A symbol of a debug image: its name, address or value, size, binding and
+// type, and whether it is absolute.
+export record ImageSymbol(name: String, value: Word64, size: Fixnum, binding: Fixnum, kind: Fixnum, absolute: Bool)
+
+fn small(w: Word64) -> Fixnum = (w.hi << 32) | w.lo
+
+// The symbols of a debug image (object format §7.1): those defined in kept
+// sections, at their addresses in .rom, the absolute symbols of objects
+// with a kept section, and the tag blocks with their bases. Objects in
+// layout order, each object's symbols in the order of its symbol table; a
+// tag block once.
+export fn image_symbols(t: SymbolTable, k: Kept, laid: Laid) -> [ImageSymbol] {
+    let q = quad_size(laid.format)
+    let no: Map<Bool> = empty()
+    var with_kept = no
+    for r in k.sections { with_kept = insert(with_kept, decimal(r.object), true) }
+    var blocks_done = no
+    var out: [ImageSymbol] = []  // the last first
+    var o = 0
+    for object in elements(t.objects) {
+        let symbols = match get(t.symbols, o) { undef => [], table => elements(table) }
+        var i = 0
+        for s in symbols {
+            if i > 0 && s.name != "" && s.kind != stt_section && s.shndx != shn_undef {
+                if s.kind == stt_tags {
+                    match resolve(t, o, i) {
+                        Resolved.Tags(b) => {
+                            if !contains(blocks_done, decimal(b)) {
+                                blocks_done = insert(blocks_done, decimal(b), true)
+                                let base = match get(t.blocks, b) { undef => 0, block => block.base }
+                                out = [ImageSymbol(s.name, word_of(base), s.size, s.binding, stt_tags, true), ...out]
+                            }
+                        },
+                        _ => {},
+                    }
+                } else if s.shndx == shn_abs {
+                    if contains(with_kept, decimal(o)) {
+                        out = [ImageSymbol(s.name, s.value, s.size, s.binding, s.kind, true), ...out]
+                    }
+                } else {
+                    let section = defining_section(object, s.shndx)
+                    if section >= 0 {
+                        if let quad is Fixnum = find(laid.address, ref_key(SectionRef(o, section))) {
+                            out = [ImageSymbol(s.name, word_of(quad * q + small(s.value)), s.size, s.binding, s.kind,
+                                               false), ...out]
+                        }
+                    }
+                }
+            }
+            i += 1
+        }
+        o += 1
+    }
+    reverse_list(out)
+}
+
+fn order_of(f: Format) -> Order = match f {
+    Format.Word16 => Order.Big,
+    _ => Order.Little,
+}
+
+fn flags_of(f: Format) -> Fixnum = match f {
+    Format.Word16 => 1,
+    _ => 0,
+}
+
+fn is64_of(f: Format) -> Bool = match f {
+    Format.Word64 => true,
+    _ => false,
+}
+
+// An address, offset or size: 4 bytes in ELFCLASS32, 8 in ELFCLASS64.
+fn addr(b: Builder, v: Fixnum, is64: Bool, order: Order) -> Builder =
+    if is64 { put_u64(b, word_of(v), order) } else { put_u32(b, v & 16#FFFF_FFFF, order) }
+
+fn bytes_of(b: Builder) -> [Fixnum] = to_list(finish(b))
+
+// A note: owner with its NUL, padded to 4, descriptor, padded to 4.
+fn note(b: Builder, owner: String, kind: Fixnum, descriptor: [Fixnum], order: Order) -> Builder {
+    let name = utf8(owner)
+    let r = put_u32(put_u32(put_u32(b, length(owner) + 1, order), count(descriptor), order), kind, order)
+    pad_to(put_bytes(pad_to(put_u8(put_bytes(r, name), 0), 4), descriptor), 4)
+}
+
+fn count<T>(xs: [T]) -> Fixnum {
+    var n = 0
+    for _ in xs { n += 1 }
+    n
+}
+
+fn target_machine(t: Target) -> Fixnum = match t {
+    Target.Js => 0,
+    Target.Rust => 1,
+    Target.Fpga => 2,
+    Target.Os => 3,
+}
+
+fn is_debug(r: Request) -> Bool = match r.profile {
+    Profile.Debug => true,
+    Profile.Release => false,
+}
+
+fn align(n: Fixnum, a: Fixnum) -> Fixnum = (n + a - 1) / a * a
+
+// The bytes of an image of `laid`, for `request`, with `symbols` in a debug
+// image.
+export fn write_image(laid: Laid, request: Request, symbols: [ImageSymbol]) -> Builder {
+    let f = laid.format
+    let is64 = is64_of(f)
+    let order = order_of(f)
+    let q = quad_size(f)
+    let ehsize = if is64 { 64 } else { 52 }
+    let phentsize = if is64 { 56 } else { 32 }
+    let shentsize = if is64 { 64 } else { 40 }
+    let addr_size = if is64 { 8 } else { 4 }
+    let debug = is_debug(request)
+    let rom = bytes_of(laid.rom)
+    let rom_size = builder_size(laid.rom)
+
+    // The descriptors of .note.furca, and the build id.
+    let rom_capacity = match request.rom { undef => 16#FFFF_FFFF, n => n }
+    let target = bytes_of(put_u32(put_u16(put_u8(put_u8(builder(), target_machine(request.target)),
+                                                 if debug { 0 } else { 1 }), 0, order), rom_capacity, order))
+    var devices_b = builder()
+    for key in request.devices { devices_b = put_u32(devices_b, key & 16#FFFF_FFFF, order) }
+    let devices = bytes_of(devices_b)
+    let covered = put_bytes(put_bytes(put_bytes(put_u32(put_u16(put_u8(builder(), match order {
+        Order.Little => 1,
+        Order.Big => 2,
+    }), machine, order), flags_of(f), order), target), devices), rom)
+    let notes_head = note(builder(), "GNU", nt_gnu_build_id, sha256(finish(covered)), order)
+    let build_id_size = builder_size(notes_head)
+    let notes_b = note(note(notes_head, "Furca", nt_target, target, order), "Furca", nt_devices, devices, order)
+    let notes = bytes_of(notes_b)
+    let notes_size = builder_size(notes_b)
+
+    let phoff = ehsize
+    let segment_offset = align(phoff + 2 * phentsize, q)
+    let notes_offset = segment_offset + rom_size
+
+    // Section names.
+    let names = if debug { [".rom", ".note.gnu.build-id", ".note.furca", ".symtab", ".strtab", ".shstrtab"] }
+                else { [".rom", ".note.gnu.build-id", ".note.furca", ".shstrtab"] }
+    var shstrtab_b = put_u8(builder(), 0)
+    var name_at: [Fixnum] = []  // the last first
+    for n in names {
+        name_at = [builder_size(shstrtab_b), ...name_at]
+        shstrtab_b = put_u8(put_bytes(shstrtab_b, utf8(n)), 0)
+    }
+    let name_offsets = reverse_list(name_at)
+    let shstrtab = bytes_of(shstrtab_b)
+    let shstrtab_size = builder_size(shstrtab_b)
+
+    // Symbols: the null symbol, the local ones, then the others.
+    let symentsize = if is64 { 24 } else { 16 }
+    var locals: [ImageSymbol] = []
+    var others: [ImageSymbol] = []
+    for s in reverse_list(symbols) {
+        if s.binding == stb_local { locals = [s, ...locals] } else { others = [s, ...others] }
+    }
+    let first_global = 1 + count(locals)
+    var strtab_b = put_u8(builder(), 0)
+    var symtab_b = put_zeros(builder(), symentsize)
+    if debug {
+        for list in [locals, others] {
+            for s in list {
+                let name_offset = builder_size(strtab_b)
+                strtab_b = put_u8(put_bytes(strtab_b, utf8(s.name)), 0)
+                let info = (s.binding << 4) | (s.kind & 15)
+                let shndx = if s.absolute { shn_abs } else { 1 }  // section 1 is .rom
+                if is64 {
+                    symtab_b = put_u64(put_u64(put_u16(put_u8(put_u8(put_u32(symtab_b, name_offset, order), info), 0),
+                                                       shndx, order), s.value, order), word_of(s.size), order)
+                } else {
+                    symtab_b = put_u16(put_u8(put_u8(put_u32(put_u32(put_u32(symtab_b, name_offset, order),
+                                                                     s.value.lo, order), s.size & 16#FFFF_FFFF, order),
+                                                     info), 0), shndx, order)
+                }
+            }
+        }
+    }
+    let symtab_size = builder_size(symtab_b)
+    let strtab_size = builder_size(strtab_b)
+    var after = notes_offset + notes_size
+    let symtab_offset = align(after, addr_size)
+    let strtab_offset = symtab_offset + symtab_size
+    if debug { after = strtab_offset + strtab_size }
+    let shstrtab_offset = after
+    let shoff = align(shstrtab_offset + shstrtab_size, addr_size)
+    let section_count = if debug { 7 } else { 5 }
+
+    // ELF header.
+    var out = put_bytes(builder(), [16#7f, 16#45, 16#4c, 16#46, if is64 { 2 } else { 1 },
+                                    match order { Order.Little => 1, Order.Big => 2 }, 1, 0])
+    out = put_zeros(out, 8)
+    out = put_u32(put_u16(put_u16(out, 2, order), machine, order), 1, order)  // ET_EXEC, e_version
+    out = addr(addr(addr(out, 16 * q, is64, order), phoff, is64, order), shoff, is64, order)
+    out = put_u32(out, flags_of(f), order)
+    out = put_u16(put_u16(put_u16(put_u16(out, ehsize, order), phentsize, order), 2, order), shentsize, order)
+    out = put_u16(put_u16(out, section_count, order), section_count - 1, order)  // .shstrtab is last
+
+    // Program headers.
+    out = program_header(out, 1, 5, segment_offset, rom_size, q, is64, order)  // PT_LOAD, PF_R | PF_X
+    out = program_header(out, 4, 4, notes_offset, notes_size, 4, is64, order)  // PT_NOTE, PF_R
+    out = put_zeros(out, segment_offset - builder_size(out))
+    out = put_bytes(put_bytes(out, rom), notes)
+    if debug {
+        out = pad_to(out, addr_size)
+        out = put_bytes(put_bytes(out, bytes_of(symtab_b)), bytes_of(strtab_b))
+    }
+    out = pad_to(put_bytes(out, shstrtab), addr_size)
+
+    // Section headers.
+    let n = name_offsets
+    out = put_zeros(out, shentsize)
+    out = section_header(out, n[0], 1, 6, segment_offset, rom_size, 0, 0, q, 0, is64, order)  // .rom
+    out = section_header(out, n[1], 7, 0, notes_offset, build_id_size, 0, 0, 4, 0, is64, order)
+    out = section_header(out, n[2], 7, 0, notes_offset + build_id_size, notes_size - build_id_size, 0, 0, 4, 0, is64,
+                         order)
+    if debug {
+        out = section_header(out, n[3], 2, 0, symtab_offset, symtab_size, 5, first_global, addr_size, symentsize, is64,
+                             order)
+        out = section_header(out, n[4], 3, 0, strtab_offset, strtab_size, 0, 0, 1, 0, is64, order)
+        out = section_header(out, n[5], 3, 0, shstrtab_offset, shstrtab_size, 0, 0, 1, 0, is64, order)
+    } else {
+        out = section_header(out, n[3], 3, 0, shstrtab_offset, shstrtab_size, 0, 0, 1, 0, is64, order)
+    }
+    out
+}
+
+fn program_header(b: Builder, kind: Fixnum, flags: Fixnum, offset: Fixnum, size: Fixnum, alignment: Fixnum,
+                  is64: Bool, order: Order) -> Builder {
+    var out = put_u32(b, kind, order)
+    if is64 { out = put_u32(out, flags, order) }
+    out = addr(addr(addr(out, offset, is64, order), 0, is64, order), 0, is64, order)  // p_vaddr, p_paddr
+    out = addr(addr(out, size, is64, order), size, is64, order)
+    if !is64 { out = put_u32(out, flags, order) }
+    addr(out, alignment, is64, order)
+}
+
+fn section_header(b: Builder, name: Fixnum, kind: Fixnum, flags: Fixnum, offset: Fixnum, size: Fixnum, link: Fixnum,
+                  info: Fixnum, alignment: Fixnum, entsize: Fixnum, is64: Bool, order: Order) -> Builder {
+    var out = put_u32(put_u32(b, name, order), kind, order)
+    out = addr(addr(out, flags, is64, order), 0, is64, order)  // sh_addr: .rom is at 0, the others are not loaded
+    out = addr(addr(out, offset, is64, order), size, is64, order)
+    out = put_u32(put_u32(out, link, order), info, order)
+    addr(addr(out, alignment, is64, order), entsize, is64, order)
+}
