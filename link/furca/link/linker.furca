@@ -1,0 +1,13 @@
+// The linker's pipeline, from the text of a link request to the files it
+// writes or the errors it reports. Groups 15 to 21 of add-furca-linker fill
+// it in; until then every request is refused.
+import { Builder } from furca.link.bytes
+
+// A file to write: its path below the --fs directory and its bytes.
+export record Output(path: String, data: Builder)
+
+// What a link gives: errors, or the files to write. The files are written
+// only when there is no error.
+export record Outcome(errors: [String], outputs: [Output])
+
+export fn link(request: String) -> Outcome = Outcome(["linking is not implemented yet"], [])

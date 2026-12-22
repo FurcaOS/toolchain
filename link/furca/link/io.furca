@@ -1,0 +1,150 @@
+// The linker's edges to its devices: the link request and messages through
+// the I/O device, files through the file-system and blob devices
+// (io_dev.md, fs_dev.md, blob_dev.md). A function cannot `await`, so each
+// edge is an actor whose handlers do, and `boot` awaits them.
+import { concat, equal, length, reverse, words } from furca.link.text
+import { Bytes, Builder, builder, builder_size, chunks, finish, put_u8 } from furca.link.bytes
+
+// The request of the file-system device for a file.
+const fs_file = 0
+
+// How much one read of a file asks for: the device gives no more than the
+// file has left.
+const read_size = 16#100_0000
+
+// The UTF-8 bytes of a string, as the devices take paths.
+export fn utf8(s: String) -> [Fixnum] {
+    var reversed: [Fixnum] = []
+    for c in s {
+        if c < 16#80 {
+            reversed = [c, ...reversed]
+        } else if c < 16#800 {
+            reversed = [16#80 | (c & 63), 16#C0 | (c >> 6), ...reversed]
+        } else if c < 16#1_0000 {
+            reversed = [16#80 | (c & 63), 16#80 | ((c >> 6) & 63), 16#E0 | (c >> 12), ...reversed]
+        } else {
+            reversed = [16#80 | (c & 63), 16#80 | ((c >> 6) & 63), 16#80 | ((c >> 12) & 63),
+                        16#F0 | (c >> 18), ...reversed]
+        }
+    }
+    var result: [Fixnum] = []
+    for b in reversed { result = [b, ...result] }
+    result
+}
+
+// Whether a line of the request is `end`, with spaces and a comment.
+fn is_end(line: String) -> Bool {
+    var directive = ""
+    for c in line {
+        if c == 35 { break }  // '#'
+        directive = [c, ...directive]
+    }
+    match words(directive) {
+        [w] => equal(w, "dne"),  // reversed
+        _ => false,
+    }
+}
+
+// Standard input and output. The I/O device is a requestor: no input reads
+// a character, a character writes it.
+export actor Console(io: Requestor<Fixnum?, Fixnum?>) {
+    // The request up to the line `end`, which link/furca-link appends: the
+    // I/O device does not answer a read at the end of the input.
+    on read_request() -> String {
+        var text = ""  // the lines before, reversed
+        var line = ""  // the current line, reversed
+        while true {
+            let c = await io()
+            if c == 10 {
+                if is_end(reverse(line)) { break }
+                text = [10, ...concat(line, text)]
+                line = ""
+            } else if c is Fixnum {
+                line = [c, ...line]
+            }
+        }
+        reverse(text)
+    }
+
+    // Writes a line and its newline.
+    on print(line: String) -> Bool {
+        for c in line { await io(c) }
+        await io(10)
+        true
+    }
+}
+
+// Files below the `--fs` directory, read into `Bytes` and written from a
+// `Builder`. Both give `undef` or `false` when the device refuses.
+export actor Files(fs: Requestor<Any, Any>, blobs: Actor) {
+    // A blob with the bytes given, or `undef` when the blob device has no
+    // room.
+    on blob_of(bytes: [Fixnum], count: Fixnum) -> Actor? {
+        let made = await blobs(count)
+        if made is Actor {
+            var i = 0
+            for b in bytes {
+                await made(i, b)
+                i += 1
+            }
+            made
+        } else {
+            undef
+        }
+    }
+
+    on read(path: String) -> Bytes? {
+        let name = utf8(path)
+        let path_blob = await self.blob_of(name, length(name))
+        if path_blob == undef { return undef }
+        let opened = await fs(fs_file, path_blob, false) else _ { return undef }
+        let file is Requestor<Fixnum, Any> = opened
+        var b = builder()
+        while true {
+            let part = await file(read_size) else _ { return undef }
+            if part is Actor {
+                var i = 0
+                var more = true
+                while more {
+                    let x = await part(i)
+                    if x is Fixnum {
+                        b = put_u8(b, x)
+                        i += 1
+                    } else {
+                        more = false
+                    }
+                }
+            } else {
+                break  // nil: the end of the file
+            }
+        }
+        finish(b)
+    }
+
+    // Writes the bytes of `data` into the file `path`, created or
+    // truncated.
+    on write(path: String, data: Builder) -> Bool {
+        let name = utf8(path)
+        let path_blob = await self.blob_of(name, length(name))
+        if path_blob == undef { return false }
+        var bytes: [Fixnum] = []
+        var left = builder_size(data)
+        for chunk in chunks(data) {
+            var k = 0
+            while k < 4 && left > 0 {
+                bytes = [(chunk >> (k * 8)) & 255, ...bytes]
+                k += 1
+                left -= 1
+            }
+        }
+        var ordered: [Fixnum] = []
+        for x in bytes { ordered = [x, ...ordered] }
+        let blob = await self.blob_of(ordered, builder_size(data))
+        if blob == undef { return false }
+        let opened = await fs(fs_file, path_blob, true) else _ { return false }
+        let file is Requestor<Any, Any> = opened
+        let written = await file(blob) else _ { return false }
+        let truncated = await file(nil) else _ { return false }
+        true
+    }
+}

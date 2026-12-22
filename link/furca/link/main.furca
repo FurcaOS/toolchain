@@ -1,0 +1,32 @@
+// The Furca linker: reads a link request on standard input, links, and
+// writes its outputs through the file-system device (furca-linker spec).
+// On an error it prints `furca-link: ` and the message for each, writes
+// nothing, and aborts with `#link_failed`, which `furca-emu --fail-on-abort`
+// turns into exit status 4.
+import { io_key, blob_key, fs_key } from ufork.dev
+import { concat } from furca.link.text
+import { Console, Files } from furca.link.io
+import { Outcome, Output, link } from furca.link.linker
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let files = create Files(fs, blobs)
+
+    let request = await console.read_request()
+    let outcome = link(request)
+    var failed = outcome.errors != []
+    for error in outcome.errors { await console.print(concat("furca-link: ", error)) }
+    if !failed {
+        for output in outcome.outputs {
+            let written = await files.write(output.path, output.data)
+            if !written {
+                await console.print(concat("furca-link: cannot write ", output.path))
+                failed = true
+            }
+        }
+    }
+    if failed { abort #link_failed }
+}

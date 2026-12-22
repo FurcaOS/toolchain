@@ -88,4 +88,13 @@ struct RequestTests {
         #expect(errors("output a\noutput b\nkind image\ntarget os\nroot m\n") ==
                 ["request:2: 'output' was already given on line 1"])
     }
+
+    @Test("the line 'end' ends the request")
+    func end() throws {
+        let r = try LinkRequest.parse("output a\nkind image\ntarget os\nroot m\nend\nentry boot\n")
+        #expect(r.root == "m")
+        #expect(errors("output a\nkind image\nend # done\ntarget os\n") ==
+                ["request:3: missing directive 'target'", "request:3: missing directive 'root'"])
+        #expect(errors("output a\nkind image\ntarget os\nroot m\nend now\n") == ["request:5: 'end' takes no value"])
+    }
 }

@@ -22,9 +22,14 @@ The linker SHALL read one link request from standard input. A request is UTF-8 t
 - `library PATH`, repeatable, a shared object to link against;
 - `devices KEY...`, the device keys for `NT_FURCA_DEVICES`;
 - `rom QUADS`, the ROM capacity of the target;
-- `map PATH`, optional, where to write the map.
+- `map PATH`, optional, where to write the map;
+- `end`, the last line: the linker SHALL read standard input up to this line and ignore what follows, because the I/O device does not answer a read at the end of the input. The script `link/furca-link` SHALL append it to the request it is given. The stage-0 linker SHALL accept it and SHALL also accept a request that ends without it.
 
 A missing required directive, an unknown directive, or a malformed value SHALL be reported with its line number, and the linker SHALL write nothing.
+
+#### Scenario: Request ends at `end`
+- **WHEN** `link/furca-link` is given a request file without an `end` line
+- **THEN** it passes the request with `end` appended, and the linker reads up to that line without waiting for more input
 
 #### Scenario: Minimal request
 - **WHEN** the request is `output hello.elf`, `kind image`, `target os`, `root examples.hello` and `search build`

@@ -24,3 +24,11 @@ run lib.bytes_test 0
 library furca.link.sha256
 compile lib.sha256_test
 run lib.sha256_test 0
+library furca.link.io
+compile lib.io_test
+# io_test reads the hello image and checks its build id.
+link examples.hello 0
+run lib.io_test 3 4 103 -- --fs . --quota 268435456,1048576,4294967296
+library furca.link.linker
+library furca.link.main
+run furca.link.main 3 4 103 -- --fs .

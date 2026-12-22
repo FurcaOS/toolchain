@@ -39,6 +39,8 @@ furca-emu run link.elf --fs DIR --fail-on-abort --quota …  < request
 
 Command-line arguments would be more usual, but uFork has no way to pass them to a program, and inventing one would be a second new device. Messages and errors go to standard output through the I/O device. On an error the linker aborts with `#link_failed`, which `--fail-on-abort` turns into exit status 4. A Furca program cannot set the root sponsor's signal itself.
 
+The I/O device never answers a read at the end of the input (emulator design §9.1, as uFork's reference devices), so the linker cannot see where its standard input ends. The request therefore ends with the line `end`, which `link/furca-link` appends. The alternatives were to have `furca-emu` answer a read at the end of the input, which departs from `io_dev.md` and would leave the linker waiting on other uFork machines, or to read the request from a file through the file-system device, which needs a fixed name in the `--fs` directory.
+
 ### Bytes as a balanced tree of 32-bit chunks
 
 A file read from a blob is turned once into `Bytes`, a perfectly balanced binary tree whose leaves are fixnums of 4 bytes each. Reading a byte, half-word, word or 64-bit word at any offset takes O(log n). Each pair costs a quad of RAM, so a tree stores about 4 bytes in 32 bytes of RAM. The linker's inputs, a few hundred kilobytes at most, fit easily in the default `--ram-max` of 128 MiB.

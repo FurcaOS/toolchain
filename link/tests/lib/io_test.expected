@@ -1,0 +1,8 @@
+> # a request
+> output hello.elf
+written
+read back 10000 bytes
+missing.bin refused
+../ refused
+build id matches
+changed segment differs

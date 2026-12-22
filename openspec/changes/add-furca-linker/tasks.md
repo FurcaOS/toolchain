@@ -71,9 +71,9 @@
 
 ## 13. Linker edges: devices
 
-- [ ] 13.1 Write `furca.link.io`: read standard input to its end as text, print lines, read a file through the file-system and blob devices into `Bytes`, write a builder to a file
-- [ ] 13.2 Write `furca.link.main` with `boot` that reads the request, reports errors and aborts with `#link_failed`, and writes nothing on error
-- [ ] 13.3 Test reading and writing a file of 10 000 bytes in the emulator, the build id of a stage-0 image read through the file-system device against its note, and the abort with `--fail-on-abort` giving exit status 4
+- [x] 13.1 Write `furca.link.io`: read standard input up to the line `end` as text (the I/O device does not answer a read at the end of the input; stage 0 accepts `end` too), print lines, read a file through the file-system and blob devices into `Bytes`, write a builder to a file
+- [x] 13.2 Write `furca.link.main` with `boot` that reads the request, reports errors and aborts with `#link_failed`, and writes nothing on error
+- [x] 13.3 Test reading and writing a file of 10 000 bytes in the emulator, the build id of a stage-0 image (hello) read through the file-system device against its note, and the abort with `--fail-on-abort` giving exit status 4
 
 ## 14. Checkpoint: running time
 

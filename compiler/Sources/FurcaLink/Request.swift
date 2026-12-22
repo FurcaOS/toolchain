@@ -1,5 +1,6 @@
 /// A link request (furca-linker spec, "Link request"): UTF-8 text with one
-/// directive per line, `#` starting a comment.
+/// directive per line, `#` starting a comment, ending with the line `end`
+/// or the end of the text.
 public struct LinkRequest: Equatable, Sendable {
     public enum Kind: String, Sendable, CaseIterable { case image, program, library }
     public enum Target: String, Sendable, CaseIterable { case js, rust, fpga, os }
@@ -36,7 +37,8 @@ public struct LinkRequest: Equatable, Sendable {
         var devices: [Int32]?, rom: UInt32?, map: String?
 
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-        for (index, raw) in lines.enumerated() {
+        var endLine: Int?
+        scan: for (index, raw) in lines.enumerated() {
             let number = index + 1
             func fail(_ message: String) { errors.append(LinkError("request:\(number): \(message)")) }
             var line = Substring(raw)
@@ -71,6 +73,12 @@ public struct LinkRequest: Equatable, Sendable {
             }
 
             switch directive {
+            case "end":
+                // The Furca linker cannot see the end of its standard input,
+                // so link/furca-link ends the request with this line.
+                if !values.isEmpty { fail("'end' takes no value") }
+                endLine = number
+                break scan
             case "output": output = one()
             case "kind": kind = choice(Kind.self)
             case "target": target = choice(Target.self)
@@ -103,7 +111,7 @@ public struct LinkRequest: Equatable, Sendable {
         }
 
         // Missing directives are reported at the last line of the request.
-        let end = max(1, text.hasSuffix("\n") ? lines.count - 1 : lines.count)
+        let end = endLine ?? max(1, text.hasSuffix("\n") ? lines.count - 1 : lines.count)
         for (name, value) in [("output", output as Any?), ("kind", kind), ("target", target)] where value == nil {
             if seen[name] == nil { errors.append(LinkError("request:\(end): missing directive '\(name)'")) }
         }

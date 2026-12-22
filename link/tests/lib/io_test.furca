@@ -1,0 +1,102 @@
+// Tests of furca.link.io in furca-emu, run with --fs on the build
+// directory: the request on standard input up to `end`, a file of 10 000
+// bytes written and read back, refused paths, and the build id of the hello
+// image, which run-tests.sh links first, recomputed from the file.
+import { debug_key, io_key, blob_key, fs_key } from ufork.dev
+import { equal, concat, decimal, lines } from furca.link.text
+import { Bytes, Order, builder, put_u8, put_u16, put_u32, put_bytes, finish, byte_count, read_u8, read_u16,
+         read_u32, slice, to_list, from_list } from furca.link.bytes
+import { sha256 } from furca.link.sha256
+import { Console, Files } from furca.link.io
+
+fn pattern(i: Fixnum) -> Fixnum = (i * 7 + i / 256) & 255
+
+fn same_pattern(b: Bytes, size: Fixnum) -> Bool {
+    if byte_count(b) != size { return false }
+    var i = 0
+    while i < size {
+        if read_u8(b, i) != pattern(i) { return false }
+        i += 1
+    }
+    true
+}
+
+// The build id of a 64-bit little-endian image that stage 0 wrote:
+// section 1 is .rom, 2 .note.gnu.build-id and 3 .note.furca (object format
+// §7.3). Whether the note holds the SHA-256 of what it covers.
+fn build_id_matches(img: Bytes) -> Bool {
+    let shoff = read_u32(img, 40, Order.Little)
+    let rom = shoff + 64
+    let note = shoff + 128
+    let furca = shoff + 192
+    var b = builder()
+    b = put_u8(b, read_u8(img, 5))
+    b = put_u16(b, read_u16(img, 18, Order.Little), Order.Little)
+    b = put_u32(b, read_u32(img, 48, Order.Little), Order.Little)
+    var p = read_u32(img, furca + 24, Order.Little)
+    let end = p + read_u32(img, furca + 32, Order.Little)
+    while p < end {
+        let namesz = read_u32(img, p, Order.Little)
+        let descsz = read_u32(img, p + 4, Order.Little)
+        let desc = p + 12 + (namesz + 3) / 4 * 4
+        b = put_bytes(b, to_list(slice(img, desc, descsz)))
+        p = desc + (descsz + 3) / 4 * 4
+    }
+    b = put_bytes(b, to_list(slice(img, read_u32(img, rom + 24, Order.Little), read_u32(img, rom + 32, Order.Little))))
+    let id = to_list(slice(img, read_u32(img, note + 24, Order.Little) + 16, 32))
+    equal(sha256(finish(b)), id)
+}
+
+// A copy of `b` with the byte at `index` inverted.
+fn flipped(b: Bytes, index: Fixnum) -> Bytes {
+    var reversed: [Fixnum] = []
+    var i = 0
+    for x in to_list(b) {
+        reversed = [if i == index { x ^ 255 } else { x }, ...reversed]
+        i += 1
+    }
+    var result: [Fixnum] = []
+    for x in reversed { result = [x, ...result] }
+    from_list(result)
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let files = create Files(fs, blobs)
+
+    let request = await console.read_request()
+    for line in lines(request) { await console.print(concat("> ", line)) }
+
+    var out = builder()
+    var i = 0
+    while i < 10000 {
+        out = put_u8(out, pattern(i))
+        i += 1
+    }
+    let written = await files.write("io_test.bin", out)
+    await console.print(if written { "written" } else { "not written" })
+
+    let back = await files.read("io_test.bin")
+    if back != undef {
+        await console.print(if same_pattern(back, 10000) { "read back 10000 bytes" } else { "read back other bytes" })
+    } else {
+        await console.print("not read back")
+    }
+
+    let missing = await files.read("missing.bin")
+    await console.print(if missing == undef { "missing.bin refused" } else { "missing.bin read" })
+    let escape = await files.read("../io_test.furca")
+    await console.print(if escape == undef { "../ refused" } else { "../ read" })
+
+    let image = await files.read("examples/hello.elf")
+    if image != undef {
+        await console.print(if build_id_matches(image) { "build id matches" } else { "build id differs" })
+        // The segment starts at byte 192 of a 64-bit stage-0 image.
+        await console.print(if build_id_matches(flipped(image, 200)) { "changed segment matches" } else { "changed segment differs" })
+    } else {
+        await console.print("image not read")
+    }
+}

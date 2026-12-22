@@ -9,10 +9,14 @@
 # tests/slow.txt follow them (tests that take minutes):
 #   library MODULE         compile <path>.furca of link/, in the order listed
 #   compile MODULE         compile tests/<path>.furca, in the order listed
+#   link MODULE [KEY...]   link MODULE with the devices KEY... into
+#                          build/tests/<path>.elf, for a run that reads it
 #   run MODULE [KEY...] [-- OPTION...]
-#                          link MODULE with the devices KEY..., run it with
-#                          --deterministic and the furca-emu OPTIONs, and
-#                          compare standard output and standard error with
+#                          link MODULE with the devices KEY..., run it in
+#                          link/build/tests with --deterministic and the
+#                          furca-emu OPTIONs, standard input from
+#                          tests/<path>.input if there is one, and compare
+#                          standard output and standard error with
 #                          tests/<path>.expected
 # With names, only the runs of those modules happen. The modules of link/
 # (ufork.dev) are compiled first.
@@ -56,6 +60,23 @@ compile() {
 
 compile "$here" ufork.dev
 
+# link MODULE KEY...: links MODULE into build/<path>.elf with the stage-0
+# linker; status 1 when linking fails.
+link() {
+    module=$1
+    shift
+    path=$(echo "$module" | tr . /)
+    {
+        echo "output $build/$path.elf"
+        echo "kind image"
+        echo "target os"
+        echo "root $module"
+        echo "search $build"
+        echo "devices $*"
+    } > "$build/$path.request"
+    "$FURCA" link "$build/$path.request"
+}
+
 passed=0
 failed=0
 while read -r step module words; do
@@ -63,6 +84,10 @@ while read -r step module words; do
         '' | '#'*) continue ;;
         library) compile "$here" "$module" ;;
         compile) compile "$here/tests" "$module" ;;
+        link)
+            # shellcheck disable=SC2086 # the keys are words
+            link "$module" $words || { echo "run-tests: linking $module failed" >&2; exit 1; }
+            ;;
         run)
             if [ $# -gt 0 ]; then
                 wanted=no
@@ -83,23 +108,18 @@ while read -r step module words; do
             done
             path=$(echo "$module" | tr . /)
             image=$build/$path.elf
-            {
-                echo "output $image"
-                echo "kind image"
-                echo "target os"
-                echo "root $module"
-                echo "search $build"
-                echo "devices$keys"
-            } > "$build/$path.request"
-            if ! "$FURCA" link "$build/$path.request"; then
+            # shellcheck disable=SC2086 # the keys are words
+            if ! link "$module" $keys; then
                 echo "FAIL $module: linking failed"
                 failed=$((failed + 1))
                 continue
             fi
+            input=/dev/null
+            [ -f "$here/tests/$path.input" ] && input=$here/tests/$path.input
             status=0
             # shellcheck disable=SC2086 # the options are words
-            "$FURCA_EMU" run "$image" --deterministic --fail-on-abort $options < /dev/null > "$build/$path.actual" 2>&1 \
-                || status=$?
+            (cd "$build" && "$FURCA_EMU" run "$image" --deterministic --fail-on-abort $options) \
+                < "$input" > "$build/$path.actual" 2>&1 || status=$?
             if [ $status -ne 0 ]; then
                 echo "exit status $status" >> "$build/$path.actual"
             fi
