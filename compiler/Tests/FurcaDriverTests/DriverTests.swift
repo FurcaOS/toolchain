@@ -82,6 +82,35 @@ struct DriverTests {
         #expect(try r.raw(32) == hash)
     }
 
+    @Test("a selector of an imported actor refers to the tag block of the actor's module")
+    func importedActorTags() throws {
+        let ws = try Workspace()
+        defer { ws.remove() }
+        var lib = CompileOptions(input: try ws.write("src/lib/cell.furca", """
+            export actor Cell(value: Fixnum) {
+                on read() -> Fixnum { value }
+            }
+            """), target: .os)
+        lib.moduleName = "lib.cell"
+        lib.outputDirectory = ws.path("build/lib")
+        #expect(Driver.compile(lib).status == 0)
+        var user = CompileOptions(input: try ws.write("src/user.furca", """
+            import { Cell } from lib.cell
+            boot(caps) {
+                let c = create Cell(1)
+                let v = await c.read()
+            }
+            """), target: .os)
+        user.moduleName = "user"
+        user.outputDirectory = ws.path("build")
+        user.searchPaths = [ws.path("build")]
+        let result = Driver.compile(user)
+        #expect(result.status == 0, "\(result.diagnostics)")
+        let file = try ELFFile(bytes: Array(try Data(contentsOf: URL(fileURLWithPath: ws.path("build/user.o")))))
+        #expect(file.symbols.contains { $0.name == "lib.cell::Cell#tags" })
+        #expect(!file.symbols.contains { $0.name == "user::Cell#tags" })
+    }
+
     @Test("a missing import is reported with the searched directories")
     func missingImport() throws {
         let ws = try Workspace()

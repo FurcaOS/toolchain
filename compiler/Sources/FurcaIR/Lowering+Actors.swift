@@ -85,7 +85,7 @@ extension Lowering {
             }
         }
         for (position, handler) in ownTagged(actor).enumerated() {
-            result[handler, default: []].append(TagRef(block: tagBlockName(actor), position: position))
+            result[handler, default: []].append(TagRef(module: originKey(actor), block: tagBlockName(actor), position: position))
         }
         return result
     }
