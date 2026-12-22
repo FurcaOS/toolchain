@@ -1,0 +1,198 @@
+// Bytes for the linker: files read into a balanced tree of 32-bit
+// chunks, and an output builder.
+//
+// A chunk is a fixnum that holds 4 bytes, the first in its low 8 bits.
+// The tree is perfectly balanced: its leaves are padded with zero chunks
+// to a power of two, so the bits of a chunk's index, from the top, name
+// the path to it. Reading any byte takes O(log n).
+
+export enum Order {
+    case Little, Big
+}
+
+// A 64-bit word as two 32-bit halves: a fixnum has 63 bits.
+export record Word64(hi: Fixnum, lo: Fixnum)
+
+export enum Chunks {
+    case Leaf(chunk: Fixnum)
+    case Branch(left: Chunks, right: Chunks)
+}
+
+// `size` bytes from byte `offset` of a tree of depth `depth`.
+export record Bytes(tree: Chunks, depth: Fixnum, offset: Fixnum, size: Fixnum)
+
+export fn byte_count(b: Bytes) -> Fixnum = b.size
+
+// Whether `count` bytes from `offset` lie inside `b`.
+export fn in_range(b: Bytes, offset: Fixnum, count: Fixnum) -> Bool =
+    offset >= 0 && count >= 0 && offset + count <= b.size
+
+// The bytes from `start` on, `count` of them, sharing the tree.
+export fn slice(b: Bytes, start: Fixnum, count: Fixnum) -> Bytes = Bytes(b.tree, b.depth, b.offset + start, count)
+
+fn chunk(tree: Chunks, depth: Fixnum, index: Fixnum) -> Fixnum {
+    var node = tree
+    var bit = depth - 1
+    while bit >= 0 {
+        match node {
+            Chunks.Branch(l, r) => {
+                node = if (index >> bit) & 1 == 0 { l } else { r }
+            }
+            Chunks.Leaf(_) => {
+                bit = 0
+            }
+        }
+        bit -= 1
+    }
+    match node {
+        Chunks.Leaf(c) => c
+        Chunks.Branch(_, _) => 0
+    }
+}
+
+// The byte at `i`, counted from the start of `b`.
+export fn read_u8(b: Bytes, i: Fixnum) -> Fixnum {
+    let position = b.offset + i
+    (chunk(b.tree, b.depth, position >> 2) >> ((position & 3) * 8)) & 255
+}
+
+export fn read_u16(b: Bytes, i: Fixnum, order: Order) -> Fixnum = match order {
+    Order.Little => read_u8(b, i) | (read_u8(b, i + 1) << 8)
+    Order.Big => (read_u8(b, i) << 8) | read_u8(b, i + 1)
+}
+
+export fn read_u32(b: Bytes, i: Fixnum, order: Order) -> Fixnum = match order {
+    Order.Little => read_u16(b, i, order) | (read_u16(b, i + 2, order) << 16)
+    Order.Big => (read_u16(b, i, order) << 16) | read_u16(b, i + 2, order)
+}
+
+export fn read_u64(b: Bytes, i: Fixnum, order: Order) -> Word64 = match order {
+    Order.Little => Word64(read_u32(b, i + 4, order), read_u32(b, i, order))
+    Order.Big => Word64(read_u32(b, i, order), read_u32(b, i + 4, order))
+}
+
+// The bytes as a list.
+export fn to_list(b: Bytes) -> [Fixnum] {
+    var result: [Fixnum] = []
+    var i = b.size - 1
+    while i >= 0 {
+        result = [read_u8(b, i), ...result]
+        i -= 1
+    }
+    result
+}
+
+// A tree over chunks given in order, with their number of bytes.
+export fn from_chunks(chunks: [Fixnum], size: Fixnum) -> Bytes {
+    var level: [Chunks] = []
+    var count = 0
+    for c in chunks {
+        level = [Chunks.Leaf(c), ...level]
+        count += 1
+    }
+    level = reverse_trees(level)
+    // Pad to a power of two, then join pairs until one tree is left.
+    var width = 1
+    var depth = 0
+    while width < count {
+        width = width * 2
+        depth += 1
+    }
+    var padded: [Chunks] = []
+    var missing = width - count
+    while missing > 0 {
+        padded = [Chunks.Leaf(0), ...padded]
+        missing -= 1
+    }
+    for leaf in reverse_trees(level) { padded = [leaf, ...padded] }
+    level = padded
+    while width > 1 {
+        var next: [Chunks] = []
+        var rest = level
+        while let [l, r, ...tail] = rest {
+            next = [Chunks.Branch(l, r), ...next]
+            rest = tail
+        }
+        level = reverse_trees(next)
+        width = width / 2
+    }
+    let tree = match level {
+        [t, ..._] => t
+        [] => Chunks.Leaf(0)
+    }
+    Bytes(tree, depth, 0, size)
+}
+
+fn reverse_trees(trees: [Chunks]) -> [Chunks] {
+    var result: [Chunks] = []
+    for t in trees { result = [t, ...result] }
+    result
+}
+
+// A tree over a list of bytes.
+export fn from_list(bytes: [Fixnum]) -> Bytes = finish(put_bytes(builder(), bytes))
+
+// MARK: Output
+
+// The full chunks so far, the last first, and the bytes of the chunk
+// being filled.
+export record Builder(full: [Fixnum], pending: Fixnum, filled: Fixnum, size: Fixnum)
+
+export fn builder() -> Builder = Builder([], 0, 0, 0)
+
+export fn builder_size(b: Builder) -> Fixnum = b.size
+
+export fn put_u8(b: Builder, x: Fixnum) -> Builder {
+    let pending = b.pending | ((x & 255) << (b.filled * 8))
+    if b.filled == 3 {
+        return Builder([pending, ...b.full], 0, 0, b.size + 1)
+    }
+    Builder(b.full, pending, b.filled + 1, b.size + 1)
+}
+
+export fn put_u16(b: Builder, x: Fixnum, order: Order) -> Builder = match order {
+    Order.Little => put_u8(put_u8(b, x), x >> 8)
+    Order.Big => put_u8(put_u8(b, x >> 8), x)
+}
+
+export fn put_u32(b: Builder, x: Fixnum, order: Order) -> Builder = match order {
+    Order.Little => put_u16(put_u16(b, x, order), x >> 16, order)
+    Order.Big => put_u16(put_u16(b, x >> 16, order), x, order)
+}
+
+export fn put_u64(b: Builder, w: Word64, order: Order) -> Builder = match order {
+    Order.Little => put_u32(put_u32(b, w.lo, order), w.hi, order)
+    Order.Big => put_u32(put_u32(b, w.hi, order), w.lo, order)
+}
+
+export fn put_bytes(b: Builder, bytes: [Fixnum]) -> Builder {
+    var result = b
+    for x in bytes { result = put_u8(result, x) }
+    result
+}
+
+export fn put_zeros(b: Builder, count: Fixnum) -> Builder {
+    var result = b
+    var n = count
+    while n > 0 {
+        result = put_u8(result, 0)
+        n -= 1
+    }
+    result
+}
+
+// Pads with zeros to a multiple of `alignment`.
+export fn pad_to(b: Builder, alignment: Fixnum) -> Builder {
+    let over = b.size % alignment
+    if over == 0 { b } else { put_zeros(b, alignment - over) }
+}
+
+// The chunks in order, the last one partial when the size is not a
+// multiple of 4.
+export fn chunks(b: Builder) -> [Fixnum] {
+    var result: [Fixnum] = if b.filled > 0 { [b.pending] } else { [] }
+    for c in b.full { result = [c, ...result] }
+    result
+}
+
+export fn finish(b: Builder) -> Bytes = from_chunks(chunks(b), b.size)

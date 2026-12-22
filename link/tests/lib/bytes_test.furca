@@ -1,0 +1,95 @@
+// Tests of furca.link.bytes: reads at every alignment in both byte
+// orders, slices, and a round trip from the builder.
+import { debug_key } from ufork.dev
+import { Order, Word64, Bytes, from_list, to_list, slice, byte_count, in_range, read_u8, read_u16, read_u32,
+         read_u64, builder, put_u8, put_u16, put_u32, put_u64, put_bytes, pad_to, builder_size, finish, chunks }
+    from furca.link.bytes
+
+fn check(failures: [Symbol], label: Symbol, ok: Bool) -> [Symbol] = if ok { failures } else { [label, ...failures] }
+
+fn data(n: Fixnum) -> [Fixnum] {
+    var result: [Fixnum] = []
+    var i = n - 1
+    while i >= 0 {
+        result = [(i * 37 + 11) % 256, ...result]
+        i -= 1
+    }
+    result
+}
+
+fn same(a: [Fixnum], b: [Fixnum]) -> Bool = match (a, b) {
+    ([], []) => true
+    ([x, ...xs], [y, ...ys]) => x == y && same(xs, ys)
+    _ => false
+}
+
+fn le(d: [Fixnum], i: Fixnum, n: Fixnum) -> Fixnum {
+    var v = 0
+    var k = n - 1
+    while k >= 0 {
+        v = (v << 8) | d[i + k]
+        k -= 1
+    }
+    v
+}
+
+fn be(d: [Fixnum], i: Fixnum, n: Fixnum) -> Fixnum {
+    var v = 0
+    var k = 0
+    while k < n {
+        v = (v << 8) | d[i + k]
+        k += 1
+    }
+    v
+}
+
+fn reads_match(b: Bytes, d: [Fixnum], i: Fixnum) -> Bool {
+    let little = read_u64(b, i, Order.Little)
+    let big = read_u64(b, i, Order.Big)
+    read_u16(b, i, Order.Little) == le(d, i, 2) && read_u16(b, i, Order.Big) == be(d, i, 2)
+        && read_u32(b, i, Order.Little) == le(d, i, 4) && read_u32(b, i, Order.Big) == be(d, i, 4)
+        && little.lo == le(d, i, 4) && little.hi == le(d, i + 4, 4)
+        && big.hi == be(d, i, 4) && big.lo == be(d, i + 4, 4)
+}
+
+boot(caps) {
+    let debug is Actor = caps[debug_key]
+    var f: [Symbol] = []
+    let d = data(300)
+    let b = from_list(d)
+    f = check(f, #size, byte_count(b) == 300 && in_range(b, 296, 4) && !in_range(b, 297, 4))
+    f = check(f, #bytes, same(to_list(b), d))
+    var aligned = true
+    var i = 0
+    while i < 8 {
+        if !reads_match(b, d, i) { aligned = false }
+        if !reads_match(b, d, 284 + i) { aligned = false }
+        i += 1
+    }
+    f = check(f, #alignment, aligned)
+    var small = true
+    var n = 0
+    while n < 6 {
+        if !same(to_list(from_list(data(n))), data(n)) { small = false }
+        n += 1
+    }
+    f = check(f, #small_sizes, small)
+    let s = slice(b, 5, 20)
+    f = check(f, #slice, byte_count(s) == 20 && read_u8(s, 0) == d[5] && read_u32(s, 3, Order.Big) == be(d, 8, 4)
+        && same(to_list(s), to_list(slice(from_list(d), 5, 20))) && read_u16(slice(s, 2, 4), 1, Order.Little) == le(d, 8, 2))
+
+    var out = put_u8(builder(), 16#12)
+    out = put_u16(out, 16#3456, Order.Big)
+    out = put_u32(out, 16#789a_bcde, Order.Little)
+    out = put_u64(out, Word64(16#0102_0304, 16#0506_0708), Order.Big)
+    out = pad_to(out, 8)
+    out = put_bytes(out, [1, 2, 3])
+    let r = finish(out)
+    f = check(f, #builder_size, builder_size(out) == 19 && byte_count(r) == 19)
+    f = check(f, #round_trip, read_u8(r, 0) == 16#12 && read_u16(r, 1, Order.Big) == 16#3456
+        && read_u32(r, 3, Order.Little) == 16#789a_bcde && read_u64(r, 7, Order.Big).hi == 16#0102_0304
+        && read_u64(r, 7, Order.Big).lo == 16#0506_0708 && read_u8(r, 15) == 0
+        && read_u8(r, 16) == 1 && read_u8(r, 18) == 3)
+    f = check(f, #chunks, match chunks(out) { [c, ..._] => c == 16#de56_3412, [] => false })
+    send (#failures, f) to debug
+}

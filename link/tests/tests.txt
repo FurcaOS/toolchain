@@ -18,3 +18,6 @@ compile lib.text_test
 run lib.text_test 0
 compile lib.map_test
 run lib.map_test 0 -- --quota 16777216,1048576,268435456
+library furca.link.bytes
+compile lib.bytes_test
+run lib.bytes_test 0

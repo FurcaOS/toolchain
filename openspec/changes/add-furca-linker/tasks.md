@@ -60,9 +60,9 @@
 
 ## 11. Linker library: bytes
 
-- [ ] 11.1 Write `furca.link.bytes`: `Bytes` as a balanced tree of 32-bit chunks, built from a list of bytes, with reads of u8, u16, u32 and `Word64` in both byte orders, and sub-ranges
-- [ ] 11.2 Write an output builder: a list of 32-bit chunks with writes of u8 to u64 in both byte orders, padding, and the size so far
-- [ ] 11.3 Test reads at every alignment, both byte orders, and a round trip from builder to `Bytes`
+- [x] 11.1 Write `furca.link.bytes`: `Bytes` as a balanced tree of 32-bit chunks, built from a list of bytes, with reads of u8, u16, u32 and `Word64` in both byte orders, and sub-ranges
+- [x] 11.2 Write an output builder: a list of 32-bit chunks with writes of u8 to u64 in both byte orders, padding, and the size so far
+- [x] 11.3 Test reads at every alignment, both byte orders, and a round trip from builder to `Bytes`
 
 ## 12. Linker library: SHA-256
 
