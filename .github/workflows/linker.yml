@@ -1,0 +1,65 @@
+# Builds the compiler and furca-emu, runs the tests of the Furca linker
+# (link/run-tests.sh) and its bootstrap (link/bootstrap.sh), and keeps the
+# images of both stages. Forgejo and Gitea Actions read this directory too.
+name: linker
+
+on:
+  push:
+    paths:
+      - "link/**"
+      - "compiler/**"
+      - "emu/**"
+      - ".github/workflows/linker.yml"
+  pull_request:
+    paths:
+      - "link/**"
+      - "compiler/**"
+      - "emu/**"
+      - ".github/workflows/linker.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: linker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linker:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS, runner: macos-latest, container: "" }
+          # Ubuntu 24.04 has GCC 13, above the GCC 12 that furca-emu needs.
+          - { name: Linux, runner: ubuntu-latest, container: "swift:6.0-noble" }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install CMake and Ninja (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+      - name: Install CMake, Ninja and GCC (Linux)
+        if: runner.os == 'Linux'
+        run: apt-get update && apt-get install -y cmake ninja-build g++
+      - name: Build the compiler
+        working-directory: compiler
+        run: swift build --product furca
+      # The release build: the dev build runs the linker about 70 times
+      # slower, and the bootstrap would take hours.
+      - name: Build furca-emu
+        working-directory: emu
+        run: cmake --preset release && cmake --build --preset release
+      - name: Test the linker
+        run: link/run-tests.sh
+      - name: Bootstrap the linker
+        run: link/bootstrap.sh
+      - name: Keep the stage images
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: furca-link-${{ matrix.name }}
+          path: |
+            link/build/bootstrap/stage1.elf
+            link/build/bootstrap/stage2.elf
+          if-no-files-found: ignore

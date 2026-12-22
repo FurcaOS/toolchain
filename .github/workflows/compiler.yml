@@ -6,10 +6,18 @@ on:
   push:
     paths:
       - "compiler/**"
+      # LinkFixtureTests checks the linker's fixtures and the outputs that
+      # stage 0 gives for them, and compiles link/ufork/dev.furca.
+      - "link/tests/**"
+      - "link/ufork/**"
       - ".github/workflows/compiler.yml"
   pull_request:
     paths:
       - "compiler/**"
+      # LinkFixtureTests checks the linker's fixtures and the outputs that
+      # stage 0 gives for them, and compiles link/ufork/dev.furca.
+      - "link/tests/**"
+      - "link/ufork/**"
       - ".github/workflows/compiler.yml"
   workflow_dispatch:
 

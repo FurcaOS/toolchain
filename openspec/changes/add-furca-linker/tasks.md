@@ -155,8 +155,10 @@
 
 ## 28. CI
 
-- [ ] 28.1 Add a job that builds the compiler and `furca-emu`, runs `link/run-tests.sh` and `link/bootstrap.sh`, and keeps the stage images as artifacts
-- [ ] 28.2 Add the Swift tests of `FurcaLink` and the compiler fixes to the compiler's CI
+- [x] 28.1 Add a job that builds the compiler and `furca-emu`, runs `link/run-tests.sh` and `link/bootstrap.sh`, and keeps the stage images as artifacts
+  - `.github/workflows/linker.yml`, on macOS and Linux (`swift:6.0-noble`), triggered by `link/`, `compiler/` and `emu/`; it uploads `stage1.elf` and `stage2.elf`.
+- [x] 28.2 Add the Swift tests of `FurcaLink` and the compiler fixes to the compiler's CI
+  - `swift test` already runs `FurcaLinkTests`; `compiler.yml` now also runs on changes to `link/tests/` (the fixtures `LinkFixtureTests` checks) and `link/ufork/`.
 
 ## 29. Documentation
 
