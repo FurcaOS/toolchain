@@ -10,6 +10,9 @@ on:
       # stage 0 gives for them, and compiles link/ufork/dev.furca.
       - "link/tests/**"
       - "link/ufork/**"
+      # FurcaCompileFixtureTests checks the committed error expectations of
+      # the Furca compiler and reads its corpus list.
+      - "compile/tests/**"
       - ".github/workflows/compiler.yml"
   pull_request:
     paths:
@@ -18,6 +21,9 @@ on:
       # stage 0 gives for them, and compiles link/ufork/dev.furca.
       - "link/tests/**"
       - "link/ufork/**"
+      # FurcaCompileFixtureTests checks the committed error expectations of
+      # the Furca compiler and reads its corpus list.
+      - "compile/tests/**"
       - ".github/workflows/compiler.yml"
   workflow_dispatch:
 
