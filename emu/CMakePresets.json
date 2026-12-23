@@ -28,7 +28,8 @@
       "inherits": "base",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "FURCA_EMU_WERROR": "ON"
+        "FURCA_EMU_WERROR": "ON",
+        "CMAKE_INTERPROCEDURAL_OPTIMIZATION": "ON"
       }
     },
     {

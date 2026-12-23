@@ -253,7 +253,8 @@ public:
     // A full collection; only between instructions.
     void gc_collect() noexcept;
     // Collects when the free quads fall below 1/gc_free_divisor of used RAM
-    // and RAM has grown since the last collection or nears ram_max.
+    // and RAM has grown since the last collection or, near ram_max, half of
+    // what the last collection left is used.
     void gc_maybe() noexcept;
     [[nodiscard]] std::int64_t gc_count() const noexcept { return gc_count_; }
     // The ranges to mark, sorted by base and disjoint; clears the marks.
@@ -337,6 +338,7 @@ private:
     Stop stop_ = Stop::idle;
     std::int64_t gc_count_ = 0;
     Raw gc_next_top_ = 0;
+    Raw gc_next_available_ = 0;  // free quads and room to grow, near ram_max
     std::vector<RomRange> rom_ranges_;
     std::vector<std::uint8_t> rom_marks_;
     std::function<void()> after_gc_;

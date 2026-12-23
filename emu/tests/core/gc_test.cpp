@@ -104,6 +104,25 @@ TEST_CASE("a long transaction is collected between its instructions", "[core][gc
     CHECK(m.ram_size() <= c.ram_max);
 }
 
+TEST_CASE("a large live heap near the maximum is not marked at every check", "[core][gc]") {
+    Config c;
+    c.ram_max = 65536;
+    Machine m{c};
+    QuadBuilder b;
+    b.label("loop").push(fix(1)).op_to(Op::drop, fix(1), "loop");  // garbage in every round
+    b.load(m);
+    // 60000 live quads leave less than an eighth free, however often it collects.
+    Word live = NIL;
+    for (int i = 0; i < 60000; ++i)
+        live = m.reserve(Quad{PAIR_T, fix(i), live, UNDEF}).value();
+    test::send(m, test::make_actor(m, b.at("loop"), live), NIL);
+    const std::int64_t steps = 100000;
+    CHECK(m.run_loop(steps) == UNDEF);  // stopped by the limit, not by E_NO_MEM
+    CHECK(m.gc_count() >= 1);
+    // Each collection waits until half of what the last one left is used.
+    CHECK(m.gc_count() < steps / Machine::GC_CHECK_STEPS / 4);
+}
+
 TEST_CASE("a ROM pointer in an actor's behavior marks its range", "[core][gc][unload]") {
     Machine m;
     m.set_rom_ranges({RomRange{.base = 0x100, .quads = 0x10, .id = 7},

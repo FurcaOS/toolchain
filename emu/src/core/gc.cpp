@@ -77,21 +77,26 @@ void Machine::mark_rom(Raw ofs) noexcept {
 // Collects when fewer than 1/divisor of the used RAM is free. After a
 // collection that left too little free, the next waits until RAM has grown
 // by another 1/divisor, so a large live heap is not marked after every
-// transaction, unless RAM nears its maximum, where waiting would end in
-// E_NO_MEM.
+// transaction. Near the maximum, where RAM cannot grow by that much, it
+// waits until half of what the last collection left is used, and no longer
+// than until the margin for one check is reached, where waiting would end
+// in E_NO_MEM.
 void Machine::gc_maybe() noexcept {
     const Raw top = ram_top();
     const Raw used = top - RAM_BASE_OFS;
     const auto div = static_cast<Raw>(config_.gc_free_divisor);
     if (div == 0 || static_cast<Raw>(free_count()) * div >= used) return;
-    // The margin covers what GC_CHECK_STEPS instructions of a long
-    // transaction allocate before the next check.
+    // What GC_CHECK_STEPS instructions of a long transaction allocate before
+    // the next check.
+    constexpr Raw CHECK_MARGIN = 4 * GC_CHECK_STEPS;
     const auto max = static_cast<Raw>(config_.ram_max);
-    const Raw margin = std::max<Raw>(max / div, 4 * GC_CHECK_STEPS);
-    const bool near_max = top + margin >= max;
-    if (top < gc_next_top_ && !near_max) return;
+    const bool near_max = top + std::max<Raw>(max / div, CHECK_MARGIN) >= max;
+    const auto available = [&] { return static_cast<Raw>(free_count()) + (max - ram_top()); };
+    if (near_max ? available() >= std::max(gc_next_available_, CHECK_MARGIN) : top < gc_next_top_)
+        return;
     gc_collect();
     gc_next_top_ = top + top / div;
+    gc_next_available_ = available() / 2;
 }
 
 }  // namespace ufork
