@@ -215,7 +215,7 @@ TEST_CASE("full code memory is emptied", "[jit][machine]") {
 
 TEST_CASE("a unit that gets too large is compiled in pieces", "[jit][machine]") {
     // Each round copies the stack and leaves it in two versions, so that the
-    // code of all paths together exceeds the reach of a branch (found by
+    // code of all paths together exceeds the limit of a unit (found by
     // jit_fuzz).
     QuadBuilder b;
     b.label("beh");
@@ -291,6 +291,64 @@ TEST_CASE("a timer fires during a computation at the same step", "[jit][machine]
         if (p.difference) FAIL(*p.difference);
         CHECK_FALSE(p.jit->out.str().empty());
         if (slice > 1) CHECK(p.jit->m.native_instructions() > 5000);
+    }
+}
+
+// Words that no correct stack or free list links to. The first is a fixnum
+// that has the tag bit of a RAM pointer.
+std::vector<Word> bad_links() {
+    return {fix(-(Num{1} << 61)),         fix(-1),       fix(3),
+            Word::ram(Raw{1} << 40),      SPONSOR,       MEMORY,
+            Machine::ptr_to_cap(SPONSOR), Word::rom(20), UNDEF};
+}
+
+// A program may be able to forge a sponsor and change quads through it, so
+// native code must not trust what it finds in RAM.
+TEST_CASE("a broken stack link does not lead out of RAM", "[jit][machine][safety]") {
+    for (const Word bad : bad_links()) {
+        for (int depth = 0; depth < 2; ++depth) {
+            const auto setup = [&](Machine& m) {
+                start(m, loop(1000));
+                (void)m.run_loop(1 + 2 + 14 * 3);  // at `loop`, with ( sum n )
+                if (depth == 0) {
+                    m.set_sp(bad);
+                } else {
+                    m.set_y(m.sp(), bad);
+                }
+            };
+            const test::Pair p = test::run_both(small(), setup, 5000, 50);
+            INFO("link " << std::hex << bad.raw << " at depth " << depth);
+            if (p.difference) FAIL(*p.difference);
+        }
+    }
+}
+
+TEST_CASE("a broken free list does not lead out of RAM", "[jit][machine][safety]") {
+    std::vector<Word> links = bad_links();
+    links.push_back(NIL);
+    for (const Word bad : links) {
+        for (int length = 0; length < 4; ++length) {
+            for (const bool cycle : {false, true}) {
+                const auto setup = [&](Machine& m) {
+                    start(m, loop(1000));
+                    (void)m.run_loop(1 + 2 + 14 * 3);
+                    // `length` good quads, then the bad link or the first again.
+                    Word list = bad;
+                    std::vector<Word> quads;
+                    for (int i = 0; i < length; ++i) {
+                        quads.push_back(*m.reserve(Quad{UNDEF, UNDEF, UNDEF, UNDEF}));
+                        m.put(quads.back(), Quad{FREE_T, UNDEF, UNDEF, list});
+                        list = quads.back();
+                    }
+                    if (cycle && length > 0) m.set_z(quads.front(), quads.back());
+                    m.set_x(MEMORY, list);
+                    m.set_y(MEMORY, fix(1000));
+                };
+                const test::Pair p = test::run_both(small(), setup, 5000, 50);
+                INFO("link " << std::hex << bad.raw << " after " << length << ", cycle " << cycle);
+                if (p.difference) FAIL(*p.difference);
+            }
+        }
     }
 }
 

@@ -72,15 +72,15 @@ static_assert(sizeof(DecodedInstr) == 48);
 static_assert(std::is_standard_layout_v<NativeState>);
 static_assert(std::is_standard_layout_v<DecodedInstr>);
 
-constexpr std::uint32_t RAM_BIT = 62;  // set in a word of a RAM quad, clear in one of ROM
 constexpr std::uint32_t FIX_BIT = 63;
 
 // Values that live in registers at the end of an instruction; the rest of
 // the pool is left for writing back.
 constexpr int MAX_VALUES = 8;
 constexpr int MAX_PATH = static_cast<int>(Machine::NATIVE_PATH_STEPS);
-constexpr int MAX_UNIT = 64;  // instructions over all paths
-constexpr int SLOTS = 80;     // words on the host's stack for writing back
+constexpr std::size_t MAX_WORDS = 16384;  // of machine code per unit; beyond it, a smaller unit
+constexpr int MAX_UNIT = 64;              // instructions over all paths
+constexpr int SLOTS = 80;                 // words on the host's stack for writing back
 
 // Ends a path before an instruction that is not compiled, or for which there
 // are not enough registers.
@@ -194,14 +194,12 @@ std::pair<std::vector<Code>, Shared> make_shared_code() {
 class UnitCompiler {
 public:
     UnitCompiler(std::span<const Quad> rom, std::span<const DecodedInstr> decoded, Raw entry,
-                 Raw first, Raw end, std::size_t position, const Shared& shared, bool checked,
-                 int limit)
+                 Raw first, Raw end, std::size_t position, const Shared& shared, int limit)
         : rom_{rom},
           decoded_{decoded},
           entry_{entry},
           first_{first},
           end_{end},
-          checked_{checked},
           leave_{a_.external(offset(shared.leave, position))},
           refill_{a_.external(offset(shared.refill, position))},
           retreat_{a_.make_label()},
@@ -314,6 +312,7 @@ private:
                 if (!next) return;
                 if (registers_in_use() > MAX_VALUES) throw Cut{};
                 ++total_;
+                if (a_.size() > MAX_WORDS) throw TooLarge{"unit"};
                 q = *next;
             } catch (const Cut&) {
                 a_.rewind(mark);
@@ -529,12 +528,25 @@ private:
         return at;
     }
 
+    // The address in `d` of the quad that `ptr` points to; goes to `no` unless
+    // it is a quad of the type within RAM. Whatever native code follows in RAM
+    // passes here or through dereference(), because programs can forge
+    // sponsors, and thereby write numbers into quads that are not theirs.
+    void checked_address(Reg d, Reg ptr, Word type, Label no) {
+        a_.emit(eor(d, ptr, MUT_RAW));
+        a_.emit(cmp(d, RAM_TOP));
+        a_.branch(b(Cond::hs, 0), no);
+        a_.emit(add(d, RAM, d, QUAD_SHIFT));
+        a_.emit(ldr(TMP1, d, FIELD_T));
+        a_.emit(cmp(TMP1, static_cast<std::uint32_t>(type.raw)));
+        a_.branch(b(Cond::ne, 0), no);
+    }
+
     // Makes sure that at least `n` cells exist: below the last is #nil.
     void verify(int n) {
         while (p_.verified < n) {
             const Reg r = pointer(p_.verified);
-            a_.branch(tbz(r, RAM_BIT, 0), give_up());
-            if (checked_) check_cell(r);
+            checked_address(TMP0, r, PAIR_T, give_up());
             ++p_.verified;
             release_walk();
         }
@@ -544,22 +556,6 @@ private:
         for (std::uint32_t r = 0; r < POOL; ++r) {
             if (p_.pointer_to[r] != NONE) pinned_ &= ~(1U << r);
         }
-    }
-
-    // Tests only: traps if the word is not a pair within RAM.
-    void check_cell(Reg ptr) {
-        const Label bad = a_.make_label();
-        const Label good = a_.make_label();
-        a_.emit(eor(TMP0, ptr, MUT_RAW));
-        a_.emit(cmp(TMP0, RAM_TOP));
-        a_.branch(b(Cond::hs, 0), bad);
-        address(TMP0, ptr);
-        a_.emit(ldr(TMP0, TMP0, FIELD_T));
-        a_.emit(cmp(TMP0, static_cast<std::uint32_t>(PAIR_T.raw)));
-        a_.branch(b(Cond::eq, 0), good);
-        a_.bind(bad);
-        a_.emit(brk(1));
-        a_.bind(good);
     }
 
     // --- The stack ----------------------------------------------------------------------
@@ -705,7 +701,7 @@ private:
             if (fields[f].kind != Value::Kind::constant) from[f] = use(fields[f]);
         }
         const Reg r = fresh();
-        address(TMP0, FREE_FIRST);
+        checked_address(TMP0, FREE_FIRST, FREE_T, retreat_);
         a_.emit(ldr(TMP3, TMP0, FIELD_Z));
         for (std::size_t f = 0; f < 4; ++f) {
             Reg v = from[f];
@@ -1159,6 +1155,21 @@ private:
         int slot = NONE;
     };
 
+    // Checks the next quads of the free list, while the path can still retreat,
+    // and makes them pairs. A quad that is in the list twice fails the check
+    // the second time.
+    void claim_quads(int n) {
+        if (n == 0) return;
+        a_.emit(movz(TMP3, static_cast<std::uint32_t>(PAIR_T.raw)));
+        Reg at = FREE_FIRST;
+        for (int i = 0; i < n; ++i) {
+            checked_address(TMP0, at, FREE_T, retreat_);
+            a_.emit(str(TMP3, TMP0, FIELD_T));
+            if (i + 1 < n) a_.emit(ldr(TMP2, TMP0, FIELD_Z));
+            at = TMP2;
+        }
+    }
+
     // Charges the path and makes the stack in RAM that of the model. `keep`
     // is a register that must survive.
     void write_back(std::optional<Reg> keep) {
@@ -1174,6 +1185,7 @@ private:
         const int taken = p_.stack.taken;
         const WriteBack plan = plan_write_back(p_.stack);
         const int count = static_cast<int>(items.size());
+        claim_quads(plan.allocations);
         const auto cell_below = [&](int i) {
             return i + 1 < count ? plan.items[static_cast<std::size_t>(i) + 1].cell : taken;
         };
@@ -1313,8 +1325,6 @@ private:
                 a_.emit(ldr(TMP3, TMP0, FIELD_Z));
                 a_.emit(stp(link, XZR, TMP0, FIELD_Y));
                 a_.emit(str(value(i, TMP2), TMP0, FIELD_X));
-                a_.emit(movz(TMP2, static_cast<std::uint32_t>(PAIR_T.raw)));
-                a_.emit(str(TMP2, TMP0, FIELD_T));
                 a_.emit(mov(TMP1, FREE_FIRST));
                 a_.emit(mov(FREE_FIRST, TMP3));
                 a_.emit(sub(FREE_COUNT, FREE_COUNT, 1U));
@@ -1346,7 +1356,6 @@ private:
     Raw entry_;
     Raw first_;
     Raw end_;
-    bool checked_;
     Assembler a_;
     Label leave_;
     Label refill_;
@@ -1390,7 +1399,7 @@ public:
     [[nodiscard]] NativeUnit compile(std::span<const Quad> rom,
                                      std::span<const DecodedInstr> decoded, Raw entry, Raw first,
                                      Raw end, int limit) {
-        UnitCompiler unit{rom, decoded, entry, first, end, used_, shared_, checked_, limit};
+        UnitCompiler unit{rom, decoded, entry, first, end, used_, shared_, limit};
         std::optional<std::vector<Code>> code;
         try {
             code = unit.compile();

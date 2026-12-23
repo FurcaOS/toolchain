@@ -50,7 +50,7 @@ struct Config {
     Jit jit = jit_default;
     std::uint32_t jit_threshold = jit_threshold_default;
     std::size_t jit_code_limit = jit_code_limit_default;
-    // Tests only: native code checks each stack quad that it follows.
+    // Tests only: abort on an instruction that cannot be encoded.
     bool jit_checked = jit_checked_default;
     // Tests only: move RAM on every allocation, so that the sanitizers catch
     // references into RAM held across an allocation.

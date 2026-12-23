@@ -109,7 +109,7 @@ When the region is full, all native code is dropped. Keeping the most used units
 3. The loader, device and command-line tests run with threshold 1.
 4. The compiler and linker bootstraps and test suites run with the JIT compiler; their results must stay identical byte for byte.
 
-AddressSanitizer does not see into generated code. Native code always checks values of the program before it follows them. A checked mode for tests also traps on a stack quad out of bounds or of another type, which a correct program and machine never have, and aborts on an operand that cannot be encoded.
+AddressSanitizer does not see into generated code. So native code checks every word before it follows it, stack links and the free list included: a program can make a quad of the type `#sponsor_t` with a quota of its choice, and through the `sponsor` instruction change quads that it does not own. A bad link makes the path retreat, and the interpreter gives the result. Tests plant such links. A checked mode for tests aborts on an operand that cannot be encoded.
 
 ### J10: Off until proven
 

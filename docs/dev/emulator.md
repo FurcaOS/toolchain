@@ -283,18 +283,20 @@ On AArch64 a JIT compiler translates hot code. It exists because most instructio
 
 **State.** `NativeState` in `core/native.hpp` is what native code reads at entry and writes at return, at fixed offsets. While it runs, the bases of RAM and ROM, the quotas, the stack pointer and the free list are in callee-saved registers; `x18` is never used, because macOS reserves it. A unit makes sure at its start that the free list has the quads that it may take, through the one function of the machine that native code calls, and reads the base of RAM again, because RAM may have moved.
 
+**Bounds.** Native code follows no word that it has not checked: a stack link must point to a pair within RAM, the next free quad to a quad of the type `#free_t` within RAM, and any other pointer into RAM or ROM. The machine alone never makes a wrong link, but a program can: `quad` makes a sponsor with any quota, and `sponsor cycles` writes a number into that quota. On a bad link the path retreats, and the interpreter gives the result.
+
 **Memory for code.** One region of 16 MiB, never writable and executable at once for a thread: on Linux `mmap` and `mprotect`, on macOS `MAP_JIT` and `pthread_jit_write_protect_np`; then `__builtin___clear_cache`. When it is full, all native code is dropped and compiled anew. The same happens whenever ROM changes, which is only when files are loaded or unloaded, since units may rest on constants of other files.
 
 **Speed.** `emu/tools/bench.sh` compiles three modules of the toolchain and links the linker. On an Apple M3 Pro, in the release build, on 2026-12-23:
 
 | Task | Instructions | Interpreter | JIT compiler | Faster | Native instructions | Native code |
 |---|---|---|---|---|---|---|
-| compile `text.furca` | 36 million | 1.21 s | 0.20 s | 6.0 × | 97.7 % | 3.6 MB |
-| compile `token.furca` | 68 million | 2.19 s | 0.21 s | 10.4 × | 98.8 % | 2.6 MB |
-| compile `resolve.furca` | 619 million | 19.9 s | 1.36 s | 14.6 × | 99.3 % | 7.8 MB |
-| link the linker | 2518 million | 104.3 s | 3.70 s | 28.2 × | 99.4 % | 1.6 MB |
+| compile `text.furca` | 36 million | 1.21 s | 0.21 s | 5.8 × | 97.7 % | 4.9 MB |
+| compile `token.furca` | 68 million | 2.19 s | 0.22 s | 10.0 × | 98.8 % | 3.6 MB |
+| compile `resolve.furca` | 619 million | 19.9 s | 1.47 s | 13.5 × | 99.3 % | 10.9 MB |
+| link the linker | 2518 million | 104.3 s | 3.91 s | 26.7 × | 99.4 % | 2.2 MB |
 
-A Raspberry Pi has not been measured yet; until then the default is `--jit off` (J10). Threshold and unit size were chosen with the same benchmark:
+A Raspberry Pi has not been measured yet; until then the default is `--jit off` (J10). Threshold and unit size were chosen with the same benchmark, before native code checked stack links and free quads (*Bounds*), which costs 4 to 6 %:
 
 | Threshold | Instructions per unit | `text` | `token` | `resolve` | link | Native code for `resolve` |
 |---|---|---|---|---|---|---|
@@ -417,7 +419,7 @@ The exit status is 0 when the machine became idle, 1 for a load error, 2 for an 
 
 Each instruction is tested in `ufork_core` with Catch2 and `ctest`, on quads written by a small builder in C++, which also serves the tests of the scheduler, the sponsors and the collector. The tests of the arithmetic cover the edges of the 63-bit range, and compare shifts and rotations against a direct port of `bitsr` for counts up to 130.
 
-The JIT compiler (§7.6) has tests of its own, whose encoder expects the words of the LLVM assembler, and runs the others again: `ctest` registers the tests of the core, the loader, the devices and the tool a second time with `FURCA_JIT=1`, when every entry point is compiled at its first execution and native code traps on a stack quad out of bounds. AddressSanitizer does not see into generated code.
+The JIT compiler (§7.6) has tests of its own, whose encoder expects the words of the LLVM assembler, and runs the others again: `ctest` registers the tests of the core, the loader, the devices and the tool a second time with `FURCA_JIT=1`, when every entry point is compiled at its first execution and an instruction that cannot be encoded aborts the test. Two tests plant bad links in the stack and in the free list (§7.6, *Bounds*). AddressSanitizer does not see into generated code.
 
 ### 11.2 Files
 

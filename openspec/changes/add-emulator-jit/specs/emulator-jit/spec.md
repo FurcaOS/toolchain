@@ -48,6 +48,17 @@ Native code SHALL NOT report errors itself. A path of native code that reaches a
 - **WHEN** a compiled `jump` pops a fixnum
 - **THEN** the audit function receives `E_NOT_EXE`
 
+### Requirement: Memory safety of native code
+Native code SHALL NOT read or write host memory outside the machine's RAM, ROM and its own state, whatever words the machine's RAM holds. It SHALL check the bounds and the type of a stack link and of a free quad before it follows them, and leave the instruction to the interpreter if a check fails.
+
+#### Scenario: Broken stack link
+- **WHEN** the link of a stack quad is a fixnum with the tag bit of a RAM pointer, or a pointer beyond the top of RAM, and native code reaches it
+- **THEN** no memory outside RAM is accessed, and the run goes on as in the interpreter
+
+#### Scenario: Broken free list
+- **WHEN** the free list holds a wrong link or the same quad twice, and native code allocates
+- **THEN** no memory outside RAM is accessed, and the run goes on as in the interpreter
+
 ### Requirement: Selecting code to compile
 The machine SHALL count the executions of entry points in ROM and compile an entry point when its count reaches a configured threshold. It SHALL compile only instructions in ROM, and a unit of native code SHALL hold only instructions of one loaded file. Instructions in RAM SHALL always be interpreted. The configuration SHALL let tests compile at the first execution.
 

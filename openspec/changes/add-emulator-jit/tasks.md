@@ -57,7 +57,7 @@ Each task takes at most about ten minutes of work, not counting long test runs.
 - [x] 8.3 Emit allocation from the free list, with a helper for the other cases; test with `move_ram_on_alloc`
 - [x] 8.4 Emit writing the model back at the end of a path, reusing quads
 - [x] 8.5 Handle too few registers by ending the path, with a test of a deep stack
-- [x] 8.6 Add the checked mode that traps on accesses out of bounds
+- [x] 8.6 Check the bounds and the type of every stack link and free quad in native code, and test with broken ones
 
 ## 9. Stack instructions
 
