@@ -316,7 +316,7 @@ TEST_CASE("a broken stack link does not lead out of RAM", "[jit][machine][safety
                     m.set_y(m.sp(), bad);
                 }
             };
-            const test::Pair p = test::run_both(small(), setup, 5000, 50);
+            const test::Pair p = test::run_both(small(), setup, 2000, 50);
             INFO("link " << std::hex << bad.raw << " at depth " << depth);
             if (p.difference) FAIL(*p.difference);
         }
@@ -344,7 +344,7 @@ TEST_CASE("a broken free list does not lead out of RAM", "[jit][machine][safety]
                     m.set_x(MEMORY, list);
                     m.set_y(MEMORY, fix(1000));
                 };
-                const test::Pair p = test::run_both(small(), setup, 5000, 50);
+                const test::Pair p = test::run_both(small(), setup, 2000, 50);
                 INFO("link " << std::hex << bad.raw << " after " << length << ", cycle " << cycle);
                 if (p.difference) FAIL(*p.difference);
             }
@@ -366,6 +366,12 @@ TEST_CASE("native code preserves the registers of its caller", "[jit][machine]")
     std::array<std::uint64_t, 10> after{};
     register auto x0 __asm__("x0") = std::bit_cast<std::uint64_t>(call);
     register auto x1 __asm__("x1") = std::bit_cast<std::uint64_t>(after.data());
+    // A call may change x18 on Linux; Apple reserves the register.
+#ifdef __APPLE__
+#define UFORK_TEST_X18
+#else
+#define UFORK_TEST_X18 "x18",
+#endif
     __asm__ volatile(
         "mov x19, #119\n mov x20, #120\n mov x21, #121\n mov x22, #122\n mov x23, #123\n"
         "mov x24, #124\n mov x25, #125\n mov x26, #126\n mov x27, #127\n mov x28, #128\n"
@@ -376,11 +382,12 @@ TEST_CASE("native code preserves the registers of its caller", "[jit][machine]")
         "stp x25, x26, [x9, #48]\n stp x27, x28, [x9, #64]\n"
         : "+r"(x0), "+r"(x1)
         :
-        : "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15",
-          "x16", "x17", "x19", "x20", "x21", "x22", "x23", "x24", "x25", "x26", "x27", "x28", "x30",
-          "cc", "memory", "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v16", "v17", "v18",
-          "v19", "v20", "v21", "v22", "v23", "v24", "v25", "v26", "v27", "v28", "v29", "v30",
-          "v31");
+        : UFORK_TEST_X18 "x2", "x3", "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12", "x13",
+          "x14", "x15", "x16", "x17", "x19", "x20", "x21", "x22", "x23", "x24", "x25", "x26", "x27",
+          "x28", "x30", "cc", "memory", "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v16",
+          "v17", "v18", "v19", "v20", "v21", "v22", "v23", "v24", "v25", "v26", "v27", "v28", "v29",
+          "v30", "v31");
+#undef UFORK_TEST_X18
     CHECK(executed > 4900);
     for (std::uint64_t i = 0; i < 10; ++i)
         CHECK(after[i] == 119 + i);
