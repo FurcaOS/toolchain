@@ -5,8 +5,8 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <optional>
-#include <stdexcept>
 #include <vector>
 
 namespace ufork::jit::a64 {
@@ -42,12 +42,18 @@ enum class Cond : std::uint32_t {
     return static_cast<Cond>(static_cast<std::uint32_t>(c) ^ 1U);
 }
 
-// Thrown for an operand that the instruction cannot hold.
-struct EncodingError : std::logic_error {
-    using std::logic_error::logic_error;
+// Thrown for an operand that the instruction cannot hold; `what` is a literal.
+class EncodingError : public std::exception {
+public:
+    explicit EncodingError(const char* what) noexcept : what_{what} {}
+    [[nodiscard]] const char* what() const noexcept override { return what_; }
+
+private:
+    const char* what_;
 };
 // Thrown for code that is too large as a whole; a smaller piece may do.
-struct TooLarge : EncodingError {
+class TooLarge : public EncodingError {
+public:
     using EncodingError::EncodingError;
 };
 constexpr void require(bool ok, const char* what) {
