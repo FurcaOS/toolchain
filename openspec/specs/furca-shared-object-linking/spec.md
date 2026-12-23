@@ -58,4 +58,15 @@ It SHALL write the two `PT_LOAD` segments, `PT_DYNAMIC`, `.dynsym`, `.furca.modu
 
 #### Scenario: Release library
 - **WHEN** a library is linked in both profiles
-- **THEN** their loadable segments are the same, and the files differ only in `.symtab` and `.strtab`, the profile in the target note with the build id that covers it, and the section names of `.shstrtab`
+- **THEN** their loadable segments are the same, and the files differ only in `.symtab` and `.strtab`, the DWARF sections, the profile in the target note with the build id that covers it, and the section names of `.shstrtab`
+
+### Requirement: Debug information in shared objects
+In a debug build, the linker SHALL write the relocated DWARF of the kept sections into the shared object as addendum §11.3 specifies:
+- addresses relative to 0;
+- `DW_AT_UFORK_tag` holding the position of the tag in its block;
+- `DW_AT_linkage_name` with the name of the block's symbol on the block's `DW_TAG_interface_type`, also for blocks fixed by `at`;
+- tombstones for dropped sections, as in images.
+
+#### Scenario: Library with a protocol
+- **WHEN** `examples.cell`, compiled by the Furca compiler for debugging, is linked as a debug library
+- **THEN** the interface type of `Cell` has `DW_AT_linkage_name` `examples.cell::Cell#tags`, its members have the tags 0 and 1, and `llvm-dwarfdump --verify` reads the file
