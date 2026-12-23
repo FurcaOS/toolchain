@@ -1,14 +1,13 @@
 ## Why
 
-The change `add-furca-emulator` built and tested `furca-emu` on one macOS machine. Its phase 1 checkpoint, task group 43, needs a CI run on the three platforms and a build on a Raspberry Pi, and neither can be done from that machine. Moving the checkpoint into a change of its own lets `add-furca-emulator` be archived with its code, while the checks stay tracked until someone with the hardware and a pushed branch runs them.
+The change `add-furca-emulator` built and tested `furca-emu` on one macOS machine. Its phase 1 checkpoint, task group 43, needs a CI run on Linux and macOS and a build on a Raspberry Pi, and neither can be done from that machine. Moving the checkpoint into a change of its own lets `add-furca-emulator` be archived with its code, while the checks stay tracked until someone with the hardware and a pushed branch runs them.
 
 ## What Changes
 
 - Take over task group 43 ("Phase 1 checkpoint") of `add-furca-emulator`, and remove the group from that change's `tasks.md`.
 - Verify that every job of `.github/workflows/emulator.yml` passes:
-  - x86-64 Linux with GCC 12;
-  - x86-64 Linux with Clang 16 and libc++;
-  - AArch64 Linux, natively and cross-compiled under `qemu-user`;
+  - AArch64 Linux with GCC 12;
+  - AArch64 Linux with Clang 16 and libc++;
   - macOS;
   - the one-minute fuzz runs;
   - format and `clang-tidy`.

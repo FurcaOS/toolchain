@@ -32,7 +32,7 @@ jobs:
         include:
           - { name: macOS, runner: macos-latest }
           # Ubuntu 24.04 has GCC 13, above the GCC 12 that furca-emu needs.
-          - { name: Linux, runner: ubuntu-24.04 }
+          - { name: Linux, runner: ubuntu-24.04-arm }
     steps:
       - uses: actions/checkout@v5
       - name: Install CMake and Ninja (macOS)

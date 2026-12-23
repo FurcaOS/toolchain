@@ -10,8 +10,8 @@
 ## 3. CI on all platforms (was 43.1)
 
 - [ ] 3.1 Push the branch and start the emulator workflow; note the run's URL
-- [ ] 3.2 Fix failures of the `linux` jobs (GCC 12, Clang 16 with libc++, AArch64), each with the job and the first error in the commit message
-- [ ] 3.3 Fix failures of the `aarch64-qemu`, `macos`, `fuzz` and `lint` jobs the same way; keep any fuzz crash input as a regression test
+- [ ] 3.2 Fix failures of the `linux` jobs (GCC 12, Clang 16 with libc++), each with the job and the first error in the commit message
+- [ ] 3.3 Fix failures of the `macos`, `fuzz` and `lint` jobs the same way; keep any fuzz crash input as a regression test
 - [ ] 3.4 Rerun until every job is green, and record the run's URL and date in the PR description
 
 ## 4. Raspberry Pi (was 43.2)

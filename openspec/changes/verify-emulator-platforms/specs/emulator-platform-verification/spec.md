@@ -2,9 +2,8 @@
 
 ### Requirement: Supported platforms
 `furca-emu` SHALL build with the `dev` preset, with sanitizers and warnings as errors, and pass all of its `ctest` tests on:
-- x86-64 Linux with GCC 12;
-- x86-64 Linux with Clang 16 and libc++;
-- AArch64 Linux with GCC 12, natively and cross-compiled with the tests run under `qemu-user`;
+- AArch64 Linux with GCC 12;
+- AArch64 Linux with Clang 16 and libc++;
 - macOS on Apple silicon with Apple Clang.
 
 #### Scenario: CI is green

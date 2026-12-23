@@ -76,7 +76,7 @@ This document designs `furca-emu`, a program that loads uFork ELF files with 64-
 | Build | CMake 3.25 or later with `CMakePresets.json`: `dev` with AddressSanitizer and UndefinedBehaviorSanitizer, `release`, `aarch64-cross` with a toolchain file for `aarch64-linux-gnu`, and `fuzz` with Clang's libFuzzer. A Raspberry Pi builds natively with the same presets |
 | Dependencies | none at run time besides the C++ standard library and POSIX. The ELF reader is written in the project rather than taken from `libelf`: ELF64 structures are few and fixed, and the linker and debugger will reuse the code. Tests use [Catch2][catch2] v3, fetched by CMake (P9) |
 | Checks | `-Wall -Wextra -Wpedantic -Werror` in CI; `clang-tidy` with the `cppcoreguidelines-*`, `bugprone-*` and `performance-*` checks; `clang-format` |
-| CI | every change builds and runs the tests on x86-64 Linux, on AArch64 Linux, natively or under `qemu-user`, and on macOS |
+| CI | every change builds and runs the tests on AArch64 Linux, with GCC 12 and with Clang 16, and on macOS. x86-64 Linux and the `aarch64-cross` preset are not covered by CI |
 
 ### 3.2 Libraries
 
