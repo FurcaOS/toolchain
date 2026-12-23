@@ -9,6 +9,16 @@
 
 namespace ufork {
 
+namespace {
+
+// Whether the dynamic device `key` is one of those that `d` serves.
+bool serves(const Device& d, std::int64_t key) {
+    const auto keys = d.served();
+    return std::ranges::find(keys, key) != keys.end();
+}
+
+}  // namespace
+
 Status DeviceContext::send(Word sponsor, Word target, Word msg) noexcept {
     if (!m_.typeq(ACTOR_T, target)) return std::unexpected(E_NOT_CAP);
     const auto ep = m_.reserve(Quad{sponsor, target, msg, NIL});
@@ -45,9 +55,8 @@ Device* Machine::device(std::int64_t key) const noexcept {
 
 bool Machine::has_device(std::int64_t key) const {
     if (device(key) != nullptr) return true;
-    return std::ranges::any_of(devices_, [&](const auto& d) {
-        return d != nullptr && std::ranges::contains(d->served(), key);
-    });
+    return std::ranges::any_of(devices_,
+                               [&](const auto& d) { return d != nullptr && serves(*d, key); });
 }
 
 std::vector<std::int64_t> Machine::device_keys() const {
@@ -67,7 +76,7 @@ std::vector<std::int64_t> Machine::device_keys() const {
 std::expected<Word, Error> Machine::grant_device(std::int64_t key) {
     if (device(key) != nullptr) return device_cap(key);
     for (const auto& d : devices_) {
-        if (d != nullptr && std::ranges::contains(d->served(), key)) {
+        if (d != nullptr && serves(*d, key)) {
             DeviceContext ctx{*this};
             return d->grant(ctx, key);
         }

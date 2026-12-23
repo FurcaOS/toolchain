@@ -128,11 +128,16 @@ inline std::vector<Word> items(const Machine& m, Word l) {
     return out;
 }
 
-// Runs `n` instructions of the current continuation, stopping at the first
-// error or when the continuation reaches a non-instruction.
+// Runs `n` instructions of the current continuation, as native code where
+// there is any, stopping at the first error or when the continuation reaches
+// a non-instruction.
 inline Result<void> steps(Machine& m, int n) {
     for (int i = 0; i < n; ++i) {
         if (!m.typeq(INSTR_T, m.ip())) break;
+        if (const std::int64_t done = m.run_native(n - i, false); done > 0) {
+            i += static_cast<int>(done) - 1;
+            continue;
+        }
         if (auto r = m.perform_op(m.ip()); !r) return r;
     }
     return {};

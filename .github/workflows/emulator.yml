@@ -61,17 +61,18 @@ jobs:
   fuzz:
     name: Fuzzing (one minute per target)
     runs-on: ubuntu-24.04-arm
-    env:
-      CXXFLAGS: -stdlib=libc++
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build clang-18 libc++-18-dev libc++abi-18-dev
+      # libFuzzer is built with libstdc++, and Clang 19 is the first whose
+      # __cpp_concepts lets libstdc++ offer std::expected.
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build clang-19
       - run: sudo sysctl vm.mmap_rnd_bits=28
-      - run: cmake --preset fuzz -DCMAKE_CXX_COMPILER=clang++-18
+      - run: cmake --preset fuzz -DCMAKE_CXX_COMPILER=clang++-19
       - run: cmake --build --preset fuzz
-      - run: build/fuzz/fuzz/make_seeds build/corpus/load && mkdir -p build/corpus/run
+      - run: build/fuzz/fuzz/make_seeds build/corpus/load && mkdir -p build/corpus/run build/corpus/jit
       - run: build/fuzz/fuzz/load_fuzz build/corpus/load -max_total_time=60
       - run: build/fuzz/fuzz/run_fuzz build/corpus/run -max_total_time=60
+      - run: build/fuzz/fuzz/jit_fuzz build/corpus/jit -max_len=1400 -len_control=0 -max_total_time=60
 
   lint:
     name: Format and clang-tidy

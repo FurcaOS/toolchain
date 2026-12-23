@@ -29,4 +29,24 @@ furca_emu_test(devices_tests LIBS ufork_devices SOURCES devices/debug_test.cpp d
 furca_emu_test(cli_tests     LIBS furca_cli     SOURCES cli/options_test.cpp cli/report_test.cpp)
 furca_emu_test(cli_e2e_tests LIBS ufork_elf ufork_core SOURCES cli/e2e_test.cpp)
 add_dependencies(cli_e2e_tests furca-emu)
-target_compile_definitions(cli_e2e_tests PRIVATE FURCA_EMU_PATH="$<TARGET_FILE:furca-emu>")
+target_compile_definitions(cli_e2e_tests PRIVATE UFORK_JIT_AVAILABLE=${UFORK_JIT_AVAILABLE} FURCA_EMU_PATH="$<TARGET_FILE:furca-emu>")
+
+# The JIT compiler: its own tests, and those of the instructions, the loader,
+# the devices and the tool once more with every entry point compiled at its
+# first execution.
+if(UFORK_JIT_AVAILABLE)
+    furca_emu_test(jit_tests LIBS ufork_jit ufork_devices SOURCES jit/a64_test.cpp jit/code_memory_test.cpp jit/stack_model_test.cpp jit/differential_test.cpp jit/instructions_test.cpp jit/machine_test.cpp)
+    target_include_directories(jit_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/jit)
+    foreach(suite core_tests loader_tests devices_tests)
+        target_sources(${suite} PRIVATE support/jit_switch.cpp)
+        target_link_libraries(${suite} PRIVATE ufork_jit)
+        add_test(NAME ${suite}_with_jit COMMAND ${suite})
+        set_tests_properties(${suite}_with_jit PROPERTIES ENVIRONMENT FURCA_JIT=1)
+    endforeach()
+    add_executable(furca-emu-jit support/jit_main.cpp)
+    target_link_libraries(furca-emu-jit PRIVATE furca_cli)
+    add_dependencies(cli_e2e_tests furca-emu-jit)
+    add_test(NAME cli_e2e_tests_with_jit COMMAND cli_e2e_tests)
+    set_tests_properties(cli_e2e_tests_with_jit PROPERTIES
+        ENVIRONMENT "FURCA_EMU=$<TARGET_FILE:furca-emu-jit>")
+endif()

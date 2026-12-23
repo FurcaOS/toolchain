@@ -3,8 +3,13 @@
 #include <unistd.h>
 
 #include <filesystem>
+#include <fstream>
+#include <sstream>
 
+#include "support/hello_image.hpp"
+#include "ufork/cli/cli.hpp"
 #include "ufork/cli/options.hpp"
+#include "ufork/core/config.hpp"
 
 using namespace ufork;
 using namespace ufork::cli;
@@ -154,4 +159,42 @@ TEST_CASE("the fs option is repeatable and names existing directories", "[cli][o
     CHECK(e == "--fs: '" + missing + "' is not a directory");
     CHECK(error({"run", "x.elf", "--fs"}) == "--fs needs a value");
     fs::remove_all(a);
+}
+
+TEST_CASE("the option --jit", "[cli][options][jit]") {
+    CHECK(parse({"run", "a.elf"})->config.jit == Jit::off);
+    CHECK(parse({"run", "a.elf", "--jit", "auto"})->config.jit == Jit::automatic);
+    CHECK(parse({"run", "a.elf", "--jit", "on"})->config.jit == Jit::on);
+    CHECK(parse({"run", "a.elf", "--jit", "off"})->config.jit == Jit::off);
+    CHECK(error({"run", "a.elf", "--jit", "maybe"}).find("--jit: 'maybe'") != std::string::npos);
+    CHECK(error({"run", "a.elf", "--jit"}).find("--jit") != std::string::npos);
+    CHECK(error({"run", "a.elf", "--jit", "on", "--trace"}).find("--trace") != std::string::npos);
+    CHECK(parse({"run", "a.elf", "--jit", "auto", "--trace"}));
+}
+
+TEST_CASE("the host refuses executable memory", "[cli][jit]") {
+    const auto bytes = elf::write_image(test::hello_image());
+    const auto path = std::filesystem::temp_directory_path() /
+                      ("furca-jit-refused-" + std::to_string(::getpid()) + ".elf");
+    std::ofstream{path, std::ios::binary}.write(reinterpret_cast<const char*>(bytes.data()),
+                                                static_cast<std::streamsize>(bytes.size()));
+    const std::string file = path.string();
+    const auto run = [&](std::string_view jit) {
+        const std::size_t limit = std::exchange(jit_code_limit_default, std::size_t{1} << 62);
+        std::ostringstream out;
+        std::ostringstream err;
+        const std::vector<std::string_view> args{"run", file, "--stats", "--jit", jit};
+        const int status = run_cli(args, out, err);
+        jit_code_limit_default = limit;
+        return std::pair{status, err.str()};
+    };
+    const auto [automatic, quiet] = run("auto");
+    CHECK(automatic == 0);
+    CHECK(quiet.starts_with("#hello\n"));
+    CHECK(quiet.find(" native ") == std::string::npos);
+    const auto [demanded, message] = run("on");
+    CHECK(demanded == 64);
+    CHECK(message.starts_with("furca-emu: --jit on: "));
+    CHECK(message.find("usage: ") != std::string::npos);
+    std::filesystem::remove(path);
 }

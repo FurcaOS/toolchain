@@ -50,6 +50,12 @@ std::string slurp(const fs::path& p) {
     return s.str();
 }
 
+// The tool under test: another build of it if the environment names one.
+std::string tool() {
+    const char* v = std::getenv("FURCA_EMU");
+    return v != nullptr ? v : FURCA_EMU_PATH;
+}
+
 // Runs furca-emu with `input` on standard input, or with /dev/null.
 Result run(const std::string& args, const std::string& input = "", bool dev_null = false) {
     fs::path in = "/dev/null";
@@ -60,8 +66,8 @@ Result run(const std::string& args, const std::string& input = "", bool dev_null
     }
     const fs::path out = work_dir() / "stdout.txt";
     const fs::path err = work_dir() / "stderr.txt";
-    const std::string cmd = std::string("'") + FURCA_EMU_PATH + "' " + args + " <'" + in.string() +
-                            "' >'" + out.string() + "' 2>'" + err.string() + "'";
+    const std::string cmd = "'" + tool() + "' " + args + " <'" + in.string() + "' >'" +
+                            out.string() + "' 2>'" + err.string() + "'";
     const int raw = std::system(cmd.c_str());
     REQUIRE(WIFEXITED(raw));
     return Result{WEXITSTATUS(raw), slurp(out), slurp(err)};
@@ -86,14 +92,44 @@ TEST_CASE("run the hello image", "[cli][e2e]") {
     CHECK(r.out.empty());
 }
 
-TEST_CASE("the option --stats reports the steps, instructions and collections of the run", "[cli][e2e]") {
+TEST_CASE("the option --stats reports the steps, instructions and collections of the run",
+          "[cli][e2e]") {
     const auto f = write("hello-stats.elf", elf::write_image(test::hello_image()));
     const auto r = run("run '" + f.string() + "' --stats");
     CHECK(r.status == 0);
     CHECK(r.err.starts_with("#hello\nfurca-emu: "));
     CHECK(r.err.find(" steps, ") != std::string::npos);
     CHECK(r.err.find(" instructions, ") != std::string::npos);
-    CHECK(r.err.ends_with(" garbage collections\n"));
+    if (tool() == FURCA_EMU_PATH) CHECK(r.err.ends_with(" garbage collections\n"));
+}
+
+TEST_CASE("the option --jit changes only the time and the statistics", "[cli][e2e][jit]") {
+    const auto f = write("jit-loop.elf", loop_image());
+    const auto run_loop = [&](const std::string& options) {
+        return run("run '" + f.string() + "' --stats --max-steps 100001 " + options);
+    };
+    const auto off = run_loop("--jit off");
+    CHECK(off.status == 3);
+    CHECK(off.err.find(" garbage collections\n") != std::string::npos);
+    CHECK(off.err.find(" native ") == std::string::npos);
+    CHECK(run_loop("--jit off --trace").status == 3);
+    const auto automatic = run_loop("--jit auto");
+    CHECK(automatic.status == 3);
+#if UFORK_JIT_AVAILABLE
+    const auto on = run_loop("--jit on");
+    CHECK(on.status == 3);
+    const std::string counts = "100001 steps, 100000 instructions, ";
+    CHECK(off.err.find(counts) != std::string::npos);
+    CHECK(on.err.find(counts) != std::string::npos);
+    CHECK(on.err.find(" native instructions, ") != std::string::npos);
+    CHECK(on.err.find("furca-emu: 0 native") == std::string::npos);
+    CHECK(on.err.find(" bytes of native code\n") != std::string::npos);
+#else
+    const auto on = run_loop("--jit on");
+    CHECK(on.status == 64);
+    CHECK(on.err.find("--jit on: ") != std::string::npos);
+    CHECK(on.err.find("usage: ") != std::string::npos);
+#endif
 }
 
 TEST_CASE("an abort is reported with its site and symbol", "[cli][e2e]") {

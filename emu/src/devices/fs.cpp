@@ -75,7 +75,7 @@ Status FsDevice::file_request(HostContext& ctx, Fd& fd, const EventRef& e, Word 
         // The buffer holds no more than the file has left, and no more than
         // the blob device may still hold: a program cannot make the host
         // allocate what it asks for.
-        struct stat st{};
+        struct stat st {};
         const off_t at = ::lseek(fd.get(), 0, SEEK_CUR);
         if (at < 0 || ::fstat(fd.get(), &st) != 0) return fail(ctx, e, callback);
         const auto left = static_cast<std::uint64_t>(std::max<off_t>(st.st_size - at, 0));
@@ -110,7 +110,7 @@ Status FsDevice::file_request(HostContext& ctx, Fd& fd, const EventRef& e, Word 
     const Word offset = ctx.device().nth(input, -1);
     if (origin != fix(FS_BEGIN)) return std::unexpected(E_BOUNDS);  // as fs_dev.js
     if (!offset.is_fix()) return std::unexpected(E_NOT_FIX);
-    struct stat st{};
+    struct stat st {};
     if (::fstat(fd.get(), &st) != 0) return fail(ctx, e, callback);
     const Num to = offset.fix();
     const bool inside = to >= 0 && to <= static_cast<Num>(st.st_size);

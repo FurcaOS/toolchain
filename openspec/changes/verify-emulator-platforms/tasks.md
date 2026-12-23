@@ -24,3 +24,13 @@
 ## 5. Record
 
 - [ ] 5.1 Update decision P8 in `docs/dev/emulator.md` §13 with the Raspberry Pi OS release and compiler version, or reopen it if the build failed
+
+## 6. JIT compiler (moved from `add-emulator-jit`)
+
+- [ ] 6.1 Check that the executable memory for Linux (`mmap` and `mprotect`, with the page size of the running system) builds and passes its tests (was 4.1; written, but never compiled on Linux)
+- [ ] 6.2 Run the JIT tests in CI on AArch64 Linux with GCC 12 and Clang 16, and on macOS (was 16.1)
+- [ ] 6.3 Check by hand, since CI has no x86-64 job, that x86-64 Linux builds, runs its tests, and rejects `--jit on` (was 16.3)
+- [ ] 6.4 On the Raspberry Pi of group 4, build the `release` preset, run all tests with the JIT compiler, and record the results (was 16.4)
+- [ ] 6.5 Run `emu/tools/bench.sh` there with `--jit off` and with `--jit on`, and record the numbers with the model and the OS release in `docs/dev/emulator.md` §7.6 (was 1.3 and 16.4)
+- [ ] 6.6 If 6.2, 6.4 and 6.5 meet decision J10, switch the default to `--jit auto` in the code, the usage text, its tests and `docs/dev/emulator.md`, and add a delta of the `emulator-cli` spec to this change; otherwise keep `off` and record why (was 17.3)
+- [ ] 6.7 If the default changed, rerun both bootstraps and both test suites with it, and check `openspec validate verify-emulator-platforms --strict` (was 17.4)

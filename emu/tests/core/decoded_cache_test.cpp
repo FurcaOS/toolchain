@@ -24,6 +24,7 @@ Word load_commit(Machine& m) {
 TEST_CASE("instructions are decoded on their first execution", "[core][cache]") {
     Config c;
     c.decoded_cache = true;
+    c.jit = Jit::off;  // native code does not decode what it executes
     Machine m{c};
     const Word beh = load_commit(m);
     CHECK_FALSE(m.decoded_at(beh.ofs()));
@@ -50,6 +51,7 @@ TEST_CASE("without the cache nothing is kept", "[core][cache]") {
 TEST_CASE("clearing or writing ROM drops its decoded instructions", "[core][cache]") {
     Config c;
     c.decoded_cache = true;
+    c.jit = Jit::off;  // native code does not decode what it executes
     Machine m{c};
     const Word beh = load_commit(m);
     test::send(m, test::make_actor(m, beh), NIL);

@@ -20,6 +20,7 @@
 #include "ufork/core/config.hpp"
 #include "ufork/core/device.hpp"
 #include "ufork/core/instr.hpp"
+#include "ufork/core/native.hpp"
 #include "ufork/error.hpp"
 #include "ufork/word.hpp"
 
@@ -267,6 +268,22 @@ public:
     // a device holds, points into it.
     [[nodiscard]] const std::vector<std::uint8_t>& rom_marks() const noexcept { return rom_marks_; }
 
+    // --- Native code (native.cpp) ---------------------------------------------
+
+    // Lets `compiler` translate hot ROM code; before the machine runs. Without
+    // the decoded-instruction cache it is not used.
+    void set_native_compiler(std::unique_ptr<NativeCompiler> compiler) noexcept;
+    [[nodiscard]] const NativeCompiler* native_compiler() const noexcept { return native_.get(); }
+    // The instructions that native code executed, a part of instructions().
+    [[nodiscard]] std::int64_t native_instructions() const noexcept { return native_instructions_; }
+    // Runs native code for the current continuation if there is any at its
+    // instruction, for at most `limit` instructions; returns how many it
+    // executed. With `leave_early`, it returns at the first boundary after
+    // GC_CHECK_STEPS instructions.
+    [[nodiscard]] std::int64_t run_native(std::int64_t limit, bool leave_early) noexcept;
+    // The most instructions between two boundaries of native code.
+    static constexpr std::int64_t NATIVE_PATH_STEPS = 64;
+
     // --- Transactions (actor.cpp) ---------------------------------------------
 
     void set_audit_fn(AuditFn fn) { audit_fn_ = std::move(fn); }
@@ -287,6 +304,11 @@ public:
 
 private:
     void set_field(Word p, Field f, Word v) noexcept;
+    [[nodiscard]] const void* native_code(Raw q) noexcept;
+    void drop_native() noexcept;
+    [[nodiscard]] bool grow_free_list(Raw quads) noexcept;
+    static bool refill_from_native(NativeState* state, std::uint64_t quads) noexcept;
+    [[nodiscard]] bool work_pending() const;
     [[nodiscard]] Word x_ddeque(Field f) const noexcept { return ram_[DDEQUE.ofs()][f]; }
     [[nodiscard]] Result<void> count_cpu_cycles(std::int64_t cost) noexcept;
     [[nodiscard]] Result<Word> execute(const struct Instr& in) noexcept;
@@ -344,6 +366,10 @@ private:
     std::function<void()> after_gc_;
     std::int64_t steps_ = 0;
     std::int64_t instructions_ = 0;
+    std::unique_ptr<NativeCompiler> native_;
+    std::int64_t native_instructions_ = 0;
+    bool native_entry_ = true;  // the next instruction is an entry point
+    bool native_skip_ = false;  // interpret the next instruction in any case
     std::unique_ptr<HostClock> clock_ = std::make_unique<RealClock>();
 };
 

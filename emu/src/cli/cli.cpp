@@ -22,6 +22,7 @@
 #include "ufork/devices/random.hpp"
 #include "ufork/devices/timer.hpp"
 #include "ufork/elf/byte_reader.hpp"
+#include "ufork/jit/jit.hpp"
 #include "ufork/loader/loader.hpp"
 
 namespace ufork::cli {
@@ -89,6 +90,15 @@ int run_files(const Options& o, bool os, std::ostream& out, std::ostream& err) {
         err << "furca-emu: --fs: " << r.error() << '\n' << usage();
         return EXIT_USAGE;
     }
+    if (o.config.jit != Jit::off) {
+        auto compiler = jit::make_compiler(o.config);
+        if (compiler) {
+            m.set_native_compiler(std::move(*compiler));
+        } else if (o.config.jit == Jit::on) {
+            err << "furca-emu: --jit on: " << compiler.error() << '\n' << usage();
+            return EXIT_USAGE;
+        }
+    }
     LoadOptions load{.grant_all = o.grant_all, .lib_path = {}, .base_from = std::nullopt};
     for (const auto& dir : o.lib_path)
         load.lib_path.emplace_back(dir);
@@ -117,8 +127,13 @@ int run_files(const Options& o, bool os, std::ostream& out, std::ostream& err) {
     }
     const Signal sig = m.run_loop(o.max_steps);
     if (o.stats) {
-        err << "furca-emu: " << m.last_steps() << " steps, " << m.instructions() << " instructions, "
-            << m.gc_count() << " garbage collections\n";
+        err << "furca-emu: " << m.last_steps() << " steps, " << m.instructions()
+            << " instructions, " << m.gc_count() << " garbage collections\n";
+        if (const NativeCompiler* native = m.native_compiler(); native != nullptr && !o.trace) {
+            err << "furca-emu: " << m.native_instructions() << " native instructions, "
+                << native->units() << " units compiled, " << native->code_bytes()
+                << " bytes of native code\n";
+        }
     }
     if (m.last_stop() == Stop::limit) {
         err << "furca-emu: stopped after " << m.last_steps() << " steps\n";

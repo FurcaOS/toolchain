@@ -49,8 +49,23 @@ target_link_libraries(ufork_elf PUBLIC ufork_word)
 
 # The machine: memory, sponsors, scheduler, interpreter, collector, devices.
 add_library(ufork_core STATIC
-    src/core/machine.cpp src/core/interpret.cpp src/core/queues.cpp src/core/sponsor.cpp src/core/actor.cpp src/core/scheduler.cpp src/core/gc.cpp src/core/device.cpp src/core/printer.cpp src/core/disasm.cpp src/core/clock.cpp)
+    src/core/machine.cpp src/core/interpret.cpp src/core/queues.cpp src/core/sponsor.cpp src/core/actor.cpp src/core/scheduler.cpp src/core/gc.cpp src/core/device.cpp src/core/printer.cpp src/core/disasm.cpp src/core/clock.cpp src/core/native.cpp)
 target_link_libraries(ufork_core PUBLIC ufork_word)
+
+# The JIT compiler: AArch64 only, elsewhere it reports that there is none.
+# A universal macOS build is decided by its first architecture.
+set(furca_target "${CMAKE_SYSTEM_PROCESSOR}")
+if(APPLE AND CMAKE_OSX_ARCHITECTURES)
+    list(GET CMAKE_OSX_ARCHITECTURES 0 furca_target)
+endif()
+if(furca_target MATCHES "^(aarch64|arm64)$")
+    add_library(ufork_jit STATIC src/jit/compiler.cpp src/jit/code_memory.cpp)
+    set(UFORK_JIT_AVAILABLE 1)
+else()
+    add_library(ufork_jit STATIC src/jit/unsupported.cpp)
+    set(UFORK_JIT_AVAILABLE 0)
+endif()
+target_link_libraries(ufork_jit PUBLIC ufork_core)
 
 # The static and the dynamic loader.
 add_library(ufork_loader STATIC
@@ -65,7 +80,7 @@ target_link_libraries(ufork_devices PUBLIC ufork_core)
 # The command-line tool: its logic in a library, so that tests can call it.
 add_library(furca_cli STATIC
     src/cli/options.cpp src/cli/cli.cpp src/cli/report.cpp src/cli/info.cpp)
-target_link_libraries(furca_cli PUBLIC ufork_loader ufork_devices)
+target_link_libraries(furca_cli PUBLIC ufork_loader ufork_devices ufork_jit)
 
 add_executable(furca-emu
     src/cli/main.cpp)

@@ -123,7 +123,7 @@ std::expected<Fd, PathError> Sandbox::open_file(std::string_view path, bool crea
     const int flags = O_RDWR | O_NOFOLLOW | O_CLOEXEC | (create ? O_CREAT : 0);
     Fd fd{::openat(parent->dir.get(), parent->name.c_str(), flags, 0644)};
     if (!fd) return std::unexpected(system_error(errno, std::string{path}));
-    struct stat st{};
+    struct stat st {};
     if (::fstat(fd.get(), &st) != 0) return std::unexpected(system_error(errno, std::string{path}));
     if (!S_ISREG(st.st_mode)) return std::unexpected(refuse(std::string{path} + " is not a file"));
     return fd;
@@ -135,7 +135,7 @@ std::expected<std::optional<std::uint64_t>, PathError> Sandbox::size(std::string
         if (parent.error().error == ENOENT) return std::optional<std::uint64_t>{};
         return std::unexpected(parent.error());
     }
-    struct stat st{};
+    struct stat st {};
     if (::fstatat(parent->dir.get(), parent->name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0) {
         if (errno == ENOENT) return std::optional<std::uint64_t>{};
         return std::unexpected(system_error(errno, std::string{path}));

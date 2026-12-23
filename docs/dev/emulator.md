@@ -2,7 +2,7 @@
 
 Status: draft 1.1 (2026-12-21). Draft 1.0 records the decisions on the proposals of draft 0.2 (§13) and what the first implementation, in `emu/`, found. Draft 1.1 adds the host device slot with the file-system device (§9.2) and the option `--fs` (§10.2). Written against the uFork sources and documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>, draft 1.3 of the [Furca object format](object-format.md) ("base §n"), draft 0.3 of its [addendum A](object-format-dynamic.md) ("addendum §n") and draft 1.2 of the [Furca grammar](grammar.md).
 
-This document designs `furca-emu`, a program that loads uFork ELF files with 64-bit words and runs them with an interpreter. It is the reference implementation of the machine `Vm.Os` (grammar §8.8): it boots static images (base §7) and, acting as a minimal operating system, loads dynamic programs and shared libraries (addendum A). It is written in C++, because it is meant to grow into the virtual machine with a JIT compiler that runs the operating system on Raspberry Pi computers. §13 lists the decisions, and the one proposal that is still open.
+This document designs `furca-emu`, a program that loads uFork ELF files with 64-bit words and runs them with an interpreter and, on 64-bit ARM, a JIT compiler. It is the reference implementation of the machine `Vm.Os` (grammar §8.8): it boots static images (base §7) and, acting as a minimal operating system, loads dynamic programs and shared libraries (addendum A). It is written in C++, because it is meant to grow into the virtual machine that runs the operating system on Raspberry Pi computers. §13 lists the decisions, and the one proposal that is still open.
 
 ## Contents
 
@@ -47,7 +47,8 @@ This document designs `furca-emu`, a program that loads uFork ELF files with 64-
 | In scope | Out of scope, for now |
 |---|---|
 | ELF files with 64-bit words: static images (`ET_EXEC`, base §7), dynamic programs and shared libraries (`ET_DYN`, addendum A) | 16-bit and 32-bit words; the FPGA and the playground run those |
-| An interpreter with the semantics of uFork's processor ([vm.md], [core.rs]) for 63-bit fixnums | A JIT compiler; the design leaves room for one (§7.5) |
+| An interpreter with the semantics of uFork's processor ([vm.md], [core.rs]) for 63-bit fixnums | — |
+| A JIT compiler for AArch64, on Linux and macOS (§7.6) | JIT compilers for other processors; there the interpreter runs everything |
 | Sponsors, the event scheduler, transactions, and a garbage collector that also unloads shared objects (addendum §10.2) | A debugger: DWARF is not read. Aborts are reported with ELF symbols only (§10.3) |
 | The core devices debug, clock, timer, I/O, random and blob | The host device with dynamic devices, and the file system, TCP and AWP devices |
 | A command-line tool and a C++ library to embed the machine, for Linux on AArch64 (Raspberry Pi) and x86-64, and for macOS | RAM snapshots, signatures, a GUI, Windows, 32-bit ARM |
@@ -56,7 +57,7 @@ This document designs `furca-emu`, a program that loads uFork ELF files with 64-
 
 | Fact | Consequence for the emulator |
 |---|---|
-| The emulator is meant to become the virtual machine of the operating system, with a JIT compiler, on Raspberry Pi computers, whose 64-bit models run AArch64. | C++, which a JIT needs for writing and running native code without a runtime in between. AArch64 Linux is a first-class target from the first phase (§3.1). The interpreter's inner loop has no virtual calls and no allocation per instruction, and its decoded-instruction cache is where native code will attach (§7.5). |
+| The emulator is meant to become the virtual machine of the operating system, with a JIT compiler, on Raspberry Pi computers, whose 64-bit models run AArch64. | C++, which a JIT needs for writing and running native code without a runtime in between. AArch64 Linux is a first-class target from the first phase (§3.1). The interpreter's inner loop has no virtual calls and no allocation per instruction, and its decoded-instruction cache is where native code attaches (§7.5, §7.6). |
 | uFork's semantics are defined by [vm.md] and implemented by the Rust virtual machine [core.rs], with 32-bit words, an 8K-quad ROM and a 4K-quad RAM in fixed arrays. | The emulator is a new implementation, not a fork: it keeps the semantics of [core.rs] and changes the word width, the memory sizes and the loading. Where [vm.md] and [core.rs] differ, [core.rs] decides, because it is what programs are tested against. |
 | A word's type is in its top bits whatever its width ([vm.md]); base §4.1 defines 64-bit fixnums and ROM pointers. | One `Word(u64)` type with the encodings of §4.1. RAM pointers and capabilities never appear in files; base §4.1 defines their 64-bit encodings for debuggers, following the 32-bit ones (P2). |
 | The base format makes a loader read only headers, program headers and notes (base §7.4); addendum A adds the dynamic section and the Furca tables (addendum §5, §8). | The loader reads exactly these. Section headers are read only for the optional `.symtab`, which improves abort reports (§10.3). |
@@ -76,7 +77,7 @@ This document designs `furca-emu`, a program that loads uFork ELF files with 64-
 | Build | CMake 3.25 or later with `CMakePresets.json`: `dev` with AddressSanitizer and UndefinedBehaviorSanitizer, `release`, `aarch64-cross` with a toolchain file for `aarch64-linux-gnu`, and `fuzz` with Clang's libFuzzer. A Raspberry Pi builds natively with the same presets |
 | Dependencies | none at run time besides the C++ standard library and POSIX. The ELF reader is written in the project rather than taken from `libelf`: ELF64 structures are few and fixed, and the linker and debugger will reuse the code. Tests use [Catch2][catch2] v3, fetched by CMake (P9) |
 | Checks | `-Wall -Wextra -Wpedantic -Werror` in CI; `clang-tidy` with the `cppcoreguidelines-*`, `bugprone-*` and `performance-*` checks; `clang-format` |
-| CI | every change builds and runs the tests on AArch64 Linux, with GCC 12 and with Clang 16, and on macOS. x86-64 Linux and the `aarch64-cross` preset are not covered by CI |
+| CI | every change builds and runs the tests, with those of the JIT compiler, on AArch64 Linux, with GCC 12 and with Clang 16, and on macOS. x86-64 Linux and the `aarch64-cross` preset are not covered by CI |
 
 ### 3.2 Libraries
 
@@ -86,7 +87,8 @@ A CMake project in `emu/` of the Furca repository:
 |---|---|---|---|
 | `ufork_word` | `ufork` | header only: `Word`, `Quad`, the encodings of §4.1, fixnum arithmetic with 63-bit wrap-around | every library, the compiler |
 | `ufork_elf` | `ufork::elf` | reading and checking the files of the base format and addendum A, RELR decoding, and a writer for tests (§11.2) | the linker, the debugger |
-| `ufork_core` | `ufork` | memory, sponsors, the scheduler, the interpreter, transactions, the garbage collector, the `Device` interface | the JIT, the operating system |
+| `ufork_core` | `ufork` | memory, sponsors, the scheduler, the interpreter, transactions, the garbage collector, the `Device` interface, and the interface `NativeCompiler`, behind which a JIT compiler works | the operating system |
+| `ufork_jit` | `ufork::jit` | the JIT compiler (§7.6): the encoder `a64.hpp`, executable memory, the stack model and the compiler; on other processors only a function that says there is none | the operating system |
 | `ufork_loader` | `ufork::loader` | the static and the dynamic loader: ROM allocation, symbols, atoms, tag blocks, relocations, the load map | the operating system |
 | `ufork_devices` | `ufork::devices` | the core devices on a POSIX host: `clock_gettime`, `poll` on standard input, and `getrandom` on Linux or `arc4random_buf` on macOS | |
 | `furca-emu` | | the command-line tool, with its own small option parser | |
@@ -95,10 +97,11 @@ A CMake project in `emu/` of the Furca repository:
 emu/
   CMakeLists.txt  CMakePresets.json
   cmake/aarch64-linux-gnu.cmake
-  include/ufork/   word.hpp  elf/  core/  loader/  devices/
-  src/             elf/  core/  loader/  devices/  cli/
-  tests/           word/  elf/  core/  loader/  devices/  golden/
-  fuzz/            load_fuzz.cpp  run_fuzz.cpp
+  include/ufork/   word.hpp  elf/  core/  jit/  loader/  devices/  cli/
+  src/             elf/  core/  jit/  loader/  devices/  cli/
+  tests/           word/  elf/  core/  jit/  loader/  devices/  cli/  support/
+  fuzz/            load_fuzz.cpp  run_fuzz.cpp  jit_fuzz.cpp
+  tools/           bench.sh
 ```
 
 `ufork_core` knows nothing of ELF; `ufork_loader` writes quads into it through a narrow interface. The machine is single-threaded: devices that wait for the host, such as the timer and console input, hand their results to the run loop through a queue (§9.1).
@@ -264,13 +267,45 @@ Each event runs as a transaction ([vm.md], [scheduler.md]): `actor send`, `post`
 
 ### 7.5 Decoded instructions
 
-Because ROM is sealed, the interpreter may keep, for each ROM quad, the instruction decoded once: group, operation, operand and successor. The cache is a `Vec` parallel to ROM, filled on first execution and cleared for a range when its file is unloaded (§8.2). It is an optimization and not part of the semantics, and the configuration can switch it off; the instruction tests run both ways. It is also where a JIT compiler will later attach native code (addendum §11.1). Writing or clearing a range of ROM drops its entries.
+Because ROM is sealed, the interpreter may keep, for each ROM quad, the instruction decoded once: group, operation, operand and successor. The cache is a `Vec` parallel to ROM, filled on first execution and cleared for a range when its file is unloaded (§8.2). It is an optimization and not part of the semantics, and the configuration can switch it off; the instruction tests run both ways. It is also where the JIT compiler attaches native code (§7.6, addendum §11.1). Writing or clearing a range of ROM drops its entries.
 
-The JIT compiler is not part of this design, but the design keeps its way clear:
+### 7.6 Native code
 
-- A cache entry has room for a pointer to native code, which the run loop calls instead of interpreting when it is set.
-- The run loop keeps the machine state, the continuation, the stack top and the sponsor's quotas, in a plain struct that native code can address with fixed offsets.
-- Native code for AArch64 will live in memory that is never writable and executable at once: mapped writable with `mmap`, filled, switched to executable with `mprotect`, and made visible with `__builtin___clear_cache`; macOS needs `MAP_JIT` and `pthread_jit_write_protect_np` instead. Unloading a file (§8.2) frees its native code with its cache entries.
+On AArch64 a JIT compiler translates hot code. It exists because most instructions of a uFork program only move values on the stack, a linked list in RAM: `pick`, `roll`, `drop`, `push` and `dup` were 69 % of the first three million instructions of a compile. It changes nothing that a program or its host can observe but the time, the addresses of RAM quads, and when garbage is collected.
+
+**When.** The machine counts how often an instruction is reached as an entry point: after a `jump` or an `if`, at the start of a behavior, after an instruction that native code leaves to the interpreter, or by a `next` that goes back. At the threshold, 16, it has the unit compiled that starts there and stores its address in the cache entry. Native code runs only while one continuation is runnable and no event waits, when the scheduler has no choice to make, and never while a trace function is set.
+
+**Units.** A unit is a tree of paths from its entry point. A path follows `next`, both branches of an `if`, and a `jump` to an address that the unit itself pushed; it ends after 64 instructions, at a quad that it already has, at the end of the file's ROM range, or before `actor`, `sponsor`, `end`, `dict` and `deque`, which the interpreter always executes. A unit starts no more than about 64 instructions, or fewer if its code would exceed the reach of a branch. From the end of a path the code goes on to the next unit through the cache table, so that nothing but the table refers to a unit.
+
+**Stack model.** Along a path the compiler keeps a model of the stack: each item is a constant, in a register, or still in its quad. Moving items changes only the model. At the end of the path the stack is written back: no instruction gives a program access to a stack quad itself, so quads whose values are gone are reused and relinked, and most paths allocate nothing.
+
+**All or nothing.** Until its end, a path changes nothing that can be observed. There it checks that the step budget, the cycles and the memory quota suffice for all of its instructions, charges them, one cycle each and every quad that the interpreter would have allocated, and writes the stack. When a check fails, or an operand is something that native code does not handle, such as a list where a number is needed, the code *retreats*: it returns with the state as it was at the entry of the unit, and the interpreter executes the path, with its error if there is one. So errors, aborts and signals have a single implementation. Native code says which instruction made it retreat; one that did so 200 times is left to the interpreter for good, and the units around it are compiled again without it.
+
+**State.** `NativeState` in `core/native.hpp` is what native code reads at entry and writes at return, at fixed offsets. While it runs, the bases of RAM and ROM, the quotas, the stack pointer and the free list are in callee-saved registers; `x18` is never used, because macOS reserves it. A unit makes sure at its start that the free list has the quads that it may take, through the one function of the machine that native code calls, and reads the base of RAM again, because RAM may have moved.
+
+**Memory for code.** One region of 16 MiB, never writable and executable at once for a thread: on Linux `mmap` and `mprotect`, on macOS `MAP_JIT` and `pthread_jit_write_protect_np`; then `__builtin___clear_cache`. When it is full, all native code is dropped and compiled anew. The same happens whenever ROM changes, which is only when files are loaded or unloaded, since units may rest on constants of other files.
+
+**Speed.** `emu/tools/bench.sh` compiles three modules of the toolchain and links the linker. On an Apple M3 Pro, in the release build, on 2026-12-23:
+
+| Task | Instructions | Interpreter | JIT compiler | Faster | Native instructions | Native code |
+|---|---|---|---|---|---|---|
+| compile `text.furca` | 36 million | 1.21 s | 0.20 s | 6.0 × | 97.7 % | 3.6 MB |
+| compile `token.furca` | 68 million | 2.19 s | 0.21 s | 10.4 × | 98.8 % | 2.6 MB |
+| compile `resolve.furca` | 619 million | 19.9 s | 1.36 s | 14.6 × | 99.3 % | 7.8 MB |
+| link the linker | 2518 million | 104.3 s | 3.70 s | 28.2 × | 99.4 % | 1.6 MB |
+
+A Raspberry Pi has not been measured yet; until then the default is `--jit off` (J10). Threshold and unit size were chosen with the same benchmark:
+
+| Threshold | Instructions per unit | `text` | `token` | `resolve` | link | Native code for `resolve` |
+|---|---|---|---|---|---|---|
+| 64 | 192 | 0.24 s | 0.28 s | 1.50 s | 3.75 s | 10.4 MB |
+| 256 | 192 | 0.31 s | 0.35 s | 1.77 s | 3.82 s | 6.2 MB |
+| 16 | 192 | 0.22 s | 0.23 s | 1.43 s | 3.75 s | 14.3 MB |
+| 64 | 400 | 0.26 s | 0.29 s | 1.54 s | 3.80 s | 15.2 MB |
+| 64 | 64 | 0.23 s | 0.25 s | 1.46 s | 3.76 s | 5.5 MB |
+| **16** | **64** | 0.20 s | 0.21 s | 1.37 s | 3.75 s | 7.4 MB |
+| 8 | 64 | 0.20 s | 0.21 s | 1.35 s | 3.74 s | 7.9 MB |
+| 16 | 32 | 0.19 s | 0.21 s | 1.42 s | 4.17 s | 5.5 MB |
 
 ## 8. Garbage collection and unloading
 
@@ -278,7 +313,7 @@ The JIT compiler is not part of this design, but the design keeps its way clear:
 
 The collector is a non-moving, stop-the-world mark and sweep, like [core.rs]'s, run only between instructions: after a commit or an abort, every 256 instructions of a long transaction, and before the run loop returns, each time only when the free list is below a threshold (default an eighth of RAM). After a collection that left too little free, the next waits until RAM has grown by another eighth; within an eighth of the maximum of RAM, it waits until half of the quads that the last collection left are used, or until the quads that 256 instructions may allocate are all that is left. A large live heap near the maximum is therefore not marked at every check. Between instructions the running continuation, with its stack and its event, is in the continuation queue, so the roots below hold everything that a transaction still needs. The roots are those of [vm.md]: the reserved RAM, which holds the queues, the device actors and the root sponsor, the `STUB_T` chain, and the words that devices hold for the host, such as pending timer events and blob proxies. Sweeping links the unmarked quads into the free list of the memory descriptor; devices learn of their dropped proxies as [core.rs]'s `drop_proxy` tells them.
 
-Inside an instruction, an allocation that finds no free quad grows RAM instead of collecting, so that no instruction ever sees a collection half done; [core.rs] collects there and marks it as unresolved. A transaction that runs long, such as a hash over a megabyte, makes garbage faster than RAM can grow; it is collected at its next check. RAM that reaches its maximum gives `E_NO_MEM`, which goes into the sponsor's signal as the recoverable errors do (`report_error` in [core.rs]); for the root sponsor, the run loop returns it to the host.
+Inside an instruction, an allocation that finds no free quad grows RAM instead of collecting, so that no instruction ever sees a collection half done; [core.rs] collects there and marks it as unresolved. A transaction that runs long, such as a hash over a megabyte, makes garbage faster than RAM can grow; it is collected at its next check. Native code (§7.6) reaches a check only at the end of a path, at most 64 instructions late, and the quads kept back near the maximum of RAM cover these. RAM that reaches its maximum gives `E_NO_MEM`, which goes into the sponsor's signal as the recoverable errors do (`report_error` in [core.rs]); for the root sponsor, the run loop returns it to the host.
 
 [gc.md] describes an incremental collector but is marked as out of date; the emulator does not need incremental collection: most transactions are short, and a long one is collected between its instructions.
 
@@ -360,7 +395,8 @@ The boot message of a program is a dictionary from device key to capability. It 
 | `--deterministic`, `--seed N` | off, 0 | virtual clock and seeded random device (§9.1) |
 | `--grant-all` | off | §9.3 |
 | `--trace` | off | prints each instruction with its address, its disassembly and the top of the stack |
-| `--stats` | off | after the run, prints the steps of the run loop, the instructions executed and the garbage collections on standard error |
+| `--jit auto\|on\|off` | `off` | whether to run hot code as native code (§7.6): `auto` where the host supports it, `on` demands it, `off` uses the interpreter alone. `on` is a usage error on a host without a JIT compiler or executable memory, and together with `--trace`, which needs the interpreter |
+| `--stats` | off | after the run, prints the steps of the run loop, the instructions executed and the garbage collections on standard error; with the JIT compiler also a line `P native instructions, U units compiled, B bytes of native code` |
 | `--fail-on-abort` | off | an aborted transaction makes the exit status 4 |
 
 ### 10.3 Reports
@@ -381,6 +417,8 @@ The exit status is 0 when the machine became idle, 1 for a load error, 2 for an 
 
 Each instruction is tested in `ufork_core` with Catch2 and `ctest`, on quads written by a small builder in C++, which also serves the tests of the scheduler, the sponsors and the collector. The tests of the arithmetic cover the edges of the 63-bit range, and compare shifts and rotations against a direct port of `bitsr` for counts up to 130.
 
+The JIT compiler (§7.6) has tests of its own, whose encoder expects the words of the LLVM assembler, and runs the others again: `ctest` registers the tests of the core, the loader, the devices and the tool a second time with `FURCA_JIT=1`, when every entry point is compiled at its first execution and native code traps on a stack quad out of bounds. AddressSanitizer does not see into generated code.
+
 ### 11.2 Files
 
 `ufork_elf` has a writer for the files of the base format and addendum A, used only by tests until the linker exists. Golden tests write the examples of the specifications and check the documented bytes and values:
@@ -400,6 +438,8 @@ libFuzzer targets, built by the `fuzz` preset with AddressSanitizer and Undefine
 
 - `load_fuzz` loads its input as a static image and as a dynamic program, with a library that `DT_NEEDED` may name, runs what loads, and loads the program again after the collection, so that unloading is fuzzed too. `make_seeds` writes the files of §11.2 as its seed corpus.
 - `run_fuzz` builds a ROM of up to 64 quads from its input, mostly instructions whose words are fixnums, reserved quads and pointers into the ROM, and runs an actor at its first quad under small quotas, with and without the decoded-instruction cache.
+
+- `jit_fuzz` generates programs that mostly do not fail and runs each in two machines, one with the JIT compiler and one without. Output, audits, signals, steps and instructions must be equal, and so must everything that the reserved RAM reaches, up to addresses.
 
 CI runs each target for a minute on every change.
 
@@ -430,6 +470,21 @@ The proposals of draft 0.2 were decided on 2026-12-20, all but P4 as proposed; t
 | P10 | Error handling | Machine errors as values, load errors as `std::expected`, no exceptions for control flow | §3.3 |
 | — | Usage errors | Exit status 64, which draft 0.2 left undefined | §10.3 |
 | — | Deterministic input | The I/O device reads standard input completely before a deterministic run; a read at the end of the input is never answered | §9.1 |
+
+The JIT compiler (§7.6) was decided with the OpenSpec change `add-emulator-jit`:
+
+| # | Question | Decision | Where |
+|---|---|---|---|
+| J1 | Encoder | An own one for the forty instruction forms needed; LLVM, AsmJit and sljit break P9 | §7.6 |
+| J2 | Kind of compiler | One pass over the quads with a model of the stack; no intermediate representation, no registers across units | §7.6 |
+| J3 | Unit of compilation | A tree of paths from an entry point, linked through the cache table | §7.6 |
+| J4 | Rare cases | Native code retreats to the start of the path and leaves it to the interpreter | §7.6 |
+| J5 | Scheduling | Native code runs only when a single continuation is runnable and no event waits | §7.6 |
+| J6 | Shared state | A struct with fixed offsets and callee-saved registers, the same on Linux and macOS | §7.6 |
+| J7 | Libraries | `ufork_core` has an interface, `ufork_jit` implements it, the tool connects them | §3.2 |
+| J8 | Executable memory | One region, never writable and executable at once, emptied when full | §7.6 |
+| J9 | Tests | The existing tests with everything compiled, comparison with the interpreter by generated programs and fuzzing, and the bootstraps of the toolchain | §11.1, §11.4 |
+| J10 | Default | `--jit off`, until the tests pass on all hosts and the toolchain runs at least twice as fast on Apple silicon and on a Raspberry Pi | §10.2 |
 
 One proposal is still open:
 

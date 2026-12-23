@@ -87,8 +87,8 @@ void Machine::gc_maybe() noexcept {
     const auto div = static_cast<Raw>(config_.gc_free_divisor);
     if (div == 0 || static_cast<Raw>(free_count()) * div >= used) return;
     // What GC_CHECK_STEPS instructions of a long transaction allocate before
-    // the next check.
-    constexpr Raw CHECK_MARGIN = 4 * GC_CHECK_STEPS;
+    // the next check, which native code may delay to the end of a path.
+    constexpr Raw CHECK_MARGIN = 4 * (GC_CHECK_STEPS + NATIVE_PATH_STEPS);
     const auto max = static_cast<Raw>(config_.ram_max);
     const bool near_max = top + std::max<Raw>(max / div, CHECK_MARGIN) >= max;
     const auto available = [&] { return static_cast<Raw>(free_count()) + (max - ram_top()); };

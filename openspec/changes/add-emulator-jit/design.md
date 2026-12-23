@@ -41,7 +41,7 @@ A header `a64.hpp` with one `constexpr` function per instruction form (about 40)
 
 The compiler goes once over the quads of a unit and keeps a model of the top of the uFork stack: each entry is a constant, a register, or still in RAM at a known depth. `pick`, `roll`, `drop`, `push` and `dup` then mostly change only the model and make no code. `alu`, `cmp`, `typeq`, `eq`, `if`, `nth`, `msg` and `state` work on registers. `pair`, `part` and `quad` allocate only what a program can reach.
 
-At every block boundary the model is written back as stack quads, so each block starts from the same form: the stack in RAM. This costs allocations at joins but needs no agreement between blocks.
+At the end of every path (J3) the model is written back to the stack quads, so each unit starts from the same form: the stack in RAM. Quads whose values are gone are reused and relinked, so most paths allocate nothing.
 
 This is allowed because no instruction gives a program access to a stack quad itself: values are copied out of them. Only addresses, which programs cannot observe, change.
 
@@ -49,19 +49,19 @@ This is allowed because no instruction gives a program access to a stack quad it
 
 ### J3: Units follow control flow from an entry point
 
-An entry point is a quad reached by `jump`, a taken `if`, the start of a behavior, or the return from an instruction left to the interpreter. The run loop counts entries in the cache entry; at the threshold (64 at first, to be tuned) the compiler collects the blocks reachable through `next` and `if`, up to 256 quads, within one loaded file. A block has at most 64 instructions.
+An entry point is a quad reached by `jump`, an `if`, the start of a behavior, the return from an instruction left to the interpreter, or a `next` that goes back. The run loop counts entries in the cache entry; at the threshold the compiler makes a unit: the tree of paths from there through `next`, both branches of `if`, and jumps to addresses that the path itself pushed. A path has at most 64 instructions, a unit starts no more after 64, and all come from one loaded file. (First planned as a graph of blocks that each write the stack back. A tree repeats some code, but keeps the model through branches, where most of the gain is.)
 
-`jump` ends a unit: its target is on the stack. Native code looks the target up in the cache table and continues there if it has native code, otherwise it returns to the run loop. Links between units always go through this table, so dropping a unit means clearing its entries.
+At the end of a path, native code looks the next quad up in the cache table and continues there if it has native code, otherwise it returns to the run loop. Links between units always go through this table, so dropping a unit means clearing its entry.
 
 *Alternatives:* Tracing follows the hot path only and handles branches badly that go both ways, which is common in a lexer or parser. Compiling whole functions at load needs symbols that stripped files lack, and compiles cold code. Patching direct links into finished code saves a table lookup, but needs write access to code memory and bookkeeping for unloading.
 
 ### J4: The interpreter handles everything rare
 
-Native code never fails halfway. At the start of a block it checks that the remaining cycles, memory quota, available RAM and step budget suffice for the whole block; if not, the interpreter runs it. Inside a block, native code checks an instruction's operands before any effect. In an unexpected case it writes the stack model back, charges what was executed so far, sets the instruction pointer to that instruction, and returns; the interpreter executes it, with its error if there is one.
+Native code never fails halfway. A path has no effect that can be observed before its end. There it checks that the remaining cycles, memory quota and step budget suffice for the whole path, charges them, and writes the stack back. If they do not, or if an operand on the way is a case that native code does not handle, it retreats: it returns with the state of the unit's entry, and the interpreter executes the path, with its error if there is one. Quads that it allocated until then are garbage.
 
-So errors, audits and signals have a single implementation. The checks once per block also replace those per instruction; `count_cpu_cycles` and `alloc` account for about a quarter of the profile's samples.
+So errors, audits and signals have a single implementation, and no code is needed to leave in the middle of a path. The checks once per path also replace those per instruction; `count_cpu_cycles` and `alloc` account for about a quarter of the profile's samples.
 
-A unit that leaves this way too often is dropped, and its entry is not compiled again.
+Native code reports which instruction made it retreat. One that does so too often is not compiled again, and the units that hold it are compiled anew without it.
 
 `actor`, `sponsor`, `end`, `dict` and `deque` always end native code. `dict` and `deque` can become calls into the machine later if profiles ask for it.
 
@@ -69,7 +69,7 @@ A unit that leaves this way too often is dropped, and its entry is not compiled 
 
 The run loop enters native code when the first continuation is also the last and the event queue is empty. During the stretch neither can change, because only `end`, `sponsor` and devices add events. Skipping the scheduler's turns is then unobservable. With more continuations, the interpreter alternates between them as before.
 
-The step budget of a stretch is the distance to the step limit and, if a device has pending work, to the next poll. Both are exact; the interpreter executes the rest when a block does not fit. Otherwise native code leaves at the first block boundary after 256 instructions, the run loop checks for garbage, and enters again.
+The step budget of a stretch is the distance to the step limit and, if a device has pending work, to the next poll. Both are exact; the interpreter executes the rest when a path does not fit. Otherwise native code leaves at the first end of a path after 256 instructions, the run loop checks for garbage, and enters again.
 
 *Alternative:* one native instruction per turn. That keeps any schedule, but gives up the stack model, and thus the gain.
 
@@ -81,26 +81,26 @@ Generated functions follow the platform's C calling convention, never use `x18`,
 
 ### J7: Library boundaries
 
-`ufork_core` defines an interface `NativeCompiler` (compile at a quad, drop a range) and knows no backend. A new library `ufork_jit` implements it for AArch64 and depends only on `ufork_core`. The command-line tool connects them. CMake builds the backend when the target processor is AArch64; elsewhere `ufork_jit` reports that it is not supported.
+`ufork_core` defines an interface `NativeCompiler` (compile at a quad, run, forget everything) and knows no backend. A new library `ufork_jit` implements it for AArch64 and depends only on `ufork_core`. The command-line tool connects them. CMake builds the backend when the target processor is AArch64; elsewhere `ufork_jit` reports that it is not supported.
 
 | Part of `ufork_jit` | Task |
 |---|---|
 | `a64.hpp` | encoding, labels |
 | `code_memory.cpp` | executable memory, per operating system |
-| `unit.cpp` | collecting blocks, stack effects |
-| `compile.cpp` | stack model and code generation |
+| `stack_model.hpp` | the stack model and the plan to write it back |
+| `compiler.cpp` | following the paths, code generation |
 
 ### J8: Executable memory
 
 One region is reserved at the start, 16 MiB by default, and filled from the bottom.
 
-- **Linux**, including Raspberry Pi OS: `mmap` readable and writable, `mprotect` to executable after writing. Only whole pages change, so each unit starts on a new page range or units are written in batches.
+- **Linux**, including Raspberry Pi OS: `mmap` readable and writable, `mprotect` to executable after writing. Only whole pages change, and no native code runs while one is written.
 - **macOS**: `mmap` with `MAP_JIT`, and `pthread_jit_write_protect_np` around each write. A binary signed with the hardened runtime needs the entitlement `com.apple.security.cs.allow-jit`; a locally built one does not.
 - Both: `__builtin___clear_cache` after writing. Instruction and data caches are separate on ARM, so without it a Raspberry Pi may execute stale memory.
 
 The page size is asked at run time: 16 KiB on macOS and on the Raspberry Pi 5's default kernel, 4 KiB elsewhere.
 
-When the region is full, all native code is dropped. Keeping the most used units would need moving or free lists, which only pays off if this ever happens in practice.
+When the region is full, all native code is dropped. Keeping the most used units would need moving or free lists, which only pays off if this ever happens in practice. The same happens when ROM changes: loading and unloading are rare, and a unit may rest on constants of another file, such as a type.
 
 ### J9: Tests
 
@@ -109,16 +109,16 @@ When the region is full, all native code is dropped. Keeping the most used units
 3. The loader, device and command-line tests run with threshold 1.
 4. The compiler and linker bootstraps and test suites run with the JIT compiler; their results must stay identical byte for byte.
 
-AddressSanitizer does not see into generated code. A checked mode for tests therefore emits a bounds check that traps before every RAM access.
+AddressSanitizer does not see into generated code. Native code always checks values of the program before it follows them. A checked mode for tests also traps on a stack quad out of bounds or of another type, which a correct program and machine never have, and aborts on an operand that cannot be encoded.
 
 ### J10: Off until proven
 
-The option starts with the default `off`. The last task switches it to `auto`, when the tests of J9 pass on all three hosts and the goal of twice the speed is met on Apple silicon and on a Raspberry Pi.
+The option has the default `off`. A task of `verify-emulator-platforms` switches it to `auto`, when the tests of J9 pass on all three hosts and the goal of twice the speed is met on Apple silicon and on a Raspberry Pi.
 
 ## Risks / Trade-offs
 
 - [A wrong translation gives wrong results silently, and the toolchain builds itself with it] → Differential tests and fuzzing (J9), byte-identical bootstraps, and `--jit off` as a fallback at any time.
-- [Writing the stack back at every block boundary eats the gain in small blocks] → Measure after the first complete version. If needed, pass the top entries in registers between blocks of one unit.
+- [Writing the stack back at the end of every path eats the gain in short loops] → It did not: 6 to 28 times the speed of the interpreter on Apple silicon. If a Raspberry Pi needs more, pass the top entries in registers from the end of a path to the start of its own unit.
 - [The Raspberry Pi gains less than Apple silicon because of its small caches and slower memory] → Measure there before changing the default; keep units compact.
 - [An operating system forbids executable memory, as hardened Linux systems or a signed macOS binary without the entitlement may] → `auto` falls back to the interpreter; `on` says why it cannot run.
 - [Code written but not visible to the instruction cache fails only on some processors] → A test overwrites and re-executes code memory; it runs in CI on AArch64 Linux and on a Raspberry Pi.
@@ -127,10 +127,10 @@ The option starts with the default `off`. The last task switches it to `auto`, w
 
 ## Migration Plan
 
-Nothing changes for programs or files. Until the last task, the JIT compiler runs only with `--jit on`. To go back afterwards, pass `--jit off` or change the default again.
+Nothing changes for programs or files. The JIT compiler runs only with `--jit on` or `--jit auto`. When `verify-emulator-platforms` has made `auto` the default, `--jit off` gives the interpreter back.
 
 ## Open Questions
 
-- The best threshold and unit size; to be tuned on the compiler's workload, on both processors.
-- Whether native code should put dropped stack quads directly on the free list. That would save collections, since the interpreter leaves them as garbage.
+- Threshold and unit size are 16 and 64 after measurements on Apple silicon (`docs/dev/emulator.md` §7.6); to be checked on a Raspberry Pi.
+- Whether native code should put dropped stack quads that it does not reuse directly on the free list. That would save collections, since the interpreter leaves them as garbage.
 - Which Raspberry Pi model is available for the checks. The Pi 3 has the slowest processor and would be the hardest test.

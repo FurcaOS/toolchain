@@ -23,8 +23,12 @@ struct Instr {
 // the native code of a JIT compiler.
 struct DecodedInstr {
     Instr in;
-    void* native = nullptr;
+    const void* native = nullptr;  // the native code of the unit that starts here
+    std::uint32_t entries = 0;     // how often it was reached as an entry point
+    std::uint16_t retreats = 0;    // how often native code gave up because of it
+    std::uint16_t min_steps = 0;   // the instructions of its shortest path
     bool valid = false;
+    bool no_native = false;  // not to be compiled (again)
 };
 
 [[nodiscard]] constexpr bool is_op(Num n) noexcept {

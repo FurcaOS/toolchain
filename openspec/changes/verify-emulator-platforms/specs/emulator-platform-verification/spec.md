@@ -15,7 +15,7 @@
 - **THEN** the job of that platform fails, and the other jobs still run to their end
 
 ### Requirement: Checks besides the tests
-The emulator workflow SHALL also pass its format check with `clang-format` 18, its `clang-tidy` check of `src/`, and a fuzz run of one minute for each of `load_fuzz` and `run_fuzz`, started from the seeds that `make_seeds` writes.
+The emulator workflow SHALL also pass its format check with `clang-format` 18, its `clang-tidy` check of `src/`, and a fuzz run of one minute for each of `load_fuzz`, started from the seeds that `make_seeds` writes, `run_fuzz` and `jit_fuzz`.
 
 #### Scenario: Fuzz job finds a crash
 - **WHEN** a fuzz target crashes, leaks or hits undefined behaviour within its minute
@@ -24,6 +24,21 @@ The emulator workflow SHALL also pass its format check with `clang-format` 18, i
 #### Scenario: Unformatted file
 - **WHEN** a file under `include`, `src`, `tests` or `fuzz` differs from what `clang-format` 18 makes of it
 - **THEN** the lint job fails
+
+### Requirement: JIT compiler on every platform
+On every AArch64 platform the `ctest` tests SHALL include those of the JIT compiler. Before `--jit auto` becomes the default, they SHALL also have passed on a Raspberry Pi, where `emu/tools/bench.sh` SHALL have shown at least twice the speed of the interpreter. On x86-64 Linux `emu/` SHALL build without the JIT compiler and pass its tests, checked by hand.
+
+#### Scenario: JIT tests in CI
+- **WHEN** the emulator workflow runs on AArch64 Linux or on macOS
+- **THEN** the JIT tests, and the tests that run again with everything compiled, are among those that pass
+
+#### Scenario: x86-64 Linux
+- **WHEN** `furca-emu run` gets `--jit on` on x86-64 Linux
+- **THEN** it says that this host has no JIT compiler and exits with status 64
+
+#### Scenario: Too slow on the Pi
+- **WHEN** the benchmark on the Raspberry Pi shows less than twice the speed of the interpreter
+- **THEN** the numbers are recorded and the default stays `--jit off`
 
 ### Requirement: Raspberry Pi check
 Before a phase of the emulator design (§12) counts as done, `furca-emu` SHALL be built natively on a Raspberry Pi with 64-bit Raspberry Pi OS and its default compiler, pass all tests there, and run the 64-bit hello image of base §10.4. The result SHALL be recorded with the date, the board, the OS release and the compiler version.

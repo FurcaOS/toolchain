@@ -12,3 +12,11 @@ add_executable(make_seeds make_seeds.cpp)
 target_link_libraries(make_seeds PRIVATE ufork_elf ufork_options)
 target_include_directories(make_seeds PRIVATE ${PROJECT_SOURCE_DIR}/tests)
 target_link_options(make_seeds PRIVATE -fsanitize=fuzzer-no-link)
+
+# The JIT compiler against the interpreter.
+if(UFORK_JIT_AVAILABLE)
+    add_executable(jit_fuzz jit_fuzz.cpp)
+    target_link_libraries(jit_fuzz PRIVATE ufork_jit ufork_devices ufork_options)
+    target_include_directories(jit_fuzz PRIVATE ${PROJECT_SOURCE_DIR}/tests)
+    target_link_options(jit_fuzz PRIVATE -fsanitize=fuzzer)
+endif()

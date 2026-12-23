@@ -27,21 +27,21 @@ A run with the JIT compiler SHALL give the same results as a run with the interp
 - **THEN** both runs print the same and execute the same number of instructions
 
 ### Requirement: Quotas in native code
-Native code SHALL charge one cycle per instruction and the memory of every quad that the interpreter would allocate, even for a quad that native code does not need. When a quota would be depleted inside a native block, the interpreter SHALL execute that block, so that the signal is raised at the same instruction.
+Native code SHALL charge one cycle per instruction and the memory of every quad that the interpreter would allocate, even for a quad that native code does not need. When a quota would be depleted inside a path of native code, the interpreter SHALL execute that path, so that the signal is raised at the same instruction.
 
 #### Scenario: Cycle limit in a hot loop
 - **WHEN** a compiled loop runs with `--refill never --quota 100000,100,1000`
 - **THEN** the tool prints `E_CPU_LIM`, exits with status 2, and has executed as many instructions as with `--jit off`
 
 #### Scenario: Memory charged for unmaterialized values
-- **WHEN** a compiled block pushes a value and drops it again
+- **WHEN** a compiled path pushes a value and drops it again
 - **THEN** the sponsor's memory quota decreases by one, as in the interpreter
 
 ### Requirement: Errors in native code
-Native code SHALL NOT report errors itself. Before an instruction that would fail or that needs a case which native code does not handle, it SHALL write the continuation's state back to RAM and leave that instruction to the interpreter.
+Native code SHALL NOT report errors itself. A path of native code that reaches an instruction which would fail, or a case which native code does not handle, SHALL return with the state of the continuation, the quotas and the stack as they were at the start of the path, and leave the path to the interpreter.
 
-#### Scenario: Failed assertion in a hot block
-- **WHEN** `assert` fails in a block that runs as native code
+#### Scenario: Failed assertion in a hot loop
+- **WHEN** `assert` fails in a loop that runs as native code
 - **THEN** the transaction aborts, and the audit function receives `E_ASSERT` with the same actor, event and reason as in the interpreter
 
 #### Scenario: Jump to a value that is not an instruction
@@ -86,7 +86,7 @@ Memory for native code SHALL never be writable and executable at the same time f
 - **THEN** the program runs with the interpreter and gives the same results
 
 ### Requirement: Lifetime of native code
-Native code SHALL be dropped together with the decoded instructions of its ROM range, when the range is written, cleared or unloaded. No native code SHALL be on the host's stack while the collector runs or a file is unloaded. Native code of one file SHALL reach code of another file only through the machine's table of native entries.
+All native code SHALL be dropped when any range of ROM is written, cleared or unloaded. No native code SHALL be on the host's stack while the collector runs or a file is unloaded. Native code of one file SHALL reach code of another file only through the machine's table of native entries.
 
 #### Scenario: Reloaded library
 - **WHEN** a library with native code is unloaded, and another file is loaded at the same base

@@ -109,7 +109,8 @@ TEST_CASE("a large live heap near the maximum is not marked at every check", "[c
     c.ram_max = 65536;
     Machine m{c};
     QuadBuilder b;
-    b.label("loop").push(fix(1)).op_to(Op::drop, fix(1), "loop");  // garbage in every round
+    // A list as garbage in every round.
+    b.label("loop").push(NIL).push(fix(1)).op(Op::pair, fix(1)).op_to(Op::drop, fix(1), "loop");
     b.load(m);
     // 60000 live quads leave less than an eighth free, however often it collects.
     Word live = NIL;

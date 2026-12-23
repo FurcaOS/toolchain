@@ -71,14 +71,14 @@ struct LoadedFile {
     bool is_static = true;
     // Shared objects only (addendum §11.2).
     bool is_program = false;
-    std::vector<elf::Symbol> dynsyms;
-    std::map<std::string, Num> tags;        // the bases of its tag blocks, by symbol
-    std::vector<std::string> needed;        // the names of its DT_NEEDED files
-    std::vector<elf::ModuleEntry> modules;  // .furca.modules
+    std::vector<elf::Symbol> dynsyms{};
+    std::map<std::string, Num> tags{};        // the bases of its tag blocks, by symbol
+    std::vector<std::string> needed{};        // the names of its DT_NEEDED files
+    std::vector<elf::ModuleEntry> modules{};  // .furca.modules
     // Programs only: the behavior of the bootstrap actor, B + e_entry / 32,
     // and the devices of NT_FURCA_DEVICES.
     Word entry = UNDEF;
-    std::optional<std::vector<std::int32_t>> devices;
+    std::optional<std::vector<std::int32_t>> devices{};
 };
 
 struct SharedFile;  // a shared object after the checks (dynamic.cpp)

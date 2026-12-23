@@ -2,6 +2,9 @@
 // execute_instruction, end_continuation). Each step executes one
 // instruction of the continuation at the head of the continuation queue,
 // then dispatches one event from the head of the event queue.
+#include <algorithm>
+#include <cstdint>
+
 #include "ufork/core/machine.hpp"
 
 namespace ufork {
@@ -124,6 +127,21 @@ Signal Machine::run_loop(std::int64_t limit) noexcept {
         // A long transaction makes garbage that waiting for its end would
         // let fill RAM: no instruction is half done here (design P3).
         if (steps_ % GC_CHECK_STEPS == GC_CHECK_STEPS - 1) gc_maybe();
+        if (native_) {
+            // With pending host work, up to the step of the next poll.
+            const bool pending = work_pending();
+            std::int64_t most = BUSY_POLL_STEPS - 1 - steps_ % BUSY_POLL_STEPS;
+            if (most == 0) most = BUSY_POLL_STEPS;
+            if (!pending) most = INT64_MAX;
+            if (limit > 0) most = std::min(most, limit - steps_);
+            if (const std::int64_t n = run_native(most, !pending); n > 0) {
+                const bool passed_check =
+                    (steps_ + 1) / GC_CHECK_STEPS < (steps_ + n) / GC_CHECK_STEPS;
+                steps_ += n - 1;  // the loop counts one
+                if (passed_check) gc_maybe();
+                continue;
+            }
+        }
         if (!execute_instruction() || !dispatch_event()) {
             stop_ = Stop::error;
             break;

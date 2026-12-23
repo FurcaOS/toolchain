@@ -14,6 +14,9 @@ Machine::Machine(const Config& config) : config_{config} {
     ram_.assign(std::max<std::uint64_t>(config_.ram_init, RAM_BASE_OFS), UNDEF_QUAD);
     init_reserved_ram();
     if (config_.deterministic) clock_ = std::make_unique<VirtualClock>(*this);
+    if (config_.jit != Jit::off && native_compiler_default != nullptr) {
+        set_native_compiler(native_compiler_default(config_));
+    }
 }
 
 Machine::~Machine() = default;
@@ -69,6 +72,7 @@ Error Machine::rom_write(Raw base, std::span<const Quad> quads) {
     const Raw end = base + quads.size();
     if (end > rom_.size()) rom_.resize(end, UNDEF_QUAD);
     std::ranges::copy(quads, rom_.begin() + static_cast<std::ptrdiff_t>(base));
+    drop_native();
     drop_decoded(base, end);
     return E_OK;
 }
@@ -78,14 +82,14 @@ void Machine::rom_clear(Raw base, Raw count) {
     const Raw end = std::min<Raw>(base + count, rom_.size());
     std::fill(rom_.begin() + static_cast<std::ptrdiff_t>(base),
               rom_.begin() + static_cast<std::ptrdiff_t>(end), UNDEF_QUAD);
+    drop_native();
     while (rom_.size() > ROM_BASE_OFS && rom_.back() == UNDEF_QUAD)
         rom_.pop_back();
     drop_decoded(base, end);
     if (decoded_.size() > rom_.size()) decoded_.resize(rom_.size());
 }
 
-// Drops the decoded instructions, and the native code a JIT compiler would
-// keep with them, of ROM quads [base, end).
+// Drops the decoded instructions of ROM quads [base, end).
 void Machine::drop_decoded(Raw base, Raw end) noexcept {
     for (Raw q = base; q < end && q < decoded_.size(); ++q)
         decoded_[q] = DecodedInstr{};

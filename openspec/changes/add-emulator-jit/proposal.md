@@ -8,9 +8,9 @@
 - Support three hosts, all 64-bit ARM: macOS on Apple silicon, Raspberry Pi 3, 4 and 5 with 64-bit Raspberry Pi OS, and other AArch64 Linux systems.
 - Keep the interpreter as the reference. It runs cold code, the instructions that the JIT does not translate, every error, and all hosts without a JIT.
 - Keep programs' results unchanged: output, order of events, signals, quotas and abort reports are the same with and without the JIT.
-- Add `--jit auto|on|off` to `furca-emu`. `auto`, the default, uses the JIT where the host supports it.
+- Add `--jit auto|on|off` to `furca-emu`. `auto` uses the JIT where the host supports it. The default is `off` until `verify-emulator-platforms` has checked Linux and a Raspberry Pi.
 - With `--stats`, print a second line about native code when the JIT is active.
-- Let the garbage collector's check inside a long transaction fall at the end of a native block, slightly after 256 instructions.
+- Let the garbage collector's check inside a long transaction fall at the end of a path of native code, slightly after 256 instructions.
 - Test the JIT against the interpreter: every instruction test runs both ways, a fuzz target compares the two, and the bootstraps run with the JIT.
 
 ## Capabilities
@@ -27,7 +27,7 @@
 ## Non-goals
 
 - Code for x86-64 or 32-bit ARM. x86-64 hosts keep the interpreter; the design leaves room for another backend.
-- An optimizing compiler: no inlining across units, no type feedback, no register allocation across blocks.
+- An optimizing compiler: no inlining across units, no type feedback, no register allocation across units.
 - Translating `actor`, `sponsor`, `end`, `dict` and `deque`; the interpreter executes them.
 - Running several continuations in parallel.
 - Caching native code on disk between runs.
@@ -40,4 +40,4 @@
 - `emu/tests`, `emu/fuzz`, `.github/workflows/emulator.yml`: runs with the JIT on AArch64 Linux and macOS.
 - `docs/dev/emulator.md`: §1, §3, §7.5, §10 and §13.
 - No new dependency at run time (decision P9).
-- Checks on a Raspberry Pi need the hardware, as in `verify-emulator-platforms`.
+- The checks on Linux and on a Raspberry Pi, and the switch of the default to `auto`, are tasks of `verify-emulator-platforms`.
