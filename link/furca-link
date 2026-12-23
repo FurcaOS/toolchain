@@ -35,8 +35,7 @@ dir=.
 # objects at some 11 µs a byte and hashes its image of 740 KB.
 quota=${FURCA_LINK_QUOTA:-17179869184,67108864,4398046511104}
 # RAM in quads: linking the linker keeps much of it live, and near the
-# limit furca-emu collects garbage every 256 instructions, which made the
-# self-link of the bootstrap take 3 hours instead of 4 minutes.
+# limit furca-emu spends most of its time collecting garbage.
 ram_max=16777216
 
 usage() {

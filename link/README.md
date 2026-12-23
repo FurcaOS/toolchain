@@ -7,6 +7,8 @@ The linker turns the objects that the Furca compiler writes into files that uFor
 
 It keeps only the sections that the root reaches, so code that nothing calls is left out.
 
+In a debug build it also joins the DWARF of the objects ([object format](../docs/dev/object-format.md) §8) and relocates it. Only the compiler in Furca, `compile/`, writes DWARF. The addresses of code that was left out become all ones, which debuggers skip.
+
 The linker is written in Furca, so it is itself a uFork program. It runs in `furca-emu`, reads its request on standard input, and reads and writes files through the file-system device. A second linker, stage 0, is written in Swift: `furca link` in `compiler/`. It links static 64-bit images only. It links the Furca linker the first time, and it is the oracle for its tests.
 
 ## Building
@@ -54,7 +56,7 @@ A request is UTF-8 text with one directive per line; `#` starts a comment.
 | `output PATH` | the file to write |
 | `kind image\|program\|library` | a static image, a dynamic program or a shared library |
 | `target js\|rust\|fpga\|os` | the machine: 32-bit words for `js` and `rust`, 16-bit for `fpga`, 64-bit for `os` |
-| `profile debug\|release` | debug by default; a debug build also gets `.symtab` |
+| `profile debug\|release` | debug by default; a debug build also gets `.symtab`, and the DWARF of the objects that have it |
 | `root MODULE` | the module whose `boot` is the root of an image or program |
 | `module MODULE` | repeatable: the modules that a library exports |
 | `search DIR` | repeatable: where to look for the object `a/b/c.o` of the module `a.b.c` |
@@ -120,6 +122,8 @@ link/run-tests.sh [--slow] [NAME...]
 - **Shared objects**: they must match the golden program of addendum §12, for 64-bit and 32-bit words.
 - **Running shared objects**: programs and libraries are run in the operating-system mode of `furca-emu`.
 - **Refusals**: requests that the linker must refuse, such as a stale interface, a module in two libraries, or a shared object for `fpga`.
+
+The linker's DWARF is tested with the compiler that writes it, in `compile/tests/dwarf_link.sh`.
 
 The objects in `tests/fixtures` and stage 0's expected outputs come from the compiler's `LinkFixtureTests`:
 

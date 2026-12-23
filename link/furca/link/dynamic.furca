@@ -6,19 +6,20 @@
 // `.rela.dyn` against a dynamic symbol, with the word 0; every other word
 // is final.
 
-import { Word64, Builder, builder, finish, put_bytes, to_list } from furca.link.bytes
+import { Word64, Builder, Order, builder, finish, put_builder, read_u16, read_u32 } from furca.link.bytes
 import { concat, decimal, hex, join } from furca.link.text
 import { Result } from furca.link.result
 import { Map, empty, insert, contains, keys, lookup as find } from furca.link.map
-import { array_of, array_size, elements, get } from furca.link.array
+import { array_size, elements, get } from furca.link.array
 import { Relocation, shn_undef, shn_abs } from furca.link.elf
 import { Format, format_name, Object, is_quad_section, reverse_list } from furca.link.objects
 import { SymbolTable, SectionRef, Resolved, ref_key, resolve, lookup, is_atom_name, stb_local, stb_global, stb_weak,
          stt_section, stt_tags, shn_tags } from furca.link.symbols
 import { Kept, relocations_of } from furca.link.gc
+import { Patch, in_order, patched } from furca.link.patch
 import { Laid, reserved_rom } from furca.link.layout
 import { r_none, r_value16, r_value32, r_value64, r_tag16, r_tag32, r_tag64, r_abs64, size_of, signed_hex, big_endian,
-         quad_size, rom_limit, word_of, word_size, write_word } from furca.link.reloc
+         quad_size, relocation_error, rom_limit, word_of, word_size } from furca.link.reloc
 import { stt_atom } from furca.link.library
 
 export const r_relative32 = 9
@@ -65,16 +66,7 @@ fn key(n: Fixnum) -> String = decimal(n)
 // What `r`, a relocation of `section` of `o`, does, or why it cannot be.
 fn classify(f: Format, t: SymbolTable, address: Map<Fixnum>, quads: Fixnum, o: Object, section: SectionRef,
             size: Fixnum, r: Relocation) -> Result<Action> {
-    let section_name = o.elf.sections[section.section].name
-    let symbol_name = match get(t.symbols, section.object) {
-        undef => "",
-        table => match get(table, r.symbol) { undef => "", s => s.name },
-    }
-    fn failed(why: String) -> Result<Action> {
-        let against = if symbol_name == "" { "" } else { concat(" against ", symbol_name) }
-        Result.Failed([join([o.path, ": the relocation at 0x", hex(r.offset, 0), " of ", section_name, against, ": ",
-                             why], "")])
-    }
+    fn failed(why: String) -> Result<Action> = Result.Failed([relocation_error(t, o, section, r, why)])
     let kind = r.kind
     if kind < 0 || kind > r_abs64 { return failed(concat("unknown type ", decimal(kind))) }
     if kind == r_none { return Result.Ok(Action.Skip) }
@@ -287,50 +279,44 @@ export fn lay_out_shared(t: SymbolTable, k: Kept, f: Format, program: Bool, list
     var relative: [Fixnum] = []  // ascending, the last first
     var rela: [DynReloc] = []  // the last first
     var rom = builder()
-    let big = big_endian(f)
     let width = word_size(f)
     for r in k.sections {
         if let o is Object = get(t.objects, r.object) {
-            let data = to_list(o.elf.sections[r.section].data)
-            let relocations = relocations_of(o, r.section)
-            if relocations == [] {
-                rom = put_bytes(rom, data)
-            } else {
-                let base = match find(address, ref_key(r)) { undef => 0, x => x } * q
-                var bytes = array_of(data)
-                var here: [Fixnum] = []  // the relative relocations of this section
-                for rel in relocations {
-                    match classify(f, t, address, next, o, r, array_size(bytes), rel) {
-                        Result.Failed(e) => { for m in e { errors = [m, ...errors] } },
-                        Result.Ok(Action.Skip) => {},
-                        Result.Ok(Action.Write(w)) => { bytes = write_word(bytes, rel.offset, width, big, w) },
-                        Result.Ok(Action.Relative(w)) => {
-                            bytes = write_word(bytes, rel.offset, width, big, w)
-                            here = [base + rel.offset, ...here]
-                        },
-                        Result.Ok(Action.Symbol(kind, name, symbol_kind, addend)) => {
-                            let index = match find(undefined_index, name) {
-                                undef => {
-                                    count += 1
-                                    undefined = [DynSymbol(name, Word64(0, 0), 0, stb_global, symbol_kind, 0), ...undefined]
-                                    undefined_index = insert(undefined_index, name, count)
-                                    count
-                                },
-                                x => x,
-                            }
-                            bytes = write_word(bytes, rel.offset, width, big, Word64(0, 0))
-                            rela = [DynReloc(base + rel.offset, kind, index, addend), ...rela]
-                        },
-                        Result.Ok(Action.Block(kind, block, addend)) => {
-                            let index = match find(block_index, key(block)) { undef => 0, x => x }
-                            bytes = write_word(bytes, rel.offset, width, big, Word64(0, 0))
-                            rela = [DynReloc(base + rel.offset, kind, index, addend), ...rela]
-                        },
-                    }
+            let section = o.elf.sections[r.section]
+            let base = match find(address, ref_key(r)) { undef => 0, x => x } * q
+            var patches: [Patch] = []  // the last first
+            var here: [Fixnum] = []  // the relative relocations of this section
+            for rel in relocations_of(o, r.section) {
+                match classify(f, t, address, next, o, r, section.size, rel) {
+                    Result.Failed(e) => { for m in e { errors = [m, ...errors] } },
+                    Result.Ok(Action.Skip) => {},
+                    Result.Ok(Action.Write(w)) => { patches = [Patch(rel.offset, width, w), ...patches] },
+                    Result.Ok(Action.Relative(w)) => {
+                        patches = [Patch(rel.offset, width, w), ...patches]
+                        here = [base + rel.offset, ...here]
+                    },
+                    Result.Ok(Action.Symbol(kind, name, symbol_kind, addend)) => {
+                        let index = match find(undefined_index, name) {
+                            undef => {
+                                count += 1
+                                undefined = [DynSymbol(name, Word64(0, 0), 0, stb_global, symbol_kind, 0), ...undefined]
+                                undefined_index = insert(undefined_index, name, count)
+                                count
+                            },
+                            x => x,
+                        }
+                        patches = [Patch(rel.offset, width, Word64(0, 0)), ...patches]
+                        rela = [DynReloc(base + rel.offset, kind, index, addend), ...rela]
+                    },
+                    Result.Ok(Action.Block(kind, block, addend)) => {
+                        let index = match find(block_index, key(block)) { undef => 0, x => x }
+                        patches = [Patch(rel.offset, width, Word64(0, 0)), ...patches]
+                        rela = [DynReloc(base + rel.offset, kind, index, addend), ...rela]
+                    },
                 }
-                for offset in sorted(here) { relative = [offset, ...relative] }
-                rom = put_bytes(rom, elements(bytes))
             }
+            for offset in sorted(here) { relative = [offset, ...relative] }
+            rom = put_builder(rom, patched(section.data, in_order(reverse_list(patches), []), o.elf.header.order))
         }
     }
     if errors != [] { return Result.Failed(reverse_list(errors)) }
@@ -348,23 +334,18 @@ export fn lay_out_shared(t: SymbolTable, k: Kept, f: Format, program: Bool, list
 // named by their address in this view.
 export fn loader_view(s: SharedLaid) -> Laid {
     let w = word_size(s.format)
-    let big = big_endian(s.format)
-    var bytes = array_of(to_list(finish(s.rom)))
+    let order = if big_endian(s.format) { Order.Big } else { Order.Little }
+    let bytes = finish(s.rom)
+    var patches: [Patch] = []  // the last first
     for offset in s.relative {
-        var value = 0
-        var i = 0
-        while i < w && i < 4 {
-            let at_byte = if big { offset + w - 1 - i } else { offset + i }
-            value = value | (match get(bytes, at_byte) { undef => 0, x => x } << (8 * i))
-            i += 1
-        }
-        bytes = write_word(bytes, offset, if w < 4 { w } else { 4 }, big, word_of(value + reserved_quads))
+        let value = if w == 2 { read_u16(bytes, offset, order) } else { read_u32(bytes, offset, order) }
+        patches = [Patch(offset, if w < 4 { w } else { 4 }, word_of(value + reserved_quads)), ...patches]
     }
     var address: Map<Fixnum> = empty()
     for k in keys(s.address) {
         if let q is Fixnum = find(s.address, k) { address = insert(address, k, q + reserved_quads) }
     }
-    let rom = put_bytes(reserved_rom(s.format), elements(bytes))
+    let rom = put_builder(reserved_rom(s.format), patched(bytes, in_order(reverse_list(patches), []), order))
     Laid(s.format, address, s.quads + reserved_quads, rom, s.entry + reserved_quads)
 }
 

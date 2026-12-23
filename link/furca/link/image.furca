@@ -2,11 +2,11 @@
 // ImageWriter does, for 16-, 32- and 64-bit words: the ELF header; the
 // program headers PT_LOAD and PT_NOTE; the segment at the first multiple of
 // Q; the notes .note.gnu.build-id and .note.furca right after it; in a debug
-// image .symtab, aligned to the size of an address, and .strtab;
-// .shstrtab; the section headers, aligned to the size of an address.
+// image .symtab, aligned to the size of an address, .strtab, and the DWARF
+// sections when the objects have any; .shstrtab; the section headers, aligned to the size of an address.
 
-import { Word64, Builder, Order, builder, builder_size, put_u8, put_u16, put_u32, put_u64, put_bytes, put_zeros,
-         pad_to, finish, to_list } from furca.link.bytes
+import { Word64, Builder, Order, builder, builder_size, put_u8, put_u16, put_u32, put_u64, put_bytes, put_builder,
+         put_zeros, pad_to, finish, to_list } from furca.link.bytes
 import { decimal, length } from furca.link.text
 import { sha256 } from furca.link.sha256
 import { utf8 } from furca.link.io
@@ -17,6 +17,7 @@ import { shn_undef, shn_abs } from furca.link.elf
 import { SymbolTable, Resolved, SectionRef, ref_key, resolve, stt_section, stt_tags, stb_local } from furca.link.symbols
 import { Kept } from furca.link.gc
 import { Laid } from furca.link.layout
+import { DebugSection } from furca.link.debug
 import { quad_size, word_of } from furca.link.reloc
 import { Request, Target, Profile } from furca.link.request
 
@@ -129,9 +130,9 @@ export fn is_debug(r: Request) -> Bool = match r.profile {
 
 export fn align(n: Fixnum, a: Fixnum) -> Fixnum = (n + a - 1) / a * a
 
-// The bytes of an image of `laid`, for `request`, with `symbols` in a debug
-// image.
-export fn write_image(laid: Laid, request: Request, symbols: [ImageSymbol]) -> Builder {
+// The bytes of an image of `laid`, for `request`, with `symbols` and
+// `dwarf` in a debug image; both are empty for a release image.
+export fn write_image(laid: Laid, request: Request, symbols: [ImageSymbol], dwarf: [DebugSection]) -> Builder {
     let f = laid.format
     let is64 = is64_of(f)
     let order = order_of(f)
@@ -141,7 +142,6 @@ export fn write_image(laid: Laid, request: Request, symbols: [ImageSymbol]) -> B
     let shentsize = if is64 { 64 } else { 40 }
     let addr_size = if is64 { 8 } else { 4 }
     let debug = is_debug(request)
-    let rom = bytes_of(laid.rom)
     let rom_size = builder_size(laid.rom)
 
     // The descriptors of .note.furca, and the build id.
@@ -151,10 +151,10 @@ export fn write_image(laid: Laid, request: Request, symbols: [ImageSymbol]) -> B
     var devices_b = builder()
     for key in request.devices { devices_b = put_u32(devices_b, key & 16#FFFF_FFFF, order) }
     let devices = bytes_of(devices_b)
-    let covered = put_bytes(put_bytes(put_bytes(put_u32(put_u16(put_u8(builder(), match order {
+    let covered = put_builder(put_bytes(put_bytes(put_u32(put_u16(put_u8(builder(), match order {
         Order.Little => 1,
         Order.Big => 2,
-    }), machine, order), flags_of(f), order), target), devices), rom)
+    }), machine, order), flags_of(f), order), target), devices), laid.rom)
     let notes_head = note(builder(), "GNU", nt_gnu_build_id, sha256(finish(covered)), order)
     let build_id_size = builder_size(notes_head)
     let notes_b = note(note(notes_head, "Furca", nt_target, target, order), "Furca", nt_devices, devices, order)
@@ -166,8 +166,10 @@ export fn write_image(laid: Laid, request: Request, symbols: [ImageSymbol]) -> B
     let notes_offset = segment_offset + rom_size
 
     // Section names.
-    let names = if debug { [".rom", ".note.gnu.build-id", ".note.furca", ".symtab", ".strtab", ".shstrtab"] }
-                else { [".rom", ".note.gnu.build-id", ".note.furca", ".shstrtab"] }
+    var names: [String] = [".shstrtab"]
+    for d in reverse_list(dwarf) { names = [d.name, ...names] }
+    if debug { names = [".symtab", ".strtab", ...names] }
+    names = [".rom", ".note.gnu.build-id", ".note.furca", ...names]
     var shstrtab_b = put_u8(builder(), 0)
     var name_at: [Fixnum] = []  // the last first
     for n in names {
@@ -212,9 +214,11 @@ export fn write_image(laid: Laid, request: Request, symbols: [ImageSymbol]) -> B
     let symtab_offset = align(after, addr_size)
     let strtab_offset = symtab_offset + symtab_size
     if debug { after = strtab_offset + strtab_size }
+    let dwarf_offset = after
+    for d in dwarf { after += builder_size(d.data) }
     let shstrtab_offset = after
     let shoff = align(shstrtab_offset + shstrtab_size, addr_size)
-    let section_count = if debug { 7 } else { 5 }
+    let section_count = count(names) + 1  // with the null section
 
     // ELF header.
     var out = put_bytes(builder(), [16#7f, 16#45, 16#4c, 16#46, if is64 { 2 } else { 1 },
@@ -230,11 +234,12 @@ export fn write_image(laid: Laid, request: Request, symbols: [ImageSymbol]) -> B
     out = program_header(out, 1, 5, segment_offset, rom_size, q, is64, order)  // PT_LOAD, PF_R | PF_X
     out = program_header(out, 4, 4, notes_offset, notes_size, 4, is64, order)  // PT_NOTE, PF_R
     out = put_zeros(out, segment_offset - builder_size(out))
-    out = put_bytes(put_bytes(out, rom), notes)
+    out = put_bytes(put_builder(out, laid.rom), notes)
     if debug {
         out = pad_to(out, addr_size)
-        out = put_bytes(put_bytes(out, bytes_of(symtab_b)), bytes_of(strtab_b))
+        out = put_builder(put_builder(out, symtab_b), strtab_b)
     }
+    for d in dwarf { out = put_builder(out, d.data) }
     out = pad_to(put_bytes(out, shstrtab), addr_size)
 
     // Section headers.
@@ -248,10 +253,15 @@ export fn write_image(laid: Laid, request: Request, symbols: [ImageSymbol]) -> B
         out = section_header(out, n[3], 2, 0, symtab_offset, symtab_size, 5, first_global, addr_size, symentsize, is64,
                              order)
         out = section_header(out, n[4], 3, 0, strtab_offset, strtab_size, 0, 0, 1, 0, is64, order)
-        out = section_header(out, n[5], 3, 0, shstrtab_offset, shstrtab_size, 0, 0, 1, 0, is64, order)
-    } else {
-        out = section_header(out, n[3], 3, 0, shstrtab_offset, shstrtab_size, 0, 0, 1, 0, is64, order)
     }
+    var next = if debug { 5 } else { 3 }  // the position of the next name
+    var offset = dwarf_offset
+    for d in dwarf {
+        out = section_header(out, n[next], 1, 0, offset, builder_size(d.data), 0, 0, 1, 0, is64, order)
+        offset += builder_size(d.data)
+        next += 1
+    }
+    out = section_header(out, n[next], 3, 0, shstrtab_offset, shstrtab_size, 0, 0, 1, 0, is64, order)
     out
 }
 

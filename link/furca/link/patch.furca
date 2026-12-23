@@ -1,0 +1,121 @@
+// Putting relocated words into the bytes of a section, a chunk of four
+// bytes at a time: a section is copied once, whatever the number of its
+// relocations.
+
+import { Word64, Order, Bytes, Builder, builder_of, byte_count, chunks_of, swapped } from furca.link.bytes
+import { reverse_list } from furca.link.objects
+
+const mask32 = 16#FFFF_FFFF
+
+// `width` bytes at `offset` that become `value`.
+export record Patch(offset: Fixnum, width: Fixnum, value: Word64)
+
+// The part of a patch that lies in the chunk `index`.
+record Piece(index: Fixnum, mask: Fixnum, bits: Fixnum)
+
+// `xs` followed by `ys`, by ascending offset: a merge sort over the
+// ascending runs. Relocations are written in order, so there are few.
+export fn in_order(xs: [Patch], ys: [Patch]) -> [Patch] {
+    var level: [[Patch]] = []
+    for list in [xs, ys] {
+        var run: [Patch] = []  // the last first
+        var last = -1
+        for p in list {
+            if p.offset < last {
+                level = [reverse_list(run), ...level]
+                run = []
+            }
+            run = [p, ...run]
+            last = p.offset
+        }
+        if run != [] { level = [reverse_list(run), ...level] }
+    }
+    while let [a, b, ...others] = level {
+        var next: [[Patch]] = [merged(a, b)]
+        var rest = others
+        while let [c, d, ...more] = rest {
+            next = [merged(c, d), ...next]
+            rest = more
+        }
+        if let [c, ..._] = rest { next = [c, ...next] }
+        level = next
+    }
+    match level { [only, ..._] => only, [] => [] }
+}
+
+fn merged(xs: [Patch], ys: [Patch]) -> [Patch] {
+    var a = xs
+    var b = ys
+    var out: [Patch] = []  // the last first
+    while true {
+        match (a, b) {
+            ([x, ...more_a], [y, ...more_b]) => {
+                if x.offset <= y.offset {
+                    out = [x, ...out]
+                    a = more_a
+                } else {
+                    out = [y, ...out]
+                    b = more_b
+                }
+            },
+            ([], _) => {
+                for y in b { out = [y, ...out] }
+                break
+            },
+            (_, []) => {
+                for x in a { out = [x, ...out] }
+                break
+            },
+        }
+    }
+    reverse_list(out)
+}
+
+// The lowest `width` bytes of `w` as the bytes of a file in `order`: the
+// first four in the low half, the first byte in the lowest bits.
+fn file_bytes(w: Word64, width: Fixnum, order: Order) -> Word64 = match order {
+    Order.Little => w,
+    Order.Big => if width == 8 { Word64(swapped(w.lo), swapped(w.hi)) }
+                 else { Word64(0, swapped(w.lo) >> ((4 - width) * 8)) },
+}
+
+// The pieces of `patches`, by ascending index.
+fn pieces(patches: [Patch], order: Order) -> [Piece] {
+    var out: [Piece] = []  // the last first
+    for p in patches {
+        let bytes = file_bytes(p.value, p.width, order)
+        let shift = (p.offset & 3) * 8
+        var index = p.offset >> 2
+        var left = p.width
+        var half = bytes.lo
+        while left > 0 {
+            let mask = if left >= 4 { mask32 } else { (1 << (left * 8)) - 1 }
+            let wide_mask = mask << shift
+            let wide = (half & mask) << shift
+            out = [Piece(index, wide_mask & mask32, wide & mask32), ...out]
+            if wide_mask > mask32 { out = [Piece(index + 1, wide_mask >> 32, wide >> 32), ...out] }
+            index += 1
+            left -= 4
+            half = bytes.hi
+        }
+    }
+    reverse_list(out)
+}
+
+// The bytes of `data` with `patches`, in ascending order, put in.
+export fn patched(data: Bytes, patches: [Patch], order: Order) -> Builder {
+    var left = pieces(patches, order)
+    var reversed: [Fixnum] = []
+    var i = 0
+    for c in chunks_of(data) {
+        var x = c
+        while let [p, ...rest] = left {
+            if p.index > i { break }
+            if p.index == i { x = (x & (mask32 ^ p.mask)) | p.bits }
+            left = rest
+        }
+        reversed = [x, ...reversed]
+        i += 1
+    }
+    builder_of(reverse_list(reversed), byte_count(data))
+}

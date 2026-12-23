@@ -17,6 +17,7 @@ import { SharedLaid, DynSymbol, lay_out_shared, loader_view } from furca.link.dy
 import { write_shared } from furca.link.shared
 import { shn_abs } from furca.link.elf
 import { check } from furca.link.check
+import { DebugSection, debug_sections } from furca.link.debug
 import { image_symbols, write_image } from furca.link.image
 import { map_text } from furca.link.mapfile
 import { utf8 } from furca.link.io
@@ -92,10 +93,20 @@ fn link_image(r: Request, loaded: Map<Loaded>) -> Outcome {
     let errors = check(laid, t, r.rom)
     if errors != [] { return failed(errors) }
     let symbols = match r.profile { Profile.Debug => image_symbols(t, k, laid), Profile.Release => [] }
-    let image = Output(r.output, write_image(laid, r, symbols))
+    let dwarf = match dwarf_of(r, t, laid, false) { Result.Failed(e) => { return failed(e) }, Result.Ok(d) => d }
+    let image = Output(r.output, write_image(laid, r, symbols, dwarf))
     match r.map {
         undef => Outcome([], [image]),
         path => Outcome([], [image, Output(path, put_bytes(builder(), utf8(map_text(t, k, laid))))]),
+    }
+}
+
+// The DWARF of a debug build, none for a release build.
+fn dwarf_of(r: Request, t: SymbolTable, laid: Laid, shared: Bool) -> Result<[DebugSection]> {
+    let none: [DebugSection] = []
+    match r.profile {
+        Profile.Debug => debug_sections(t, laid, shared),
+        Profile.Release => Result.Ok(none),
     }
 }
 
@@ -132,9 +143,11 @@ fn link_shared(r: Request, inputs: Inputs) -> Outcome {
     if checked != [] { return failed(checked) }
     let in_file = Laid(f, laid.address, laid.quads, laid.rom, laid.entry)
     let symbols = match r.profile { Profile.Debug => debug_symbols(t, k, in_file, laid), Profile.Release => [] }
+    let dwarf = match dwarf_of(r, t, in_file, true) { Result.Failed(e) => { return failed(e) }, Result.Ok(d) => d }
     var names: [String] = []  // the last first
     for i in collected.libraries { names = [libraries[i].name, ...names] }
-    let file = Output(r.output, write_shared(laid, t, r, reverse_list(names), collected.needed, symbols))
+    let file = Output(r.output, write_shared(laid, t, r, reverse_list(names), collected.needed, symbols,
+                                              dwarf))
     match r.map {
         undef => Outcome([], [file]),
         path => Outcome([], [file, Output(path, put_bytes(builder(), utf8(map_text(t, k, in_file))))]),

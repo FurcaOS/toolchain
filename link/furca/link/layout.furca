@@ -2,15 +2,17 @@
 // LaidOut builds it, for 16-, 32- and 64-bit words: the reserved quads 0 to
 // 15, the entry quad 16, then the kept sections in layout order, relocated.
 
-import { Word64, Builder, builder, put_bytes, to_list } from furca.link.bytes
+import { Word64, Builder, builder, put_bytes, put_builder } from furca.link.bytes
 import { concat, decimal, join } from furca.link.text
 import { Result } from furca.link.result
 import { Map, empty, insert, lookup as find } from furca.link.map
-import { array_of, elements, get } from furca.link.array
+import { get } from furca.link.array
 import { Format, format_name, Object, is_quad_section, reverse_list } from furca.link.objects
 import { SymbolTable, ref_key } from furca.link.symbols
 import { Kept, relocations_of } from furca.link.gc
-import { Placement, apply, big_endian, encode_fixnum, quad_size, rom_limit, word_bytes, word_of, word_size } from furca.link.reloc
+import { Placement, relocated, big_endian, encode_fixnum, quad_size, r_none, rom_limit, size_of, word_bytes, word_of,
+         word_size } from furca.link.reloc
+import { Patch, in_order, patched } from furca.link.patch
 
 // The first quad of each kept section, by `ref_key`; the size of the ROM in
 // quads; the ROM from quad 0, relocated; and the quad of the root.
@@ -98,20 +100,17 @@ export fn lay_out(t: SymbolTable, k: Kept, f: Format) -> Result<Laid> {
     let p = Placement(f, address, next)
     for r in k.sections {
         if let o is Object = object_at(t, r.object) {
-            let data = to_list(o.elf.sections[r.section].data)
-            let relocations = relocations_of(o, r.section)
-            if relocations == [] {
-                rom = put_bytes(rom, data)
-            } else {
-                var bytes = array_of(data)
-                for rel in relocations {
-                    match apply(p, t, o, r, bytes, rel) {
-                        Result.Ok(b) => { bytes = b },
+            let section = o.elf.sections[r.section]
+            var patches: [Patch] = []  // the last first
+            for rel in relocations_of(o, r.section) {
+                if rel.kind != r_none {
+                    match relocated(p, t, o, r, section.size, rel) {
+                        Result.Ok(w) => { patches = [Patch(rel.offset, size_of(rel.kind), w), ...patches] },
                         Result.Failed(e) => { for m in e { errors = [m, ...errors] } },
                     }
                 }
-                rom = put_bytes(rom, elements(bytes))
             }
+            rom = put_builder(rom, patched(section.data, in_order(reverse_list(patches), []), o.elf.header.order))
         }
     }
     if errors != [] { return Result.Failed(reverse_list(errors)) }

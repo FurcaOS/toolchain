@@ -1,6 +1,6 @@
 # Furca object format, addendum A: shared objects
 
-Status: draft 0.4 (2026-12-22). Draft 0.4 names the linker that implements §9 and records what implementing it made precise (§9, §13.1). Extends draft 1.4 of the [Furca object format](object-format.md), which this document calls the base format and cites as "base §n". Like the base format, it is written against the uFork sources at commit `9401339` (2026-12-09), draft 1.1 of the [Furca grammar](grammar.md), the [ELF specification][elf] and version 5 of [DWARF][dwarf].
+Status: draft 0.4 (2026-12-22). Draft 0.4 names the linker that implements §9 and records what implementing it made precise (§9, §13.1). Extends draft 1.5 of the [Furca object format](object-format.md), which this document calls the base format and cites as "base §n". Like the base format, it is written against the uFork sources at commit `9401339` (2026-12-09), draft 1.1 of the [Furca grammar](grammar.md), the [ELF specification][elf] and version 5 of [DWARF][dwarf].
 
 The base format links each program statically into one image that a uFork virtual machine boots (base §6, §7). This addendum defines shared objects, ELF files of the type `ET_DYN`, for an operating system that hosts one uFork virtual machine with a JIT compiler and loads programs and libraries into it while it runs. Base §2 lists such loading as out of scope; this addendum takes it in. Everything that it does not change stays as the base format defines it. §13 records the decisions and the proposals that are still open.
 

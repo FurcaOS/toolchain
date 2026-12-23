@@ -1,0 +1,254 @@
+// The DWARF of a debug image or shared object (object format §6 steps 7 and
+// 9, addendum A §11.3): the `.debug_*` sections of the objects, joined in
+// layout order. The addresses and tags in them are relocated; an address
+// of a dropped section becomes the tombstone, all bits set. An object
+// writes the offsets from one DWARF section into another as if its part
+// began the section, so they are rebased: the abbreviations of each unit,
+// the leading section offsets of each unit's DIE, and the CIE pointer of
+// each FDE.
+
+import { Word64, Order, Bytes, Builder, builder, builder_size, put_builder, byte_count, slice, read_u16,
+         read_u32 } from furca.link.bytes
+import { decimal, hex, join } from furca.link.text
+import { Result, fail } from furca.link.result
+import { lookup as find } from furca.link.map
+import { elements, get } from furca.link.array
+import { Relocation, Section, index_of, section_at } from furca.link.elf
+import { Object, Cursor, cursor, u8, uleb, reverse_list } from furca.link.objects
+import { SymbolTable, Resolved, ref_key, resolve } from furca.link.symbols
+import { relocations_of } from furca.link.gc
+import { Laid } from furca.link.layout
+import { Patch, in_order, patched } from furca.link.patch
+import { add64, big_endian, encode_fixnum, quad_size, r_abs64, r_none, r_tag16, r_tag32, r_tag64, r_value16,
+         r_value32, r_value64, size_of, word_of } from furca.link.reloc
+
+// A DWARF section of the output.
+export record DebugSection(name: String, data: Builder)
+
+// The sections, in the order in which the output has them.
+const debug_info = 0
+const debug_abbrev = 1
+const debug_line = 2
+const debug_rnglists = 3
+const debug_loclists = 4
+const debug_frame = 5
+
+fn names() -> [String] = [".debug_info", ".debug_abbrev", ".debug_line", ".debug_rnglists", ".debug_loclists",
+                          ".debug_frame"]
+
+const mask32 = 16#FFFF_FFFF
+
+const dw_at_stmt_list = 16#10
+const dw_at_ranges = 16#55
+const dw_at_rnglists_base = 16#74
+const dw_at_loclists_base = 16#8c
+const dw_form_sec_offset = 16#17
+const dw_form_implicit_const = 16#21
+
+// The DWARF of the objects of `t`, none when no object has any. In a
+// shared object, where the loader places the tag blocks, a tag is its
+// position in its block.
+export fn debug_sections(t: SymbolTable, laid: Laid, shared: Bool) -> Result<[DebugSection]> {
+    var parts: [Builder] = [builder(), builder(), builder(), builder(), builder(), builder()]
+    var errors: [String] = []  // the last first
+    var i = 0
+    for o in elements(t.objects) {
+        if index_of(o.elf, ".debug_info") >= 0 {
+            var bases: [Fixnum] = []
+            for p in reverse_list(parts) { bases = [builder_size(p), ...bases] }
+            var joined: [Builder] = []  // the last first
+            var kind = 0
+            for name in names() {
+                let part = parts[kind]
+                match object_part(t, laid, shared, i, o, kind, name, bases) {
+                    Result.Ok(b) => { joined = [put_builder(part, b), ...joined] },
+                    Result.Failed(e) => {
+                        for m in e { errors = [m, ...errors] }
+                        joined = [part, ...joined]
+                    },
+                }
+                kind += 1
+            }
+            parts = reverse_list(joined)
+        }
+        i += 1
+    }
+    if errors != [] { return Result.Failed(reverse_list(errors)) }
+    var out: [DebugSection] = []  // the last first
+    var k = 0
+    for name in names() {
+        if builder_size(parts[k]) > 0 { out = [DebugSection(name, parts[k]), ...out] }
+        k += 1
+    }
+    Result.Ok(reverse_list(out))
+}
+
+// The bytes of the section `name` of `o`, the object at `index`, relocated
+// and rebased; none when it has no such section.
+fn object_part(t: SymbolTable, laid: Laid, shared: Bool, index: Fixnum, o: Object, kind: Fixnum, name: String,
+               bases: [Fixnum]) -> Result<Builder> {
+    let at_section = index_of(o.elf, name)
+    if at_section < 0 { return Result.Ok(builder()) }
+    let s = section_at(o.elf.sections, at_section)
+    let relocated = match relocation_patches(t, laid, shared, index, o, s, relocations_of(o, at_section)) {
+        Result.Failed(e) => { return Result.Failed(e) },
+        Result.Ok(list) => list,
+    }
+    let none: [Patch] = []
+    let rebased = if kind == debug_info { unit_patches(o, s.data, bases) }
+                  else if kind == debug_frame { frame_patches(o, s.data, bases[debug_frame]) }
+                  else { Result.Ok(none) }
+    match rebased {
+        Result.Failed(e) => Result.Failed(e),
+        Result.Ok(list) => Result.Ok(patched(s.data, in_order(relocated, list), order_of(o))),
+    }
+}
+
+fn order_of(o: Object) -> Order = o.elf.header.order
+
+// MARK: Relocations
+
+fn tombstone() -> Word64 = Word64(mask32, mask32)
+
+fn relocation_patches(t: SymbolTable, laid: Laid, shared: Bool, index: Fixnum, o: Object, s: Section,
+                      list: [Relocation]) -> Result<[Patch]> {
+    var out: [Patch] = []  // the last first
+    var errors: [String] = []  // the last first
+    for r in list {
+        let why = if r.kind < 0 || r.kind > r_abs64 { join(["unknown type ", decimal(r.kind)], "") }
+                  else if r.offset + size_of(r.kind) > s.size { "past the end of the section" }
+                  else { "" }
+        if why != "" {
+            errors = [message(o, s, r, why), ...errors]
+        } else if r.kind != r_none {
+            match resolve(t, index, r.symbol) {
+                undef => { errors = [message(o, s, r, "the symbol does not resolve"), ...errors] },
+                target => { out = [Patch(r.offset, size_of(r.kind), value_of(t, laid, shared, target, r)), ...out] },
+            }
+        }
+    }
+    if errors != [] { return Result.Failed(reverse_list(errors)) }
+    Result.Ok(reverse_list(out))
+}
+
+fn message(o: Object, s: Section, r: Relocation, why: String) -> String =
+    join([o.path, ": the relocation at 0x", hex(r.offset, 0), " of ", s.name, ": ", why], "")
+
+fn is_value(kind: Fixnum) -> Bool = kind == r_value16 || kind == r_value32 || kind == r_value64
+
+fn is_tag(kind: Fixnum) -> Bool = kind == r_tag16 || kind == r_tag32 || kind == r_tag64
+
+// What the field of `r` holds: a byte address or a plain number, or for a
+// value or a tag relocation the word of the machine. What the file does
+// not have, such as an atom that no kept section uses, is a tombstone.
+fn value_of(t: SymbolTable, laid: Laid, shared: Bool, target: Resolved, r: Relocation) -> Word64 = match target {
+    Resolved.Quad(ref, offset) => match find(laid.address, ref_key(ref)) {
+        undef => tombstone(),
+        quad => {
+            let q = quad_size(laid.format)
+            let byte = quad * q + offset + r.addend
+            word_of(if is_value(r.kind) { byte / q } else { byte })
+        },
+    },
+    Resolved.Absolute(value) => add64(value, r.addend),
+    Resolved.Tags(b) => {
+        let base = if shared { 0 } else { match get(t.blocks, b) { undef => 0, block => block.base } }
+        tag_word(laid, r, base + r.addend)
+    },
+    Resolved.Import(_, tags) => if tags { tag_word(laid, r, r.addend) } else { tombstone() },
+    Resolved.Atom(_) => tombstone(),
+}
+
+fn tag_word(laid: Laid, r: Relocation, n: Fixnum) -> Word64 =
+    if is_tag(r.kind) { match encode_fixnum(laid.format, n) { undef => tombstone(), w => w } } else { word_of(n) }
+
+// MARK: Offsets between the sections
+
+fn malformed<T>(o: Object, name: String, offset: Fixnum, why: String) -> Result<T> =
+    fail(join([o.path, ": malformed: ", why, " at 0x", hex(offset, 0), " of ", name], ""))
+
+// The offsets of the units of `data`, the `.debug_info` of `o`.
+fn unit_patches(o: Object, data: Bytes, bases: [Fixnum]) -> Result<[Patch]> {
+    let order = order_of(o)
+    let size = byte_count(data)
+    let table = index_of(o.elf, ".debug_abbrev")
+    if table < 0 { return fail(join([o.path, ": malformed: .debug_info without .debug_abbrev"], "")) }
+    let abbreviations = section_at(o.elf.sections, table).data
+    var out: [Patch] = []  // the last first
+    var start = 0
+    while start < size {
+        if start + 12 > size { return malformed(o, ".debug_info", start, "a truncated unit") }
+        let length = read_u32(data, start, order)
+        let stop = start + 4 + length
+        if length < 8 || stop > size { return malformed(o, ".debug_info", start, "a unit of a wrong length") }
+        if read_u16(data, start + 4, order) != 5 {
+            return malformed(o, ".debug_info", start, "a unit that is not of DWARF 5")
+        }
+        let abbreviation = read_u32(data, start + 8, order)
+        out = [Patch(start + 8, 4, word_of(abbreviation + bases[debug_abbrev])), ...out]
+
+        // The leading attributes of the unit's DIE.
+        let (code, die) = uleb(cursor(slice(data, start + 12, stop - start - 12)))
+        var at_byte = start + 12 + die.offset
+        for attribute in leading_offsets(abbreviations, abbreviation, code) {
+            if at_byte + 4 > stop { return malformed(o, ".debug_info", start, "a truncated unit") }
+            let base = if attribute == dw_at_stmt_list { bases[debug_line] }
+                       else if attribute == dw_at_loclists_base { bases[debug_loclists] }
+                       else if attribute == dw_at_rnglists_base || attribute == dw_at_ranges { bases[debug_rnglists] }
+                       else { 0 }
+            out = [Patch(at_byte, 4, word_of(read_u32(data, at_byte, order) + base)), ...out]
+            at_byte += 4
+        }
+        start = stop
+    }
+    Result.Ok(reverse_list(out))
+}
+
+// The attributes before the first one that is no section offset, of the
+// abbreviation `code` in the table at `offset`; none when there is no such
+// abbreviation.
+fn leading_offsets(table: Bytes, offset: Fixnum, code: Fixnum) -> [Fixnum] {
+    var c = Cursor(table, offset, offset <= byte_count(table))
+    while c.ok {
+        let (found, c1) = uleb(c)
+        if found == 0 { return [] }
+        let (_, c2) = uleb(c1)  // the tag
+        let (_, c3) = u8(c2)  // whether it has children
+        c = c3
+        var leading = true
+        var attributes: [Fixnum] = []  // the last first
+        while c.ok {
+            let (attribute, c4) = uleb(c)
+            let (form, c5) = uleb(c4)
+            c = c5
+            if attribute == 0 && form == 0 { break }
+            if form == dw_form_implicit_const {
+                let (_, c6) = uleb(c)
+                c = c6
+            }
+            if form != dw_form_sec_offset { leading = false }
+            if leading { attributes = [attribute, ...attributes] }
+        }
+        if found == code { return reverse_list(attributes) }
+    }
+    []
+}
+
+// The CIE pointers of the FDEs of `data`, the `.debug_frame` of `o`.
+fn frame_patches(o: Object, data: Bytes, base: Fixnum) -> Result<[Patch]> {
+    let order = order_of(o)
+    let size = byte_count(data)
+    var out: [Patch] = []  // the last first
+    var start = 0
+    while start < size {
+        if start + 8 > size { return malformed(o, ".debug_frame", start, "a truncated entry") }
+        let length = read_u32(data, start, order)
+        if length < 4 || start + 4 + length > size {
+            return malformed(o, ".debug_frame", start, "an entry of a wrong length")
+        }
+        let pointer = read_u32(data, start + 4, order)
+        if pointer != mask32 { out = [Patch(start + 4, 4, word_of(pointer + base)), ...out] }
+        start += 4 + length
+    }
+    Result.Ok(reverse_list(out))
+}

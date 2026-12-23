@@ -8,6 +8,12 @@ import { Bytes, Builder, builder, builder_size, chunks, finish, put_u8 } from fu
 // The request of the file-system device for a file.
 const fs_file = 0
 
+// Its request for the metadata of a file, a dict with the size under 0.
+const fs_meta = 1
+
+// The origin of a seek: the beginning of the file.
+const fs_begin = 0
+
 // How much one read of a file asks for: the device gives no more than the
 // file has left.
 const read_size = 16#100_0000
@@ -121,26 +127,70 @@ export actor Files(fs: Requestor<Any, Any>, blobs: Actor) {
         finish(b)
     }
 
+    // The size of a file in bytes, or `undef` when there is none.
+    on size(path: String) -> Fixnum? {
+        let name = utf8(path)
+        let path_blob = await self.blob_of(name, length(name))
+        if path_blob == undef { return undef }
+        let meta = await fs(fs_meta, path_blob) else _ { return undef }
+        if meta is Dict<Fixnum, Any> {
+            let bytes = meta[0]
+            if bytes is Fixnum { bytes } else { undef }
+        } else {
+            undef
+        }
+    }
+
+    // The bytes of a file from `offset` on, `count` of them, or fewer at
+    // its end.
+    on read_part(path: String, offset: Fixnum, count: Fixnum) -> Bytes? {
+        let name = utf8(path)
+        let path_blob = await self.blob_of(name, length(name))
+        if path_blob == undef { return undef }
+        let opened = await fs(fs_file, path_blob, false) else _ { return undef }
+        let file is Requestor<Any, Any> = opened
+        let inside = await file(fs_begin, offset) else _ { return undef }
+        var b = builder()
+        let part = await file(count) else _ { return undef }
+        if part is Actor {
+            var i = 0
+            var more = true
+            while more {
+                let x = await part(i)
+                if x is Fixnum {
+                    b = put_u8(b, x)
+                    i += 1
+                } else {
+                    more = false
+                }
+            }
+        }
+        finish(b)
+    }
+
     // Writes the bytes of `data` into the file `path`, created or
     // truncated.
     on write(path: String, data: Builder) -> Bool {
         let name = utf8(path)
         let path_blob = await self.blob_of(name, length(name))
         if path_blob == undef { return false }
-        var bytes: [Fixnum] = []
-        var left = builder_size(data)
+        // From the chunks into the blob: a list of the bytes would take a
+        // quad each.
+        let size = builder_size(data)
+        let blob = await blobs(size)
+        if !(blob is Actor) { return false }
+        let bytes is Actor = blob
+        var i = 0
         for chunk in chunks(data) {
+            var rest = chunk
             var k = 0
-            while k < 4 && left > 0 {
-                bytes = [(chunk >> (k * 8)) & 255, ...bytes]
+            while k < 4 && i < size {
+                await bytes(i, rest & 255)
+                rest = rest >> 8
+                i += 1
                 k += 1
-                left -= 1
             }
         }
-        var ordered: [Fixnum] = []
-        for x in bytes { ordered = [x, ...ordered] }
-        let blob = await self.blob_of(ordered, builder_size(data))
-        if blob == undef { return false }
         let opened = await fs(fs_file, path_blob, true) else _ { return false }
         let file is Requestor<Any, Any> = opened
         let written = await file(blob) else _ { return false }

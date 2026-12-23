@@ -5,7 +5,7 @@ import { Word64 } from furca.link.bytes
 import { concat, decimal, hex, join } from furca.link.text
 import { Result } from furca.link.result
 import { Map, lookup as find } from furca.link.map
-import { Array, get, set, array_size } from furca.link.array
+import { get } from furca.link.array
 import { Relocation } from furca.link.elf
 import { Format, format_name, Object } from furca.link.objects
 import { SymbolTable, SectionRef, Resolved, ref_key, resolve } from furca.link.symbols
@@ -80,17 +80,6 @@ export fn word_bytes(w: Word64, width: Fixnum, big: Bool) -> [Fixnum] {
     ordered
 }
 
-// Writes the lowest `width` bytes of `w` at `offset`.
-export fn write_word(bytes: Array<Fixnum>, offset: Fixnum, width: Fixnum, big: Bool, w: Word64) -> Array<Fixnum> {
-    var result = bytes
-    var i = offset
-    for b in word_bytes(w, width, big) {
-        result = set(result, i, b)
-        i += 1
-    }
-    result
-}
-
 // The size in bytes of the word that a relocation fills in, 0 for none.
 export fn size_of(kind: Fixnum) -> Fixnum =
     if kind == r_value16 || kind == r_tag16 { 2 }
@@ -100,33 +89,35 @@ export fn size_of(kind: Fixnum) -> Fixnum =
 
 export fn signed_hex(n: Fixnum) -> String = if n < 0 { concat("-", hex(-n, 0)) } else { hex(n, 0) }
 
-// What a relocation needs of the layout: the first quad of each kept
-// section, by `ref_key`, and the size of the ROM in quads.
-export record Placement(format: Format, address: Map<Fixnum>, quads: Fixnum)
-
-// Applies `r` to `bytes`, the bytes of `section` of `o`.
-export fn apply(p: Placement, t: SymbolTable, o: Object, section: SectionRef, bytes: Array<Fixnum>,
-                r: Relocation) -> Result<Array<Fixnum>> {
-    let section_name = o.elf.sections[section.section].name
+// The message for a relocation that cannot be applied.
+export fn relocation_error(t: SymbolTable, o: Object, section: SectionRef, r: Relocation, why: String) -> String {
     let symbol_name = match get(t.symbols, section.object) {
         undef => "",
         table => match get(table, r.symbol) { undef => "", s => s.name },
     }
-    fn failed(why: String) -> Result<Array<Fixnum>> {
-        let against = if symbol_name == "" { "" } else { concat(" against ", symbol_name) }
-        Result.Failed([join([o.path, ": the relocation at 0x", hex(r.offset, 0), " of ", section_name, against, ": ",
-                             why], "")])
-    }
+    let against = if symbol_name == "" { "" } else { concat(" against ", symbol_name) }
+    join([o.path, ": the relocation at 0x", hex(r.offset, 0), " of ", o.elf.sections[section.section].name, against,
+          ": ", why], "")
+}
+
+// What a relocation needs of the layout: the first quad of each kept
+// section, by `ref_key`, and the size of the ROM in quads.
+export record Placement(format: Format, address: Map<Fixnum>, quads: Fixnum)
+
+// The word that `r`, a relocation of `section` of `o` that is not
+// `r_none`, puts at its offset. `size` is the size of the section.
+export fn relocated(p: Placement, t: SymbolTable, o: Object, section: SectionRef, size: Fixnum,
+                    r: Relocation) -> Result<Word64> {
+    fn failed(why: String) -> Result<Word64> = Result.Failed([relocation_error(t, o, section, r, why)])
     let kind = r.kind
     if kind < 0 || kind > r_abs64 { return failed(concat("unknown type ", decimal(kind))) }
-    if kind == r_none { return Result.Ok(bytes) }
     let width = size_of(kind)
     let is_value = kind == r_value16 || kind == r_value32 || kind == r_value64
     let is_tag = kind == r_tag16 || kind == r_tag32 || kind == r_tag64
     if (is_value || is_tag) && width != word_size(p.format) {
         return failed(join(["a ", decimal(width * 8), "-bit relocation in an image of ", format_name(p.format)], ""))
     }
-    if r.offset + width > array_size(bytes) { return failed("past the end of the section") }
+    if r.offset + width > size { return failed("past the end of the section") }
     let target = match resolve(t, section.object, r.symbol) {
         undef => { return failed("the symbol does not resolve") },
         x => x,
@@ -178,5 +169,5 @@ export fn apply(p: Placement, t: SymbolTable, o: Object, section: SectionRef, by
         Resolved.Import(name, _) => { return failed(concat("an image cannot refer to the library symbol ", name)) },
         Resolved.Atom(name) => { return failed(concat("the atom is not in the image: ", name)) },
     }
-    Result.Ok(write_word(bytes, r.offset, width, big_endian(p.format), word))
+    Result.Ok(word)
 }

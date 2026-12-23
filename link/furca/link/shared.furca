@@ -4,12 +4,13 @@
 // addresses after the ROM: .dynsym, .dynstr, .hash, .rela.dyn, .relr.dyn,
 // .furca.modules, .furca.needed and .dynamic; the notes .note.gnu.build-id
 // and .note.furca; the interfaces .furca.interface.<module>; in a debug
-// build .symtab and .strtab, aligned to the size of an address; .shstrtab;
+// build .symtab and .strtab, aligned to the size of an address, and the DWARF
+// sections when the objects have any; .shstrtab;
 // the section headers, aligned to the size of an address. A table that
 // would be empty, and its dynamic tags, is left out.
 
-import { Word64, Builder, Order, builder, builder_size, put_u8, put_u16, put_u32, put_u64, put_bytes, put_zeros,
-         pad_to, finish, to_list } from furca.link.bytes
+import { Word64, Builder, Order, builder, builder_size, put_u8, put_u16, put_u32, put_u64, put_bytes, put_builder,
+         put_zeros, pad_to, finish, to_list } from furca.link.bytes
 import { join, length } from furca.link.text
 import { sha256 } from furca.link.sha256
 import { utf8 } from furca.link.io
@@ -22,6 +23,7 @@ import { quad_size, word_of } from furca.link.reloc
 import { Request, Kind } from furca.link.request
 import { Needed } from furca.link.collect
 import { sht_modules, sht_needed } from furca.link.library
+import { DebugSection } from furca.link.debug
 import { SharedLaid, DynSymbol, DynReloc, encode_relr } from furca.link.dynamic
 import { addr, align, bytes_of, is64_of, is_debug, note, order_of, target_machine } from furca.link.image
 
@@ -151,9 +153,10 @@ fn offset_of(s: Strings, name: String) -> Fixnum = if name == "" { 0 } else {
 
 // The bytes of the shared object of `s`, for `request`. `needed_names` are
 // the `DT_NEEDED` entries, `needed` the modules imported from them;
-// `symtab` the symbols of a debug build, none in a release build.
+// `symtab` and `dwarf` the symbols and the DWARF of a debug build, none in a
+// release build.
 export fn write_shared(s: SharedLaid, t: SymbolTable, request: Request, needed_names: [String], needed: [Needed],
-                       symtab: [DynSymbol]) -> Builder {
+                       symtab: [DynSymbol], dwarf: [DebugSection]) -> Builder {
     let f = s.format
     let is64 = is64_of(f)
     let order = order_of(f)
@@ -168,7 +171,6 @@ export fn write_shared(s: SharedLaid, t: SymbolTable, request: Request, needed_n
     let relative_kind = if is64 { 10 } else { 9 }
     let program = is_program(request)
     let debug = is_debug(request)
-    let rom = bytes_of(s.rom)
     let rom_size = builder_size(s.rom)
 
     var listed: Map<Bool> = empty()
@@ -255,7 +257,6 @@ export fn write_shared(s: SharedLaid, t: SymbolTable, request: Request, needed_n
         tables = addr(addr(tables, tag, is64, order), value, is64, order)
     }
     let dynamic_size = rom_size + builder_size(tables) - dynamic_at
-    let tables_bytes = bytes_of(tables)
     let tables_size = builder_size(tables)
 
     // The notes, and the build id over what the loader reads.
@@ -265,9 +266,9 @@ export fn write_shared(s: SharedLaid, t: SymbolTable, request: Request, needed_n
     var devices_b = builder()
     for key in request.devices { devices_b = put_u32(devices_b, key & 16#FFFF_FFFF, order) }
     let devices = if program { bytes_of(devices_b) } else { [] }
-    let covered = put_bytes(put_bytes(put_bytes(put_bytes(addr(put_u16(put_u32(put_u16(put_u8(builder(), 1), machine, order),
+    let covered = put_builder(put_builder(put_bytes(put_bytes(addr(put_u16(put_u32(put_u16(put_u8(builder(), 1), machine, order),
                                                                                 0, order), 3, order), entry, is64, order),
-                                                          target), devices), rom), tables_bytes)
+                                                          target), devices), s.rom), tables)
     let notes_head = note(builder(), "GNU", nt_gnu_build_id, sha256(finish(covered)), order)
     let build_id_size = builder_size(notes_head)
     var notes_b = note(notes_head, "Furca", nt_target, target, order)
@@ -343,6 +344,11 @@ export fn write_shared(s: SharedLaid, t: SymbolTable, request: Request, needed_n
         after = strtab_offset + builder_size(strtab.bytes)
     }
 
+    for d in dwarf {
+        headers = [Header(d.name, sht_progbits, 0, 0, after, builder_size(d.data), "", 0, 1, 0), ...headers]
+        after += builder_size(d.data)
+    }
+
     // .shstrtab, last.
     var shstrtab = strings()
     for h in reverse_list(headers) { shstrtab = intern(shstrtab, h.name) }
@@ -373,11 +379,12 @@ export fn write_shared(s: SharedLaid, t: SymbolTable, request: Request, needed_n
     out = program_header(out, 2, 4, table_offset(dynamic_at), dynamic_at, dynamic_size, a, is64, order)  // PT_DYNAMIC
     out = program_header(out, 4, 4, notes_offset, 0, notes_size, 4, is64, order)  // PT_NOTE
     out = put_zeros(out, rom_offset - builder_size(out))
-    out = put_bytes(put_bytes(put_bytes(put_bytes(out, rom), tables_bytes), notes), bytes_of(interfaces))
+    out = put_builder(put_bytes(put_builder(put_builder(out, s.rom), tables), notes), interfaces)
     if debug {
         out = pad_to(out, a)
-        out = put_bytes(put_bytes(out, bytes_of(symtab_b)), bytes_of(strtab.bytes))
+        out = put_builder(put_builder(out, symtab_b), strtab.bytes)
     }
+    for d in dwarf { out = put_builder(out, d.data) }
     out = pad_to(put_bytes(out, bytes_of(shstrtab.bytes)), a)
 
     // Section headers.

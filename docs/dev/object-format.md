@@ -1,6 +1,6 @@
 # Furca object format
 
-Status: draft 1.4 (2026-12-22). Draft 1.2 resolved the gaps that the first compiler found; draft 1.3 adds the encodings of RAM pointers and capabilities, which the emulator needs (§4.1, §11); draft 1.4 names the linker's implementations and records what implementing them made precise (§6, §11). Written against the uFork sources and documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>, draft 1.2 of the [Furca grammar](grammar.md), the [ELF specification][elf] of the System V gABI and version 5 of [DWARF][dwarf].
+Status: draft 1.5 (2026-12-22). Draft 1.2 resolved the gaps that the first compiler found; draft 1.3 adds the encodings of RAM pointers and capabilities, which the emulator needs (§4.1, §11); draft 1.4 names the linker's implementations and records what implementing them made precise (§6, §11); draft 1.5 does the same for the debug information, which the Furca compiler writes (§6, §8, §10.3, §11). Written against the uFork sources and documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>, draft 1.2 of the [Furca grammar](grammar.md), the [ELF specification][elf] of the System V gABI and version 5 of [DWARF][dwarf].
 
 This document defines the files that the Furca toolchain writes: the object file that the compiler makes from one module, and the image that the linker makes from the objects of a program and that a uFork virtual machine boots. Both are ELF files, and their debug information is DWARF. The document specifies what is particular to uFork: the values in the ELF headers, the encoding of quads, the relocations, the sections and symbols, what the linker does, what DWARF means on a machine of actors and linked stacks, and how debug and release builds differ. How the compiler chooses instructions is out of scope, except for the conventions that the debug information has to describe. §11 records the decisions.
 
@@ -372,7 +372,7 @@ The linker works in these steps:
 4. **Place tags.** Fixed blocks keep their bases, and fixed blocks that overlap are an error (grammar §6 rule 13). The other blocks, in the order of their symbols' names, each get the lowest base from 0 upward at which they overlap no block placed before. The linker places the blocks of all collected objects before it drops anything, and a compiler emits the same blocks in both profiles, so the debug and release images of a program use the same tags: a message recorded on a device that runs a release build can be decoded with the debug information of the debug build.
 5. **Collect garbage.** It keeps the section that defines the root and, repeatedly, every section to which a relocation of a kept section refers. Absolute symbols and tag blocks keep nothing. It drops the rest: the exports that the program does not use, the tests of a program image, and whole modules such as [dev.asm] when the program uses only constants from them. uFork's loader keeps every quad of every module; the linker drops what is unreachable in both profiles.
 6. **Lay out.** The section `.rom` of the image starts with the reserved quads 0 to 15 ([vm.md]), which the linker writes. Quad 16 is the entry `[#instr_t, dup, +0, root]`, a `dup 0` that changes nothing and continues at the root, as the entry quad of the playground does ([tools_ui.js]). Then come the kept sections of the modules, in depth-first post-order of the imports from the root module, that is imported modules before the modules that import them, in the order of the modules in `.furca.imports`; the sections of an object follow in the order of its section headers.
-7. **Relocate.** It applies the relocations of the kept sections and of the DWARF sections, and checks the ranges (§4.2). DWARF that describes a dropped section gets the tombstone 0xFFFFFFFF in place of its addresses, as LLD writes it, so that debuggers ignore it.
+7. **Relocate.** It applies the relocations of the kept sections and of the DWARF sections, and checks the ranges (§4.2). In the DWARF, the address of a dropped section becomes a tombstone, all bits set in the width of the field, as LLD writes it, so that debuggers ignore it; and the offsets from one DWARF section into another are rebased (§8.1).
 8. **Check.** As uFork's loader does, the linker checks that the T field of every quad of a custom type is a type, that each quad has the fields of its type's arity, and that the data that instructions walk contain no cycles ([loader.js]). For an imported name with a type (§5.6), a constant must have that type (grammar §4.1, §6 rule 19): a fixnum for `Fixnum`, a list of fixnums for `[Fixnum]`, and so on; instructions and behaviors are taken on trust.
 9. **Write.** It writes the image (§7), in a debug build with the symbols and the DWARF of the kept sections, at their addresses in `.rom`.
 
@@ -440,7 +440,17 @@ Debug information is DWARF version 5 in the 32-bit DWARF format, with one compil
 - The linker relocates them and writes them into the image, together with the symbols (§6). DWARF sections are not loaded, so a program runs the same with and without them.
 - A release build has no debug information: neither its objects nor its image have DWARF sections. Its generated aborts still name the kind of failure (§8.7); to find the source of a failure, the program is built and run for debugging.
 
-`strip` turns a debug image into one without symbols and DWARF and with the same build id, but its code stays that of a debug build (§9). Generic DWARF dumpers read images, which have no relocations; in objects, they cannot apply the relocations of uFork.
+**In an object, the DWARF only adds.** Its sections come after all other sections and their names after all other names in `.shstrtab`, and it needs no symbols of its own, so that an object with DWARF and one without differ in nothing else:
+
+- The sections are `.debug_info`, `.debug_abbrev`, `.debug_line`, `.debug_rnglists`, `.debug_loclists` and `.debug_frame`, each followed by its `.rela.debug_*` if it has relocations.
+- Strings are inline, in `DW_FORM_string`; there is no `.debug_str` and no `.debug_line_str`.
+- Addresses and tags are relocated against the symbols that the object has anyway, with the offset in the section or the position in the block as the addend.
+- Location and range lists are named by their index, in `DW_FORM_loclistx` and `DW_FORM_rnglistx`. A list starts with the address of its section of code as the base address, and its entries are pairs of offsets, so that a list needs one relocation for each section.
+- An offset from one DWARF section into another has no relocation: each object writes it as if its part began the section. There are only three kinds of them: the `debug_abbrev_offset` of a unit header; `DW_AT_stmt_list`, `DW_AT_loclists_base` and `DW_AT_rnglists_base`, which are the first attributes of the unit's DIE, in this order and in `DW_FORM_sec_offset`; and the CIE pointers in `.debug_frame`.
+
+The linker joins the sections of the same name in the order of the objects (§6 step 6), and adds to each of these offsets the place where the part of the object begins. Objects without DWARF add nothing to them.
+
+`strip` turns a debug image into one without symbols and DWARF and with the same build id, but its code stays that of a debug build (§9). Generic DWARF dumpers read images, which have no relocations; in objects, they cannot apply the relocations of uFork. `llvm-dwarfdump --verify` accepts the images but for one complaint: it does not know the operation `DW_OP_UFORK_nth` (§8.2), and reports every location that uses it as an invalid expression.
 
 The DWARF holds what the uFork debugger already uses, the `debugs` and `module_texts` of its `rom` status ([udbg.md]), and adds what a Furca debugger needs to show variables, actors and messages, and to explain aborts.
 
@@ -503,12 +513,21 @@ Each compilation unit has a line table with one sequence for each of its section
 | handler, `boot`, `test` | the same, with `DW_CC_UFORK_message` |
 | continuation of an `await` | a `DW_TAG_subprogram` with `DW_CC_UFORK_continuation`, inside the subprogram whose `await` it continues |
 | actor; anonymous behavior; behavior that the compiler makes, such as the `stop` capability of a subscription or the cancel actor of a requestor | `DW_TAG_class_type` with `DW_AT_UFORK_behavior`. Its children: a `DW_TAG_member` for each field of the state, with its name and `DW_AT_UFORK_type`, in the order of the state's pair-list (grammar §7), the hidden fields `DW_AT_artificial` and with names in parentheses, such as `(subscriptions)`; a `DW_TAG_inheritance` for each protocol to which the actor conforms; an artificial subprogram for the dispatch at the address of the behavior; and the subprograms of its handlers |
+| closure that the compiler makes of a named function, which takes the closure off the stack and enters the function | an artificial `DW_TAG_subprogram` named `f (closure)` |
 | record, enum case | `DW_TAG_structure_type` named `R` or `E.C`, with `DW_AT_UFORK_type_quad`, and a `DW_TAG_member` for each field in order, with its name and `DW_AT_UFORK_type`; from the third field on, the quad holds the fields in a pair-list in its Z field (grammar §7) |
 | protocol; the tags of an actor's own handlers | `DW_TAG_interface_type`, with a child for each tag in tag order: a `DW_TAG_subprogram` with `DW_AT_declaration` for a handler signature, a `DW_TAG_UFORK_event` for an event, each with its name, `DW_AT_UFORK_tag`, and its signature in `DW_AT_UFORK_type`, such as `on write(value: Any) -> Cell` |
 | private tags | an artificial `DW_TAG_interface_type` whose children name what each tag stands for |
 | `const` | `DW_TAG_constant` with `DW_AT_const_value` (§8.5) |
 | parameter, variable | `DW_TAG_formal_parameter` or `DW_TAG_variable` with `DW_AT_UFORK_type`, and `DW_AT_location` or `DW_AT_const_value` (§8.5) |
 | site of a generated abort | `DW_TAG_UFORK_fault` (§8.7) |
+
+Some details that the table leaves open:
+
+- **Names.** Bodies without a name in the source have one in parentheses: `(lambda)`, `(await)` for a continuation, `(dispatch)` for the dispatch of a behavior. A method is named `T.m`, as its symbol is.
+- **Ranges.** `DW_AT_high_pc` is the size in bytes, in `data4`. A subprogram whose instructions are not in one piece has `DW_AT_ranges` instead of `DW_AT_low_pc` and `DW_AT_high_pc`.
+- **Interface types.** A `DW_TAG_interface_type` with tags has a `DW_AT_linkage_name`, the name of the symbol of its tag block, such as `examples.cell::Cell#tags`, in images as in shared objects ([addendum A](object-format-dynamic.md), §11.3). The interface type of the tags of an actor's own handlers is artificial and has the name of its block, `A#tags`.
+- **Conformances.** The `DW_AT_type` of a `DW_TAG_inheritance`, a `ref4`, refers to the interface type of the protocol. For a protocol of another module, the unit holds an interface type with only a name and `DW_AT_declaration`.
+- **Types** are written in the canonical syntax of the compiler's messages, in which `Dict<K, V>` is `[K: V]` and `List<T>` is `[T]`.
 
 A behavior without state, such as `boot`, needs no class type: the subprogram at its address names it. The tags in `DW_AT_UFORK_tag` are the plain numbers *base* + *position*, which relocations `R_UFORK_ABS32`, or `R_UFORK_ABS64` in 64-bit ELF files, against the tag blocks fill in.
 
@@ -520,7 +539,7 @@ uFork has no registers and no frame pointer. An instruction works on a linked st
 
 The slots of a frame count from its bottom, starting at 0. A frame started by a message or a reply starts empty; a frame started by a call starts with the return address and the arguments that its caller pushed (grammar §4.2). Slot *s* has the stack address CFA − 1 − *s*, and the frame base of every subprogram is its CFA, so a variable in slot *s* has the location `DW_OP_fbreg −(1 + s)`.
 
-Other variables live in the message, the state or a closure. Their locations compute the value and end with `DW_OP_stack_value`:
+Other variables live in the message or the state. Their locations compute the value and end with `DW_OP_stack_value`:
 
 | Variable | Location |
 |---|---|
@@ -528,11 +547,10 @@ Other variables live in the message, the state or a closure. Their locations com
 | the message of a handler as a whole, such as `caps` of `boot` | `DW_OP_reg2` |
 | parameter of a handler | `DW_OP_breg2 0`, `DW_OP_UFORK_nth` *n*, `DW_OP_stack_value`; `by` of `on increment(by: Fixnum)`, whose message is `tag,by` (grammar §4.5), has *n* = −1 |
 | field of an actor | `DW_OP_breg4 0`, `DW_OP_UFORK_nth` *n*, `DW_OP_stack_value` |
-| variable that a continuation captured | the same, in the state of the continuation |
-| variable that a closure captured | `DW_OP_fbreg` of the slot of the closure, `DW_OP_deref`, `DW_OP_UFORK_nth` *n*, `DW_OP_stack_value` |
+| variable that a continuation or a closure captured | `DW_OP_fbreg`: the code first unpacks the captured variables onto the stack |
 | value that the compiler folded | `DW_AT_const_value` instead of a location |
 
-`DW_OP_UFORK_nth` *n* applies an index as the instruction `nth` does ([vm.md]): +*n* takes item *n* of a pair-list and −*n* its tail after *n* pairs. A variable that moves, or that lives in different places in different parts of a body, has a location list in `.debug_loclists`.
+`DW_OP_UFORK_nth` *n* applies an index as the instruction `nth` does ([vm.md]): +*n* takes item *n* of a pair-list and −*n* its tail after *n* pairs. A variable that moves, or that lives in different places in different parts of a body, has a location list in `.debug_loclists`. A list covers exactly the instructions before which the variable is on the stack; where no entry covers an address, the variable does not exist yet or is gone. A field that a handler assigns to lives on the stack of that handler, as a variable of its subprogram.
 
 `DW_AT_const_value` holds a word of the target, in the form `DW_FORM_data2`, `DW_FORM_data4` or `DW_FORM_data8`. When the value is a quad, a relocation `R_UFORK_VALUE16`, `R_UFORK_VALUE32` or `R_UFORK_VALUE64` fills it in, as in a quad.
 
@@ -542,6 +560,8 @@ Other variables live in the message, the state or a closure. Their locations com
 
 - Each CIE has the version 4, an empty augmentation, `address_size` 4, or 8 in 64-bit ELF files, `segment_selector_size` 0, `code_alignment_factor` *Q*, `data_alignment_factor` −1 and `return_address_register` 0.
 - The CFA is `sp` plus the depth: `DW_CFA_def_cfa` 1, 0 at the start of a body, and `DW_CFA_def_cfa_offset` *d* wherever the depth changes, after a `DW_CFA_advance_loc` that counts quads. At an instruction whose depth is *d*, slot *s* is the item *d* − 1 − *s* places below the top.
+- An instruction where the return address has moved to another slot has a new `DW_CFA_offset`.
+- `DW_CFA_nop` pads each entry to a multiple of the size of an address.
 - A frame started by a message or a reply has no caller: its CIE holds `DW_CFA_undefined` 0, which ends a backtrace.
 - A call frame finds its caller through the return address in its slot *r*: its CIE holds `DW_CFA_offset` 0, *r* + 1.
 
@@ -558,6 +578,7 @@ Code that the compiler generates aborts a transaction in a few situations, each 
 | 2 | `#type_check` | a run-time check of a handler parameter or an `await` reply that fails (grammar §4.10) |
 | 3 | `#index` | a list index out of range |
 | 4 | `#no_handler` | a message that no handler matches |
+| 5 | `#await` | the end of an `else` block of an `await` that neither returns nor aborts |
 
 The reason of such an abort is the pair `kind,site`: the atom of the kind, and the site, which is the ROM address of the instruction that pushes the reason. The pair is a constant in ROM, one for each site, while the instruction that pushes it is one that every abort needs, so a site costs one quad more than a reason that does not name it. uFork hands the reason of every abort to the audit callback of the host ([core.js]). The kind tells what failed in every build, and the site tells failures at different places apart.
 
@@ -567,7 +588,7 @@ In a debug build, a `DW_TAG_UFORK_fault` inside the subprogram of the site maps 
 |---|---|
 | `DW_AT_low_pc` | the address of the site, that is its ROM pointer times *Q* |
 | `DW_AT_UFORK_fault_kind` | the kind, as in the table above |
-| `DW_AT_name` | what failed, for display, such as `count <= limit` |
+| `DW_AT_name` | what failed, for display, such as `count <= limit`: its source text, with each run of blanks as one space |
 
 The line table gives the position of the site. A release build gives reasons of the same shape, but has no DWARF in which to look its sites up: to locate the failure, it is reproduced in a debug build, whose sites have other addresses. An abort whose reason the program chooses, `abort e`, keeps that reason, and a debugger finds its site by stopping at aborts.
 
@@ -699,7 +720,7 @@ The two relocations of `.rodata.boot` fill in its X at 0x04 against `#pattern` +
 
 ### 10.3 Debug information
 
-The compilation unit of the module, with addresses relative to `.text.boot`:
+The debug information of the 12 instructions of §10.2; the compiler describes its own 17 in the same way, and `compile/tests/lib/dwarf_dump_test.expected` in the Furca repository holds that description. The compilation unit of the module, with addresses relative to `.text.boot`:
 
 ```text
 DW_TAG_compile_unit
@@ -719,7 +740,7 @@ DW_TAG_compile_unit
     DW_AT_decl_line           3
     DW_TAG_formal_parameter
       DW_AT_name              caps
-      DW_AT_UFORK_type        Dict<Fixnum, Actor>
+      DW_AT_UFORK_type        [Fixnum: Actor]
       DW_AT_location          DW_OP_reg2
     DW_TAG_variable
       DW_AT_name              debug
@@ -796,10 +817,14 @@ In the debug build, `.symtab` holds `examples.hello::boot` at 0x110 with the siz
 
 ## 11. Decisions
 
-The decisions were taken on 2026-12-18: the approach and the open questions of draft 0.1, the machine number, the file extensions and the DWARF vendor codes of draft 0.3, with draft 1.0 the other choices, which were proposals until then, with draft 1.1 the 64-bit word format, on 2026-12-20 with draft 1.2 the details that the first compiler needed, on 2026-12-21 with draft 1.3 the encodings that the emulator needed, and on 2026-12-22 with draft 1.4 what the linkers needed. The sections above follow the decisions.
+The decisions were taken on 2026-12-18: the approach and the open questions of draft 0.1, the machine number, the file extensions and the DWARF vendor codes of draft 0.3, with draft 1.0 the other choices, which were proposals until then, with draft 1.1 the 64-bit word format, on 2026-12-20 with draft 1.2 the details that the first compiler needed, on 2026-12-21 with draft 1.3 the encodings that the emulator needed, on 2026-12-22 with draft 1.4 what the linkers needed, and with draft 1.5 what the debug information needed. The sections above follow the decisions.
 
 | Question | Decision | Where |
 |---|---|---|
+| DWARF sections (draft 1.5) | Only added to the object, without symbols of their own: inline strings, lists by index, and offsets between the sections that each object writes for itself and the linker rebases. So an object with DWARF equals one without it in all else, which ties the Furca compiler, the only one that writes DWARF, to the Swift compiler byte for byte | §8.1 |
+| Tag blocks in DWARF (draft 1.5) | Interface types name the symbol of their tag block in images too, so that debuggers have one rule for images and shared objects | §8.4 |
+| Captured variables (draft 1.5) | Described where the compiled code keeps them, on the stack, instead of in the closure | §8.5 |
+| Fault kind 5 (draft 1.5) | `#await`, for the end of an `else` block of an `await` | §8.7 |
 | Linker (draft 1.4) | Written in Furca and run in `furca-emu`; a Swift linker for static 64-bit images links it the first time and is its oracle; the Furca linker reaches a fixed point when it links itself | §6 |
 | Imports by src string (draft 1.4) | Not linked until a tool converts uFork IR into objects (§5.8); device keys come from the Furca module `ufork.dev` | §6 |
 | RAM pointers and capabilities (draft 1.3) | `0x4…` and `0x6…` with the offset in the low 60, 28 or 12 bits, as uFork's `MUT_RAW` and `OPQ_RAW` and the FPGA's `cap` bit, so that debuggers read RAM of 64-bit machines as the emulator writes it | §4.1 |

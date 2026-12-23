@@ -47,8 +47,10 @@ library furca.link.array
 library furca.link.symbols
 library furca.link.tags
 library furca.link.gc
+library furca.link.patch
 library furca.link.reloc
 library furca.link.layout
+library furca.link.debug
 library furca.link.check
 library furca.link.image
 library furca.link.mapfile
