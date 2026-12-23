@@ -32,7 +32,9 @@ jobs:
           # GCC 12 and Clang 16 are the oldest compilers the design supports
           # (P8). Clang 16 builds with libc++, because libstdc++ hides
           # std::expected from compilers whose __cpp_concepts is below 202002.
-          - { compiler: gcc-12, cxx: g++-12, packages: "g++-12", flags: "" }
+          # Without optimization, its sanitizers make the tests 50 to 170 times
+          # slower than those of Clang.
+          - { compiler: gcc-12, cxx: g++-12, packages: "g++-12", flags: "-O1" }
           - { compiler: clang-16, cxx: clang++-16,
               packages: "clang-16 libc++-16-dev libc++abi-16-dev",
               flags: "-stdlib=libc++" }

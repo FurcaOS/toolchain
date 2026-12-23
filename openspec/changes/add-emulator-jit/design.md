@@ -118,7 +118,7 @@ The option has the default `off`. A task of `verify-emulator-platforms` switches
 ## Risks / Trade-offs
 
 - [A wrong translation gives wrong results silently, and the toolchain builds itself with it] → Differential tests and fuzzing (J9), byte-identical bootstraps, and `--jit off` as a fallback at any time.
-- [Writing the stack back at the end of every path eats the gain in short loops] → It did not: 6 to 28 times the speed of the interpreter on Apple silicon. If a Raspberry Pi needs more, pass the top entries in registers from the end of a path to the start of its own unit.
+- [Writing the stack back at the end of every path eats the gain in short loops] → It did not: 6 to 27 times the speed of the interpreter on Apple silicon. If a Raspberry Pi needs more, pass the top entries in registers from the end of a path to the start of its own unit.
 - [The Raspberry Pi gains less than Apple silicon because of its small caches and slower memory] → Measure there before changing the default; keep units compact.
 - [An operating system forbids executable memory, as hardened Linux systems or a signed macOS binary without the entitlement may] → `auto` falls back to the interpreter; `on` says why it cannot run.
 - [Code written but not visible to the instruction cache fails only on some processors] → A test overwrites and re-executes code memory; it runs in CI on AArch64 Linux and on a Raspberry Pi.
