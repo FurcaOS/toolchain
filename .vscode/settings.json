@@ -1,0 +1,4 @@
+{
+  "furca.compiler.path": "compile/furca-compile",
+  "furca.compiler.importPaths": ["compile/build/bootstrap/a"]
+}
