@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_f1ebad01785c10d7.furca:10:16: error: the request needs an input of type 'Fixnum'
+ let n = await s() }
+               ^~~
+exit status 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_ece7b4be383e17c5.furca:2:23: error: cannot use a value of type 'M<Bool>' where 'M<Fixnum>' is expected
+fn e() -> M<Fixnum> = M.N(true)
+                      ^~~~~~~~~
+exit status 1

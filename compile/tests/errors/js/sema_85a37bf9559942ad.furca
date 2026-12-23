@@ -1,0 +1,2 @@
+actor A { on ping() { } }
+record R(x: Fixnum): A

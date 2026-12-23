@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_fdd56e5334709347.furca:1:18: error: expected '{' and the body of the handler, found '}'
+actor A { on f() }
+                 ^
+exit status 1

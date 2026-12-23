@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_f51f473b9ca5628f.furca:1:9: error: expected '=' and the value of the constant, found integer literal
+const x 1
+        ^
+exit status 1

@@ -1,0 +1,374 @@
+// The exhaustiveness of `match` (grammar §6 rule 20), as the Swift
+// compiler's Checker+Patterns.swift from "Exhaustiveness" on: patterns
+// reduced to spaces, and the coverage of rows of spaces.
+import { join } from furca.link.text
+import { IntMap, int_lookup } from furca.compile.intmap
+import { Range, Literal, Pattern, PatternKind, DeclKind } from furca.compile.ast
+import { FType, Subst, substitute, zip_bindings, unwrapped } from furca.compile.types
+import { Model, SymbolDecl, sym, target_of, member_order_of, k_enum, k_record, k_case } from furca.compile.symbols
+import { type_of, type_params, is_subtype } from furca.compile.type_system
+import { K, KTs, kerr, kdescribe, declared_types } from furca.compile.check
+
+// A pattern reduced to what decides coverage.
+export enum Space {
+    case Any
+    case Ctor(id: Fixnum, fields: [Space])
+    case Boolean(value: Bool)
+    case Undef
+    case Empty
+    case Cons(head: Space, tail: Space)
+    case Tuple(elements: [Space])
+    case Or(alternatives: [Space])
+    // The values of a type, from `x is T`.
+    case Instance(ty: FType)
+    // A literal or a test that covers only some values.
+    case Some
+}
+
+export fn is_any_space(s: Space) -> Bool = match s { Space.Any => true, _ => false }
+export fn is_undef_space(s: Space) -> Bool = match s { Space.Undef => true, _ => false }
+
+fn spaces(m: Model, ps: [Pattern]) -> [Space] = match ps {
+    [] => [],
+    [p, ...rest] => [space(m, p), ...spaces(m, rest)],
+}
+
+export fn space(m: Model, p: Pattern) -> Space = match p.kind {
+    PatternKind.Wildcard => Space.Any,
+    PatternKind.Binding(_) => Space.Any,
+    PatternKind.As(inner, _) => space(m, inner),
+    // `x is T` covers the values of type `T`.
+    PatternKind.Typed(inner, t) => match space(m, inner) {
+        Space.Any => Space.Instance(type_of(m, t, []).ty),
+        _ => Space.Some,
+    },
+    PatternKind.Literal(l) => match l {
+        Literal.Boolean(v) => Space.Boolean(v),
+        Literal.Undef => Space.Undef,
+        Literal.Nil => Space.Empty,
+        _ => Space.Some,
+    },
+    PatternKind.Constructor(_, args) => match target_of(m, p.id) {
+        undef => Space.Any,
+        target => Space.Ctor(target, match args {
+            undef => [],
+            list => {
+                var rev: [Space] = []
+                for a in list { rev = [space(m, a.pattern), ...rev] }
+                reversed(rev)
+            },
+        }),
+    },
+    PatternKind.Tuple(es) => Space.Tuple(spaces(m, es)),
+    PatternKind.List(es, rest) => {
+        var tail = match rest { undef => Space.Empty, r => space(m, r) }
+        for s in reversed(spaces(m, es)) { tail = Space.Cons(s, tail) }
+        tail
+    },
+    PatternKind.Or(alternatives) => Space.Or(spaces(m, alternatives)),
+    _ => Space.Some,
+}
+
+fn reversed(xs: [Space]) -> [Space] {
+    var out: [Space] = []
+    for x in xs { out = [x, ...out] }
+    out
+}
+
+// A constructor of a type and the types of its fields.
+record CtorSpace(space: Space, fields: [FType])
+record KCtors(k: K, ctors: [CtorSpace]?)
+
+fn append_ctor(cs: [CtorSpace], c: CtorSpace) -> [CtorSpace] = match cs {
+    [] => [c],
+    [x, ...rest] => [x, ...append_ctor(rest, c)],
+}
+
+fn substitute_each(ts: [FType], map: [Subst]) -> [FType] = match ts {
+    [] => [],
+    [t, ...rest] => [substitute(t, map), ...substitute_each(rest, map)],
+}
+
+// The constructors of a type with finitely many, each with the types of
+// its fields; undef for other types.
+fn constructors(k: K, t: FType) -> KCtors = match t {
+    FType.Bool => KCtors(k, [CtorSpace(Space.Boolean(true), []), CtorSpace(Space.Boolean(false), [])]),
+    FType.Undef => KCtors(k, [CtorSpace(Space.Undef, [])]),
+    FType.Optional(inner) => KCtors(k, [CtorSpace(Space.Undef, []), CtorSpace(Space.Any, [inner])]),
+    FType.List(element) =>
+        KCtors(k, [CtorSpace(Space.Empty, []), CtorSpace(Space.Cons(Space.Any, Space.Any), [element, FType.List(element)])]),
+    FType.Tuple(es) => KCtors(k, [CtorSpace(Space.Tuple([]), es)]),
+    FType.Nominal(id, args) => {
+        let m = k.model
+        let map = zip_bindings(type_params(m, id), args)
+        let kind = sym(m, id).kind
+        if kind == k_enum {
+            var k1 = k
+            var result: [CtorSpace] = []
+            for c in member_order_of(m, id) {
+                if sym(k1.model, c).kind == k_case {
+                    match sym(k1.model, c).decl {
+                        SymbolDecl.OfCase(decl) => {
+                            let r = declared_types(k1, match decl.fields { undef => [], f => f }, "field")
+                            k1 = r.k
+                            result = append_ctor(result, CtorSpace(Space.Ctor(c, []), substitute_each(r.tys, map)))
+                        },
+                        _ => {},
+                    }
+                }
+            }
+            KCtors(k1, result)
+        } else if kind == k_record {
+            match sym(m, id).decl {
+                SymbolDecl.OfDecl(d) => match d.kind {
+                    DeclKind.Record(r) => {
+                        let fs = declared_types(k, match r.fields { undef => [], f => f }, "field")
+                        KCtors(fs.k, [CtorSpace(Space.Ctor(id, []), substitute_each(fs.tys, map))])
+                    },
+                    _ => KCtors(k, undef),
+                },
+                _ => KCtors(k, undef),
+            }
+        } else { KCtors(k, undef) }
+    },
+    _ => KCtors(k, undef),
+}
+
+fn anys(n: Fixnum) -> [Space] = if n <= 0 { [] } else { [Space.Any, ...anys(n - 1)] }
+
+fn count_spaces(xs: [Space]) -> Fixnum {
+    var n = 0
+    for _ in xs { n = n + 1 }
+    n
+}
+
+fn count_types(xs: [FType]) -> Fixnum {
+    var n = 0
+    for _ in xs { n = n + 1 }
+    n
+}
+
+// The fields of `s` when it matches the constructor `ctor` of a type, or
+// undef when it does not match it.
+fn specialize(s: Space, ctor: Space, arity: Fixnum, optional: Bool) -> [Space]? {
+    match s { Space.Any => { return anys(arity) }, _ => {} }
+    match (s, ctor) {
+        (Space.Boolean(a), Space.Boolean(b)) => { return if a == b { [] } else { undef } },
+        (Space.Undef, Space.Undef) => { return [] },
+        (Space.Undef, _) => { return undef },
+        _ => {},
+    }
+    // The value of a `T?` that is a `T`.
+    if optional { match ctor { Space.Any => { return [s] }, _ => {} } }
+    match (s, ctor) {
+        (Space.Empty, Space.Empty) => [],
+        (Space.Cons(h, t), Space.Cons(_, _)) => [h, t],
+        (Space.Tuple(es), Space.Tuple(_)) => if count_spaces(es) == arity { es } else { undef },
+        (Space.Ctor(a, fields), Space.Ctor(b, _)) =>
+            if a != b { undef } else if count_spaces(fields) == arity { fields } else { anys(arity) },
+        _ => undef,
+    }
+}
+
+fn concat_spaces(a: [Space], b: [Space]) -> [Space] = match a {
+    [] => b,
+    [x, ...rest] => [x, ...concat_spaces(rest, b)],
+}
+
+fn concat_types(a: [FType], b: [FType]) -> [FType] = match a {
+    [] => b,
+    [x, ...rest] => [x, ...concat_types(rest, b)],
+}
+
+fn concat_rows(a: [[Space]], b: [[Space]]) -> [[Space]] = match a {
+    [] => b,
+    [x, ...rest] => [x, ...concat_rows(rest, b)],
+}
+
+fn all_any(row: [Space]) -> Bool = match row {
+    [] => true,
+    [s, ...rest] => is_any_space(s) && all_any(rest),
+}
+
+fn head_of(row: [Space]) -> Space = match row { [s, ..._] => s, _ => Space.Any }
+fn tail_of(row: [Space]) -> [Space] = match row { [_, ...rest] => rest, _ => [] }
+
+export record KB3(k: K, ok: Bool)
+
+// Whether the rows of spaces cover every tuple of values of `columns`.
+export fn covers(k: K, rows0: [[Space]], columns: [FType]) -> KB3 {
+    let first = match columns { [] => { return KB3(k, rows0 != []) }, [t, ..._] => t }
+    let rest_columns = match columns { [_, ...r] => r, _ => [] }
+    // `x is T` over a column whose values are all `T`s is a name.
+    var rev: [[Space]] = []
+    for row in expand_rows(rows0) {
+        let changed = match head_of(row) {
+            Space.Instance(t) => if is_subtype(k.model, first, t) { [Space.Any, ...tail_of(row)] } else { row },
+            _ => row,
+        }
+        rev = [changed, ...rev]
+    }
+    var rows: [[Space]] = []
+    for r in rev { rows = [r, ...rows] }
+    for row in rows { if all_any(row) { return KB3(k, true) } }
+    // A column that only wildcards cover is dropped: splitting it into
+    // constructors would split the tail of a list again without end.
+    var only_any = true
+    for row in rows { if !is_any_space(head_of(row)) { only_any = false } }
+    if only_any {
+        var tails: [[Space]] = []
+        for row in rows { tails = [tail_of(row), ...tails] }
+        return covers(k, reversed_rows(tails), rest_columns)
+    }
+    let c = constructors(k, first)
+    let ctors = match c.ctors {
+        undef => {
+            var tails: [[Space]] = []
+            for row in rows { if is_any_space(head_of(row)) { tails = [tail_of(row), ...tails] } }
+            return covers(c.k, reversed_rows(tails), rest_columns)
+        },
+        x => x,
+    }
+    let optional = match first { FType.Optional(_) => true, _ => false }
+    var k1 = c.k
+    for ctor in ctors {
+        let arity = count_types(ctor.fields)
+        var specialized: [[Space]] = []
+        for row in rows {
+            match specialize(head_of(row), ctor.space, arity, optional) {
+                undef => {},
+                fields => { specialized = [concat_spaces(fields, tail_of(row)), ...specialized] },
+            }
+        }
+        let r = covers(k1, reversed_rows(specialized), concat_types(ctor.fields, rest_columns))
+        k1 = r.k
+        if !r.ok { return KB3(k1, false) }
+    }
+    KB3(k1, true)
+}
+
+fn reversed_rows(xs: [[Space]]) -> [[Space]] {
+    var out: [[Space]] = []
+    for x in xs { out = [x, ...out] }
+    out
+}
+
+fn expand_rows(rows: [[Space]]) -> [[Space]] = match rows {
+    [] => [],
+    [row, ...rest] => concat_rows(expand_or(row), expand_rows(rest)),
+}
+
+// The rows that an or-space stands for, its first one expanded first.
+fn expand_or(row: [Space]) -> [[Space]] = match first_or(row, 0) {
+    undef => [row],
+    index => match nth(row, index) {
+        Space.Or(alternatives) => {
+            var out: [[Space]] = []
+            for alternative in alternatives { out = concat_rows(out, expand_or(replace(row, index, alternative))) }
+            out
+        },
+        _ => [row],
+    },
+}
+
+fn first_or(row: [Space], i: Fixnum) -> Fixnum? = match row {
+    [] => undef,
+    [s, ...rest] => match s { Space.Or(_) => i, _ => first_or(rest, i + 1) },
+}
+
+fn nth(row: [Space], i: Fixnum) -> Space = match row {
+    [s, ...rest] => if i == 0 { s } else { nth(rest, i - 1) },
+    _ => Space.Any,
+}
+
+fn replace(row: [Space], i: Fixnum, s: Space) -> [Space] = match row {
+    [] => [],
+    [x, ...rest] => if i == 0 { [s, ...rest] } else { [x, ...replace(rest, i - 1, s)] },
+}
+
+fn case_fields(ctors: [CtorSpace]?, c: Fixnum) -> [FType]? = match ctors {
+    undef => undef,
+    list => {
+        for x in list {
+            match x.space { Space.Ctor(id, _) => if id == c { return x.fields }, _ => {} }
+        }
+        undef
+    },
+}
+
+export fn check_exhaustive(k0: K, patterns: [Pattern], t: FType, range: Range) -> K {
+    match t { FType.Error => { return k0 }, FType.Never => { return k0 }, _ => {} }
+    var rows: [[Space]] = []
+    for p in patterns { rows = [[space(k0.model, p)], ...rows] }
+    rows = reversed_rows(rows)
+    let c = covers(k0, rows, [t])
+    var k = c.k
+    if c.ok { return k }
+    let inner = unwrapped(t)
+    match inner {
+        FType.Nominal(id, _) => if sym(k.model, id).kind == k_enum {
+            var missing: [String] = []
+            for cs in member_order_of(k.model, id) {
+                if sym(k.model, cs).kind == k_case {
+                    let first = constructors(k, inner)
+                    k = first.k
+                    let arity = match case_fields(first.ctors, cs) { undef => 0, fs => count_types(fs) }
+                    var case_rows: [[Space]] = []
+                    for row in expand_rows(rows) {
+                        match specialize(head_of(row), Space.Ctor(cs, []), arity, false) {
+                            undef => {},
+                            fields => { case_rows = [fields, ...case_rows] },
+                        }
+                    }
+                    let second = constructors(k, inner)
+                    k = second.k
+                    let field_types = match case_fields(second.ctors, cs) { undef => [], fs => fs }
+                    let r = covers(k, reversed_rows(case_rows), field_types)
+                    k = r.k
+                    if !r.ok { missing = [sym(k.model, cs).name, ...missing] }
+                }
+            }
+            if missing != [] {
+                var quoted: [String] = []
+                var n = 0
+                for name in missing {
+                    quoted = [join(["'", name, "'"], ""), ...quoted]
+                    n = n + 1
+                }
+                let list = join(quoted, ", ")
+                let noun = if n == 1 { join(["the case ", list, " is"], "") } else { join(["the cases ", list, " are"], "") }
+                return kerr(k, join(["the match is not exhaustive: ", noun, " not covered (rule 20)"], ""), range)
+            }
+        },
+        _ => {},
+    }
+    match t {
+        FType.Optional(_) => {
+            var has_undef = false
+            for row in expand_rows(rows) { if is_undef_space(head_of(row)) { has_undef = true } }
+            if !has_undef { return kerr(k, "the match is not exhaustive: 'undef' is not covered (rule 20)", range) }
+        },
+        FType.List(element) => {
+            let all = expand_rows(rows)
+            var empty = false
+            for row in all { if specialize(head_of(row), Space.Empty, 0, false) != undef { empty = true } }
+            if !empty { return kerr(k, "the match is not exhaustive: '[]' is not covered (rule 20)", range) }
+            var cons: [[Space]] = []
+            for row in all {
+                match specialize(head_of(row), Space.Cons(Space.Any, Space.Any), 2, false) {
+                    undef => {},
+                    fields => { cons = [fields, ...cons] },
+                }
+            }
+            let r = covers(k, reversed_rows(cons), [element, t])
+            k = r.k
+            if !r.ok {
+                return kerr(k, "the match is not exhaustive: some lists of the form '[x, ...rest]' are not covered (rule 20)",
+                            range)
+            }
+        },
+        _ => {},
+    }
+    kerr(k, join(["the match does not cover every value of type '", kdescribe(k, t), "'; add an arm such as '_' (rule 20)"], ""),
+         range)
+}

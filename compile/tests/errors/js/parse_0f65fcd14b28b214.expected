@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_0f65fcd14b28b214.furca:2:7: error: expected '=' and the value, found integer literal
+let x 1
+      ^
+exit status 1

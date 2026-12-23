@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_77a54976f755afed.furca:1:10: error: 'break' is used only in a 'while' or 'for' loop
+fn f() { break }
+         ^~~~~
+exit status 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_9d3deb8c89d92710.furca:1:6: error: expected the name of the test, a name or a string, found integer literal
+test 1 { }
+     ^
+exit status 1

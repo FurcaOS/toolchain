@@ -1,0 +1,19 @@
+file out/a.o: 800 bytes
+file out/a.ir.json
+{
+  "lang": "uFork",
+  "ast": {
+    "kind": "module",
+    "import": {},
+    "define": {
+      "answer": 42
+    },
+    "export": ["answer"]
+  },
+  "furca": {
+    "version": "0.1.0",
+    "tags": "placed for this module alone, from 0 upward unless 'at' fixes a block",
+    "atoms": "private definitions; the linker makes one per name for a program",
+    "blocks": {}
+  }
+}

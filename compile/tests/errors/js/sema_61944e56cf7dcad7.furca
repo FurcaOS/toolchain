@@ -1,0 +1,2 @@
+record R(x: Fixnum)
+record S(y: Fixnum): R

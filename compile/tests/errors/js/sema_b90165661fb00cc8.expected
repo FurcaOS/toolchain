@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_b90165661fb00cc8.furca:1:43: error: a value of type 'Fixnum?' may be undef; test it before it is used as 'Fixnum'
+fn f(d: Dict<Symbol, Fixnum>) -> Fixnum = d[#a]
+                                          ^~~~~
+exit status 1

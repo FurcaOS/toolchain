@@ -1,0 +1,16 @@
+uleb 2: 02 (1)
+uleb 127: 7f (1)
+uleb 128: 80 01 (2)
+uleb 129: 81 01 (2)
+uleb 130: 82 01 (2)
+uleb 12857: b9 64 (2)
+sleb 2: 02
+sleb -2: 7e
+sleb 127: ff 00
+sleb -127: 81 7f
+sleb 128: 80 01
+sleb -128: 80 7f
+sleb 129: 81 01
+sleb -129: ff 7e
+codes 1 2 1
+abbrev: 01 11 01 03 08 00 00 02 2e 00 03 08 11 01 00 00 00

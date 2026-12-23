@@ -1,4 +1,5 @@
 @testable import FurcaSyntax
+import FurcaTestSupport
 import Testing
 
 /// Tokenizes `text`; returns the tokens without `.endOfFile` and the
@@ -9,6 +10,7 @@ func lex(_ text: String) -> (tokens: [Token], names: [String], errors: [String])
     diagnostics.report(issuesOf: file)
     let lexer = Lexer(file: file)
     let tokens = Array(Lexer.tokenize(file, diagnostics: &diagnostics).dropLast())
+    if diagnostics.hasErrors { ErrorCases.record(text, origin: "lex") }
     return (tokens, tokens.map(lexer.name), diagnostics.diagnostics.map(\.message))
 }
 

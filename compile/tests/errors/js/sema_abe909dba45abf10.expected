@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_abe909dba45abf10.furca:2:11: error: the value of a constant is known when the module is compiled: literals, collections and records of constants, and references to constants, functions and behaviors (rule 2)
+const A = f()
+          ^~~
+exit status 1

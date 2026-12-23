@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_a6a1d389d77e68e2.furca:2:50: error: 'C' has fields; match them with 'C(…)'
+fn f(e: E) -> Fixnum = match e { A => 1, B => 2, C => 3 }
+                                                 ^
+exit status 1

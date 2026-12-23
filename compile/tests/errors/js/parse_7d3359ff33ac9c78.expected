@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_7d3359ff33ac9c78.furca:1:13: error: unmatched '}'
+const a = 1 }
+            ^
+exit status 1

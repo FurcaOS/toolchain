@@ -1,0 +1,7 @@
+compile/tests/errors/js/sema_f2ce361e284194dd.furca:1:17: error: 'x' is declared twice in this scope
+fn f(x: Fixnum, x: Fixnum) = x
+                ^
+compile/tests/errors/js/sema_f2ce361e284194dd.furca:1:6: note: the first declaration of 'x' is here
+fn f(x: Fixnum, x: Fixnum) = x
+     ^
+exit status 1

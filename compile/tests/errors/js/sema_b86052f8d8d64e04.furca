@@ -1,0 +1,2 @@
+fn map<A, B>(xs: List<A>, f: fn(A) -> B) -> List<B> = []
+fn g() -> List<Fixnum> = map([1, 2], fn (x) => x > 1)

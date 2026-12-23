@@ -1,0 +1,2 @@
+actor A { on ping() { } }
+actor B: A { }

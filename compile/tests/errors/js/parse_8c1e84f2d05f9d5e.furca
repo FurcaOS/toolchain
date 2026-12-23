@@ -1,0 +1,1 @@
+protocol P { on 1() }

@@ -1,0 +1,296 @@
+// Symbols and the semantic model, as the Swift compiler's Symbols.swift
+// and SemanticModel.swift: the result of semantic analysis is a set of
+// side tables keyed by node IDs and symbol IDs; the syntax tree itself
+// never changes. A symbol is its index in the model. Symbol kinds and
+// the predefined types are small numbers, so that they compare with `==`.
+import { Map, empty as map_empty, insert as map_insert, lookup as map_lookup } from furca.link.map
+import { IntMap, int_empty, int_insert, int_lookup, int_contains } from furca.compile.intmap
+import { Range, Decl, FnDecl, Param, EnumCase, FieldDecl, TypeParam, Handler, EventDecl, Pattern, Stmt, ImportItem,
+         ImportDecl, Expr } from furca.compile.ast
+import { FType } from furca.compile.types
+import { ConstValue } from furca.compile.const_value
+
+// MARK: The predefined types of grammar §4.10, in Swift's `allCases` order.
+
+export const b_any: Fixnum = 0
+export const b_bool: Fixnum = 1
+export const b_fixnum: Fixnum = 2
+export const b_char: Fixnum = 3
+export const b_string: Fixnum = 4
+export const b_symbol: Fixnum = 5
+export const b_pair: Fixnum = 6
+export const b_list: Fixnum = 7
+export const b_dict: Fixnum = 8
+export const b_actor: Fixnum = 9
+export const b_behavior: Fixnum = 10
+export const b_requestor: Fixnum = 11
+export const b_service: Fixnum = 12
+export const b_sponsor: Fixnum = 13
+export const b_type: Fixnum = 14
+export const b_undef: Fixnum = 15
+
+export const builtin_names: [String] = ["Any", "Bool", "Fixnum", "Char", "String", "Symbol", "Pair", "List", "Dict",
+                                         "Actor", "Behavior", "Requestor", "Service", "Sponsor", "Type", "Undef"]
+
+// The number of type arguments that a predefined type takes.
+export fn builtin_arity(b: Fixnum) -> Fixnum =
+    if b == b_list || b == b_behavior { 1 }
+    else if b == b_pair || b == b_dict || b == b_requestor || b == b_service { 2 }
+    else { 0 }
+
+// MARK: Kinds of symbols
+
+export const k_builtin: Fixnum = 1
+export const k_constant: Fixnum = 2
+export const k_function: Fixnum = 3
+export const k_record: Fixnum = 4
+export const k_enum: Fixnum = 5
+export const k_case: Fixnum = 6
+export const k_protocol: Fixnum = 7
+export const k_projection: Fixnum = 8
+export const k_actor: Fixnum = 9
+export const k_mixin: Fixnum = 10
+export const k_alias: Fixnum = 11
+export const k_type_param: Fixnum = 12
+// A parameter of a function, lambda, handler or event.
+export const k_parameter: Fixnum = 13
+// A `let` or `var` variable or a pattern binding.
+export const k_local: Fixnum = 14
+export const k_record_field: Fixnum = 15
+export const k_state_param: Fixnum = 16
+export const k_actor_field: Fixnum = 17
+// A selector handler of an actor or mixin, or a handler member of a
+// protocol.
+export const k_handler: Fixnum = 18
+export const k_event: Fixnum = 19
+// `import std from "…"`: a module whose members are `Any`.
+export const k_module: Fixnum = 20
+// A name imported from a module in another uFork language.
+export const k_imported: Fixnum = 21
+
+// Whether the kind denotes a type.
+export fn is_type_kind(k: Fixnum) -> Bool =
+    k == k_builtin || k == k_record || k == k_enum || k == k_protocol || k == k_projection || k == k_actor
+    || k == k_mixin || k == k_alias || k == k_type_param
+
+// Whether a closure that uses the name copies it (grammar §6 rule 7).
+export fn is_capturable(k: Fixnum) -> Bool =
+    k == k_parameter || k == k_local || k == k_record_field || k == k_state_param || k == k_actor_field
+
+// The syntax that declares a symbol.
+export enum SymbolDecl {
+    case OfDecl(decl: Decl)
+    case OfFn(decl: FnDecl)
+    case OfParam(param: Param)
+    case OfCase(c: EnumCase)
+    case OfField(field: FieldDecl)
+    case OfTypeParam(param: TypeParam)
+    case OfHandler(handler: Handler)
+    case OfEvent(ev: EventDecl)
+    case OfPattern(pattern: Pattern)
+    case OfStmt(stmt: Stmt)
+    case OfImportItem(item: ImportItem)
+    case OfImport(decl: ImportDecl)
+    // The error binding of `await … else err { … }`.
+    case OfAwaitFailure(expr: Expr)
+}
+
+// `builtin` is the predefined type of a `k_builtin`, -1 otherwise.
+// `range` is undef for the prelude; `parent` is the record, enum,
+// protocol, actor or mixin of a member; `origin` the module that declares
+// the symbol, undef for the module being compiled and the prelude.
+export record Symbol(id: Fixnum, name: String, kind: Fixnum, builtin: Fixnum, range: Range?, decl: SymbolDecl?,
+                     parent: Fixnum?, is_mutable: Bool, is_exported: Bool, origin: String?)
+
+// The request that an `await` sends, which the static type of its callee
+// decides (grammar §4.7), and the type of the reply.
+export enum AwaitKind {
+    // `k,args`, or just `k` without arguments.
+    case Service(reply: FType)
+    // `tag,k,request` to a selector handler with a reply type.
+    case Selector(handler: Fixnum, reply: FType)
+    // `to_cancel,k,input`, answered by `#t,output` or `#f,error`.
+    case Requestor(reply: FType)
+}
+
+export fn await_reply(a: AwaitKind) -> FType = match a {
+    AwaitKind.Service(r) => r,
+    AwaitKind.Selector(_, r) => r,
+    AwaitKind.Requestor(r) => r,
+}
+
+// Whether the reply may be an error: only a requestor's may.
+export fn await_can_fail(a: AwaitKind) -> Bool = match a { AwaitKind.Requestor(_) => true, _ => false }
+
+// MARK: The model
+//
+// syms: the symbols by ID; declared: the symbol that a declaration node
+// declares; references: the symbols that a name refers to (several are an
+// overload set); captures: the local names that a lambda, behavior
+// expression or local function copies, in order of first use; members:
+// the members of a type by name, in order; member_order: the members in
+// reverse declaration order; prelude and top_level: names of the prelude
+// and of the module; then the tables of the type checker.
+
+export record Model(syms: IntMap<Symbol>, count: Fixnum, declared: IntMap<Fixnum>, references: IntMap<[Fixnum]>, captures: IntMap<[Fixnum]>, members: IntMap<Map<[Fixnum]>>, member_order: IntMap<[Fixnum]>, prelude: Map<Fixnum>, top_level: Map<[Fixnum]>, types: IntMap<FType>, symbol_types: IntMap<FType>, targets: IntMap<Fixnum>, argument_order: IntMap<[Fixnum?]>, type_arguments: IntMap<[FType]>, selector_messages: IntMap<Bool>, unwrapping_patterns: IntMap<Bool>, constant_values: IntMap<ConstValue>, awaits: IntMap<AwaitKind>)
+
+export fn empty_model() -> Model {
+    let syms: IntMap<Symbol> = int_empty()
+    let declared: IntMap<Fixnum> = int_empty()
+    let references: IntMap<[Fixnum]> = int_empty()
+    let captures: IntMap<[Fixnum]> = int_empty()
+    let members: IntMap<Map<[Fixnum]>> = int_empty()
+    let member_order: IntMap<[Fixnum]> = int_empty()
+    let prelude: Map<Fixnum> = map_empty()
+    let top_level: Map<[Fixnum]> = map_empty()
+    let types: IntMap<FType> = int_empty()
+    let symbol_types: IntMap<FType> = int_empty()
+    let targets: IntMap<Fixnum> = int_empty()
+    let argument_order: IntMap<[Fixnum?]> = int_empty()
+    let type_arguments: IntMap<[FType]> = int_empty()
+    let selector_messages: IntMap<Bool> = int_empty()
+    let unwrapping_patterns: IntMap<Bool> = int_empty()
+    let constant_values: IntMap<ConstValue> = int_empty()
+    let awaits: IntMap<AwaitKind> = int_empty()
+    Model(syms, 0, declared, references, captures, members, member_order, prelude, top_level, types, symbol_types, targets, argument_order, type_arguments, selector_messages, unwrapping_patterns, constant_values, awaits)
+}
+
+export fn set_declared(m: Model, v: IntMap<Fixnum>) -> Model = Model(m.syms, m.count, v, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+
+export fn set_references(m: Model, v: IntMap<[Fixnum]>) -> Model = Model(m.syms, m.count, m.declared, v, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+
+export fn set_captures(m: Model, v: IntMap<[Fixnum]>) -> Model = Model(m.syms, m.count, m.declared, m.references, v, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+
+export fn set_members(m: Model, v: IntMap<Map<[Fixnum]>>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, v, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+
+export fn set_member_order(m: Model, v: IntMap<[Fixnum]>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, v, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+
+export fn set_prelude(m: Model, v: Map<Fixnum>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, v, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+
+export fn set_top_level(m: Model, v: Map<[Fixnum]>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, v, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+
+export fn set_types(m: Model, v: IntMap<FType>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, v, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+
+export fn set_symbol_types(m: Model, v: IntMap<FType>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, v, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+
+export fn set_targets(m: Model, v: IntMap<Fixnum>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, v, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+
+export fn set_argument_order(m: Model, v: IntMap<[Fixnum?]>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, v, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+
+export fn set_type_arguments(m: Model, v: IntMap<[FType]>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, v, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+
+export fn set_selector_messages(m: Model, v: IntMap<Bool>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, v, m.unwrapping_patterns, m.constant_values, m.awaits)
+
+export fn set_unwrapping_patterns(m: Model, v: IntMap<Bool>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, v, m.constant_values, m.awaits)
+
+export fn set_constant_values(m: Model, v: IntMap<ConstValue>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, v, m.awaits)
+
+export fn set_awaits(m: Model, v: IntMap<AwaitKind>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, v)
+
+fn set_syms(m: Model, s: IntMap<Symbol>, c: Fixnum) -> Model = Model(s, c, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+
+export fn sym(m: Model, id: Fixnum) -> Symbol = match int_lookup(m.syms, id) {
+    undef => { abort "no such symbol" },
+    s => s,
+}
+
+export fn put_symbol(m: Model, s: Symbol) -> Model = set_syms(m, int_insert(m.syms, s.id, s), m.count)
+
+export record Added(model: Model, id: Fixnum)
+
+// Adds a symbol; a member also goes into the tables of its parent.
+export fn add_symbol(m: Model, name: String, kind: Fixnum, builtin: Fixnum, range: Range?, decl: SymbolDecl?,
+                     parent: Fixnum?, is_mutable: Bool, origin: String?) -> Added {
+    let id = m.count
+    let s = Symbol(id, name, kind, builtin, range, decl, parent, is_mutable, false, origin)
+    var next = set_syms(m, int_insert(m.syms, id, s), id + 1)
+    match parent {
+        undef => {},
+        p => {
+            let by_name: Map<[Fixnum]> = match int_lookup(next.members, p) { undef => map_empty(), x => x }
+            let same: [Fixnum] = match map_lookup(by_name, name) { undef => [], x => x }
+            next = set_members(next, int_insert(next.members, p, map_insert(by_name, name, append(same, id))))
+            let order: [Fixnum] = match int_lookup(next.member_order, p) { undef => [], x => x }
+            next = set_member_order(next, int_insert(next.member_order, p, [id, ...order]))
+        },
+    }
+    Added(next, id)
+}
+
+fn append(xs: [Fixnum], x: Fixnum) -> [Fixnum] = match xs {
+    [] => [x],
+    [y, ...rest] => [y, ...append(rest, x)],
+}
+
+export fn set_exported(m: Model, id: Fixnum) -> Model {
+    let s = sym(m, id)
+    put_symbol(m, Symbol(s.id, s.name, s.kind, s.builtin, s.range, s.decl, s.parent, s.is_mutable, true, s.origin))
+}
+
+export fn members_named(m: Model, owner: Fixnum, name: String) -> [Fixnum] = match int_lookup(m.members, owner) {
+    undef => [],
+    by_name => match map_lookup(by_name, name) { undef => [], ids => ids },
+}
+
+// The members of `owner` in declaration order.
+export fn member_order_of(m: Model, owner: Fixnum) -> [Fixnum] = match int_lookup(m.member_order, owner) {
+    undef => [],
+    ids => reversed(ids),
+}
+
+fn reversed(xs: [Fixnum]) -> [Fixnum] {
+    var out: [Fixnum] = []
+    for x in xs { out = [x, ...out] }
+    out
+}
+
+// MARK: Reading and writing the tables
+
+export fn declared_of(m: Model, node: Fixnum) -> Fixnum? = int_lookup(m.declared, node)
+export fn declare(m: Model, node: Fixnum, id: Fixnum) -> Model = set_declared(m, int_insert(m.declared, node, id))
+
+export fn refs(m: Model, node: Fixnum) -> [Fixnum] = match int_lookup(m.references, node) { undef => [], ids => ids }
+export fn has_refs(m: Model, node: Fixnum) -> Bool = int_contains(m.references, node)
+export fn refer(m: Model, node: Fixnum, ids: [Fixnum]) -> Model =
+    set_references(m, int_insert(m.references, node, ids))
+
+export fn first_ref(m: Model, node: Fixnum) -> Fixnum? = match int_lookup(m.references, node) {
+    undef => undef,
+    [id, ..._] => id,
+    _ => undef,
+}
+
+export fn captures_of(m: Model, node: Fixnum) -> [Fixnum]? = int_lookup(m.captures, node)
+export fn set_capture_list(m: Model, node: Fixnum, ids: [Fixnum]) -> Model =
+    set_captures(m, int_insert(m.captures, node, ids))
+
+export fn node_type(m: Model, node: Fixnum) -> FType? = int_lookup(m.types, node)
+export fn set_node_type(m: Model, node: Fixnum, t: FType) -> Model = set_types(m, int_insert(m.types, node, t))
+
+export fn symbol_type(m: Model, id: Fixnum) -> FType? = int_lookup(m.symbol_types, id)
+export fn set_symbol_type(m: Model, id: Fixnum, t: FType) -> Model =
+    set_symbol_types(m, int_insert(m.symbol_types, id, t))
+
+export fn target_of(m: Model, node: Fixnum) -> Fixnum? = int_lookup(m.targets, node)
+export fn set_target(m: Model, node: Fixnum, id: Fixnum) -> Model = set_targets(m, int_insert(m.targets, node, id))
+
+export fn set_argument_list(m: Model, node: Fixnum, order: [Fixnum?]) -> Model =
+    set_argument_order(m, int_insert(m.argument_order, node, order))
+
+export fn set_type_argument_list(m: Model, node: Fixnum, args: [FType]) -> Model =
+    set_type_arguments(m, int_insert(m.type_arguments, node, args))
+
+export fn is_selector_message(m: Model, node: Fixnum) -> Bool = int_contains(m.selector_messages, node)
+export fn add_selector_message(m: Model, node: Fixnum) -> Model =
+    set_selector_messages(m, int_insert(m.selector_messages, node, true))
+
+export fn is_unwrapping(m: Model, node: Fixnum) -> Bool = int_contains(m.unwrapping_patterns, node)
+export fn add_unwrapping(m: Model, node: Fixnum) -> Model =
+    set_unwrapping_patterns(m, int_insert(m.unwrapping_patterns, node, true))
+
+export fn constant_value(m: Model, id: Fixnum) -> ConstValue? = int_lookup(m.constant_values, id)
+export fn set_constant_value(m: Model, id: Fixnum, v: ConstValue) -> Model =
+    set_constant_values(m, int_insert(m.constant_values, id, v))
+
+export fn await_of(m: Model, node: Fixnum) -> AwaitKind? = int_lookup(m.awaits, node)
+export fn set_await(m: Model, node: Fixnum, a: AwaitKind) -> Model = set_awaits(m, int_insert(m.awaits, node, a))

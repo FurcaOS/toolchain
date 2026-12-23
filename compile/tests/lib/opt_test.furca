@@ -1,0 +1,121 @@
+// Tests of the IR optimizer on small IR inputs: each case builds a module
+// by hand, optimizes it, and prints its IR dump, or the verifier's
+// complaint, for tests/lib/opt_test.expected.
+import { io_key } from ufork.dev
+import { concat, join, lines } from furca.link.text
+import { Console } from furca.link.io
+import { Range } from furca.compile.ast
+import { IRValue, Op, AluOp, CmpOp, EndOp, Link, Instruction, Definition, IRModule, empty_module, put_instr,
+    add_definition, stack_effect, has_continuation, v_true } from furca.compile.ir
+import { dump } from furca.compile.ir_dump
+import { Optimized, optimize } from furca.compile.opt
+
+record Step(op: Op, debug: Range?)
+
+fn s(op: Op) -> Step = Step(op, undef)
+
+fn at_range(op: Op, start: Fixnum, end: Fixnum) -> Step = Step(op, Range(start, end))
+
+fn count<T>(xs: [T]) -> Fixnum {
+    var n = 0
+    for _ in xs { n += 1 }
+    n
+}
+
+// The steps as a straight run of instructions from `first`, the stack
+// `depth` deep before the first; the last continues with `last`, unless
+// it has no continuation. Gives the module and the depth after the run.
+record Run(m: IRModule, depth: Fixnum)
+
+fn run(m0: IRModule, first: Fixnum, depth0: Fixnum, steps: [Step], last: Link?) -> Run {
+    var m = m0
+    var id = first
+    var depth = depth0
+    var left = count(steps)
+    for step in steps {
+        left -= 1
+        let k: Link? = if !has_continuation(step.op) { undef } else if left == 0 { last } else { Link.Instr(id + 1) }
+        m = put_instr(m, id, Instruction(step.op, k, undef, step.debug, depth))
+        depth += stack_effect(step.op)
+        id += 1
+    }
+    Run(m, depth)
+}
+
+fn module_of(steps: [Step]) -> IRModule {
+    let m = add_definition(empty_module("opt_test"), Definition("main", IRValue.Instr(0), undef))
+    run(m, 0, 0, steps, undef).m
+}
+
+fn fix(n: Fixnum) -> IRValue = IRValue.Fix(n)
+
+fn reason(id: Fixnum) -> IRValue = IRValue.Pair(IRValue.Atom("pattern"), IRValue.Site(id))
+
+// `msg 0`, then an `if` whose branches are generated aborts at two
+// source ranges.
+fn two_aborts() -> IRModule {
+    var m = add_definition(empty_module("opt_test"), Definition("main", IRValue.Instr(0), undef))
+    m = put_instr(m, 0, Instruction(Op.Msg(0), Link.Instr(1), undef, Range(0, 5), 0))
+    m = put_instr(m, 1, Instruction(Op.If, Link.Instr(2), Link.Instr(4), Range(0, 5), 1))
+    m = run(m, 2, 0, [at_range(Op.Push(reason(2)), 10, 20), at_range(Op.End(EndOp.Abort), 10, 20)], undef).m
+    run(m, 4, 0, [at_range(Op.Push(reason(4)), 30, 40), at_range(Op.End(EndOp.Abort), 30, 40)], undef).m
+}
+
+// `push true`, then an `if` between two ends.
+fn constant_if() -> IRModule {
+    var m = add_definition(empty_module("opt_test"), Definition("main", IRValue.Instr(0), undef))
+    m = put_instr(m, 0, Instruction(Op.Push(v_true), Link.Instr(1), undef, undef, 0))
+    m = put_instr(m, 1, Instruction(Op.If, Link.Instr(2), Link.Instr(4), undef, 1))
+    m = run(m, 2, 0, [s(Op.Push(fix(1))), s(Op.End(EndOp.Commit))], undef).m
+    run(m, 4, 0, [s(Op.Push(fix(2))), s(Op.End(EndOp.Commit))], undef).m
+}
+
+fn self_loop() -> IRModule {
+    var m = add_definition(empty_module("opt_test"), Definition("main", IRValue.Instr(0), undef))
+    m = put_instr(m, 0, Instruction(Op.Msg(0), Link.Instr(1), undef, undef, 0))
+    put_instr(m, 1, Instruction(Op.Roll(1), Link.Instr(1), undef, undef, 1))
+}
+
+fn broken() -> IRModule {
+    let m = add_definition(empty_module("opt_test"), Definition("main", IRValue.Instr(0), undef))
+    put_instr(m, 0, Instruction(Op.Push(fix(1)), Link.Instr(99), undef, undef, 0))
+}
+
+fn result_text(name: String, m: IRModule, debug: Bool, bits: Fixnum) -> String {
+    let title = join(["== ", name, if debug { " (debug)" } else { " (release)" }, "\n"], "")
+    match optimize(m, debug, bits) {
+        Optimized.Failed(message) => join([title, "failed: ", message, "\n"], ""),
+        Optimized.Ok(o, _) => concat(title, dump(o)),
+    }
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let console = create Console(io)
+    let commit = s(Op.End(EndOp.Commit))
+    let cases = [
+        result_text("fold an addition", module_of([s(Op.Push(fix(2))), s(Op.Push(fix(3))), s(Op.Alu(AluOp.Add)), commit]), false, 63),
+        result_text("fold a comparison", module_of([s(Op.Push(fix(2))), s(Op.Push(fix(3))), s(Op.Cmp(CmpOp.Lt)), commit]), false, 63),
+        result_text("fold a not", module_of([s(Op.Push(fix(5))), s(Op.Alu(AluOp.Not)), commit]), false, 63),
+        result_text("fold a chain", module_of([s(Op.Push(fix(6))), s(Op.Push(fix(7))), s(Op.Alu(AluOp.Mul)),
+            s(Op.Push(fix(2))), s(Op.Alu(AluOp.Sub)), commit]), false, 63),
+        result_text("keep a division by zero", module_of([s(Op.Push(fix(7))), s(Op.Push(fix(0))), s(Op.Alu(AluOp.Div)), commit]), false, 63),
+        result_text("keep a division", module_of([s(Op.Push(fix(7))), s(Op.Push(fix(2))), s(Op.Alu(AluOp.Div)), commit]), false, 63),
+        result_text("fold the largest 16-bit fixnum", module_of([s(Op.Push(fix(16382))), s(Op.Push(fix(1))), s(Op.Alu(AluOp.Add)), commit]), false, 15),
+        result_text("keep an addition past it", module_of([s(Op.Push(fix(16383))), s(Op.Push(fix(1))), s(Op.Alu(AluOp.Add)), commit]), false, 15),
+        result_text("keep a shift", module_of([s(Op.Push(fix(1))), s(Op.Push(fix(3))), s(Op.Alu(AluOp.Lsl)), commit]), false, 63),
+        result_text("peepholes", module_of([s(Op.Msg(0)), s(Op.Push(fix(9))), s(Op.Drop(1)), s(Op.Dup(1)), s(Op.Drop(1)),
+            s(Op.Pick(1)), s(Op.Roll(1)), s(Op.Roll(-1)), s(Op.Drop(1)), s(Op.Drop(1)), commit]), true, 63),
+        result_text("keep drops past the reach of drop", module_of([s(Op.Msg(0)), s(Op.Dup(30)), s(Op.Dup(10)),
+            s(Op.Drop(30)), s(Op.Drop(11)), commit]), false, 63),
+        result_text("thread an if on a constant", constant_if(), false, 63),
+        result_text("thread a jump to known code", module_of([s(Op.Push(IRValue.Instr(2))), s(Op.Jump), commit]), false, 63),
+        result_text("share aborts of different ranges", two_aborts(), false, 63),
+        result_text("share aborts of different ranges", two_aborts(), true, 63),
+        result_text("a loop of one roll", self_loop(), false, 63),
+        result_text("a link to a missing instruction", broken(), false, 63),
+    ]
+    for text in cases {
+        for line in lines(text) { await console.print(line) }
+    }
+}

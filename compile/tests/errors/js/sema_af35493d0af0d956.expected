@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_af35493d0af0d956.furca:1:46: error: cannot use a value of type 'Fixnum' where 'Symbol' is expected
+fn f(d: Dict<Symbol, Fixnum>) -> Fixnum? = d[1]
+                                             ^
+exit status 1

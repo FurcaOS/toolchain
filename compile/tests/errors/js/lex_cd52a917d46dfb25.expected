@@ -1,0 +1,4 @@
+compile/tests/errors/js/lex_cd52a917d46dfb25.furca:1:1: error: '#if' is not a symbol: 'if' is a keyword
+#if
+^~~
+exit status 1

@@ -1,0 +1,13 @@
+compile/tests/errors/js/parse_64ab13c37dc068e3.furca:2:7: error: expected a pattern, found '='
+  let = 1
+      ^
+compile/tests/errors/js/parse_64ab13c37dc068e3.furca:4:14: error: expected a pattern, found '='
+  if y { let = 3 }
+             ^
+compile/tests/errors/js/parse_64ab13c37dc068e3.furca:7:11: error: expected an expression, found ')'
+const k = )
+          ^
+compile/tests/errors/js/parse_64ab13c37dc068e3.furca:4:6: error: cannot use a value of type 'Fixnum' where 'Bool' is expected
+  if y { let = 3 }
+     ^
+exit status 1

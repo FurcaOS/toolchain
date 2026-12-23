@@ -1,0 +1,4 @@
+// A module for the checks of compile/furca-compile: it imports a module
+// whose object is not an ELF file.
+import { answer } from broken
+export const b: Fixnum = answer

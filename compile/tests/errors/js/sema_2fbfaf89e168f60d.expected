@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_2fbfaf89e168f60d.furca:1:14: error: a value of type 'Bool' is never a 'Fixnum'
+fn f() { let x is Fixnum = true }
+             ^~~~~~~~~~~
+exit status 1

@@ -1,0 +1,4 @@
+compile/tests/errors/fpga/sema_fbeecdc2a463f329.furca:1:20: error: the literal does not fit a 15-bit fixnum (rule 10)
+fn f() -> Fixnum = '\u{1F600}'
+                   ^~~~~~~~~~~
+exit status 1

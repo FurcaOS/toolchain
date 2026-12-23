@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_fd67850d0b8704c7.furca:10:2: error: 'become' is not allowed after an 'await': the rest of the handler runs in a continuation actor (rule 4)
+ become A(c) } }
+ ^~~~~~~~~~~
+exit status 1

@@ -1,0 +1,85 @@
+== fold an addition (release)
+define main = @i0
+i0 [0] push 5 → i1
+i1 [1] end commit
+== fold a comparison (release)
+define main = @i0
+i0 [0] push #t → i1
+i1 [1] end commit
+== fold a not (release)
+define main = @i0
+i0 [0] push -6 → i1
+i1 [1] end commit
+== fold a chain (release)
+define main = @i0
+i0 [0] push 40 → i1
+i1 [1] end commit
+== keep a division by zero (release)
+define main = @i0
+i0 [0] push 7 → i1
+i1 [1] push 0 → i2
+i2 [2] alu div → i3
+i3 [2] end commit
+== keep a division (release)
+define main = @i0
+i0 [0] push 7 → i1
+i1 [1] push 2 → i2
+i2 [2] alu div → i3
+i3 [2] end commit
+== fold the largest 16-bit fixnum (release)
+define main = @i0
+i0 [0] push 16383 → i1
+i1 [1] end commit
+== keep an addition past it (release)
+define main = @i0
+i0 [0] push 16383 → i1
+i1 [1] push 1 → i2
+i2 [2] alu add → i3
+i3 [1] end commit
+== keep a shift (release)
+define main = @i0
+i0 [0] push 1 → i1
+i1 [1] push 3 → i2
+i2 [2] alu lsl → i3
+i3 [1] end commit
+== peepholes (debug)
+define main = @i0
+i0 [0] msg 0 → i1
+i1 [1] dup 1 → i2
+i2 [2] drop 2 → i3
+i3 [0] end commit
+== keep drops past the reach of drop (release)
+define main = @i0
+i0 [0] msg 0 → i1
+i1 [1] dup 30 → i2
+i2 [31] dup 10 → i3
+i3 [41] drop 30 → i4
+i4 [11] drop 11 → i5
+i5 [0] end commit
+== thread an if on a constant (release)
+define main = @i0
+i0 [0] push 1 → i1
+i1 [1] end commit
+== thread a jump to known code (release)
+define main = @i0
+i0 [0] end commit
+== share aborts of different ranges (release)
+define main = @i0
+i0 [0] msg 0 → i1
+i1 [1] if → i2, i2
+i2 [0] push (atom(pattern), site(i2)) → i3
+i3 [1] end abort
+== share aborts of different ranges (debug)
+define main = @i0
+i0 [0] msg 0 → i1
+i1 [1] if → i2, i4
+i2 [0] push (atom(pattern), site(i2)) → i3
+i3 [1] end abort
+i4 [0] push (atom(pattern), site(i4)) → i5
+i5 [1] end abort
+== a loop of one roll (release)
+define main = @i0
+i0 [0] msg 0 → i1
+i1 [1] roll 1 → i1
+== a link to a missing instruction (release)
+failed: the lowered IR is not valid: instruction 0 (push): k names the missing instruction 99

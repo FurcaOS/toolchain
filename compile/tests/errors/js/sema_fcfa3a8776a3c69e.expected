@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_fcfa3a8776a3c69e.furca:1:10: error: 'Requestor' conformances are not supported yet
+actor R: Requestor<Fixnum, Fixnum> { on request(input: Fixnum) -> Fixnum { input } }
+         ^~~~~~~~~~~~~~~~~~~~~~~~~
+exit status 1

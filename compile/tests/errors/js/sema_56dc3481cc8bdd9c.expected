@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_56dc3481cc8bdd9c.furca:1:7: error: an actor name must be an UpperId, starting with an uppercase letter
+actor counter { }
+      ^~~~~~~
+exit status 1

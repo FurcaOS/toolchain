@@ -1,0 +1,85 @@
+// Compares an object that has DWARF with the same object without it
+// (furca-dwarf-emission spec, "DWARF only adds"): they may differ only in
+// the DWARF sections, which come after all others, in their names, which
+// come after all other names, and in the fields that count and place
+// sections.
+import { Bytes, chunks_of } from furca.link.bytes
+import { join, equal, starts_with } from furca.link.text
+import { Elf, Section, Symbol } from furca.link.elf
+
+export fn is_dwarf(s: Section) -> Bool = starts_with(s.name, ".debug_") || starts_with(s.name, ".rela.debug_")
+
+fn count(xs: [Section]) -> Fixnum {
+    var n = 0
+    for _ in xs { n += 1 }
+    n
+}
+
+// Whether `a` is `b`, or with `longer` starts with it.
+fn same_bytes(a: Bytes, b: Bytes, longer: Bool) -> Bool {
+    if !longer && a.size != b.size { return false }
+    if a.size < b.size { return false }
+    var left = chunks_of(Bytes(a.tree, a.depth, a.offset, b.size))
+    for c in chunks_of(b) {
+        match left {
+            [d, ...rest] => {
+                if c != d { return false }
+                left = rest
+            },
+            [] => { return false },
+        }
+    }
+    true
+}
+
+// What else than the DWARF differs between `whole` and `plain`, or `undef`.
+export fn other_difference(whole: Elf, plain: Elf) -> String? {
+    let h = whole.header
+    let g = plain.header
+    if h.kind != g.kind || h.machine != g.machine || h.flags != g.flags || h.entry.hi != g.entry.hi
+       || h.entry.lo != g.entry.lo { return "the ELF header" }
+    var before = 0  // the sections before the DWARF
+    var dwarf = 0
+    var rest = plain.sections
+    for s in whole.sections {
+        if is_dwarf(s) {
+            dwarf += 1
+        } else {
+            match rest {
+                [] => { return join(["another section ", s.name], "") },
+                [p, ...more] => {
+                    rest = more
+                    if !equal(s.name, p.name) { return join(["the section ", s.name, " in the place of ", p.name], "") }
+                    if dwarf == 0 {
+                        before += 1
+                        if s.offset != p.offset { return join(["the place of ", s.name], "") }
+                    }
+                    let is_names = equal(s.name, ".shstrtab")
+                    let is_table = is_names || equal(s.name, ".symtab") || equal(s.name, ".strtab")
+                    if dwarf > 0 && !is_table { return join(["the section ", s.name, " after the DWARF"], "") }
+                    if s.kind != p.kind || s.flags != p.flags || s.info != p.info || s.align != p.align
+                       || s.entsize != p.entsize {
+                        return join(["the header of ", s.name], "")
+                    }
+                    if !same_bytes(s.data, p.data, is_names) { return join(["the contents of ", s.name], "") }
+                },
+            }
+        }
+    }
+    if rest != [] { return "a section is missing" }
+    // The links count the DWARF sections when they go past them.
+    var others = plain.sections
+    for s in whole.sections {
+        if !is_dwarf(s) {
+            match others {
+                [p, ...more] => {
+                    others = more
+                    let link = if p.link >= before { p.link + dwarf } else { p.link }
+                    if s.link != link { return join(["the link of ", s.name], "") }
+                },
+                [] => {},
+            }
+        }
+    }
+    undef
+}

@@ -1,0 +1,19 @@
+minimal: ok file a.furca path a.furca target os profile debug module - search  output . emit-ir no optimize no dwarf yes
+full: ok file ../src/a.furca path src/a.furca target js profile release module m.a search build=x/build,../lib=lib output x/out emit-ir yes optimize yes dwarf no
+no-end: ok file a.furca path a.furca target fpga profile debug module - search  output . emit-ir no optimize no dwarf yes
+missing: request:2: missing directive 'path'
+missing: request:2: missing directive 'target'
+empty: request:1: missing directive 'file'
+empty: request:1: missing directive 'path'
+empty: request:1: missing directive 'target'
+bad-target: request:3: 'wasm' is not a target setting: js, rust, fpga, os
+bad-values: request:1: 'file' takes one value, not 2
+bad-values: request:4: 'fast' is not a profile setting: debug, release
+bad-values: request:5: 'search' takes two values, not 1
+bad-values: request:6: 'emit-ir' takes no value
+bad-values: request:7: 'on' is not a dwarf setting: off
+repeated: request:2: 'file' was already given on line 1
+unknown: request:4: unknown directive 'entry'
+end-early: request:2: missing directive 'path'
+end-early: request:2: missing directive 'target'
+end-value: request:4: 'end' takes no value

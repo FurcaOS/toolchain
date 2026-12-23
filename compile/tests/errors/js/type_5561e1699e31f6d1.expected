@@ -1,0 +1,7 @@
+compile/tests/errors/js/type_5561e1699e31f6d1.furca:1:16: error: expected '>', found end of line
+type T = List<A
+               ^
+compile/tests/errors/js/type_5561e1699e31f6d1.furca:1:15: error: undeclared type 'A'
+type T = List<A
+              ^
+exit status 1

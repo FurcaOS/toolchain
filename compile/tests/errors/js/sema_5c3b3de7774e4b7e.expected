@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_5c3b3de7774e4b7e.furca:1:8: error: a record name must be an UpperId, starting with an uppercase letter
+record point(x: Fixnum)
+       ^~~~~
+exit status 1

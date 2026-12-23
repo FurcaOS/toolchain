@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_f768d05b295cffeb.furca:3:22: error: the record 'R' does not implement the method 'f' of 'Q' (rule 22)
+record R(x: Fixnum): Q { fn g() -> Fixnum = 1 }
+                     ^
+exit status 1

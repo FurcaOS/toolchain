@@ -1,0 +1,3 @@
+import { x } from examples.nothing
+import { y } from a.b.c
+export const z: Fixnum = 1

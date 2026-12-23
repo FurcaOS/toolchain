@@ -1,0 +1,1 @@
+actor A { on t.tick(x { } }

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_bfc358855d8bce52.furca:3:22: error: the actor 'C' does not implement the handler 'write' of 'Cell' (rule 22)
+actor C(var v: Any): Cell { on read() -> Any { v } }
+                     ^~~~
+exit status 1

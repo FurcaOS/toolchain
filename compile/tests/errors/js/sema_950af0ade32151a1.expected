@@ -1,0 +1,16 @@
+compile/tests/errors/js/sema_950af0ade32151a1.furca:7:14: error: 'Pair' takes 2 type arguments, not 0
+type TPair = Pair
+             ^~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:8:14: error: 'List' takes 1 type argument, not 0
+type TList = List
+             ^~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:9:14: error: 'Dict' takes 2 type arguments, not 0
+type TDict = Dict
+             ^~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:12:19: error: 'Requestor' takes 2 type arguments, not 0
+type TRequestor = Requestor
+                  ^~~~~~~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:13:17: error: 'Service' takes 2 type arguments, not 0
+type TService = Service
+                ^~~~~~~
+exit status 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_15c439061b086791.furca:6:2: error: a selector message such as 'bump(…)' to an actor follows 'send' or 'await'
+ c.bump() }
+ ^~~~~~~~
+exit status 1

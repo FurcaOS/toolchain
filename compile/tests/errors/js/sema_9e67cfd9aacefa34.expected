@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_9e67cfd9aacefa34.furca:1:14: error: events are not supported yet
+protocol P { event tick(n: Fixnum) }
+             ^~~~~~~~~~~~~~~~~~~~~
+exit status 1

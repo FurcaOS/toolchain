@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_0104ecb0ceafe5c0.furca:1:15: error: expected the first tag of the protocol, an integer, found name 'x'
+protocol P at x { }
+              ^
+exit status 1

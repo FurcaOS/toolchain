@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_482b74cd6be9c308.furca:5:20: error: the record 'R' does not conform to 'Shape', the bound of 'T'
+fn g() -> Fixnum = f(R(2))
+                   ^~~~~~~
+exit status 1

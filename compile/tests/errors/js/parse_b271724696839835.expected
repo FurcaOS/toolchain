@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_b271724696839835.furca:1:23: error: expected ',' or ')', found '{'
+actor A { on t.tick(x { } }
+                      ^
+exit status 1

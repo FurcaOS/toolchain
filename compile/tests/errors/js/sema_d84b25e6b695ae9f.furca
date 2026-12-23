@@ -1,0 +1,3 @@
+fn f(x: Fixnum) -> Fixnum = 1
+fn f(x: Bool) -> Fixnum = 2
+fn g() -> Fixnum = f(#a)

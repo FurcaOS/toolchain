@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_426f78a0b1acdc58.furca:4:9: error: the bound 'Fixnum' of 'T' is not a protocol (rule 17)
+fn f<T: Fixnum>(x: T) -> Fixnum = 1
+        ^~~~~~
+exit status 1

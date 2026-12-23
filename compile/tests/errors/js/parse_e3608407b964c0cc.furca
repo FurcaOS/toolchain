@@ -1,0 +1,1 @@
+actor A { const x = 1 }

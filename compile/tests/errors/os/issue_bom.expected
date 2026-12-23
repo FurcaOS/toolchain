@@ -1,0 +1,7 @@
+compile/tests/errors/os/issue_bom.furca:1:1: error: unexpected character U+FEFF
+﻿export const a: Fixnum = 1
+^
+compile/tests/errors/os/issue_bom.furca:2:26: error: undeclared name 'c'
+export const b: Fixnum = c
+                         ^
+exit status 1

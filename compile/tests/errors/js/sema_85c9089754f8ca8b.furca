@@ -1,0 +1,3 @@
+protocol Shape { fn area() -> Fixnum
+ fn name() -> Symbol = #shape }
+record Sq(s: Fixnum): Shape

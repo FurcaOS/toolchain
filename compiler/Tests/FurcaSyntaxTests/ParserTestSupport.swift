@@ -1,4 +1,5 @@
 @testable import FurcaSyntax
+import FurcaTestSupport
 
 /// Parses `text`; returns the dump of the module and the rendered
 /// diagnostics.
@@ -6,6 +7,7 @@ func parse(_ text: String) -> (dump: String, errors: [String]) {
     let file = SourceFile(name: "t.furca", text: text)
     var diagnostics = DiagnosticEngine()
     let module = Parser.parse(file, diagnostics: &diagnostics)
+    if diagnostics.hasErrors { ErrorCases.record(text, origin: "parse") }
     return (ASTDumper.dump(module), diagnostics.diagnostics.map(\.message))
 }
 
@@ -22,16 +24,27 @@ func parse<Node>(_ text: String, with rule: (inout Parser) -> Node) -> (dump: St
     return (ASTDumper.dump(node), parser.diagnostics.diagnostics.map(\.message))
 }
 
+// The rules below record a failing fragment as an error case inside a
+// module that puts it where the rule would read it.
+
 func parseType(_ text: String) -> (dump: String, errors: [String]) {
-    parse(text) { $0.parseType() }
+    let result = parse(text) { $0.parseType() }
+    if !result.errors.isEmpty { ErrorCases.record("type T = " + text + "\n", origin: "type") }
+    return result
 }
 
 func parsePattern(_ text: String) -> (dump: String, errors: [String]) {
-    parse(text) { $0.parsePattern() }
+    let result = parse(text) { $0.parsePattern() }
+    if !result.errors.isEmpty {
+        ErrorCases.record("fn f(x: Any) {\n    match x { " + text + " => {} }\n}\n", origin: "pattern")
+    }
+    return result
 }
 
 func parseExpression(_ text: String) -> (dump: String, errors: [String]) {
-    parse(text) { $0.parseExpression() }
+    let result = parse(text) { $0.parseExpression() }
+    if !result.errors.isEmpty { ErrorCases.record("fn f() {\n    " + text + "\n}\n", origin: "expression") }
+    return result
 }
 
 /// Parses `text` as one expression and writes its operators as an

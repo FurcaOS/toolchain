@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_9a1ec28b0650c3ce.furca:1:4: error: expected the name of the function, found integer literal
+fn 1() { g(1); h() }
+   ^
+exit status 1

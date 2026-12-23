@@ -1,0 +1,2 @@
+record P(x: ) { fn m() = 1 }
+fn q() = 2

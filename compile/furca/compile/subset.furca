@@ -1,0 +1,223 @@
+// Rejects the constructs outside the core subset of this compiler
+// (furca-semantic-analysis spec, "Core subset"), as the Swift compiler's
+// Subset.swift: they parse, and are reported as not supported yet at
+// their positions.
+import { concat, join } from furca.link.text
+import { Source } from furca.compile.source
+import { Engine, error } from furca.compile.diag
+import { Range, Module, DeclKind, Param, FnDecl, FnBody, ActorBody, ActorMember, Handler, HandlerHead, ProtocolMember,
+         Block, Stmt, StmtKind, Condition, Pattern, PatternKind, Expr, ExprKind } from furca.compile.ast
+import { Model, sym, first_ref, builtin_names, k_builtin, b_requestor, b_service } from furca.compile.symbols
+
+record C(model: Model, src: Source)
+
+fn unsupported(c: C, d: Engine, what: String, range: Range) -> Engine =
+    error(d, concat(what, " not supported yet"), c.src, range.start, range.end)
+
+fn nth_name(names: [String], i: Fixnum) -> String = match names {
+    [n, ...rest] => if i == 0 { n } else { nth_name(rest, i - 1) },
+    _ => "",
+}
+
+export fn check_subset(m: Module, model: Model, src: Source, d0: Engine) -> Engine {
+    let c = C(model, src)
+    var d = d0
+    for item in m.items {
+        let decl = item.decl
+        match decl.kind {
+            DeclKind.Const(k) => { d = expr(c, k.value, d) },
+            DeclKind.TypeAlias(_) => {},
+            DeclKind.Fn(f) => { d = function(c, f, d) },
+            DeclKind.Record(r) => {
+                match r.fields { undef => {}, fields => { for f in fields { d = param(c, f, d) } } }
+                for fd in r.methods { d = function(c, fd, d) }
+            },
+            DeclKind.Enum(e) => {
+                for k in e.cases {
+                    match k.fields { undef => {}, fields => { for f in fields { d = param(c, f, d) } } }
+                }
+                for fd in e.methods { d = function(c, fd, d) }
+            },
+            DeclKind.Protocol(p) => {
+                for pm in p.members {
+                    match pm {
+                        ProtocolMember.Method(fd) => { d = function(c, fd, d) },
+                        ProtocolMember.Handler(h) => { d = handler(c, h, d) },
+                        ProtocolMember.Event(ev) => { d = unsupported(c, d, "events are", ev.range) },
+                    }
+                }
+            },
+            DeclKind.Projection(_) => { d = unsupported(c, d, "projections are", decl.range) },
+            DeclKind.Mixin(_) => { d = unsupported(c, d, "mixins are", decl.range) },
+            DeclKind.Actor(a) => {
+                match a.state_params { undef => {}, params => { for p in params { d = param(c, p, d) } } }
+                for conformance in a.conformances {
+                    match first_ref(model, conformance.id) {
+                        undef => {},
+                        id => {
+                            let s = sym(model, id)
+                            if s.kind == k_builtin && (s.builtin == b_requestor || s.builtin == b_service) {
+                                d = unsupported(c, d, join(["'", nth_name(builtin_names, s.builtin), "' conformances are"], ""),
+                                                conformance.range)
+                            }
+                        },
+                    }
+                }
+                for mx in a.mixins { d = unsupported(c, d, "mixins are", mx.range) }
+                d = body(c, a.body, d)
+            },
+            DeclKind.Boot(b) => { d = block(c, b.body, d) },
+            DeclKind.Test(t) => { d = block(c, t.body, d) },
+        }
+    }
+    d
+}
+
+fn param(c: C, p: Param, d: Engine) -> Engine = match p.default_value { undef => d, v => expr(c, v, d) }
+
+fn params(c: C, ps: [Param], d0: Engine) -> Engine {
+    var d = d0
+    for p in ps { d = param(c, p, d) }
+    d
+}
+
+fn function(c: C, f: FnDecl, d: Engine) -> Engine {
+    let d1 = params(c, f.params, d)
+    match f.body {
+        undef => d1,
+        FnBody.Block(b) => block(c, b, d1),
+        FnBody.Expr(e) => expr(c, e, d1),
+    }
+}
+
+fn body(c: C, b: ActorBody, d0: Engine) -> Engine {
+    var d = d0
+    for am in b.members {
+        match am {
+            ActorMember.Field(f) => { d = expr(c, f.value, d) },
+            ActorMember.Method(fd) => { d = function(c, fd, d) },
+            ActorMember.Handler(h) => { d = handler(c, h, d) },
+        }
+    }
+    d
+}
+
+fn handler(c: C, h: Handler, d0: Engine) -> Engine {
+    var d = d0
+    match h.head {
+        HandlerHead.Event(_, _, _) => { return unsupported(c, d, "event handlers are", h.range) },
+        HandlerHead.Selector(_, ps, _) => { d = params(c, ps, d) },
+        _ => {},
+    }
+    match h.guard_expr { undef => {}, g => { d = expr(c, g, d) } }
+    match h.body { undef => d, b => block(c, b, d) }
+}
+
+fn block(c: C, b: Block, d0: Engine) -> Engine {
+    var d = d0
+    for s in b.statements { d = statement(c, s, d) }
+    d
+}
+
+fn opt(c: C, e: Expr?, d: Engine) -> Engine = match e { undef => d, x => expr(c, x, d) }
+
+fn statement(c: C, s: Stmt, d: Engine) -> Engine = match s.kind {
+    StmtKind.Let(p, _, value) => expr(c, value, pattern(c, p, d)),
+    StmtKind.Var(_, _, value) => expr(c, value, d),
+    StmtKind.Assign(_, _, value) => expr(c, value, d),
+    StmtKind.ExprStmt(value) => expr(c, value, d),
+    StmtKind.Become(value) => expr(c, value, d),
+    StmtKind.Assert(value) => expr(c, value, d),
+    StmtKind.Return(value) => opt(c, value, d),
+    StmtKind.Abort(value) => opt(c, value, d),
+    StmtKind.Break => d,
+    StmtKind.Continue => d,
+    StmtKind.Send(message, receiver, sponsor) => opt(c, sponsor, opt(c, receiver, expr(c, message, d))),
+    StmtKind.Emit(_, _) => unsupported(c, d, "'emit' is", s.range),
+    StmtKind.While(cond, b) => block(c, b, condition(c, cond, d)),
+    StmtKind.For(p, sequence, b) => block(c, b, expr(c, sequence, pattern(c, p, d))),
+    StmtKind.Fn(f) => function(c, f, d),
+}
+
+fn condition(c: C, cond: Condition, d: Engine) -> Engine = match cond {
+    Condition.Plain(e) => expr(c, e, d),
+    Condition.Let(p, value) => expr(c, value, pattern(c, p, d)),
+}
+
+fn patterns(c: C, ps: [Pattern], d0: Engine) -> Engine {
+    var d = d0
+    for p in ps { d = pattern(c, p, d) }
+    d
+}
+
+fn pattern(c: C, p: Pattern, d0: Engine) -> Engine = match p.kind {
+    PatternKind.TagExpr(e) => expr(c, e, d0),
+    PatternKind.Constructor(_, args) => match args {
+        undef => d0,
+        list => {
+            var d = d0
+            for a in list { d = pattern(c, a.pattern, d) }
+            d
+        },
+    },
+    PatternKind.Tuple(es) => patterns(c, es, d0),
+    PatternKind.Or(es) => patterns(c, es, d0),
+    PatternKind.List(es, rest) => {
+        let d = patterns(c, es, d0)
+        match rest { undef => d, r => pattern(c, r, d) }
+    },
+    PatternKind.As(inner, _) => pattern(c, inner, d0),
+    PatternKind.Typed(inner, _) => pattern(c, inner, d0),
+    _ => d0,
+}
+
+fn exprs(c: C, es: [Expr], d0: Engine) -> Engine {
+    var d = d0
+    for e in es { d = expr(c, e, d) }
+    d
+}
+
+fn expr(c: C, e: Expr, d0: Engine) -> Engine = match e.kind {
+    ExprKind.Literal(_) => d0,
+    ExprKind.Name(_) => d0,
+    ExprKind.SelfRef => d0,
+    ExprKind.Error => d0,
+    ExprKind.Unary(_, operand) => expr(c, operand, d0),
+    ExprKind.Paren(operand) => expr(c, operand, d0),
+    ExprKind.Member(operand, _) => expr(c, operand, d0),
+    ExprKind.Is(operand, _) => expr(c, operand, d0),
+    ExprKind.Binary(_, left, right) => expr(c, right, expr(c, left, d0)),
+    ExprKind.Index(left, right) => expr(c, right, expr(c, left, d0)),
+    ExprKind.Call(callee, args) => {
+        var d = expr(c, callee, d0)
+        for a in args { d = expr(c, a.value, d) }
+        d
+    },
+    ExprKind.Tuple(es) => exprs(c, es, d0),
+    ExprKind.List(es, rest) => opt(c, rest, exprs(c, es, d0)),
+    ExprKind.Dict(entries) => {
+        var d = d0
+        for entry in entries { d = expr(c, entry.value, expr(c, entry.key, d)) }
+        d
+    },
+    ExprKind.Block(b) => block(c, b, d0),
+    ExprKind.If(cond, then, otherwise) => opt(c, otherwise, block(c, then, condition(c, cond, d0))),
+    ExprKind.Match(subject, arms) => {
+        var d = expr(c, subject, d0)
+        for arm in arms {
+            d = pattern(c, arm.pattern, d)
+            d = opt(c, arm.guard_expr, d)
+            d = expr(c, arm.body, d)
+        }
+        d
+    },
+    ExprKind.Behavior(_) => unsupported(c, d0, "behavior expressions are", e.range),
+    ExprKind.Lambda(ps, _, b) => {
+        let d = params(c, ps, d0)
+        match b { FnBody.Block(bl) => block(c, bl, d), FnBody.Expr(v) => expr(c, v, d) }
+    },
+    ExprKind.Await(operand, failure) => {
+        let d = expr(c, operand, d0)
+        match failure { undef => d, f => block(c, f.block, d) }
+    },
+}

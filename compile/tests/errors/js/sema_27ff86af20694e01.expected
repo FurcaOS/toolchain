@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_27ff86af20694e01.furca:1:6: error: a type name must be an UpperId, starting with an uppercase letter
+type pair = Fixnum
+     ^~~~
+exit status 1

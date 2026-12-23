@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_e9b48b726bcc3279.furca:1:50: error: the match does not cover every value of type '([Fixnum], [Fixnum])'; add an arm such as '_' (rule 20)
+fn f(a: [Fixnum], b: [Fixnum]) -> Fixnum = match (a, b) { ([], []) => 0, (_, []) => 2, ([c, ...x], [d, ...y]) => 3 }
+                                                 ^~~~~~
+exit status 1

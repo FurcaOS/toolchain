@@ -1,0 +1,4 @@
+compile/tests/errors/os/issue_empty_line_caret.furca:3:1: error: expected '}', found end of file
+
+^
+exit status 1

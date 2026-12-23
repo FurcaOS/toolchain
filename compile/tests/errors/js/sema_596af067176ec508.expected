@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_596af067176ec508.furca:9:42: error: 'await' is used only in a handler, 'boot' or 'test' (§4.7)
+actor A(c: Counter) { fn f() -> Fixnum { await c.get() } }
+                                         ^~~~~~~~~~~~~
+exit status 1

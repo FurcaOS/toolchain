@@ -1,0 +1,122 @@
+# The agreement corpus of the Furca compiler (compiler-bootstrap spec):
+# the modules that both compilers compile, in dependency order.
+#
+#   ROOT MODULE [TARGET...]
+#
+# ROOT is a directory relative to the repository root, and the module's
+# file is ROOT/<path>.furca, `/` for each `.` of MODULE. Each module is
+# compiled for its targets, `os` when none are given, in both profiles,
+# with --emit-ir. Its imports are searched in the objects of its own ROOT
+# first, then in those of the other roots in the order they first appear.
+# The error cases of compile/tests/errors are not listed: every file there
+# belongs to the corpus.
+
+# The modules of link/ that the compiler and the examples import.
+link ufork.dev os js rust fpga
+link furca.link.text
+link furca.link.map
+link furca.link.bytes
+link furca.link.sha256
+link furca.link.io
+link furca.link.result
+link furca.link.elf
+link furca.link.objects
+link furca.link.request
+link furca.link.library
+link furca.link.collect
+link furca.link.array
+link furca.link.symbols
+link furca.link.tags
+link furca.link.gc
+link furca.link.patch
+link furca.link.reloc
+link furca.link.layout
+link furca.link.debug
+link furca.link.check
+link furca.link.image
+link furca.link.mapfile
+link furca.link.dynamic
+link furca.link.shared
+link furca.link.linker
+link furca.link.main
+
+# The test programs of the linker.
+link/tests examples.hello os js rust fpga
+link/tests examples.fib os js rust fpga
+link/tests examples.fib_direct os js rust fpga
+link/tests examples.program os js rust fpga
+link/tests examples.await os js rust fpga
+link/tests examples.await_abort os js rust fpga
+link/tests examples.deep os js rust fpga
+link/tests examples.cell os js rust fpga
+link/tests examples.cell_user os js rust fpga
+
+# The examples of the specifications; most use more than the core subset
+# and give errors.
+compiler/Tests/Fixtures examples.hello os js rust fpga
+compiler/Tests/Fixtures examples.fib os js rust fpga
+compiler/Tests/Fixtures examples.storage_cell os js rust fpga
+compiler/Tests/Fixtures examples.program os js rust fpga
+compiler/Tests/Fixtures examples.shapes os js rust fpga
+compiler/Tests/Fixtures examples.counter os js rust fpga
+compiler/Tests/Fixtures examples.tests os js rust fpga
+compiler/Tests/Fixtures examples.blinker os js rust fpga
+compiler/Tests/Fixtures std.build os js rust fpga
+compiler/Tests/Fixtures package os js rust fpga
+
+# The Furca compiler itself.
+compile furca.compile.request
+compile furca.compile.source
+compile furca.compile.unicode
+compile furca.compile.diag
+compile furca.compile.token
+compile furca.compile.lex_lit
+compile furca.compile.lex
+compile furca.compile.semicolons
+compile furca.compile.ast
+compile furca.compile.ast_dump
+compile furca.compile.parse
+compile furca.compile.parse_type
+compile furca.compile.parse_expr
+compile furca.compile.parse_decl
+compile furca.compile.parse_module
+compile furca.compile.intmap
+compile furca.compile.canonical
+compile furca.compile.interface_print
+compile furca.compile.interface_read
+compile furca.compile.imports
+compile furca.compile.types
+compile furca.compile.const_value
+compile furca.compile.symbols
+compile furca.compile.type_system
+compile furca.compile.check
+compile furca.compile.check_const
+compile furca.compile.check_decl
+compile furca.compile.check_pat
+compile furca.compile.check_expr
+compile furca.compile.prelude
+compile furca.compile.resolve
+compile furca.compile.subset
+compile furca.compile.sema
+compile furca.compile.ir
+compile furca.compile.ir_build
+compile furca.compile.ir_dump
+compile furca.compile.debug
+compile furca.compile.lower
+compile furca.compile.lower_data
+compile furca.compile.lower_expr
+compile furca.compile.ir_json
+compile furca.compile.elf_write
+compile furca.compile.md5
+compile furca.compile.dwarf
+compile furca.compile.debug_flow
+compile furca.compile.dwarf_loc
+compile furca.compile.dwarf_line
+compile furca.compile.dwarf_frame
+compile furca.compile.dwarf_info
+compile furca.compile.object_write
+compile furca.compile.opt_verify
+compile furca.compile.opt
+compile furca.compile.driver
+compile furca.compile.main
+compile furca.compile.dwarf_dump

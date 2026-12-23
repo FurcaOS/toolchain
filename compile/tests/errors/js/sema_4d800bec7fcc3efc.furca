@@ -1,0 +1,5 @@
+actor Counter(var count: Fixnum) {
+    on bump() { count += 1 }
+    on get() -> Fixnum { count }
+}
+record R(x: Fixnum) { fn f(a: Actor) { send #x to a } }

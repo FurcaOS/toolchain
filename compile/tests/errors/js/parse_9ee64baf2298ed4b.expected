@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_9ee64baf2298ed4b.furca:1:7: error: expected the name of the mixin, found integer literal
+mixin 1 { }
+      ^
+exit status 1

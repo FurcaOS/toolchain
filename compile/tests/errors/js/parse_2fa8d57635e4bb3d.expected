@@ -1,0 +1,7 @@
+compile/tests/errors/js/parse_2fa8d57635e4bb3d.furca:2:17: error: expected an expression, found keyword 'to'
+  on f() { send to }
+                ^~
+compile/tests/errors/js/parse_2fa8d57635e4bb3d.furca:2:20: error: expected an expression, found '}'
+  on f() { send to }
+                   ^
+exit status 1

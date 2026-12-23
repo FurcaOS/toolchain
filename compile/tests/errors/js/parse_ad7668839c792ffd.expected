@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_ad7668839c792ffd.furca:1:1: error: 'boot' and 'test' declarations are exported without 'export'; remove it
+export boot(c) { }
+^~~~~~
+exit status 1

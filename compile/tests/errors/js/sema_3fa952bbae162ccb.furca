@@ -1,0 +1,2 @@
+fn g(a: Fixnum, b: Bool = true) -> Fixnum = a
+fn f() -> Fixnum = g(1, true, 2)

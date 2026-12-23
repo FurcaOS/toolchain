@@ -1,0 +1,7 @@
+compile/tests/errors/js/sema_37fa0fbe52847f58.furca:1:18: error: 'x' is declared twice in this scope
+fn f() { let (x, x) = (1, 2); x }
+                 ^
+compile/tests/errors/js/sema_37fa0fbe52847f58.furca:1:15: note: the first declaration of 'x' is here
+fn f() { let (x, x) = (1, 2); x }
+              ^
+exit status 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_c8526ef37b796ba9.furca:1:10: error: 'continue' is used only in a 'while' or 'for' loop
+fn f() { continue }
+         ^~~~~~~~
+exit status 1

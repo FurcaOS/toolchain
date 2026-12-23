@@ -1,0 +1,995 @@
+// The first pass of semantic analysis, as the Swift compiler's
+// Resolver.swift: it declares every name in its scope and resolves every
+// use of a name, recording both in the side tables of the model. It
+// enforces grammar §6 rules 1, 8 and 9. The visits happen in Swift's
+// order, so that symbols get the same IDs and errors the same order.
+import { Map, empty as map_empty, insert as map_insert, lookup as map_lookup, keys as map_keys } from furca.link.map
+import { concat, join, compare, equal } from furca.link.text
+import { IntMap, int_lookup, int_insert, int_fold } from furca.compile.intmap
+import { Source } from furca.compile.source
+import { Engine, error, note } from furca.compile.diag
+import { Range, Ident, Module, ImportDecl, ImportKind, ImportItem, ModuleRef, PackagePath, TopItem, Decl, DeclKind,
+         TypeParam, Param, Binding, FnDecl, FnBody, ActorBody, ActorMember, Handler, HandlerHead, ProtocolMember,
+         TypeExpr, TypeKind, NamedType, Block, Stmt, StmtKind, Condition, Expr, ExprKind, Argument, DictEntry,
+         MatchArm, Pattern, PatternKind, PatternArg } from furca.compile.ast
+import { Imported } from furca.compile.interface_read
+import { Model, Symbol, SymbolDecl, Added, sym, add_symbol, set_exported, declare as model_declare, declared_of,
+         refer, first_ref, captures_of, set_capture_list, set_members, set_top_level, set_declared, member_order_of,
+         is_type_kind, is_capturable, empty_model, k_constant, k_function, k_record, k_enum, k_case, k_protocol,
+         k_projection, k_actor, k_mixin, k_alias, k_type_param, k_parameter, k_local, k_record_field,
+         k_state_param, k_actor_field, k_handler, k_event, k_module, k_imported } from furca.compile.symbols
+import { install_prelude } from furca.compile.prelude
+
+// A closure being resolved: a lambda, behavior expression or local
+// function, and the number of scopes when it started.
+record Boundary(node: Fixnum, scope_depth: Fixnum)
+
+// The state: the scopes from the innermost outwards (each maps a name to
+// its symbols, several for an overload set of functions) and their
+// number; the closures being resolved, innermost first; the module of the
+// declarations (undef for the compiled module); the exports of the
+// imported modules resolved so far.
+record R(model: Model, diag: Engine, src: Source, scopes: [Map<[Fixnum]>], depth: Fixnum, boundaries: [Boundary], origin: String?, interfaces: Map<Map<[Fixnum]>>, in_progress: [String], imported: Map<Imported>)
+
+fn r_model(r: R, v: Model) -> R = R(v, r.diag, r.src, r.scopes, r.depth, r.boundaries, r.origin, r.interfaces, r.in_progress, r.imported)
+fn r_diag(r: R, v: Engine) -> R = R(r.model, v, r.src, r.scopes, r.depth, r.boundaries, r.origin, r.interfaces, r.in_progress, r.imported)
+fn r_src(r: R, v: Source) -> R = R(r.model, r.diag, v, r.scopes, r.depth, r.boundaries, r.origin, r.interfaces, r.in_progress, r.imported)
+fn r_scopes(r: R, v: [Map<[Fixnum]>]) -> R = R(r.model, r.diag, r.src, v, r.depth, r.boundaries, r.origin, r.interfaces, r.in_progress, r.imported)
+fn r_depth(r: R, v: Fixnum) -> R = R(r.model, r.diag, r.src, r.scopes, v, r.boundaries, r.origin, r.interfaces, r.in_progress, r.imported)
+fn r_boundaries(r: R, v: [Boundary]) -> R = R(r.model, r.diag, r.src, r.scopes, r.depth, v, r.origin, r.interfaces, r.in_progress, r.imported)
+fn r_origin(r: R, v: String?) -> R = R(r.model, r.diag, r.src, r.scopes, r.depth, r.boundaries, v, r.interfaces, r.in_progress, r.imported)
+fn r_interfaces(r: R, v: Map<Map<[Fixnum]>>) -> R = R(r.model, r.diag, r.src, r.scopes, r.depth, r.boundaries, r.origin, v, r.in_progress, r.imported)
+fn r_in_progress(r: R, v: [String]) -> R = R(r.model, r.diag, r.src, r.scopes, r.depth, r.boundaries, r.origin, r.interfaces, v, r.imported)
+fn r_imported(r: R, v: Map<Imported>) -> R = R(r.model, r.diag, r.src, r.scopes, r.depth, r.boundaries, r.origin, r.interfaces, r.in_progress, v)
+
+export record Resolved(model: Model, diag: Engine)
+
+// Resolves the module being compiled.
+export fn resolve_module(m: Module, src: Source, imported: Map<Imported>, diag: Engine) -> Resolved {
+    let interfaces: Map<Map<[Fixnum]>> = map_empty()
+    let r0 = R(install_prelude(empty_model()), diag, src, [], 0, [], undef, interfaces, [], imported)
+    var r = push(r_depth(r_scopes(r0, [prelude_scope(r0.model)]), 1))
+    for i in m.imports { r = resolve_import(r, i) }
+    let d = declare_top_level(r, m)
+    r = d.r
+    r = r_model(r, set_top_level(r.model, top_scope(r)))
+    r = resolve_bodies(r, m, d.symbols)
+    Resolved(r.model, r.diag)
+}
+
+fn prelude_scope(m: Model) -> Map<[Fixnum]> {
+    var scope: Map<[Fixnum]> = map_empty()
+    for name in map_keys(m.prelude) {
+        match map_lookup(m.prelude, name) { undef => {}, id => { scope = map_insert(scope, name, [id]) } }
+    }
+    scope
+}
+
+// MARK: Scopes
+
+fn push(r: R) -> R {
+    let scope: Map<[Fixnum]> = map_empty()
+    r_depth(r_scopes(r, [scope, ...r.scopes]), r.depth + 1)
+}
+
+fn pop(r: R) -> R = match r.scopes {
+    [_, ...rest] => r_depth(r_scopes(r, rest), r.depth - 1),
+    _ => r,
+}
+
+fn top_scope(r: R) -> Map<[Fixnum]> = match r.scopes {
+    [s, ..._] => s,
+    _ => map_empty(),
+}
+
+fn set_top(r: R, s: Map<[Fixnum]>) -> R = match r.scopes {
+    [_, ...rest] => r_scopes(r, [s, ...rest]),
+    _ => r,
+}
+
+record Found(ids: [Fixnum], depth: Fixnum)
+
+fn lookup(r: R, name: String) -> Found? {
+    var depth = r.depth - 1
+    for scope in r.scopes {
+        match map_lookup(scope, name) {
+            undef => {},
+            ids => if ids != [] { return Found(ids, depth) },
+        }
+        depth = depth - 1
+    }
+    undef
+}
+
+fn err(r: R, message: String, range: Range) -> R = r_diag(r, error(r.diag, message, r.src, range.start, range.end))
+
+fn append(xs: [Fixnum], x: Fixnum) -> [Fixnum] = match xs {
+    [] => [x],
+    [y, ...rest] => [y, ...append(rest, x)],
+}
+
+fn contains(xs: [Fixnum], x: Fixnum) -> Bool = match xs {
+    [] => false,
+    [y, ...rest] => y == x || contains(rest, x),
+}
+
+fn count(xs: [Fixnum]) -> Fixnum {
+    var n = 0
+    for _ in xs { n = n + 1 }
+    n
+}
+
+record RId(r: R, id: Fixnum)
+
+// Declares `name` in the innermost scope (grammar §6 rule 9: once per
+// scope; functions of the same name form an overload set).
+fn declare(r0: R, name: Ident, kind: Fixnum, node: Fixnum, decl: SymbolDecl, parent: Fixnum?, is_mutable: Bool,
+           in_scope: Bool) -> RId {
+    let r1 = check_case(r0, name, kind)
+    let added = add_symbol(r1.model, name.name, kind, -1, name.range, decl, parent, is_mutable, r1.origin)
+    let r2 = r_model(r1, model_declare(added.model, node, added.id))
+    RId(if in_scope { enter(r2, name, added.id) } else { r2 }, added.id)
+}
+
+fn declare_in(r: R, name: Ident, kind: Fixnum, node: Fixnum, decl: SymbolDecl) -> R =
+    declare(r, name, kind, node, decl, undef, false, true).r
+
+fn same_origin(a: String?, b: String?) -> Bool = match a {
+    undef => b == undef,
+    x => match b { undef => false, y => equal(x, y) },
+}
+
+// Puts a declared symbol into the innermost scope.
+fn enter(r: R, name: Ident, id: Fixnum) -> R {
+    let scope = top_scope(r)
+    let existing: [Fixnum] = match map_lookup(scope, name.name) { undef => [], x => x }
+    match existing {
+        [first, ..._] => {
+            let overloads = sym(r.model, first).kind == k_function && sym(r.model, id).kind == k_function
+            if !overloads {
+                var next = err(r, join(["'", name.name, "' is declared twice in this scope"], ""), name.range)
+                let f = sym(r.model, first)
+                match f.range {
+                    undef => {},
+                    range => if same_origin(f.origin, r.origin) {
+                        next = r_diag(next, note(next.diag, join(["the first declaration of '", name.name, "' is here"], ""),
+                                                 next.src, range.start, range.end))
+                    },
+                }
+                return next
+            }
+        },
+        _ => {},
+    }
+    set_top(r, map_insert(scope, name.name, append(existing, id)))
+}
+
+// Records the symbols that `name` refers to, and the captures of the
+// closures between the use and the declaration.
+fn resolve(r: R, name: Ident, node: Fixnum, want_type: Bool) -> R = match lookup(r, name.name) {
+    undef => err(r, join(["undeclared ", if want_type { "type" } else { "name" }, " '", name.name, "'"], ""), name.range),
+    found => {
+        let first = match found.ids { [x, ..._] => x, _ => 0 }
+        if want_type && !is_type_kind(sym(r.model, first).kind) {
+            return err(r, join(["'", name.name, "' is not a type"], ""), name.range)
+        }
+        var m = refer(r.model, node, found.ids)
+        if count(found.ids) == 1 && is_capturable(sym(m, first).kind) {
+            for b in r.boundaries {
+                if b.scope_depth > found.depth {
+                    let known: [Fixnum] = match captures_of(m, b.node) { undef => [], x => x }
+                    if !contains(known, first) { m = set_capture_list(m, b.node, append(known, first)) }
+                }
+            }
+        }
+        r_model(r, m)
+    },
+}
+
+fn enter_boundary(r: R, node: Fixnum) -> R {
+    let known: [Fixnum] = match captures_of(r.model, node) { undef => [], x => x }
+    r_model(r_boundaries(r, [Boundary(node, r.depth), ...r.boundaries]), set_capture_list(r.model, node, known))
+}
+
+fn leave_boundary(r: R) -> R = match r.boundaries {
+    [_, ...rest] => r_boundaries(r, rest),
+    _ => r,
+}
+
+// MARK: Rule 1
+
+fn name_length(s: String) -> Fixnum {
+    var n = 0
+    for _ in s { n = n + 1 }
+    n
+}
+
+// A quoted identifier spans its name and two backticks.
+fn is_quoted(name: Ident) -> Bool = name.range.end - name.range.start != name_length(name.name)
+
+record Rule(what: String, upper: Bool)
+
+fn rule_of(kind: Fixnum) -> Rule? =
+    if kind == k_record { Rule("record", true) }
+    else if kind == k_enum { Rule("enum", true) }
+    else if kind == k_case { Rule("enum case", true) }
+    else if kind == k_protocol || kind == k_projection { Rule("protocol", true) }
+    else if kind == k_actor { Rule("actor", true) }
+    else if kind == k_mixin { Rule("mixin", true) }
+    else if kind == k_alias { Rule("type", true) }
+    else if kind == k_type_param { Rule("type parameter", true) }
+    else if kind == k_function { Rule("function", false) }
+    else if kind == k_parameter || kind == k_state_param { Rule("parameter", false) }
+    else if kind == k_local { Rule("variable", false) }
+    else if kind == k_record_field || kind == k_actor_field { Rule("field", false) }
+    else if kind == k_handler { Rule("selector", false) }
+    else if kind == k_event { Rule("event", false) }
+    else if kind == k_module { Rule("module", false) }
+    else { undef }
+
+fn check_case(r: R, name: Ident, kind: Fixnum) -> R {
+    if r.origin != undef || is_quoted(name) { return r }
+    let first = match name.name { [c, ..._] => c, _ => -1 }
+    if first < 0 { return r }
+    let rule = match rule_of(kind) { undef => { return r }, x => x }
+    let is_upper = first >= 'A' && first <= 'Z'
+    if is_upper == rule.upper { return r }
+    let initial = match rule.what { [c, ..._] => c, _ => 0 }
+    let article = if initial == 'a' || initial == 'e' || initial == 'i' || initial == 'o' || initial == 'u' { "an" } else { "a" }
+    let message = if rule.upper {
+        join([article, " ", rule.what, " name must be an UpperId, starting with an uppercase letter"], "")
+    } else {
+        join([article, " ", rule.what, " name must be a LowerId, starting with a lowercase letter or '_'"], "")
+    }
+    err(r, message, name.range)
+}
+
+// MARK: Modules
+
+record RExports(r: R, exports: Map<[Fixnum]>?)
+
+fn in_list(xs: [String], x: String) -> Bool = match xs {
+    [] => false,
+    [y, ...rest] => equal(x, y) || in_list(rest, x),
+}
+
+fn without(xs: [String], x: String) -> [String] = match xs {
+    [] => [],
+    [y, ...rest] => if equal(x, y) { rest } else { [y, ...without(rest, x)] },
+}
+
+// The exports of an imported Furca module, resolved on first use.
+fn exports_of(r: R, name: String, range: Range) -> RExports {
+    match map_lookup(r.interfaces, name) { undef => {}, known => { return RExports(r, known) } }
+    let imported = match map_lookup(r.imported, name) {
+        undef => {
+            return RExports(err(r, join(["cannot find the module '", name, "' on the import search path"], ""), range),
+                            undef)
+        },
+        x => x,
+    }
+    if in_list(r.in_progress, name) {
+        return RExports(err(r, join(["the module '", name, "' imports itself"], ""), range), undef)
+    }
+    let saved = r
+    var s = r_in_progress(r, [name, ...r.in_progress])
+    s = r_src(r_origin(r_boundaries(r_depth(r_scopes(s, [prelude_scope(s.model)]), 1), []), name), imported.src)
+    s = push(s)
+    for i in imported.module.imports { s = resolve_import(s, i) }
+    let d = declare_top_level(s, imported.module)
+    s = resolve_bodies(d.r, imported.module, d.symbols)
+    var exported: Map<[Fixnum]> = map_empty()
+    var symbols = d.symbols
+    for item in imported.module.items {
+        match symbols {
+            [symbol, ...rest] => {
+                symbols = rest
+                if item.is_exported {
+                    match symbol {
+                        undef => {},
+                        id => {
+                            let n = sym(s.model, id).name
+                            let same: [Fixnum] = match map_lookup(exported, n) { undef => [], x => x }
+                            exported = map_insert(exported, n, append(same, id))
+                        },
+                    }
+                }
+            },
+            _ => {},
+        }
+    }
+    let back = R(s.model, s.diag, saved.src, saved.scopes, saved.depth, saved.boundaries, saved.origin,
+                 map_insert(s.interfaces, name, exported), without(s.in_progress, name), s.imported)
+    RExports(back, exported)
+}
+
+fn dotted(path: PackagePath) -> String {
+    var names: [String] = []
+    for s in path.segments { names = [s.name, ...names] }
+    var ordered: [String] = []
+    for n in names { ordered = [n, ...ordered] }
+    join(ordered, ".")
+}
+
+fn set_module_members(r: R, id: Fixnum, exports: Map<[Fixnum]>?) -> R = match exports {
+    undef => r,
+    e => r_model(r, set_members(r.model, int_insert(r.model.members, id, e))),
+}
+
+fn resolve_import(r: R, i: ImportDecl) -> R = match i.kind {
+    ImportKind.Whole(local, source) => {
+        let d = declare(r, local, k_module, i.id, SymbolDecl.OfImport(i), undef, false, true)
+        match source {
+            ModuleRef.Package(path) => {
+                let e = exports_of(d.r, dotted(path), path.range)
+                set_module_members(e.r, d.id, e.exports)
+            },
+            _ => d.r,
+        }
+    },
+    ImportKind.Package(path) => match last_segment(path.segments) {
+        undef => r,
+        last => {
+            let d = declare(r, last, k_module, i.id, SymbolDecl.OfImport(i), undef, false, true)
+            let e = exports_of(d.r, dotted(path), path.range)
+            set_module_members(e.r, d.id, e.exports)
+        },
+    },
+    ImportKind.Items(items, source) => match source {
+        ModuleRef.Url(_, _) => {
+            var s = r
+            for item in items {
+                match item.ty { undef => {}, t => { s = resolve_type(s, t) } }
+                s = declare_in(s, alias_or_name(item), k_imported, item.id, SymbolDecl.OfImportItem(item))
+            }
+            s
+        },
+        ModuleRef.Package(path) => {
+            let e = exports_of(r, dotted(path), path.range)
+            var s = e.r
+            for item in items {
+                match item.ty { undef => {}, t => { s = resolve_type(s, t) } }
+                match e.exports {
+                    undef => {},
+                    exports => match map_lookup(exports, item.name.name) {
+                        undef => {
+                            s = err(s, join(["the module '", dotted(path), "' exports no '", item.name.name, "'"], ""),
+                                    item.name.range)
+                        },
+                        ids => {
+                            s = r_model(s, refer(s.model, item.id, ids))
+                            for id in ids { s = enter(s, alias_or_name(item), id) }
+                        },
+                    },
+                }
+            }
+            s
+        },
+    },
+}
+
+fn alias_or_name(item: ImportItem) -> Ident = match item.alias { undef => item.name, a => a }
+
+fn last_segment(xs: [Ident]) -> Ident? = match xs {
+    [] => undef,
+    [x] => x,
+    [_, ...rest] => last_segment(rest),
+}
+
+record RSymbols(r: R, symbols: [Fixnum?])
+
+fn member(r: R, name: Ident, kind: Fixnum, node: Fixnum, decl: SymbolDecl, parent: Fixnum?, is_mutable: Bool,
+          in_scope: Bool) -> R = declare(r, name, kind, node, decl, parent, is_mutable, in_scope).r
+
+// Declares the top-level names first, so that declarations may refer to
+// each other in any order. Returns the symbol of each item.
+fn declare_top_level(r0: R, m: Module) -> RSymbols {
+    var r = r0
+    var rev: [Fixnum?] = []
+    for item in m.items {
+        let decl = item.decl
+        var symbol: Fixnum? = undef
+        match decl.kind {
+            DeclKind.Const(c) => {
+                let d = declare(r, c.name, k_constant, decl.id, SymbolDecl.OfDecl(decl), undef, false, true)
+                r = d.r
+                symbol = d.id
+            },
+            DeclKind.TypeAlias(t) => {
+                let d = declare(r, t.name, k_alias, decl.id, SymbolDecl.OfDecl(decl), undef, false, true)
+                r = d.r
+                symbol = d.id
+            },
+            DeclKind.Fn(f) => {
+                let d = declare(r, f.name, k_function, decl.id, SymbolDecl.OfDecl(decl), undef, false, true)
+                r = r_model(d.r, model_declare(d.r.model, f.id, d.id))
+                symbol = d.id
+            },
+            DeclKind.Record(rec) => {
+                let d = declare(r, rec.name, k_record, decl.id, SymbolDecl.OfDecl(decl), undef, false, true)
+                r = d.r
+                match rec.fields {
+                    undef => {},
+                    fields => { for f in fields {
+                        r = member(r, f.name, k_record_field, f.id, SymbolDecl.OfParam(f), d.id, false, false)
+                    } },
+                }
+                for fd in rec.methods { r = member(r, fd.name, k_function, fd.id, SymbolDecl.OfFn(fd), d.id, false, false) }
+                symbol = d.id
+            },
+            DeclKind.Enum(e) => {
+                let d = declare(r, e.name, k_enum, decl.id, SymbolDecl.OfDecl(decl), undef, false, true)
+                r = d.r
+                for c in e.cases { r = member(r, c.name, k_case, c.id, SymbolDecl.OfCase(c), d.id, false, false) }
+                for fd in e.methods { r = member(r, fd.name, k_function, fd.id, SymbolDecl.OfFn(fd), d.id, false, false) }
+                symbol = d.id
+            },
+            DeclKind.Protocol(p) => {
+                let d = declare(r, p.name, k_protocol, decl.id, SymbolDecl.OfDecl(decl), undef, false, true)
+                r = d.r
+                for pm in p.members {
+                    match pm {
+                        ProtocolMember.Method(fd) => {
+                            r = member(r, fd.name, k_function, fd.id, SymbolDecl.OfFn(fd), d.id, false, false)
+                        },
+                        ProtocolMember.Handler(h) => match h.head {
+                            HandlerHead.Selector(name, _, _) => {
+                                r = member(r, name, k_handler, h.id, SymbolDecl.OfHandler(h), d.id, false, false)
+                            },
+                            _ => {},
+                        },
+                        ProtocolMember.Event(ev) => {
+                            r = member(r, ev.name, k_event, ev.id, SymbolDecl.OfEvent(ev), d.id, false, false)
+                        },
+                    }
+                }
+                symbol = d.id
+            },
+            DeclKind.Projection(p) => {
+                let d = declare(r, p.name, k_projection, decl.id, SymbolDecl.OfDecl(decl), undef, false, true)
+                r = d.r
+                symbol = d.id
+            },
+            DeclKind.Actor(a) => {
+                let d = declare(r, a.name, k_actor, decl.id, SymbolDecl.OfDecl(decl), undef, false, true)
+                r = d.r
+                match a.state_params {
+                    undef => {},
+                    params => { for p in params {
+                        r = member(r, p.name, k_state_param, p.id, SymbolDecl.OfParam(p), d.id,
+                                   match p.binding { Binding.Var => true, _ => false }, false)
+                    } },
+                }
+                r = declare_members(r, a.body, d.id)
+                symbol = d.id
+            },
+            DeclKind.Mixin(x) => {
+                let d = declare(r, x.name, k_mixin, decl.id, SymbolDecl.OfDecl(decl), undef, false, true)
+                r = declare_members(d.r, x.body, d.id)
+                symbol = d.id
+            },
+            _ => {},
+        }
+        if item.is_exported {
+            match symbol { undef => {}, id => { r = r_model(r, set_exported(r.model, id)) } }
+        }
+        rev = [symbol, ...rev]
+    }
+    var ordered: [Fixnum?] = []
+    for s in rev { ordered = [s, ...ordered] }
+    RSymbols(r, ordered)
+}
+
+fn declare_members(r0: R, body: ActorBody, owner: Fixnum?) -> R {
+    var r = r0
+    let scoped = owner == undef
+    for am in body.members {
+        match am {
+            ActorMember.Field(f) => {
+                r = member(r, f.name, k_actor_field, f.id, SymbolDecl.OfField(f), owner, f.is_var, scoped)
+            },
+            ActorMember.Method(fd) => {
+                r = member(r, fd.name, k_function, fd.id, SymbolDecl.OfFn(fd), owner, false, scoped)
+            },
+            ActorMember.Handler(h) => match h.head {
+                HandlerHead.Selector(name, _, _) => {
+                    r = member(r, name, k_handler, h.id, SymbolDecl.OfHandler(h), owner, false, false)
+                },
+                _ => {},
+            },
+        }
+    }
+    r
+}
+
+// Enters the members of `owner` of the given kinds into a new scope.
+fn push_members(r0: R, owner: Fixnum, k1: Fixnum, k2: Fixnum, k3: Fixnum) -> R {
+    var r = push(r0)
+    var scope = top_scope(r)
+    for id in member_order_of(r.model, owner) {
+        let s = sym(r.model, id)
+        if s.kind == k1 || s.kind == k2 || s.kind == k3 {
+            let same: [Fixnum] = match map_lookup(scope, s.name) { undef => [], x => x }
+            scope = map_insert(scope, s.name, append(same, id))
+        }
+    }
+    set_top(r, scope)
+}
+
+fn owner_of(s: Fixnum?) -> Fixnum = match s { undef => -1, x => x }
+
+fn resolve_named_types(r0: R, ts: [NamedType]) -> R {
+    var r = r0
+    for t in ts { r = resolve_named_type(r, t) }
+    r
+}
+
+fn resolve_bodies(r0: R, m: Module, symbols0: [Fixnum?]) -> R {
+    var r = r0
+    var symbols = symbols0
+    for item in m.items {
+        let symbol = match symbols { [s, ...rest] => { symbols = rest; s }, _ => undef }
+        let decl = item.decl
+        match decl.kind {
+            DeclKind.Const(c) => {
+                match c.ty { undef => {}, t => { r = resolve_type(r, t) } }
+                r = resolve_expr(r, c.value)
+            },
+            DeclKind.TypeAlias(t) => {
+                r = declare_type_params(push(r), t.type_params)
+                r = pop(resolve_type(r, t.ty))
+            },
+            DeclKind.Fn(f) => { r = resolve_function(r, f) },
+            DeclKind.Record(rec) => {
+                r = declare_type_params(push(r), rec.type_params)
+                match rec.fields { undef => {}, fields => { for f in fields { r = resolve_param_parts(r, f) } } }
+                r = resolve_named_types(r, rec.conformances)
+                r = push_members(r, owner_of(symbol), k_record_field, k_function, -1)
+                for fd in rec.methods { r = resolve_function(r, fd) }
+                r = pop(pop(r))
+            },
+            DeclKind.Enum(e) => {
+                r = declare_type_params(push(r), e.type_params)
+                for c in e.cases {
+                    match c.fields { undef => {}, fields => { for f in fields { r = resolve_param_parts(r, f) } } }
+                }
+                r = resolve_named_types(r, e.conformances)
+                r = push_members(r, owner_of(symbol), k_case, k_function, -1)
+                for fd in e.methods { r = resolve_function(r, fd) }
+                r = pop(pop(r))
+            },
+            DeclKind.Protocol(p) => {
+                r = declare_type_params(push(r), p.type_params)
+                r = resolve_named_types(r, p.conformances)
+                r = push_members(r, owner_of(symbol), k_function, -1, -1)
+                for pm in p.members {
+                    match pm {
+                        ProtocolMember.Method(fd) => { r = resolve_function(r, fd) },
+                        ProtocolMember.Handler(h) => { r = resolve_handler(r, h) },
+                        ProtocolMember.Event(ev) => {
+                            r = push(r)
+                            for param in ev.params { r = resolve_param(r, param) }
+                            r = pop(r)
+                        },
+                    }
+                }
+                r = pop(pop(r))
+            },
+            DeclKind.Projection(p) => {
+                r = declare_type_params(push(r), p.type_params)
+                r = pop(resolve_named_type(r, p.base))
+            },
+            DeclKind.Actor(a) => {
+                r = declare_type_params(push(r), a.type_params)
+                match a.state_params { undef => {}, params => { for p in params { r = resolve_param_parts(r, p) } } }
+                r = resolve_named_types(resolve_named_types(r, a.conformances), a.mixins)
+                r = push_members(r, owner_of(symbol), k_state_param, k_actor_field, k_function)
+                // The fields and functions of the mixins (grammar §4.5); the
+                // actor's own definitions replace theirs.
+                for mx in a.mixins {
+                    match first_ref(r.model, mx.id) {
+                        undef => {},
+                        id => if sym(r.model, id).kind == k_mixin {
+                            var scope = top_scope(r)
+                            for mem in member_order_of(r.model, id) {
+                                let s = sym(r.model, mem)
+                                if (s.kind == k_actor_field || s.kind == k_function) && map_lookup(scope, s.name) == undef {
+                                    scope = map_insert(scope, s.name, [mem])
+                                }
+                            }
+                            r = set_top(r, scope)
+                        },
+                    }
+                }
+                r = pop(pop(resolve_actor_body(r, a.body)))
+            },
+            DeclKind.Mixin(x) => {
+                r = declare_type_params(push(r), x.type_params)
+                r = resolve_named_types(r, x.conformances)
+                r = push_members(r, owner_of(symbol), k_actor_field, k_function, -1)
+                r = pop(pop(resolve_actor_body(r, x.body)))
+            },
+            DeclKind.Boot(b) => {
+                r = declare_pattern(push(r), b.parameter)
+                r = pop(resolve_block(r, b.body))
+            },
+            DeclKind.Test(t) => {
+                r = push(r)
+                match t.parameter { undef => {}, p => { r = declare_pattern(r, p) } }
+                r = pop(resolve_block(r, t.body))
+            },
+        }
+    }
+    r
+}
+
+fn declare_type_params(r0: R, params: [TypeParam]) -> R {
+    var r = r0
+    for p in params { r = declare_in(r, p.name, k_type_param, p.id, SymbolDecl.OfTypeParam(p)) }
+    for p in params { r = resolve_named_types(r, p.bounds) }
+    r
+}
+
+// MARK: Functions, actors and handlers
+
+// The type and default value of a field or parameter, which are resolved
+// outside the scope of the parameters.
+fn resolve_param_parts(r0: R, p: Param) -> R {
+    var r = r0
+    match p.ty { undef => {}, t => { r = resolve_type(r, t) } }
+    match p.default_value { undef => {}, v => { r = resolve_expr(r, v) } }
+    r
+}
+
+fn resolve_param(r: R, p: Param) -> R =
+    declare_in(resolve_param_parts(r, p), p.name, k_parameter, p.id, SymbolDecl.OfParam(p))
+
+fn resolve_function(r0: R, f: FnDecl) -> R {
+    var r = declare_type_params(push(enter_boundary(r0, f.id)), f.type_params)
+    for p in f.params { r = resolve_param(r, p) }
+    match f.return_type { undef => {}, t => { r = resolve_type(r, t) } }
+    match f.body {
+        undef => {},
+        FnBody.Block(b) => { r = resolve_block(r, b) },
+        FnBody.Expr(e) => { r = resolve_expr(r, e) },
+    }
+    leave_boundary(pop(r))
+}
+
+// The members of an actor body; its fields and methods are in scope
+// already, or are declared here for a behavior expression.
+fn resolve_actor_body(r0: R, body: ActorBody) -> R {
+    var r = r0
+    for am in body.members {
+        match am {
+            ActorMember.Field(f) => {
+                match f.ty { undef => {}, t => { r = resolve_type(r, t) } }
+                r = resolve_expr(r, f.value)
+            },
+            ActorMember.Method(fd) => { r = resolve_function(r, fd) },
+            ActorMember.Handler(h) => { r = resolve_handler(r, h) },
+        }
+    }
+    r
+}
+
+fn resolve_handler(r0: R, h: Handler) -> R {
+    var r = push(r0)
+    match h.head {
+        HandlerHead.Selector(_, params, return_type) => {
+            for p in params { r = resolve_param(r, p) }
+            match return_type { undef => {}, t => { r = resolve_type(r, t) } }
+        },
+        HandlerHead.Event(source, _, params) => {
+            r = resolve(r, source, h.id, false)
+            for p in params { r = resolve_param(r, p) }
+        },
+        HandlerHead.Pattern(p) => { r = declare_pattern(r, p) },
+    }
+    match h.guard_expr { undef => {}, g => { r = resolve_expr(r, g) } }
+    match h.body { undef => {}, b => { r = resolve_block(r, b) } }
+    pop(r)
+}
+
+// MARK: Types
+
+fn resolve_type(r: R, t: TypeExpr) -> R = match t.kind {
+    TypeKind.Named(n) => resolve_named_type(r, n),
+    TypeKind.Function(params, result) => {
+        var s = r
+        for p in params { s = resolve_type(s, p) }
+        resolve_type(s, result)
+    },
+    TypeKind.Optional(inner) => resolve_type(r, inner),
+    TypeKind.List(inner) => resolve_type(r, inner),
+    TypeKind.Tuple(es) => {
+        var s = r
+        for e in es { s = resolve_type(s, e) }
+        s
+    },
+    TypeKind.Dict(k, v) => resolve_type(resolve_type(r, k), v),
+    TypeKind.Error => r,
+}
+
+fn resolve_named_type(r0: R, named: NamedType) -> R {
+    var r = r0
+    for a in named.args { r = resolve_type(r, a) }
+    let first = match named.module_path {
+        [] => { return resolve(r, named.name, named.id, true) },
+        [x, ..._] => x,
+    }
+    // `module.Name`: a name of an imported Furca module, or `Any` when the
+    // module is in another language (grammar §4.1).
+    let found = match lookup(r, first.name) {
+        undef => { return err(r, join(["cannot find the module '", first.name, "' in scope"], ""), first.range) },
+        f => f,
+    }
+    let module = match found.ids { [x, ..._] => x, _ => -1 }
+    if module < 0 || sym(r.model, module).kind != k_module {
+        return err(r, join(["'", first.name, "' is not a module"], ""), first.range)
+    }
+    match named.module_path { [_] => {}, _ => { return r } }
+    let exports = match int_lookup(r.model.members, module) { undef => { return r }, e => e }
+    match map_lookup(exports, named.name.name) {
+        undef => {},
+        found_ids => match found_ids {
+            [f, ..._] => if is_type_kind(sym(r.model, f).kind) { return r_model(r, refer(r.model, named.id, found_ids)) },
+            _ => {},
+        },
+    }
+    err(r, join(["the module '", first.name, "' exports no type '", named.name.name, "'"], ""), named.name.range)
+}
+
+// MARK: Statements
+
+fn resolve_block(r0: R, b: Block) -> R {
+    var r = push(r0)
+    for s in b.statements { r = resolve_statement(r, s) }
+    pop(r)
+}
+
+fn resolve_opt_type(r: R, t: TypeExpr?) -> R = match t { undef => r, x => resolve_type(r, x) }
+fn resolve_opt_expr(r: R, e: Expr?) -> R = match e { undef => r, x => resolve_expr(r, x) }
+
+fn resolve_statement(r: R, s: Stmt) -> R = match s.kind {
+    StmtKind.Let(p, t, value) => declare_pattern(resolve_opt_type(resolve_expr(r, value), t), p),
+    StmtKind.Var(name, t, value) =>
+        declare(resolve_opt_type(resolve_expr(r, value), t), name, k_local, s.id, SymbolDecl.OfStmt(s), undef, true,
+                true).r,
+    StmtKind.Assign(target, _, value) => resolve_expr(resolve(r, target, s.id, false), value),
+    StmtKind.ExprStmt(e) => resolve_expr(r, e),
+    StmtKind.Become(e) => resolve_expr(r, e),
+    StmtKind.Assert(e) => resolve_expr(r, e),
+    StmtKind.Return(e) => resolve_opt_expr(r, e),
+    StmtKind.Abort(e) => resolve_opt_expr(r, e),
+    StmtKind.Break => r,
+    StmtKind.Continue => r,
+    StmtKind.Send(message, receiver, sponsor) =>
+        resolve_opt_expr(resolve_opt_expr(resolve_expr(r, message), receiver), sponsor),
+    StmtKind.Emit(_, args) => {
+        var x = r
+        for a in args { x = resolve_expr(x, a.value) }
+        x
+    },
+    StmtKind.While(c, body) => pop(resolve_block(resolve_condition(push(r), c), body)),
+    StmtKind.For(p, sequence, body) => pop(resolve_block(declare_pattern(push(resolve_expr(r, sequence)), p), body)),
+    StmtKind.Fn(f) => {
+        let d = declare(r, f.name, k_function, s.id, SymbolDecl.OfFn(f), undef, false, true)
+        let x = match declared_of(d.r.model, s.id) {
+            undef => d.r,
+            id => r_model(d.r, model_declare(d.r.model, f.id, id)),
+        }
+        resolve_function(x, f)
+    },
+}
+
+fn resolve_condition(r: R, c: Condition) -> R = match c {
+    Condition.Plain(e) => resolve_expr(r, e),
+    Condition.Let(p, value) => declare_pattern(resolve_expr(r, value), p),
+}
+
+// MARK: Expressions
+
+fn resolve_expr(r: R, e: Expr) -> R = match e.kind {
+    ExprKind.Literal(_) => r,
+    ExprKind.SelfRef => r,
+    ExprKind.Error => r,
+    ExprKind.Name(name) => resolve(r, name, e.id, false),
+    ExprKind.Unary(_, operand) => resolve_expr(r, operand),
+    ExprKind.Paren(inner) => resolve_expr(r, inner),
+    ExprKind.Binary(_, left, right) => resolve_expr(resolve_expr(r, left), right),
+    ExprKind.Index(target, key) => resolve_expr(resolve_expr(r, target), key),
+    ExprKind.Is(value, t) => resolve_type(resolve_expr(r, value), t),
+    ExprKind.Call(callee, args) => {
+        var x = resolve_expr(r, callee)
+        for a in args { x = resolve_expr(x, a.value) }
+        x
+    },
+    ExprKind.Member(target, _) => resolve_expr(r, target),
+    ExprKind.Tuple(es) => {
+        var x = r
+        for el in es { x = resolve_expr(x, el) }
+        x
+    },
+    ExprKind.List(es, rest) => {
+        var x = r
+        for el in es { x = resolve_expr(x, el) }
+        resolve_opt_expr(x, rest)
+    },
+    ExprKind.Dict(entries) => {
+        var x = r
+        for entry in entries { x = resolve_expr(resolve_expr(x, entry.key), entry.value) }
+        x
+    },
+    ExprKind.Block(b) => resolve_block(r, b),
+    ExprKind.If(c, then, otherwise) => resolve_opt_expr(pop(resolve_block(resolve_condition(push(r), c), then)), otherwise),
+    ExprKind.Match(subject, arms) => {
+        var x = resolve_expr(r, subject)
+        for arm in arms {
+            x = declare_pattern(push(x), arm.pattern)
+            x = resolve_opt_expr(x, arm.guard_expr)
+            x = pop(resolve_expr(x, arm.body))
+        }
+        x
+    },
+    ExprKind.Behavior(body) => {
+        let x = declare_members(push(enter_boundary(r, e.id)), body, undef)
+        leave_boundary(pop(resolve_actor_body(x, body)))
+    },
+    ExprKind.Lambda(params, return_type, body) => {
+        var x = push(enter_boundary(r, e.id))
+        for p in params { x = resolve_param(x, p) }
+        x = resolve_opt_type(x, return_type)
+        x = match body { FnBody.Block(b) => resolve_block(x, b), FnBody.Expr(v) => resolve_expr(x, v) }
+        leave_boundary(pop(x))
+    },
+    ExprKind.Await(operand, failure) => {
+        let x = resolve_expr(r, operand)
+        match failure {
+            undef => x,
+            f => {
+                var y = push(x)
+                match f.binding {
+                    undef => {},
+                    b => { y = declare_in(y, b, k_local, e.id, SymbolDecl.OfAwaitFailure(e)) },
+                }
+                pop(resolve_block(y, f.block))
+            },
+        }
+    },
+}
+
+// MARK: Patterns
+
+// Declares the bindings of `p` in the innermost scope and resolves the
+// names it refers to.
+fn declare_pattern(r: R, p: Pattern) -> R = match p.kind {
+    PatternKind.Wildcard => r,
+    PatternKind.Literal(_) => r,
+    PatternKind.Error => r,
+    PatternKind.Binding(name) => declare_in(r, name, k_local, p.id, SymbolDecl.OfPattern(p)),
+    PatternKind.TagPath(path) => match path { [first, ..._] => resolve(r, first, p.id, false), _ => r },
+    PatternKind.TagExpr(e) => resolve_expr(r, e),
+    PatternKind.Constructor(path, args) => {
+        var x = resolve_constructor(r, path, p.id)
+        match args { undef => {}, list => { for a in list { x = declare_pattern(x, a.pattern) } } }
+        x
+    },
+    PatternKind.Tuple(es) => {
+        var x = r
+        for el in es { x = declare_pattern(x, el) }
+        x
+    },
+    PatternKind.List(es, rest) => {
+        var x = r
+        for el in es { x = declare_pattern(x, el) }
+        match rest { undef => x, rp => declare_pattern(x, rp) }
+    },
+    PatternKind.As(inner, name) => declare_in(declare_pattern(r, inner), name, k_local, p.id, SymbolDecl.OfPattern(p)),
+    PatternKind.Typed(inner, t) => resolve_type(declare_pattern(r, inner), t),
+    PatternKind.Or(alternatives) => declare_alternatives(r, alternatives, p),
+}
+
+// The first part of a constructor pattern: a record or enum in scope, or
+// a module. A bare case name, as in `Circle(_, r)`, is left to the type
+// checker, which knows the type that is matched.
+fn resolve_constructor(r: R, path: [Ident], node: Fixnum) -> R {
+    let first = match path { [x, ..._] => x, _ => { return r } }
+    let found = match lookup(r, first.name) { undef => { return r }, f => f }
+    let id = match found.ids { [x, ..._] => x, _ => { return r } }
+    let kind = sym(r.model, id).kind
+    if is_type_kind(kind) || kind == k_module || kind == k_imported || kind == k_constant {
+        return r_model(r, refer(r.model, node, found.ids))
+    }
+    r
+}
+
+record Bound(name: String, id: Fixnum)
+
+fn bound_names(scope: Map<[Fixnum]>) -> [Bound] {
+    var rev: [Bound] = []
+    for name in map_keys(scope) {
+        match map_lookup(scope, name) {
+            undef => {},
+            ids => match ids { [id, ..._] => { rev = [Bound(name, id), ...rev] }, _ => {} },
+        }
+    }
+    var ordered: [Bound] = []
+    for b in rev { ordered = [b, ...ordered] }
+    ordered
+}
+
+fn bound_has_name(bs: [Bound], name: String) -> Bool = match bs {
+    [] => false,
+    [b, ...rest] => equal(b.name, name) || bound_has_name(rest, name),
+}
+
+fn bound_has_id(bs: [Bound], id: Fixnum) -> Bool = match bs {
+    [] => false,
+    [b, ...rest] => b.id == id || bound_has_id(rest, id),
+}
+
+fn bound_id(bs: [Bound], name: String) -> Fixnum? = match bs {
+    [] => undef,
+    [b, ...rest] => if equal(b.name, name) { b.id } else { bound_id(rest, name) },
+}
+
+// The least name in the symmetric difference of two sets of names.
+fn least_missing(a: [Bound], b: [Bound]) -> String? {
+    var least: String? = undef
+    for x in a {
+        if !bound_has_name(b, x.name) {
+            least = match least { undef => x.name, l => if compare(x.name, l) < 0 { x.name } else { l } }
+        }
+    }
+    for x in b {
+        if !bound_has_name(a, x.name) {
+            least = match least { undef => x.name, l => if compare(x.name, l) < 0 { x.name } else { l } }
+        }
+    }
+    least
+}
+
+// Inserts by ID, for Swift's `sorted(by: { $0.value < $1.value })`.
+fn insert_by_id(bs: [Bound], b: Bound) -> [Bound] = match bs {
+    [] => [b],
+    [x, ...rest] => if b.id < x.id { [b, x, ...rest] } else { [x, ...insert_by_id(rest, b)] },
+}
+
+// Grammar §6 rule 8: the alternatives of an or-pattern bind the same
+// names. The bindings of every alternative refer to the symbols of the
+// first.
+fn declare_alternatives(r0: R, alternatives: [Pattern], p: Pattern) -> R {
+    var r = r0
+    var first: [Bound]? = undef
+    for alternative in alternatives {
+        r = declare_pattern(push(r), alternative)
+        let bound = bound_names(top_scope(r))
+        r = pop(r)
+        match first {
+            undef => { first = bound },
+            f => {
+                match least_missing(f, bound) {
+                    undef => {},
+                    missing => {
+                        r = err(r, join(["the alternatives of an or-pattern bind the same names; '", missing,
+                                         "' is not bound in all of them"], ""), alternative.range)
+                    },
+                }
+                let m = r.model
+                let repointed = int_fold(m.declared, m.declared, fn (acc: IntMap<Fixnum>, node: Fixnum, id: Fixnum) -> IntMap<Fixnum> =>
+                    if bound_has_id(bound, id) {
+                        match bound_id(f, sym(m, id).name) { undef => acc, shared => int_insert(acc, node, shared) }
+                    } else { acc })
+                r = r_model(r, set_declared(m, repointed))
+            },
+        }
+    }
+    var sorted: [Bound] = []
+    match first { undef => {}, f => { for b in f { sorted = insert_by_id(sorted, b) } } }
+    for b in sorted {
+        let range = match sym(r.model, b.id).range { undef => p.range, x => x }
+        r = enter(r, Ident(b.name, range), b.id)
+    }
+    r
+}

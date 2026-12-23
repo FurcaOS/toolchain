@@ -1,0 +1,7 @@
+compile/tests/errors/js/parse_ffdcf693a93c1af5.furca:2:5: error: only a variable is assigned, as in 'x = …'; fields of other values never change
+a.b = 1
+    ^
+compile/tests/errors/js/parse_ffdcf693a93c1af5.furca:2:1: error: undeclared name 'a'
+a.b = 1
+^
+exit status 1

@@ -1,0 +1,2 @@
+fn none<T>() -> List<T> = []
+fn g() { let x = none() }

@@ -1,0 +1,7 @@
+compile/tests/errors/js/sema_e38b6a1753cbf700.furca:1:1: error: mixins are not supported yet
+mixin M { }
+^~~~~~~~~~~
+compile/tests/errors/js/sema_e38b6a1753cbf700.furca:2:14: error: mixins are not supported yet
+actor A with M { }
+             ^
+exit status 1

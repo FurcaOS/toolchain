@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_ca2c590a0321e59d.furca:1:20: error: cannot use a value of type 'Symbol' where 'Fixnum' is expected
+fn f() -> Fixnum = #a
+                   ^~
+exit status 1

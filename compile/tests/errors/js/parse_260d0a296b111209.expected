@@ -1,0 +1,16 @@
+compile/tests/errors/js/parse_260d0a296b111209.furca:3:1: error: expected '{' and the block that handles the failure, found '}'
+}
+^
+compile/tests/errors/js/parse_260d0a296b111209.furca:2:9: error: 'await' is used only in a handler, 'boot' or 'test' (§4.7)
+let x = await f() else e
+        ^~~~~~~~~~~~~~~~
+compile/tests/errors/js/parse_260d0a296b111209.furca:1:4: error: 'f' calls itself, so it must declare its return type
+fn f() {
+   ^
+compile/tests/errors/js/parse_260d0a296b111209.furca:2:15: error: 'await' needs a requestor, a service or a selector message, not a value of type 'fn() -> <error>' (rule 6)
+let x = await f() else e
+              ^
+compile/tests/errors/js/parse_260d0a296b111209.furca:3:1: error: the 'else' block of an 'await' ends with 'return' or 'abort' (rule 11)
+}
+^
+exit status 1

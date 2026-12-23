@@ -1,0 +1,31 @@
+// The test suite of RFC 1321, appendix A.5: each line of
+// tests/lib/md5_test.expected is a digest and its message.
+import { io_key } from ufork.dev
+import { concat, join, hex } from furca.link.text
+import { Console, utf8 } from furca.link.io
+import { md5 } from furca.compile.md5
+
+fn hex_of(bytes: [Fixnum]) -> String {
+    var parts: [String] = []
+    for b in bytes { parts = [hex(b, 2), ...parts] }
+    var ordered: [String] = []
+    for p in parts { ordered = [p, ...ordered] }
+    join(ordered, "")
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let console = create Console(io)
+    let messages = [
+        "",
+        "a",
+        "abc",
+        "message digest",
+        "abcdefghijklmnopqrstuvwxyz",
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
+        "12345678901234567890123456789012345678901234567890123456789012345678901234567890",
+    ]
+    for m in messages {
+        await console.print(join([hex_of(md5(utf8(m))), " \"", m, "\""], ""))
+    }
+}

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_592a9e1e3a787f8e.furca:3:5: error: event handlers are not supported yet
+    on timer.tick(n: Fixnum) { }
+    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+exit status 1

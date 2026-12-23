@@ -1,0 +1,4 @@
+protocol Ticker { on close() }
+actor Blinker(timer: Ticker) {
+    on timer.tick(n: Fixnum) { }
+}

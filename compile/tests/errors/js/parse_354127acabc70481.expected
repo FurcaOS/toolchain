@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_354127acabc70481.furca:1:6: error: expected the name of the type, found integer literal
+type 1 = X
+     ^
+exit status 1

@@ -1,0 +1,467 @@
+// The state of the lowering and the parts of it that do not lower code
+// of the program, as the Swift compiler's Lowering.swift: names, imports,
+// references to symbols and the locals of the code being lowered. The
+// lowering is a value that every step takes and gives back; the code it
+// lowers is in its builder.
+
+import { concat, equal, decimal, join, reverse } from furca.link.text
+import { Map, empty as map_empty, insert as map_insert, lookup as map_lookup } from furca.link.map
+import { IntMap, int_empty, int_insert, int_lookup, int_fold } from furca.compile.intmap
+import { Dbg, BodyKind, BodyParam, ParamPlace, empty_dbg, enter_body, leave_body, set_params, mark_stmt, mark_bind,
+    mark_stop, mark_prologue, mark_fault, mark_await, fault_kind, self_symbol } from furca.compile.debug
+import { Range, Module, ImportDecl, ImportKind, ImportItem, ModuleRef, Ident, FnDecl } from furca.compile.ast
+import { Model, Symbol, SymbolDecl, sym, declared_of, member_order_of, k_imported, k_case, k_function,
+    k_module } from furca.compile.symbols
+import { IRValue, IRRef, IRModule, Op, Link, ImportEntry, empty_module, add_import, imports_of, instr_at, put_instr, set_op,
+    v_undef } from furca.compile.ir
+import { B, Flow, BI, BState, builder, depth, emit_at, emit_if, is_reachable, resume, merge, link_to, link_value,
+    next_id, define, begin, begin_return, state, restore, pack, unpack } from furca.compile.ir_build
+
+// Where a name's value is while code runs: at a fixed position of the
+// stack of the current code, counted from its bottom, or a field of the
+// current actor's state, from 1.
+export enum Local {
+    case Stack(slot: Fixnum)
+    case State(index: Fixnum)
+}
+
+// The code being lowered: a function, whose arguments are at the bottom,
+// then the return address; a handler of a behavior, where `reply` holds
+// the stack position of the customer when the handler declares a reply
+// type; or an entry point.
+export enum FrameKind {
+    case Function(arguments: Fixnum)
+    case Handler(reply: Fixnum?)
+    case Entry
+}
+
+// A loop being lowered: the depth of the stack at its head, and the flows
+// that `break` and `continue` leave there, newest first.
+export record Loop(depth: Fixnum, breaks: [Flow], continues: [Flow])
+
+// A function to lower once the declarations are done.
+export record Pending(id: Fixnum, decl: FnDecl)
+
+// `names`: the definition names of declarations, functions, types and
+// values. `import_keys`: the import key of each imported module, by its
+// source; `import_decl_keys` and `import_item_keys` by node. `scopes`:
+// innermost first. `kind` and `loops`: the frame of the code being
+// lowered, loops innermost first. `entries`: the entries of functions, by
+// symbol. `pending`: the functions to lower, `pending_count` of them.
+// `receiver`: the receiver of the method being lowered. `assigned`: the
+// state that the current handler copied to the stack because it assigns
+// fields. `self_slot`: where a handler or entry point that awaits keeps
+// `self`. `dbg`: the side table for the debug information.
+export record L(model: Model, b: B, names: IntMap<String>, import_keys: Map<String>, import_decl_keys: IntMap<String>, import_item_keys: IntMap<String>, scopes: [IntMap<Local>], kind: FrameKind, loops: [Loop], entries: IntMap<Fixnum>, pending: IntMap<Pending>, pending_count: Fixnum, receiver: Local?, assigned: [Fixnum]?, self_slot: Local?, dbg: Dbg)
+
+export fn lw_model(lw: L, v: Model) -> L = L(v, lw.b, lw.names, lw.import_keys, lw.import_decl_keys, lw.import_item_keys, lw.scopes, lw.kind, lw.loops, lw.entries, lw.pending, lw.pending_count, lw.receiver, lw.assigned, lw.self_slot, lw.dbg)
+export fn lw_b(lw: L, v: B) -> L = L(lw.model, v, lw.names, lw.import_keys, lw.import_decl_keys, lw.import_item_keys, lw.scopes, lw.kind, lw.loops, lw.entries, lw.pending, lw.pending_count, lw.receiver, lw.assigned, lw.self_slot, lw.dbg)
+export fn lw_names(lw: L, v: IntMap<String>) -> L = L(lw.model, lw.b, v, lw.import_keys, lw.import_decl_keys, lw.import_item_keys, lw.scopes, lw.kind, lw.loops, lw.entries, lw.pending, lw.pending_count, lw.receiver, lw.assigned, lw.self_slot, lw.dbg)
+export fn lw_import_keys(lw: L, v: Map<String>) -> L = L(lw.model, lw.b, lw.names, v, lw.import_decl_keys, lw.import_item_keys, lw.scopes, lw.kind, lw.loops, lw.entries, lw.pending, lw.pending_count, lw.receiver, lw.assigned, lw.self_slot, lw.dbg)
+export fn lw_import_decl_keys(lw: L, v: IntMap<String>) -> L = L(lw.model, lw.b, lw.names, lw.import_keys, v, lw.import_item_keys, lw.scopes, lw.kind, lw.loops, lw.entries, lw.pending, lw.pending_count, lw.receiver, lw.assigned, lw.self_slot, lw.dbg)
+export fn lw_import_item_keys(lw: L, v: IntMap<String>) -> L = L(lw.model, lw.b, lw.names, lw.import_keys, lw.import_decl_keys, v, lw.scopes, lw.kind, lw.loops, lw.entries, lw.pending, lw.pending_count, lw.receiver, lw.assigned, lw.self_slot, lw.dbg)
+export fn lw_scopes(lw: L, v: [IntMap<Local>]) -> L = L(lw.model, lw.b, lw.names, lw.import_keys, lw.import_decl_keys, lw.import_item_keys, v, lw.kind, lw.loops, lw.entries, lw.pending, lw.pending_count, lw.receiver, lw.assigned, lw.self_slot, lw.dbg)
+export fn lw_kind(lw: L, v: FrameKind) -> L = L(lw.model, lw.b, lw.names, lw.import_keys, lw.import_decl_keys, lw.import_item_keys, lw.scopes, v, lw.loops, lw.entries, lw.pending, lw.pending_count, lw.receiver, lw.assigned, lw.self_slot, lw.dbg)
+export fn lw_loops(lw: L, v: [Loop]) -> L = L(lw.model, lw.b, lw.names, lw.import_keys, lw.import_decl_keys, lw.import_item_keys, lw.scopes, lw.kind, v, lw.entries, lw.pending, lw.pending_count, lw.receiver, lw.assigned, lw.self_slot, lw.dbg)
+export fn lw_entries(lw: L, v: IntMap<Fixnum>) -> L = L(lw.model, lw.b, lw.names, lw.import_keys, lw.import_decl_keys, lw.import_item_keys, lw.scopes, lw.kind, lw.loops, v, lw.pending, lw.pending_count, lw.receiver, lw.assigned, lw.self_slot, lw.dbg)
+export fn lw_pending(lw: L, v: IntMap<Pending>) -> L = L(lw.model, lw.b, lw.names, lw.import_keys, lw.import_decl_keys, lw.import_item_keys, lw.scopes, lw.kind, lw.loops, lw.entries, v, lw.pending_count, lw.receiver, lw.assigned, lw.self_slot, lw.dbg)
+export fn lw_pending_count(lw: L, v: Fixnum) -> L = L(lw.model, lw.b, lw.names, lw.import_keys, lw.import_decl_keys, lw.import_item_keys, lw.scopes, lw.kind, lw.loops, lw.entries, lw.pending, v, lw.receiver, lw.assigned, lw.self_slot, lw.dbg)
+export fn lw_receiver(lw: L, v: Local?) -> L = L(lw.model, lw.b, lw.names, lw.import_keys, lw.import_decl_keys, lw.import_item_keys, lw.scopes, lw.kind, lw.loops, lw.entries, lw.pending, lw.pending_count, v, lw.assigned, lw.self_slot, lw.dbg)
+export fn lw_assigned(lw: L, v: [Fixnum]?) -> L = L(lw.model, lw.b, lw.names, lw.import_keys, lw.import_decl_keys, lw.import_item_keys, lw.scopes, lw.kind, lw.loops, lw.entries, lw.pending, lw.pending_count, lw.receiver, v, lw.self_slot, lw.dbg)
+export fn lw_self_slot(lw: L, v: Local?) -> L = L(lw.model, lw.b, lw.names, lw.import_keys, lw.import_decl_keys, lw.import_item_keys, lw.scopes, lw.kind, lw.loops, lw.entries, lw.pending, lw.pending_count, lw.receiver, lw.assigned, v, lw.dbg)
+export fn lw_dbg(lw: L, v: Dbg) -> L = L(lw.model, lw.b, lw.names, lw.import_keys, lw.import_decl_keys, lw.import_item_keys, lw.scopes, lw.kind, lw.loops, lw.entries, lw.pending, lw.pending_count, lw.receiver, lw.assigned, lw.self_slot, v)
+
+export fn lowering(model: Model, source: String) -> L {
+    let names: IntMap<String> = int_empty()
+    let keys: Map<String> = map_empty()
+    let decl_keys: IntMap<String> = int_empty()
+    let item_keys: IntMap<String> = int_empty()
+    let entries: IntMap<Fixnum> = int_empty()
+    let pending: IntMap<Pending> = int_empty()
+    return L(model, builder(empty_module(source)), names, keys, decl_keys, item_keys, [], FrameKind.Entry, [],
+        entries, pending, 0, undef, undef, undef, empty_dbg())
+}
+
+// MARK: Emitting
+
+export record LI(l: L, id: Fixnum)
+
+export fn em(l: L, op: Op, range: Range?) -> L = lw_b(l, emit_at(l.b, op, range).b)
+
+export fn em_id(l: L, op: Op, range: Range?) -> LI {
+    let r = emit_at(l.b, op, range)
+    return LI(lw_b(l, r.b), r.id)
+}
+
+export fn ldepth(l: L) -> Fixnum = depth(l.b)
+
+// MARK: Names
+
+export fn name_of(l: L, id: Fixnum) -> String = match int_lookup(l.names, id) {
+    undef => sym(l.model, id).name,
+    n => n
+}
+
+export fn has_name(l: L, id: Fixnum) -> Bool = int_lookup(l.names, id) != undef
+
+export fn set_name(l: L, id: Fixnum, name: String) -> L = lw_names(l, int_insert(l.names, id, name))
+
+fn ends_with(s: String, suffix: String) -> Bool = starts(reverse(s), reverse(suffix))
+
+fn starts(s: String, prefix: String) -> Bool = match prefix {
+    [] => true,
+    [p, ...ps] => match s { [] => false, [c, ...cs] => c == p && starts(cs, ps) }
+}
+
+// The parts of `s` between the separators `c`, without empty ones.
+fn split(s: String, c: Fixnum) -> [String] {
+    var parts: [String] = []
+    var cur: String = []
+    for x in s {
+        if x == c {
+            match cur { [] => {}, _ => { parts = [reverse(cur), ...parts] } }
+            cur = []
+        } else {
+            cur = [x, ...cur]
+        }
+    }
+    match cur { [] => {}, _ => { parts = [reverse(cur), ...parts] } }
+    return reverse_list(parts, [])
+}
+
+fn reverse_list(xs: [String], acc: [String]) -> [String] = match xs {
+    [] => acc,
+    [x, ...rest] => reverse_list(rest, [x, ...acc])
+}
+
+fn last_of(xs: [String]) -> String? = match xs {
+    [] => undef,
+    [x] => x,
+    [_, ...rest] => last_of(rest)
+}
+
+// `https://ufork.org/lib/dev.asm` gives `dev`.
+export fn import_key_for(src: String) -> String {
+    let last = match last_of(split(src, '/')) { undef => src, x => x }
+    return match split(last, '.') { [] => last, [first, ..._] => first }
+}
+
+fn path_name(segments: [Ident]) -> String = match segments {
+    [] => "",
+    [s] => s.name,
+    [s, ...rest] => join([s.name, ".", path_name(rest)], "")
+}
+
+fn last_segment(segments: [Ident], otherwise: String) -> String = match segments {
+    [] => otherwise,
+    [s] => s.name,
+    [_, ...rest] => last_segment(rest, otherwise)
+}
+
+fn record_import(l: L, d: ImportDecl, key: String) -> L {
+    var out = lw_import_decl_keys(l, int_insert(l.import_decl_keys, d.id, key))
+    match d.kind {
+        ImportKind.Items(items, _) => {
+            for item in items { out = lw_import_item_keys(out, int_insert(out.import_item_keys, item.id, key)) }
+        },
+        _ => {}
+    }
+    return out
+}
+
+fn key_taken(entries: [ImportEntry], key: String) -> Bool = match entries {
+    [] => false,
+    [e, ...rest] => equal(e.name, key) || key_taken(rest, key)
+}
+
+export fn lower_imports(l0: L, imports: [ImportDecl]) -> L {
+    var l = l0
+    for d in imports {
+        let src = match d.kind {
+            ImportKind.Whole(_, r) => match r { ModuleRef.Url(s, _) => s, ModuleRef.Package(p) => path_name(p.segments) },
+            ImportKind.Items(_, r) => match r { ModuleRef.Url(s, _) => s, ModuleRef.Package(p) => path_name(p.segments) },
+            ImportKind.Package(p) => path_name(p.segments)
+        }
+        let key = match d.kind {
+            ImportKind.Whole(local, _) => local.name,
+            ImportKind.Items(_, r) => match r {
+                ModuleRef.Url(s, _) => import_key_for(s),
+                ModuleRef.Package(p) => last_segment(p.segments, src)
+            },
+            ImportKind.Package(p) => last_segment(p.segments, src)
+        }
+        match map_lookup(l.import_keys, src) {
+            undef => {
+                let taken = l.b.module.imports_rev
+                var unique = key
+                var n = 1
+                while key_taken(taken, unique) {
+                    unique = concat(key, decimal(n))
+                    n = n + 1
+                }
+                l = lw_import_keys(l, map_insert(l.import_keys, src, unique))
+                l = lw_b(l, set_b_module(l.b, add_import(l.b.module, unique, src)))
+                l = record_import(l, d, unique)
+            },
+            known => { l = record_import(l, d, known) }
+        }
+    }
+    return l
+}
+
+fn set_b_module(b: B, m: IRModule) -> B = B(m, b.flow, b.at_entry, b.debug)
+
+// The import key of the module that `id`, an imported value or module,
+// comes from.
+export fn import_key_of(l: L, id: Fixnum) -> String? = match sym(l.model, id).decl {
+    undef => undef,
+    SymbolDecl.OfImport(d) => int_lookup(l.import_decl_keys, d.id),
+    SymbolDecl.OfImportItem(item) => int_lookup(l.import_item_keys, item.id),
+    _ => undef
+}
+
+export fn assign_names(l0: L, m: Module) -> L {
+    var l = l0
+    var used: Map<Fixnum> = map_empty()
+    for item in m.items {
+        match declared_of(l.model, item.decl.id) {
+            undef => {},
+            id => {
+                let u = unique_name(used, sym(l.model, id).name)
+                used = u.used
+                l = set_name(l, id, u.name)
+                for member in member_order_of(l.model, id) {
+                    let k = sym(l.model, member).kind
+                    if k == k_function || k == k_case {
+                        let v = unique_name(used, join([sym(l.model, id).name, ".", sym(l.model, member).name], ""))
+                        used = v.used
+                        l = set_name(l, member, v.name)
+                    }
+                }
+            }
+        }
+    }
+    return l
+}
+
+record Unique(used: Map<Fixnum>, name: String)
+
+fn unique_name(used: Map<Fixnum>, name: String) -> Unique {
+    let count = match map_lookup(used, name) { undef => 0, n => n }
+    let next = map_insert(used, name, count + 1)
+    return Unique(next, if count == 0 { name } else { join([name, "#", decimal(count)], "") })
+}
+
+// The import key of the Furca module that declares `id`, or `undef` for
+// a symbol of this module.
+export fn origin_key(l: L, id: Fixnum) -> String? = match sym(l.model, id).origin {
+    undef => undef,
+    origin => match map_lookup(l.import_keys, origin) {
+        undef => match import_with_suffix(imports_of(l.b.module), origin) { undef => origin, k => k },
+        k => k
+    }
+}
+
+fn import_with_suffix(entries: [ImportEntry], suffix: String) -> String? = match entries {
+    [] => undef,
+    [e, ...rest] => if ends_with(e.src, suffix) { e.name } else { import_with_suffix(rest, suffix) }
+}
+
+// The reference to a top-level symbol of this module or an imported one.
+export fn ref(l: L, id: Fixnum) -> IRValue {
+    let s = sym(l.model, id)
+    if s.kind == k_imported {
+        match import_key_of(l, id) {
+            undef => {},
+            key => {
+                let name = match s.decl {
+                    SymbolDecl.OfImportItem(item) => item.name.name,
+                    _ => s.name
+                }
+                return IRValue.Ref(IRRef(key, name))
+            }
+        }
+    }
+    match origin_key(l, id) {
+        undef => {},
+        key => {
+            var name = s.name
+            if s.kind == k_case || s.kind == k_function {
+                match s.parent {
+                    undef => {},
+                    parent => {
+                        if sym(l.model, parent).kind != k_module { name = join([sym(l.model, parent).name, ".", name], "") }
+                    }
+                }
+            }
+            return IRValue.Ref(IRRef(key, name))
+        }
+    }
+    return IRValue.Ref(IRRef(undef, name_of(l, id)))
+}
+
+// The name of the custom type of a record or enum case.
+export fn type_name(l: L, id: Fixnum) -> String {
+    let s = sym(l.model, id)
+    var name = name_of(l, id)
+    if !has_name(l, id) && s.kind == k_case {
+        match s.parent {
+            undef => {},
+            parent => { name = join([sym(l.model, parent).name, ".", name], "") }
+        }
+    }
+    return if s.kind == k_case { concat(name, ".type") } else { name }
+}
+
+// The custom type of a record or enum case, of this module or an imported
+// one.
+export fn type_ref(l: L, id: Fixnum) -> IRValue = IRValue.Ref(IRRef(origin_key(l, id), type_name(l, id)))
+
+// Queues a function to lower after the declarations. A local function,
+// or a method of a mixin, gets a name of its own.
+export fn queue_function(l0: L, f: FnDecl) -> L = match declared_of(l0.model, f.id) {
+    undef => l0,
+    id => {
+        var l = l0
+        if !has_name(l, id) {
+            let owner = match sym(l.model, id).parent { undef => "", p => concat(sym(l.model, p).name, ".") }
+            l = set_name(l, id, join([owner, sym(l.model, id).name, "#", decimal(l.pending_count)], ""))
+        }
+        l = lw_pending(l, int_insert(l.pending, l.pending_count, Pending(id, f)))
+        lw_pending_count(l, l.pending_count + 1)
+    }
+}
+
+// MARK: Locals
+
+export fn push_scope(l: L) -> L {
+    let scope: IntMap<Local> = int_empty()
+    return lw_scopes(l, [scope, ...l.scopes])
+}
+
+export fn pop_scope(l: L) -> L = match l.scopes {
+    [] => l,
+    [scope, ...rest] => {
+        let id = next_id(l.b)
+        let stopped = int_fold(scope, l.dbg, fn (d: Dbg, symbol: Fixnum, found: Local) -> Dbg => mark_stop(d, id, symbol))
+        lw_dbg(lw_scopes(l, rest), stopped)
+    }
+}
+
+// Binds a name of the program, and marks where its value is.
+export fn bind(l: L, id: Fixnum, local: Local) -> L = mark_local(bind_quiet(l, id, local), id, local)
+
+// From the next instruction on, the value of `id` is at `local`.
+export fn mark_local(l: L, id: Fixnum, local: Local) -> L = match local {
+    Local.Stack(slot) => lw_dbg(l, mark_bind(l.dbg, next_id(l.b), id, slot)),
+    Local.State(_) => l
+}
+
+// Marks every local again: a continuation has restored the stack.
+export fn mark_locals(l0: L) -> L {
+    var l = l0
+    var outermost_first: [IntMap<Local>] = []
+    for scope in l0.scopes { outermost_first = [scope, ...outermost_first] }
+    for scope in outermost_first {
+        l = int_fold(scope, l, fn (x: L, id: Fixnum, found: Local) -> L => mark_local(x, id, found))
+    }
+    return match l.receiver { undef => l, r => mark_local(l, self_symbol, r) }
+}
+
+// Binds a name that the program does not see at this place.
+export fn bind_quiet(l: L, id: Fixnum, local: Local) -> L = match l.scopes {
+    [] => {
+        let scope: IntMap<Local> = int_empty()
+        lw_scopes(l, [int_insert(scope, id, local)])
+    },
+    [s, ...rest] => lw_scopes(l, [int_insert(s, id, local), ...rest])
+}
+
+fn find_local(scopes: [IntMap<Local>], id: Fixnum) -> Local? = match scopes {
+    [] => undef,
+    [s, ...rest] => match int_lookup(s, id) { undef => find_local(rest, id), found => found }
+}
+
+export fn local(l: L, id: Fixnum) -> Local? = find_local(l.scopes, id)
+
+// Pushes the value of a local.
+export fn load(l: L, local: Local, range: Range?) -> L = match local {
+    Local.Stack(slot) => em(l, Op.Pick(ldepth(l) - slot), range),
+    Local.State(index) => em(l, Op.State(index), range)
+}
+
+// Pushes the value of a local, or the reference to a top-level symbol.
+export fn load_or_ref(l: L, id: Fixnum, range: Range?) -> L = match local(l, id) {
+    undef => em(l, Op.Push(ref(l, id)), range),
+    found => load(l, found, range)
+}
+
+// Replaces the local at `slot` by the value on top of the stack.
+export fn store(l0: L, slot: Fixnum, range: Range?) -> L {
+    let d = ldepth(l0)  // with the new value on top
+    var l = em(l0, Op.Roll(d - slot), range)  // the old value to the top
+    l = em(l, Op.Drop(1), range)
+    let position = ldepth(l) - slot
+    if position > 1 { l = em(l, Op.Roll(0 - position), range) }
+    return l
+}
+
+// Drops `count` items under the top of the stack.
+export fn drop_under(l: L, count: Fixnum, range: Range?) -> L {
+    if count <= 0 { return l }
+    return em(em(l, Op.Roll(0 - (count + 1)), range), Op.Drop(count), range)
+}
+
+// Reverses the order of the top `count` items.
+export fn reverse_top(l0: L, count: Fixnum, range: Range?) -> L {
+    var l = l0
+    var k = 2
+    while k <= count {
+        l = em(l, Op.Roll(k), range)
+        k = k + 1
+    }
+    return l
+}
+
+// MARK: Flows
+
+export record LIf(l: L, yes: Flow, no: Flow)
+
+export fn l_if(l: L, range: Range?) -> LIf {
+    let r = emit_if(l.b, range)
+    return LIf(lw_b(l, r.b), r.then_flow, r.else_flow)
+}
+
+export fn l_flow(l: L) -> Flow = l.b.flow
+export fn l_reachable(l: L) -> Bool = is_reachable(l.b)
+export fn l_resume(l: L, f: Flow) -> L = lw_b(l, resume(l.b, f))
+export fn l_merge(l: L, flows: [Flow]) -> L = lw_b(l, merge(l.b, flows))
+export fn l_link(l: L, target: Fixnum) -> L = lw_b(l, link_to(l.b, target))
+export fn l_link_value(l: L, v: IRValue) -> L = lw_b(l, link_value(l.b, v))
+export fn l_next_id(l: L) -> Fixnum = next_id(l.b)
+export fn l_define(l: L, name: String, v: IRValue, range: Range?) -> L = lw_b(l, define(l.b, name, v, range))
+export fn l_begin(l: L, d: Fixnum) -> L = lw_b(l, begin(l.b, d))
+export fn l_begin_return(l: L, d: Fixnum, addresses: [Fixnum]) -> L = lw_b(l, begin_return(l.b, d, addresses))
+export fn l_state(l: L) -> BState = state(l.b)
+export fn l_restore(l: L, s: BState) -> L = lw_b(l, restore(l.b, s))
+export fn l_pack(l: L, count: Fixnum, range: Range?) -> L = lw_b(l, pack(l.b, count, range))
+export fn l_unpack(l: L, count: Fixnum, range: Range?) -> L = lw_b(l, unpack(l.b, count, range))
+
+// Sets the op of an instruction emitted before.
+export fn l_set_op(l: L, id: Fixnum, op: Op) -> L =
+    lw_b(l, set_b_module(l.b, put_instr(l.b.module, id, set_op(instr_at(l.b.module, id), op))))
+
+// MARK: The side table for the debug information
+
+export fn l_enter(l: L, kind: BodyKind, name: String, linkage: String?, range: Range, ret: Fixnum, owner: Fixnum,
+        params: [BodyParam]) -> L =
+    lw_dbg(l, enter_body(l.dbg, next_id(l.b), kind, name, linkage, range, ret, owner, params))
+
+export fn l_leave(l: L) -> L = lw_dbg(l, leave_body(l.dbg, next_id(l.b)))
+export fn l_params(l: L, params: [BodyParam]) -> L = lw_dbg(l, set_params(l.dbg, params))
+
+// What was emitted from `start` on is a statement.
+export fn l_stmt(l: L, start: Fixnum) -> L = lw_dbg(l, mark_stmt(l.dbg, start, next_id(l.b)))
+export fn l_prologue(l: L) -> L = lw_dbg(l, mark_prologue(l.dbg, next_id(l.b)))
+export fn l_fault(l: L, id: Fixnum, atom: String, what: Range?) -> L = lw_dbg(l, mark_fault(l.dbg, id, fault_kind(atom), what))
+export fn l_await(l: L, push: Fixnum, range: Range) -> L = lw_dbg(l, mark_await(l.dbg, push, next_id(l.b), range))

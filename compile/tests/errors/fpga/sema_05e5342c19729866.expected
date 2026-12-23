@@ -1,0 +1,4 @@
+compile/tests/errors/fpga/sema_05e5342c19729866.furca:1:15: error: the literal does not fit a 15-bit fixnum (rule 10)
+const LIMIT = 20000
+              ^~~~~
+exit status 1

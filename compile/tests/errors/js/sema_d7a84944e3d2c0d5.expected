@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_d7a84944e3d2c0d5.furca:2:26: error: the record 'P' has no field 'z'
+fn f(p: P) -> Fixnum = p.z
+                         ^
+exit status 1

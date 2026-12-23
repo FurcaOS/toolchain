@@ -1,0 +1,1 @@
+fn f(xs: List<Fixnum>) -> Fixnum = match xs { [] => 0, [x] => x }

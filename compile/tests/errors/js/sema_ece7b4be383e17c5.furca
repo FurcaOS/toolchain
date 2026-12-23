@@ -1,0 +1,2 @@
+enum M<V> { case E, N(v: V) }
+fn e() -> M<Fixnum> = M.N(true)

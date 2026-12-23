@@ -1,0 +1,2 @@
+actor A { on ping() { } }
+boot(caps) { become A() }

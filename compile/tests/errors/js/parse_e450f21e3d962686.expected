@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_e450f21e3d962686.furca:3:1: error: expected '(' and the arguments of the event, found '}'
+}
+^
+exit status 1

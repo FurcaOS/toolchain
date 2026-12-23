@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_3202122e0b69ae2c.furca:10:2: error: after an 'await', fields are read-only copies; 'n' cannot be assigned (rule 4)
+ n = x } }
+ ^
+exit status 1

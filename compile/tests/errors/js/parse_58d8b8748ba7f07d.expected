@@ -1,0 +1,7 @@
+compile/tests/errors/js/parse_58d8b8748ba7f07d.furca:1:16: error: expected '>', found end of line
+type A = List<B
+               ^
+compile/tests/errors/js/parse_58d8b8748ba7f07d.furca:1:15: error: undeclared type 'B'
+type A = List<B
+              ^
+exit status 1

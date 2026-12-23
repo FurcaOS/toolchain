@@ -1,0 +1,1 @@
+actor R: Requestor<Fixnum, Fixnum> { on request(input: Fixnum) -> Fixnum { input } }

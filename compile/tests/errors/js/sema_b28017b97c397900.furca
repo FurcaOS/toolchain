@@ -1,0 +1,3 @@
+protocol P { on f() }
+actor A { on f() { } }
+protocol Q = A { f }

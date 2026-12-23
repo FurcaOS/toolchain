@@ -1,0 +1,3 @@
+protocol Cell { on read() -> Any
+ on write(v: Any) }
+actor C(var v: Any): Cell { on read() -> Any { v } }

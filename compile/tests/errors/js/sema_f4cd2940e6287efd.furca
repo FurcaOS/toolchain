@@ -1,0 +1,9 @@
+actor Counter(var count: Fixnum) {
+    on bump() { count += 1 }
+    on get() -> Fixnum { count }
+    on add(n: Fixnum, m: Fixnum) -> Fixnum { count + n + m }
+}
+type Clock = Service<Undef, Fixnum>
+type Square = Service<Fixnum, Fixnum>
+type Fetch = Requestor<Fixnum, Bool>
+fn f(c: Counter) -> Fixnum { await c.get() }

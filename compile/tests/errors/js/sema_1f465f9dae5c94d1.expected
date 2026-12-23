@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_1f465f9dae5c94d1.furca:5:24: error: cannot use a value of type 'Fixnum' where 'Actor' is expected
+boot(caps) { send 1 to 2 }
+                       ^
+exit status 1

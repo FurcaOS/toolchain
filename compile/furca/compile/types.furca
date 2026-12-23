@@ -1,0 +1,168 @@
+// The types of grammar §4.10, as the Swift compiler's Types.swift. `Char`
+// is a `Fixnum` and `String` a `List<Fixnum>`, so neither has a case of
+// its own. A symbol is its index in the semantic model.
+
+export enum FType {
+    case Any
+    case Bool
+    case Fixnum
+    case Symbol
+    case Undef
+    case Actor
+    case Sponsor
+    case Type
+    // A record, enum, protocol or actor declared by a program, with its
+    // type arguments. A protocol or an actor used as a type is a
+    // capability (§4.10).
+    case Nominal(id: Fixnum, args: [FType])
+    // `Behavior<P>`: code plus state that is not yet an actor (§4.5).
+    case Behavior(p: FType)
+    case Pair(head: FType, tail: FType)
+    // `(A, B, C)`: the pair chain `A,(B,C)`.
+    case Tuple(elements: [FType])
+    case List(element: FType)
+    case Dict(key: FType, value: FType)
+    case Optional(inner: FType)
+    case Function(params: [FType], result: FType)
+    case Requestor(input: FType, output: FType)
+    case Service(args: FType, reply: FType)
+    case TypeParam(id: Fixnum)
+    // The type of an expression that does not complete, such as `abort`
+    // or `return`: a subtype of every type.
+    case Never
+    // The type of an expression with an error that has been reported; it
+    // fits everywhere, so that one error is not reported again.
+    case Error
+}
+
+export const string_type: FType = FType.List(FType.Fixnum)
+
+// Structural equality, Swift's `==` on FType.
+export fn teq(a: FType, b: FType) -> Bool = match (a, b) {
+    (FType.Any, FType.Any) => true,
+    (FType.Bool, FType.Bool) => true,
+    (FType.Fixnum, FType.Fixnum) => true,
+    (FType.Symbol, FType.Symbol) => true,
+    (FType.Undef, FType.Undef) => true,
+    (FType.Actor, FType.Actor) => true,
+    (FType.Sponsor, FType.Sponsor) => true,
+    (FType.Type, FType.Type) => true,
+    (FType.Never, FType.Never) => true,
+    (FType.Error, FType.Error) => true,
+    (FType.Nominal(x, xs), FType.Nominal(y, ys)) => x == y && teq_all(xs, ys),
+    (FType.Behavior(x), FType.Behavior(y)) => teq(x, y),
+    (FType.Pair(h1, t1), FType.Pair(h2, t2)) => teq(h1, h2) && teq(t1, t2),
+    (FType.Tuple(xs), FType.Tuple(ys)) => teq_all(xs, ys),
+    (FType.List(x), FType.List(y)) => teq(x, y),
+    (FType.Dict(k1, v1), FType.Dict(k2, v2)) => teq(k1, k2) && teq(v1, v2),
+    (FType.Optional(x), FType.Optional(y)) => teq(x, y),
+    (FType.Function(p1, r1), FType.Function(p2, r2)) => teq_all(p1, p2) && teq(r1, r2),
+    (FType.Requestor(i1, o1), FType.Requestor(i2, o2)) => teq(i1, i2) && teq(o1, o2),
+    (FType.Service(i1, o1), FType.Service(i2, o2)) => teq(i1, i2) && teq(o1, o2),
+    (FType.TypeParam(x), FType.TypeParam(y)) => x == y,
+    _ => false,
+}
+
+export fn teq_all(xs: [FType], ys: [FType]) -> Bool = match (xs, ys) {
+    ([], []) => true,
+    ([x, ...xr], [y, ...yr]) => teq(x, y) && teq_all(xr, yr),
+    _ => false,
+}
+
+// Whether `t` is one of `ts`.
+export fn tin(t: FType, ts: [FType]) -> Bool = match ts {
+    [] => false,
+    [x, ...rest] => teq(t, x) || tin(t, rest),
+}
+
+export fn is_error(t: FType) -> Bool = match t { FType.Error => true, _ => false }
+export fn is_never(t: FType) -> Bool = match t { FType.Never => true, _ => false }
+export fn is_undef(t: FType) -> Bool = match t { FType.Undef => true, _ => false }
+export fn is_any(t: FType) -> Bool = match t { FType.Any => true, _ => false }
+
+// Whether `undef` is a value of the type.
+export fn admits_undef(t: FType) -> Bool = match t {
+    FType.Undef => true,
+    FType.Optional(_) => true,
+    FType.Any => true,
+    FType.Error => true,
+    FType.Never => true,
+    _ => false,
+}
+
+// The type without the `undef` of an optional.
+export fn unwrapped(t: FType) -> FType = match t {
+    FType.Optional(inner) => inner,
+    _ => t,
+}
+
+// `T?` without nesting: `T??` is `T?`, and `Any?` and `Undef?` are
+// themselves.
+export fn optional_of(t: FType) -> FType = match t {
+    FType.Optional(_) => t,
+    FType.Any => t,
+    FType.Undef => t,
+    FType.Error => t,
+    FType.Never => t,
+    _ => FType.Optional(t),
+}
+
+// A substitution of type parameters: pairs of a type parameter and its
+// type, as Swift's `Dictionary(uniqueKeysWithValues: zip(params, args))`.
+export record Subst(param: Fixnum, ty: FType)
+
+export fn zip_bindings(params: [Fixnum], args: [FType]) -> [Subst] = match (params, args) {
+    ([p, ...ps], [a, ...rest]) => [Subst(p, a), ...zip_bindings(ps, rest)],
+    _ => [],
+}
+
+export fn lookup_binding(map: [Subst], param: Fixnum) -> FType? = match map {
+    [] => undef,
+    [b, ...rest] => if b.param == param { b.ty } else { lookup_binding(rest, param) },
+}
+
+// Replaces type parameters by types.
+export fn substitute(t: FType, map: [Subst]) -> FType {
+    if map == [] { return t }
+    match t {
+        FType.TypeParam(id) => match lookup_binding(map, id) { undef => t, x => x },
+        FType.Nominal(id, args) => FType.Nominal(id, substitute_all(args, map)),
+        FType.Behavior(p) => FType.Behavior(substitute(p, map)),
+        FType.Pair(h, tl) => FType.Pair(substitute(h, map), substitute(tl, map)),
+        FType.Tuple(es) => FType.Tuple(substitute_all(es, map)),
+        FType.List(e) => FType.List(substitute(e, map)),
+        FType.Dict(k, v) => FType.Dict(substitute(k, map), substitute(v, map)),
+        FType.Optional(inner) => optional_of(substitute(inner, map)),
+        FType.Function(ps, r) => FType.Function(substitute_all(ps, map), substitute(r, map)),
+        FType.Requestor(i, o) => FType.Requestor(substitute(i, map), substitute(o, map)),
+        FType.Service(a, r) => FType.Service(substitute(a, map), substitute(r, map)),
+        _ => t,
+    }
+}
+
+export fn substitute_all(ts: [FType], map: [Subst]) -> [FType] = match ts {
+    [] => [],
+    [x, ...rest] => [substitute(x, map), ...substitute_all(rest, map)],
+}
+
+// Whether a type parameter occurs in `t`.
+export fn mentions(t: FType, param: Fixnum) -> Bool = match t {
+    FType.TypeParam(id) => id == param,
+    FType.Nominal(_, args) => mentions_any(args, param),
+    FType.Behavior(p) => mentions(p, param),
+    FType.Pair(h, tl) => mentions(h, param) || mentions(tl, param),
+    FType.Tuple(es) => mentions_any(es, param),
+    FType.List(e) => mentions(e, param),
+    FType.Dict(k, v) => mentions(k, param) || mentions(v, param),
+    FType.Optional(inner) => mentions(inner, param),
+    FType.Function(ps, r) => mentions_any(ps, param) || mentions(r, param),
+    FType.Requestor(i, o) => mentions(i, param) || mentions(o, param),
+    FType.Service(a, r) => mentions(a, param) || mentions(r, param),
+    _ => false,
+}
+
+export fn mentions_any(ts: [FType], param: Fixnum) -> Bool = match ts {
+    [] => false,
+    [x, ...rest] => mentions(x, param) || mentions_any(rest, param),
+}
+

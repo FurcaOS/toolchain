@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_ffbe48ba8ed5542e.furca:1:15: error: expected the name of a case, found integer literal
+enum E { case 1 }
+              ^
+exit status 1

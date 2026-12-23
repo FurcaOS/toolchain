@@ -1,0 +1,117 @@
+// The line table, `.debug_line` (object format §8.3): one sequence for
+// each section of code, with rows that also hold the length of the source
+// range of their instructions.
+import { utf8 } from furca.link.io
+import { Range } from furca.compile.ast
+import { IntMap, int_lookup } from furca.compile.intmap
+import { Source, Location, location } from furca.compile.source
+import { md5 } from furca.compile.md5
+import { IRModule, instr_at } from furca.compile.ir
+import { Dbg, body_of } from furca.compile.debug
+import { Flows, Point } from furca.compile.debug_flow
+import { DSec, DTarget, Layout, CodeSection, dsec, dsize, d_u8, d_u16, d_u32, d_uleb, d_sleb, d_string, d_bytes, d_reloc,
+    d_append, quad_bytes, address_bytes, dw_version, dw_form_string, dw_form_udata, dw_form_data16, dw_lnct_path,
+    dw_lnct_directory_index, dw_lnct_md5, dw_lnct_llvm_source, dw_lns_copy, dw_lns_advance_pc, dw_lns_advance_line,
+    dw_lns_set_file, dw_lns_set_column, dw_lns_negate_stmt, dw_lns_set_prologue_end, dw_lne_end_sequence,
+    dw_lne_set_address, dw_lne_ufork_set_extent } from furca.compile.dwarf
+
+const line_base: Fixnum = -5
+const line_range: Fixnum = 14
+const opcode_base: Fixnum = 13
+
+// The source range of an instruction: its own, or for code without one
+// that of the declaration it serves.
+export fn row_range(m: IRModule, d: Dbg, p: Point?, id: Fixnum) -> Range = match instr_at(m, id).debug {
+    undef => match p {
+        undef => Range(0, 0),
+        x => if x.body < 0 { Range(0, 0) } else { body_of(d, x.body).range },
+    },
+    r => r,
+}
+
+fn starts_stmt(p: Point?) -> Bool = match p { undef => false, x => x.is_stmt }
+fn ends_prologue(p: Point?) -> Bool = match p { undef => false, x => x.prologue_end }
+
+fn extended(s: DSec, size: Fixnum, code: Fixnum) -> DSec = d_u8(d_uleb(d_u8(s, 0), size), code)
+
+fn uleb_bytes(n: Fixnum) -> Fixnum = if n < 128 { 1 } else { 1 + uleb_bytes(n >> 7) }
+
+// Appends the row at the current address plus `quads`, `lines` below the
+// last one, as a special opcode when both are small enough.
+fn put_row(s0: DSec, quads0: Fixnum, lines0: Fixnum) -> DSec {
+    var s = s0
+    var quads = quads0
+    var lines = lines0
+    if lines < line_base || lines >= line_base + line_range {
+        s = d_sleb(d_u8(s, dw_lns_advance_line), lines)
+        lines = 0
+    }
+    if lines - line_base + line_range * quads + opcode_base > 255 {
+        s = d_uleb(d_u8(s, dw_lns_advance_pc), quads)
+        quads = 0
+    }
+    if lines == 0 && quads == 0 { return d_u8(s, dw_lns_copy) }
+    d_u8(s, lines - line_base + line_range * quads + opcode_base)
+}
+
+fn sequence(s0: DSec, l: Layout, m: IRModule, d: Dbg, flows: Flows, src: Source, section: CodeSection) -> DSec {
+    let first = match section.instrs { [] => { return s0 }, [id, ..._] => id }
+    let width = address_bytes(l)
+    var s = d_reloc(extended(s0, 1 + width, dw_lne_set_address), width, DTarget.Instr(first), 0, l.order)
+    s = d_uleb(d_u8(s, dw_lns_set_file), 0)
+    var line = 1
+    var column = 0
+    var is_stmt = false
+    var row_index = 0
+    var index = 0
+    // The range of the last row.
+    var start = -1
+    var end = -1
+    for id in section.instrs {
+        let p = int_lookup(flows.points, id)
+        let r = row_range(m, d, p, id)
+        let stmt = starts_stmt(p) && instr_at(m, id).debug != undef
+        let prologue = ends_prologue(p)
+        if index == 0 || stmt || prologue || is_stmt || r.start != start || r.end != end {
+            let at_start = location(src, r.start)
+            if stmt != is_stmt { s = d_u8(s, dw_lns_negate_stmt) }
+            if at_start.column != column { s = d_uleb(d_u8(s, dw_lns_set_column), at_start.column) }
+            if prologue { s = d_u8(s, dw_lns_set_prologue_end) }
+            let extent = r.end - r.start
+            s = d_uleb(extended(s, 1 + uleb_bytes(extent), dw_lne_ufork_set_extent), extent)
+            s = put_row(s, index - row_index, at_start.line - line)
+            line = at_start.line
+            column = at_start.column
+            is_stmt = stmt
+            row_index = index
+            start = r.start
+            end = r.end
+        }
+        index += 1
+    }
+    s = d_uleb(d_u8(s, dw_lns_advance_pc), index - row_index)
+    extended(s, 1, dw_lne_end_sequence)
+}
+
+// `path` names the source file, relative to its package.
+export fn line_section(l: Layout, m: IRModule, d: Dbg, flows: Flows, src: Source, path: String) -> DSec {
+    // What follows the length of the header.
+    var h = d_u8(d_u8(d_u8(dsec(), quad_bytes(l)), 1), 0)
+    h = d_u8(d_u8(d_u8(h, line_base), line_range), opcode_base)
+    h = d_bytes(h, [0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1])
+    h = d_string(d_uleb(d_uleb(d_uleb(d_u8(h, 1), dw_lnct_path), dw_form_string), 1), "")
+    h = d_uleb(d_uleb(d_u8(h, 4), dw_lnct_path), dw_form_string)
+    h = d_uleb(d_uleb(h, dw_lnct_directory_index), dw_form_udata)
+    h = d_uleb(d_uleb(h, dw_lnct_md5), dw_form_data16)
+    h = d_uleb(d_uleb(h, dw_lnct_llvm_source), dw_form_string)
+    h = d_uleb(d_string(d_uleb(h, 1), path), 0)
+    h = d_string(d_bytes(h, md5(utf8(src.text))), src.text)
+
+    var rows = dsec()
+    for section in l.sections { rows = sequence(rows, l, m, d, flows, src, section) }
+    // The version, two sizes and the length of the header.
+    var s = d_u32(dsec(), 2 + 2 + 4 + dsize(h) + dsize(rows), l.order)
+    s = d_u8(d_u8(d_u16(s, dw_version, l.order), address_bytes(l)), 0)
+    s = d_u32(s, dsize(h), l.order)
+    d_append(d_append(s, h), rows)
+}

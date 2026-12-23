@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_421dcf4087a61fc9.furca:2:9: error: expected a parameter name, found '{'
+  on f( { }
+        ^
+exit status 1

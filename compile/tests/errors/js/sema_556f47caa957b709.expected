@@ -1,0 +1,7 @@
+compile/tests/errors/js/sema_556f47caa957b709.furca:6:1: error: mixins are not supported yet
+mixin M { var handled = 0 }
+^~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_556f47caa957b709.furca:7:14: error: mixins are not supported yet
+actor D with M { on h() { handled += 1 } }
+             ^
+exit status 1

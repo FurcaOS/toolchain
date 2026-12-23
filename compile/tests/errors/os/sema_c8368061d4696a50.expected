@@ -1,0 +1,4 @@
+compile/tests/errors/os/sema_c8368061d4696a50.furca:1:20: error: the literal does not fit a 63-bit fixnum (rule 10)
+fn f() -> Fixnum = 4611686018427387904
+                   ^~~~~~~~~~~~~~~~~~~
+exit status 1

@@ -1,0 +1,5 @@
+actor Counter(var count: Fixnum) {
+    on bump() { count += 1 }
+    on get() -> Fixnum { count }
+}
+fn f() -> Actor = create Counter(0)

@@ -1,0 +1,3 @@
+fn f(x: Any) {
+    match x { x as Y => {} }
+}

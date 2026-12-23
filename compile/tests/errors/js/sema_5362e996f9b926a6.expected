@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_5362e996f9b926a6.furca:1:14: error: a variable name must be a LowerId, starting with a lowercase letter or '_'
+fn f() { var X = 1; X }
+             ^
+exit status 1

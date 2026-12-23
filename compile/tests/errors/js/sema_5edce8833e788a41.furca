@@ -1,0 +1,1 @@
+actor S: Service<Fixnum, Fixnum> { on call(args: Fixnum) -> Fixnum { args } }

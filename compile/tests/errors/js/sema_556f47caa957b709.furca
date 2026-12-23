@@ -1,0 +1,7 @@
+record P(x: Fixnum) { fn twice() -> Fixnum = 2 * x }
+enum Light { case Red, Green
+ fn next() -> Light = match self { Red => Green, Green => Red } }
+actor C(var count: Fixnum) { var step = 1
+ on bump() { count += step } }
+mixin M { var handled = 0 }
+actor D with M { on h() { handled += 1 } }

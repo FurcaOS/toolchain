@@ -1,0 +1,1 @@
+fn Square(n: Fixnum) = n

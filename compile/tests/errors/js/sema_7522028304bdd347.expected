@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_7522028304bdd347.furca:2:34: error: 'P' has 2 fields; match the rest with '_'
+fn f(p: P) -> Fixnum = match p { P(x) => x }
+                                 ^~~~
+exit status 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_bca863bd95fc6273.furca:1:11: error: unexpected character '@'
+const x = @
+          ^
+exit status 1

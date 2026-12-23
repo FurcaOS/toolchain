@@ -1,0 +1,4 @@
+compile/tests/errors/js/lex_4e7eef181d60f22e.furca:1:1: error: leading zeros are not allowed in an integer literal
+007
+^~~
+exit status 1

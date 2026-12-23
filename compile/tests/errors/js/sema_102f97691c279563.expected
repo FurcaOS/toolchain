@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_102f97691c279563.furca:1:46: error: a value of type 'Fixnum?' may be undef; test it before it is used as 'Fixnum'
+fn f(x: Fixnum?) -> Fixnum = if x == undef { x } else { 0 }
+                                             ^
+exit status 1

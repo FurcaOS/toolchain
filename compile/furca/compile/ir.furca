@@ -1,0 +1,437 @@
+// The uFork IR of the compiler, as the Swift compiler's IRValue.swift,
+// Instruction.swift and IRModule.swift: values with the three symbolic
+// extensions (tags, atoms and sites), the instructions of all the code of
+// a module in one arena, the definitions and the tag blocks.
+
+import { equal } from furca.link.text
+import { Range } from furca.compile.ast
+import { IntMap, int_empty, int_insert, int_lookup } from furca.compile.intmap
+
+// The four literals of uFork IR (`docs/ir.md`).
+export enum Lit {
+    case Undef
+    case Nil
+    case True
+    case False
+}
+
+// A built-in type of uFork IR, or a custom type with its arity.
+export enum IRType {
+    case Fixnum
+    case Type
+    case Pair
+    case Dict
+    case Instr
+    case Actor
+    case Sponsor
+    // `{"kind": "type", "arity": n}`, n from 0 to 3.
+    case Custom(arity: Fixnum)
+}
+
+export fn ir_type_name(t: IRType) -> String? = match t {
+    IRType.Fixnum => "fixnum",
+    IRType.Type => "type",
+    IRType.Pair => "pair",
+    IRType.Dict => "dict",
+    IRType.Instr => "instr",
+    IRType.Actor => "actor",
+    IRType.Sponsor => "sponsor",
+    IRType.Custom(_) => undef
+}
+
+// A reference to a definition of this module, or to an export of an
+// imported one.
+export record IRRef(module: String?, name: String)
+
+// A selector tag: a position in the tag block of a protocol (object
+// format §4.3). `module` is the import key of the module that owns the
+// block, `undef` for this module.
+export record TagRef(module: String?, block: String, position: Fixnum)
+
+// A value of uFork IR. An instruction is its index in the arena of its
+// module.
+export enum IRValue {
+    case Lit(lit: Lit)
+    case Fix(value: Fixnum)
+    case Ty(t: IRType)
+    case Pair(head: IRValue, tail: IRValue)
+    // One entry of a dict; `next` is another entry or `nil`.
+    case Dict(key: IRValue, value: IRValue, next: IRValue)
+    // A quad of type `t`, with as many fields as its arity.
+    case Quad(t: IRValue, fields: [IRValue])
+    case Ref(ref: IRRef)
+    // The code that starts at an instruction.
+    case Instr(id: Fixnum)
+    case Tag(tag: TagRef)
+    // A program-wide atom, such as the symbol `#hello` or the abort kind
+    // `#pattern`.
+    case Atom(name: String)
+    // The address of the instruction that pushes an abort reason (object
+    // format §8.7).
+    case Site(id: Fixnum)
+    // The type of symbols: one custom type of arity 1 for the program.
+    case SymbolType
+}
+
+export const v_undef: IRValue = IRValue.Lit(Lit.Undef)
+export const v_nil: IRValue = IRValue.Lit(Lit.Nil)
+export const v_true: IRValue = IRValue.Lit(Lit.True)
+export const v_false: IRValue = IRValue.Lit(Lit.False)
+
+export fn v_bool(b: Bool) -> IRValue = if b { v_true } else { v_false }
+
+export fn v_ref(name: String) -> IRValue = IRValue.Ref(IRRef(undef, name))
+
+// The pair-list `a,b,…,tail`.
+export fn v_list_tail(elements: [IRValue], tail: IRValue) -> IRValue = match elements {
+    [] => tail,
+    [x, ...rest] => IRValue.Pair(x, v_list_tail(rest, tail))
+}
+
+export fn v_list(elements: [IRValue]) -> IRValue = v_list_tail(elements, v_nil)
+
+// A string: the pair-list of its code points, ending in `nil`.
+export fn v_string(chars: [Fixnum]) -> IRValue = match chars {
+    [] => v_nil,
+    [c, ...rest] => IRValue.Pair(IRValue.Fix(c), v_string(rest))
+}
+
+fn opt_str_eq(a: String?, b: String?) -> Bool = match a {
+    undef => b == undef,
+    x => match b { undef => false, y => equal(x, y) }
+}
+
+export fn lit_eq(a: Lit, b: Lit) -> Bool = match (a, b) {
+    (Lit.Undef, Lit.Undef) => true,
+    (Lit.Nil, Lit.Nil) => true,
+    (Lit.True, Lit.True) => true,
+    (Lit.False, Lit.False) => true,
+    _ => false
+}
+
+export fn ir_type_eq(a: IRType, b: IRType) -> Bool = match (a, b) {
+    (IRType.Custom(x), IRType.Custom(y)) => x == y,
+    (IRType.Custom(_), _) => false,
+    (_, IRType.Custom(_)) => false,
+    _ => opt_str_eq(ir_type_name(a), ir_type_name(b))
+}
+
+export fn ref_eq(a: IRRef, b: IRRef) -> Bool = opt_str_eq(a.module, b.module) && equal(a.name, b.name)
+
+export fn tag_eq(a: TagRef, b: TagRef) -> Bool =
+    opt_str_eq(a.module, b.module) && equal(a.block, b.block) && a.position == b.position
+
+// Structural equality, Swift's `==` on IRValue.
+export fn value_eq(a: IRValue, b: IRValue) -> Bool = match (a, b) {
+    (IRValue.Lit(x), IRValue.Lit(y)) => lit_eq(x, y),
+    (IRValue.Fix(x), IRValue.Fix(y)) => x == y,
+    (IRValue.Ty(x), IRValue.Ty(y)) => ir_type_eq(x, y),
+    (IRValue.Pair(h1, t1), IRValue.Pair(h2, t2)) => value_eq(h1, h2) && value_eq(t1, t2),
+    (IRValue.Dict(k1, v1, n1), IRValue.Dict(k2, v2, n2)) => value_eq(k1, k2) && value_eq(v1, v2) && value_eq(n1, n2),
+    (IRValue.Quad(t1, f1), IRValue.Quad(t2, f2)) => value_eq(t1, t2) && values_eq(f1, f2),
+    (IRValue.Ref(x), IRValue.Ref(y)) => ref_eq(x, y),
+    (IRValue.Instr(x), IRValue.Instr(y)) => x == y,
+    (IRValue.Tag(x), IRValue.Tag(y)) => tag_eq(x, y),
+    (IRValue.Atom(x), IRValue.Atom(y)) => equal(x, y),
+    (IRValue.Site(x), IRValue.Site(y)) => x == y,
+    (IRValue.SymbolType, IRValue.SymbolType) => true,
+    _ => false
+}
+
+export fn values_eq(xs: [IRValue], ys: [IRValue]) -> Bool = match (xs, ys) {
+    ([], []) => true,
+    ([x, ...xr], [y, ...yr]) => value_eq(x, y) && values_eq(xr, yr),
+    _ => false
+}
+
+// The operations of the instructions that take one.
+export enum DictOp {
+    case Has
+    case Get
+    case Add
+    case Set
+    case Del
+}
+
+export enum AluOp {
+    case Not
+    case And
+    case Or
+    case Xor
+    case Add
+    case Sub
+    case Mul
+    case Div
+    case Lsl
+    case Lsr
+    case Asr
+    case Rol
+    case Ror
+}
+
+export enum CmpOp {
+    case Eq
+    case Ge
+    case Gt
+    case Lt
+    case Le
+    case Ne
+}
+
+export enum ActorOp {
+    case Send
+    case Post
+    case Create
+    case Become
+    case Self
+}
+
+export enum EndOp {
+    case Abort
+    case Stop
+    case Commit
+}
+
+export fn dict_op_name(op: DictOp) -> String = match op {
+    DictOp.Has => "has",
+    DictOp.Get => "get",
+    DictOp.Add => "add",
+    DictOp.Set => "set",
+    DictOp.Del => "del"
+}
+
+export fn alu_op_name(op: AluOp) -> String = match op {
+    AluOp.Not => "not",
+    AluOp.And => "and",
+    AluOp.Or => "or",
+    AluOp.Xor => "xor",
+    AluOp.Add => "add",
+    AluOp.Sub => "sub",
+    AluOp.Mul => "mul",
+    AluOp.Div => "div",
+    AluOp.Lsl => "lsl",
+    AluOp.Lsr => "lsr",
+    AluOp.Asr => "asr",
+    AluOp.Rol => "rol",
+    AluOp.Ror => "ror"
+}
+
+export fn cmp_op_name(op: CmpOp) -> String = match op {
+    CmpOp.Eq => "eq",
+    CmpOp.Ge => "ge",
+    CmpOp.Gt => "gt",
+    CmpOp.Lt => "lt",
+    CmpOp.Le => "le",
+    CmpOp.Ne => "ne"
+}
+
+export fn actor_op_name(op: ActorOp) -> String = match op {
+    ActorOp.Send => "send",
+    ActorOp.Post => "post",
+    ActorOp.Create => "create",
+    ActorOp.Become => "become",
+    ActorOp.Self => "self"
+}
+
+export fn end_op_name(op: EndOp) -> String = match op {
+    EndOp.Abort => "abort",
+    EndOp.Stop => "stop",
+    EndOp.Commit => "commit"
+}
+
+// An instruction of uFork IR with its immediate value.
+export enum Op {
+    case Typeq(v: IRValue)
+    case Quad(n: Fixnum)
+    case Dict(op: DictOp)
+    case Pair(n: Fixnum)
+    case Part(n: Fixnum)
+    case Nth(n: Fixnum)
+    case Push(v: IRValue)
+    case Drop(n: Fixnum)
+    case Pick(n: Fixnum)
+    case Dup(n: Fixnum)
+    case Roll(n: Fixnum)
+    case Alu(op: AluOp)
+    case Eq(v: IRValue)
+    case Cmp(op: CmpOp)
+    case Msg(n: Fixnum)
+    case State(n: Fixnum)
+    case Actor(op: ActorOp)
+    case Assert(v: IRValue)
+    case If
+    case Jump
+    case End(op: EndOp)
+}
+
+// The name of the operation in IR JSON.
+export fn op_name(op: Op) -> String = match op {
+    Op.Typeq(_) => "typeq",
+    Op.Quad(_) => "quad",
+    Op.Dict(_) => "dict",
+    Op.Pair(_) => "pair",
+    Op.Part(_) => "part",
+    Op.Nth(_) => "nth",
+    Op.Push(_) => "push",
+    Op.Drop(_) => "drop",
+    Op.Pick(_) => "pick",
+    Op.Dup(_) => "dup",
+    Op.Roll(_) => "roll",
+    Op.Alu(_) => "alu",
+    Op.Eq(_) => "eq",
+    Op.Cmp(_) => "cmp",
+    Op.Msg(_) => "msg",
+    Op.State(_) => "state",
+    Op.Actor(_) => "actor",
+    Op.Assert(_) => "assert",
+    Op.If => "if",
+    Op.Jump => "jump",
+    Op.End(_) => "end"
+}
+
+// Whether the instruction continues with `k`; `if` continues with `t`
+// and `f`, `jump` and `end` with neither.
+export fn has_continuation(op: Op) -> Bool = match op {
+    Op.If => false,
+    Op.Jump => false,
+    Op.End(_) => false,
+    _ => true
+}
+
+// How many items the instruction leaves on the stack minus how many it
+// takes (uFork `docs/vm.md`).
+export fn stack_effect(op: Op) -> Fixnum = match op {
+    Op.Typeq(_) => 0,
+    Op.Nth(_) => 0,
+    Op.Roll(_) => 0,
+    Op.Eq(_) => 0,
+    Op.Quad(n) => if n >= 0 { 1 - n } else { 0 - n - 1 },
+    Op.Dict(d) => match d { DictOp.Add => -2, DictOp.Set => -2, _ => -1 },
+    Op.Pair(n) => 0 - n,
+    Op.Part(n) => n,
+    Op.Push(_) => 1,
+    Op.Pick(_) => 1,
+    Op.Msg(_) => 1,
+    Op.State(_) => 1,
+    Op.Drop(n) => 0 - n,
+    Op.Dup(n) => n,
+    // `div` leaves the remainder and the quotient (`n d -> r q`).
+    Op.Alu(a) => match a { AluOp.Not => 0, AluOp.Div => 0, _ => -1 },
+    Op.Cmp(_) => -1,
+    Op.Actor(a) => match a {
+        ActorOp.Send => -2,
+        ActorOp.Become => -2,
+        ActorOp.Post => -3,
+        ActorOp.Create => -1,
+        ActorOp.Self => 1
+    },
+    Op.Assert(_) => -1,
+    Op.If => -1,
+    Op.Jump => -1,
+    Op.End(_) => 0
+}
+
+// Where an instruction continues: another instruction of the module, or a
+// value that is code, such as a ref to an imported instruction.
+export enum Link {
+    case Instr(id: Fixnum)
+    case Value(v: IRValue)
+}
+
+// `k` is the continuation, for `if` the branch taken on `true`; `f` the
+// branch taken on `false`. `debug` is the source of the expression or
+// statement that produced it, `depth` the depth of the stack before it,
+// counted from the start of its code.
+export record Instruction(op: Op, k: Link?, f: Link?, debug: Range?, depth: Fixnum)
+
+export fn set_op(i: Instruction, op: Op) -> Instruction = Instruction(op, i.k, i.f, i.debug, i.depth)
+export fn set_k(i: Instruction, k: Link?) -> Instruction = Instruction(i.op, k, i.f, i.debug, i.depth)
+export fn set_f(i: Instruction, f: Link?) -> Instruction = Instruction(i.op, i.k, f, i.debug, i.depth)
+
+export record Definition(name: String, value: IRValue, debug: Range?)
+
+// The tag block of a protocol: its members in order, and the base that
+// `at` fixes, if any (object format §4.3).
+export record TagBlock(name: String, members: [String], fixed_base: Fixnum?)
+
+export record ImportEntry(name: String, src: String)
+
+// One uFork IR module, with the instructions of all its code in one arena
+// so that code can form graphs. The lists that lowering appends to are
+// kept newest first (`*_rev`); `instrs` holds `count` instructions.
+export record IRModule(imports_rev: [ImportEntry], definitions_rev: [Definition], exports_rev: [String],
+    instrs: IntMap<Instruction>, count: Fixnum, tag_blocks_rev: [TagBlock], source: String)
+
+export fn empty_module(source: String) -> IRModule {
+    let instrs: IntMap<Instruction> = int_empty()
+    return IRModule([], [], [], instrs, 0, [], source)
+}
+
+export fn instr_at(m: IRModule, id: Fixnum) -> Instruction = match int_lookup(m.instrs, id) {
+    undef => { abort "no such instruction" },
+    i => i
+}
+
+export fn put_instr(m: IRModule, id: Fixnum, i: Instruction) -> IRModule =
+    IRModule(m.imports_rev, m.definitions_rev, m.exports_rev, int_insert(m.instrs, id, i),
+        if id >= m.count { id + 1 } else { m.count }, m.tag_blocks_rev, m.source)
+
+export fn add_import(m: IRModule, name: String, src: String) -> IRModule =
+    IRModule([ImportEntry(name, src), ...m.imports_rev], m.definitions_rev, m.exports_rev, m.instrs, m.count,
+        m.tag_blocks_rev, m.source)
+
+export fn add_definition(m: IRModule, d: Definition) -> IRModule =
+    IRModule(m.imports_rev, [d, ...m.definitions_rev], m.exports_rev, m.instrs, m.count, m.tag_blocks_rev,
+        m.source)
+
+export fn add_export(m: IRModule, name: String) -> IRModule =
+    IRModule(m.imports_rev, m.definitions_rev, [name, ...m.exports_rev], m.instrs, m.count, m.tag_blocks_rev,
+        m.source)
+
+export fn add_tag_block(m: IRModule, b: TagBlock) -> IRModule =
+    IRModule(m.imports_rev, m.definitions_rev, m.exports_rev, m.instrs, m.count, [b, ...m.tag_blocks_rev],
+        m.source)
+
+fn reversed<T>(xs: [T], acc: [T]) -> [T] = match xs {
+    [] => acc,
+    [x, ...rest] => reversed(rest, [x, ...acc])
+}
+
+export fn imports_of(m: IRModule) -> [ImportEntry] = reversed(m.imports_rev, [])
+export fn definitions_of(m: IRModule) -> [Definition] = reversed(m.definitions_rev, [])
+export fn exports_of(m: IRModule) -> [String] = reversed(m.exports_rev, [])
+export fn tag_blocks_of(m: IRModule) -> [TagBlock] = reversed(m.tag_blocks_rev, [])
+
+// The instructions in order.
+export fn instructions_of(m: IRModule) -> [Instruction] {
+    var out: [Instruction] = []
+    var i = m.count - 1
+    while i >= 0 {
+        out = [instr_at(m, i), ...out]
+        i = i - 1
+    }
+    return out
+}
+
+fn contains_name(xs: [String], name: String) -> Bool = match xs {
+    [] => false,
+    [x, ...rest] => equal(x, name) || contains_name(rest, name)
+}
+
+export fn is_exported(m: IRModule, name: String) -> Bool = contains_name(m.exports_rev, name)
+
+export fn has_definition(m: IRModule, name: String) -> Bool = definition_named(m.definitions_rev, name) != undef
+
+fn definition_named(ds: [Definition], name: String) -> Definition? = match ds {
+    [] => undef,
+    [d, ...rest] => if equal(d.name, name) { d } else { definition_named(rest, name) }
+}
+
+export fn definition_of(m: IRModule, name: String) -> Definition? = definition_named(m.definitions_rev, name)
+
+export fn definition_count(m: IRModule) -> Fixnum = length(m.definitions_rev)
+
+fn length<T>(xs: [T]) -> Fixnum = match xs {
+    [] => 0,
+    [_, ...rest] => 1 + length(rest)
+}

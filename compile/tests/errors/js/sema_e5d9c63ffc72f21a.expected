@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_e5d9c63ffc72f21a.furca:5:32: error: 'n' is not a 'var' field; only 'var' fields are assigned (rule 7)
+actor B(n: Fixnum) { on go() { n = 1 } }
+                               ^
+exit status 1

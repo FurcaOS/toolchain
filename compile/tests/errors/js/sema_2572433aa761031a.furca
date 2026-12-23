@@ -1,0 +1,4 @@
+fn f(x: Fixnum, y: Fixnum) {
+ let g = fn (z: Fixnum) => x + z
+ let b = actor { on _ { y } }
+}

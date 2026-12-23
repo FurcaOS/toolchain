@@ -1,0 +1,7 @@
+compile/tests/errors/js/sema_c9b8ed2c8d48b622.furca:2:7: error: 'R' is declared twice in this scope
+actor R { }
+      ^
+compile/tests/errors/js/sema_c9b8ed2c8d48b622.furca:1:8: note: the first declaration of 'R' is here
+record R(a: Fixnum)
+       ^
+exit status 1

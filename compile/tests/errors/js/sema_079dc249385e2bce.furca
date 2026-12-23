@@ -1,0 +1,3 @@
+fn f(x: Fixnum) -> Fixnum { var y = x
+ let g = fn () { y = 1 }
+ return y }

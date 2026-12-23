@@ -1,0 +1,5 @@
+actor A {
+  on f() { send to }
+  on g() { 1 }
+}
+fn h() = 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_f47b3b627c3c5fb1.furca:10:29: error: the 'else' block of an 'await' ends with 'return' or 'abort' (rule 11)
+ let ok = await f(1) else e { } }
+                            ^~~
+exit status 1

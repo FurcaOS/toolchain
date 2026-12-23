@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_3fa952bbae162ccb.furca:2:31: error: too many arguments: 2 expected
+fn f() -> Fixnum = g(1, true, 2)
+                              ^
+exit status 1

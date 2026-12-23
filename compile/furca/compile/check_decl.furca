@@ -1,0 +1,296 @@
+// Type parameters and conformances, as the Swift compiler's
+// Checker+Declarations.swift: grammar §6 rules 17, 21, 22 and 26.
+import { join, concat, equal } from furca.link.text
+import { Range, Module, DeclKind, TypeParam, NamedType, HandlerHead } from furca.compile.ast
+import { FType, Subst, substitute, substitute_all, zip_bindings } from furca.compile.types
+import { Model, SymbolDecl, sym, declared_of, members_named, member_order_of, k_protocol, k_projection, k_actor,
+         k_mixin, k_function, k_handler } from furca.compile.symbols
+import { type_of_named, type_params, declared_supertypes, is_subtype } from furca.compile.type_system
+import { K, KT, KTO, KTs, kerr, kdescribe, type_named, type_expr, opt_type_expr, declared_types, fn_decl_of,
+         append_id } from furca.compile.check
+
+// Grammar §6 rule 17: the bounds of a type parameter are protocols.
+export fn check_type_params(k0: K, params: [TypeParam]) -> K {
+    var k = k0
+    for p in params {
+        for bound in p.bounds {
+            let r = type_named(k, bound)
+            k = r.k
+            let message = join(["the bound '", kdescribe(k, r.ty), "' of '", p.name.name, "' is not a protocol (rule 17)"], "")
+            match r.ty {
+                FType.Nominal(id, _) => {
+                    let kind = sym(k.model, id).kind
+                    if kind != k_protocol && kind != k_projection { k = kerr(k, message, bound.range) }
+                },
+                FType.Error => {},
+                _ => { k = kerr(k, message, bound.range) },
+            }
+        }
+    }
+    k
+}
+
+record Conf(what: String, conformances: [NamedType])
+
+// Conformances and required members (rules 21, 22 and 26).
+export fn check_conformances(k0: K, m: Module) -> K {
+    var k = k0
+    for item in m.items {
+        let decl = item.decl
+        match declared_of(k.model, decl.id) {
+            undef => {},
+            id => {
+                let c = match decl.kind {
+                    DeclKind.Record(r) => Conf("record", r.conformances),
+                    DeclKind.Enum(e) => Conf("enum", e.conformances),
+                    DeclKind.Actor(a) => Conf("actor", a.conformances),
+                    DeclKind.Protocol(p) => Conf("protocol", p.conformances),
+                    _ => Conf("", []),
+                }
+                for conformance in c.conformances { k = check_conformance(k, id, c.what, conformance) }
+            },
+        }
+    }
+    k
+}
+
+fn check_conformance(k: K, id: Fixnum, what: String, conformance: NamedType) -> K {
+    let t = type_of_named(k.model, conformance, []).ty
+    let only = join(["the ", what, " '", sym(k.model, id).name, "' conforms only to protocols, not to '", kdescribe(k, t),
+                     "' (rule 21)"], "")
+    match t {
+        FType.Nominal(target, args) => {
+            let kind = sym(k.model, target).kind
+            if kind == k_projection { k }
+            else if kind == k_protocol {
+                if equal(what, "protocol") { k } else { check_requirements(k, id, what, target, args, conformance.range) }
+            } else if kind == k_actor {
+                if equal(what, "actor") { check_actor_conformance(k, id, target, conformance.range) }
+                else { kerr(k, "only an actor names an actor after the colon (rule 26)", conformance.range) }
+            } else { kerr(k, only, conformance.range) }
+        },
+        // Rule 18: an actor may be a requestor or a service.
+        FType.Requestor(_, _) => if equal(what, "actor") { k } else { kerr(k, only, conformance.range) },
+        FType.Service(_, _) => if equal(what, "actor") { k } else { kerr(k, only, conformance.range) },
+        FType.Error => k,
+        _ => kerr(k, only, conformance.range),
+    }
+}
+
+// A member of a protocol with the types of the type parameters.
+record Member(id: Fixnum, map: [Subst])
+record MemberWalk(found: [Member], visited: [Fixnum])
+
+fn has_id(ids: [Fixnum], id: Fixnum) -> Bool = match ids {
+    [] => false,
+    [x, ...rest] => x == id || has_id(rest, id),
+}
+
+fn append_member(ms: [Member], x: Member) -> [Member] = match ms {
+    [] => [x],
+    [y, ...rest] => [y, ...append_member(rest, x)],
+}
+
+fn visit_members(m: Model, id: Fixnum, map: [Subst], w: MemberWalk) -> MemberWalk {
+    if has_id(w.visited, id) { return w }
+    var found = w.found
+    for member in member_order_of(m, id) { found = append_member(found, Member(member, map)) }
+    var walk = MemberWalk(found, [id, ...w.visited])
+    for s in declared_supertypes(m, id) {
+        match s {
+            FType.Nominal(next, next_args) => {
+                walk = visit_members(m, next, zip_bindings(type_params(m, next), substitute_all(next_args, map)), walk)
+            },
+            _ => {},
+        }
+    }
+    walk
+}
+
+// The members of `proto` and of the protocols it declares, with the types
+// of their type parameters.
+fn protocol_members(m: Model, proto: Fixnum, args: [FType]) -> [Member] =
+    visit_members(m, proto, zip_bindings(type_params(m, proto), args), MemberWalk([], [])).found
+
+// The signature of a method or selector handler: the types of its
+// parameters and its result.
+record Signature(params: [FType], result: FType?)
+record KSig(k: K, sig: Signature?)
+
+fn signature(k: K, member: Fixnum, map: [Subst]) -> KSig = match sym(k.model, member).decl {
+    SymbolDecl.OfHandler(h) => match h.head {
+        HandlerHead.Selector(_, params, return_type) => {
+            let ps = declared_types(k, params, "parameter")
+            let r = opt_type_expr(ps.k, return_type)
+            KSig(r.k, Signature(substitute_all(ps.tys, map), match r.ty { undef => undef, t => substitute(t, map) }))
+        },
+        _ => KSig(k, undef),
+    },
+    _ => match fn_decl_of(k.model, member) {
+        undef => KSig(k, undef),
+        f => {
+            let ps = declared_types(k, f.params, "parameter")
+            let r = opt_type_expr(ps.k, f.return_type)
+            KSig(r.k, Signature(substitute_all(ps.tys, map), match r.ty { undef => undef, t => substitute(t, map) }))
+        },
+    },
+}
+
+fn has_body(m: Model, member: Fixnum) -> Bool = match sym(m, member).decl {
+    SymbolDecl.OfHandler(h) => h.body != undef,
+    _ => match fn_decl_of(m, member) { undef => false, f => f.body != undef },
+}
+
+fn functions_and_handlers(m: Model, ids: [Fixnum]) -> [Fixnum] = match ids {
+    [] => [],
+    [x, ...rest] => {
+        let kind = sym(m, x).kind
+        if kind == k_function || kind == k_handler { [x, ...functions_and_handlers(m, rest)] }
+        else { functions_and_handlers(m, rest) }
+    },
+}
+
+fn concat_ids(a: [Fixnum], b: [Fixnum]) -> [Fixnum] = match a {
+    [] => b,
+    [x, ...rest] => [x, ...concat_ids(rest, b)],
+}
+
+// The methods and handlers of `owner` itself and of its mixins.
+fn own_members(m: Model, owner: Fixnum, name: String) -> [Fixnum] {
+    var result = functions_and_handlers(m, members_named(m, owner, name))
+    for s in declared_supertypes(m, owner) {
+        match s {
+            FType.Nominal(mx, _) => if sym(m, mx).kind == k_mixin {
+                result = concat_ids(result, functions_and_handlers(m, members_named(m, mx, name)))
+            },
+            _ => {},
+        }
+    }
+    result
+}
+
+fn count_types(ts: [FType]) -> Fixnum {
+    var n = 0
+    for _ in ts { n = n + 1 }
+    n
+}
+
+fn equivalent_all(m: Model, have: [FType], want: [FType]) -> Bool = match (have, want) {
+    ([h, ...hs], [w, ...ws]) => is_subtype(m, w, h) && is_subtype(m, h, w) && equivalent_all(m, hs, ws),
+    _ => true,
+}
+
+// Whether `candidate` implements `required` (rule 27): same kind, name,
+// parameter types and result.
+fn implements(k: K, candidate: Fixnum, required: Fixnum, map: [Subst]) -> KB2 {
+    if sym(k.model, candidate).kind != sym(k.model, required).kind { return KB2(k, false) }
+    let h = signature(k, candidate, [])
+    let have = match h.sig { undef => { return KB2(h.k, false) }, s => s }
+    let w = signature(h.k, required, map)
+    let want = match w.sig { undef => { return KB2(w.k, false) }, s => s }
+    let k1 = w.k
+    if count_types(have.params) != count_types(want.params) || !equivalent_all(k1.model, have.params, want.params) {
+        return KB2(k1, false)
+    }
+    match want.result {
+        undef => KB2(k1, true),
+        wanted => match have.result {
+            undef => KB2(k1, sym(k1.model, candidate).kind == k_function),
+            had => KB2(k1, is_subtype(k1.model, had, wanted)),
+        },
+    }
+}
+
+record KB2(k: K, ok: Bool)
+
+fn any_implements(k0: K, candidates: [Fixnum], required: Fixnum, map: [Subst]) -> KB2 {
+    var k = k0
+    for c in candidates {
+        let r = implements(k, c, required, map)
+        k = r.k
+        if r.ok { return KB2(k, true) }
+    }
+    KB2(k, false)
+}
+
+fn member_description(m: Model, member: Fixnum) -> String =
+    join(["the ", if sym(m, member).kind == k_handler { "handler" } else { "method" }, " '", sym(m, member).name, "'"], "")
+
+// Rule 22: a type implements every member of a protocol it declares that
+// has no default implementation.
+fn check_requirements(k0: K, owner: Fixnum, what: String, proto: Fixnum, args: [FType], range: Range) -> K {
+    var k = k0
+    for member in protocol_members(k.model, proto, args) {
+        let kind = sym(k.model, member.id).kind
+        if !has_body(k.model, member.id) && (kind == k_function || kind == k_handler) {
+            let name = sym(k.model, member.id).name
+            let candidates = own_members(k.model, owner, name)
+            let r = any_implements(k, candidates, member.id, member.map)
+            k = r.k
+            if !r.ok {
+                let reason = if candidates == [] { "" } else { join(["; the ", what, "'s '", name, "' has another signature"], "") }
+                k = kerr(k, join(["the ", what, " '", sym(k.model, owner).name, "' does not implement ",
+                                  member_description(k.model, member.id), " of '", sym(k.model, proto).name, "'", reason,
+                                  " (rule 22)"], ""), range)
+            }
+        }
+    }
+    k
+}
+
+// Rule 26: an actor that names an actor implements its handlers, and
+// conformances between actors form no cycle.
+fn check_actor_conformance(k0: K, act: Fixnum, target: Fixnum, range: Range) -> K {
+    var k = k0
+    var seen: [Fixnum] = [act]
+    var stack: [Fixnum] = [target]
+    while stack != [] {
+        let next = match stack { [x, ..._] => x, _ => -1 }
+        stack = match stack { [_, ...rest] => rest, _ => [] }
+        if has_id(seen, next) {
+            if next == act {
+                return kerr(k, join(["the conformances of the actor '", sym(k.model, act).name, "' form a cycle (rule 26)"], ""),
+                            range)
+            }
+        } else {
+            seen = [next, ...seen]
+            // Swift's queue pops its last element: push in order onto the
+            // front of a reversed stack.
+            var pushed: [Fixnum] = []
+            for s in declared_supertypes(k.model, next) {
+                match s {
+                    FType.Nominal(more, _) => if sym(k.model, more).kind == k_actor { pushed = [more, ...pushed] },
+                    _ => {},
+                }
+            }
+            for p in reversed_ids(pushed) { stack = [p, ...stack] }
+        }
+    }
+    for member in member_order_of(k.model, target) {
+        if sym(k.model, member).kind == k_handler {
+            match sym(k.model, member).decl {
+                SymbolDecl.OfHandler(h) => match h.head {
+                    HandlerHead.Selector(_, _, _) => {
+                        let candidates = own_members(k.model, act, sym(k.model, member).name)
+                        let r = any_implements(k, candidates, member, [])
+                        k = r.k
+                        if !r.ok {
+                            k = kerr(k, join(["the actor '", sym(k.model, act).name, "' does not implement ",
+                                              member_description(k.model, member), " of '", sym(k.model, target).name,
+                                              "' (rule 26)"], ""), range)
+                        }
+                    },
+                    _ => {},
+                },
+                _ => {},
+            }
+        }
+    }
+    k
+}
+
+fn reversed_ids(xs: [Fixnum]) -> [Fixnum] {
+    var out: [Fixnum] = []
+    for x in xs { out = [x, ...out] }
+    out
+}

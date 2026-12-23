@@ -1,0 +1,10 @@
+compile/tests/errors/js/parse_4bb429145b9a36d2.furca:2:7: error: assignments do not chain; an assignment is a statement, not a value
+x = y = 1
+      ^
+compile/tests/errors/js/parse_4bb429145b9a36d2.furca:2:1: error: undeclared name 'x'
+x = y = 1
+^
+compile/tests/errors/js/parse_4bb429145b9a36d2.furca:2:5: error: undeclared name 'y'
+x = y = 1
+    ^
+exit status 1

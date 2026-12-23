@@ -1,0 +1,3 @@
+fn f(a: Actor, x: Fixnum) {
+    send x to a
+}

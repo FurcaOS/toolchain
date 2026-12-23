@@ -1,0 +1,7 @@
+compile/tests/errors/js/parse_e221dc2c0581804e.furca:3:1: error: expected '{' and the body of the loop, found '}'
+}
+^
+compile/tests/errors/js/parse_e221dc2c0581804e.furca:2:7: error: undeclared name 'c'
+while c
+      ^
+exit status 1

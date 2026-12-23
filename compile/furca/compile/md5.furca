@@ -1,0 +1,105 @@
+// MD5 (RFC 1321), for the file entries of the DWARF line table
+// (`DW_LNCT_MD5`, object format §8.3), as furca.link.sha256 computes
+// SHA-256: words are 32-bit fixnums, sums masked to 32 bits.
+const mask = 16#FFFF_FFFF
+
+const k_table: [Fixnum] = [
+    16#d76a_a478, 16#e8c7_b756, 16#2420_70db, 16#c1bd_ceee, 16#f57c_0faf, 16#4787_c62a, 16#a830_4613, 16#fd46_9501,
+    16#6980_98d8, 16#8b44_f7af, 16#ffff_5bb1, 16#895c_d7be, 16#6b90_1122, 16#fd98_7193, 16#a679_438e, 16#49b4_0821,
+    16#f61e_2562, 16#c040_b340, 16#265e_5a51, 16#e9b6_c7aa, 16#d62f_105d, 16#0244_1453, 16#d8a1_e681, 16#e7d3_fbc8,
+    16#21e1_cde6, 16#c337_07d6, 16#f4d5_0d87, 16#455a_14ed, 16#a9e3_e905, 16#fcef_a3f8, 16#676f_02d9, 16#8d2a_4c8a,
+    16#fffa_3942, 16#8771_f681, 16#6d9d_6122, 16#fde5_380c, 16#a4be_ea44, 16#4bde_cfa9, 16#f6bb_4b60, 16#bebf_bc70,
+    16#289b_7ec6, 16#eaa1_27fa, 16#d4ef_3085, 16#0488_1d05, 16#d9d4_d039, 16#e6db_99e5, 16#1fa2_7cf8, 16#c4ac_5665,
+    16#f429_2244, 16#432a_ff97, 16#ab94_23a7, 16#fc93_a039, 16#655b_59c3, 16#8f0c_cc92, 16#ffef_f47d, 16#8584_5dd1,
+    16#6fa8_7e4f, 16#fe2c_e6e0, 16#a301_4314, 16#4e08_11a1, 16#f753_7e82, 16#bd3a_f235, 16#2ad7_d2bb, 16#eb86_d391,
+]
+
+const shifts: [Fixnum] = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21]
+
+fn rotl(x: Fixnum, n: Fixnum) -> Fixnum = ((x << n) | (x >> (32 - n))) & mask
+
+fn count(xs: [Fixnum]) -> Fixnum {
+    var n = 0
+    for _ in xs { n += 1 }
+    n
+}
+
+// The message padded to whole blocks: the bytes, 16#80, zeros, and the
+// length in bits as a little-endian 64-bit number.
+fn padded(message: [Fixnum]) -> [Fixnum] {
+    let size = count(message)
+    let total = (size + 9 + 63) / 64 * 64
+    var rev: [Fixnum] = []
+    for b in message { rev = [b & 255, ...rev] }
+    rev = [16#80, ...rev]
+    var n = size + 1
+    while n < total - 8 {
+        rev = [0, ...rev]
+        n += 1
+    }
+    let bits = size * 8
+    var i = 0
+    while i < 8 {
+        rev = [(bits >> (i * 8)) & 255, ...rev]
+        i += 1
+    }
+    var out: [Fixnum] = []
+    for b in rev { out = [b, ...out] }
+    out
+}
+
+// The digest of `message`, a list of bytes: 16 bytes.
+export fn md5(message: [Fixnum]) -> [Fixnum] {
+    var a0 = 16#6745_2301
+    var b0 = 16#efcd_ab89
+    var c0 = 16#98ba_dcfe
+    var d0 = 16#1032_5476
+    var rest = padded(message)
+    while rest != [] {
+        // The 16 little-endian words of the block.
+        var words_rev: [Fixnum] = []
+        var w = 0
+        while w < 16 {
+            match rest {
+                [x0, x1, x2, x3, ...more] => {
+                    words_rev = [x0 | (x1 << 8) | (x2 << 16) | (x3 << 24), ...words_rev]
+                    rest = more
+                },
+                _ => { abort "md5: a short block" },
+            }
+            w += 1
+        }
+        var m: [Fixnum] = []
+        for x in words_rev { m = [x, ...m] }
+        var a = a0
+        var b = b0
+        var c = c0
+        var d = d0
+        var i = 0
+        for k in k_table {
+            let round = i / 16
+            let f = if round == 0 { (b & c) | ((~b) & d) }
+                else if round == 1 { (d & b) | ((~d) & c) }
+                else if round == 2 { b ^ c ^ d }
+                else { (c ^ (b | (~d))) & mask }
+            let g = if round == 0 { i } else if round == 1 { (5 * i + 1) % 16 } else if round == 2 { (3 * i + 5) % 16 } else { (7 * i) % 16 }
+            let sum = (f + a + k + m[g]) & mask
+            a = d
+            d = c
+            c = b
+            b = (b + rotl(sum, shifts[round * 4 + i % 4])) & mask
+            i += 1
+        }
+        a0 = (a0 + a) & mask
+        b0 = (b0 + b) & mask
+        c0 = (c0 + c) & mask
+        d0 = (d0 + d) & mask
+    }
+    var digest_rev: [Fixnum] = []
+    for v in [a0, b0, c0, d0] {
+        digest_rev = [(v >> 24) & 255, (v >> 16) & 255, (v >> 8) & 255, v & 255, ...digest_rev]
+    }
+    var digest: [Fixnum] = []
+    for x in digest_rev { digest = [x, ...digest] }
+    digest
+}

@@ -1,0 +1,654 @@
+// The IR optimizer of `--optimize` (furca-ir-optimization spec): jump
+// threading, constant folding, stack peepholes, sharing and the removal of
+// dead instructions, in that order, in rounds until nothing changes, at
+// most 16. After each round the verifier checks the result.
+//
+// A pass either changes an instruction in place, keeping its id, or makes
+// an instruction vanish: it records where the links to it must lead
+// instead, and `apply` then rewrites every link, every instruction value
+// and every site of the module. The removal of dead instructions numbers
+// the live ones again, keeping their order. Everything goes in the order
+// of ids, so the result depends only on the input and the options.
+import { concat, decimal, join, length } from furca.link.text
+import { Map, empty, insert, lookup } from furca.link.map
+import { IntMap, int_empty, int_insert, int_lookup, int_contains } from furca.compile.intmap
+import { Range } from furca.compile.ast
+import { Lit, IRType, IRValue, Op, AluOp, CmpOp, Link, Instruction, Definition, IRModule, op_name,
+    dict_op_name, alu_op_name, cmp_op_name, actor_op_name, end_op_name, ir_type_name, v_bool,
+    definitions_of } from furca.compile.ir
+import { verify } from furca.compile.opt_verify
+import { max_index } from furca.compile.ir_build
+
+export enum Optimized {
+    // `origin` maps the instructions to those of the module before.
+    case Ok(m: IRModule, origin: IntMap<Fixnum>)
+    case Failed(message: String)
+}
+
+record Pass(m: IRModule, changed: Bool)
+
+const rounds = 16
+
+fn with_code(m: IRModule, instrs: IntMap<Instruction>, count: Fixnum, definitions_rev: [Definition]) -> IRModule =
+    IRModule(m.imports_rev, definitions_rev, m.exports_rev, instrs, count, m.tag_blocks_rev, m.source)
+
+fn instr(m: IRModule, id: Fixnum) -> Instruction? = int_lookup(m.instrs, id)
+
+fn put(m: IRModule, id: Fixnum, i: Instruction) -> IRModule =
+    with_code(m, int_insert(m.instrs, id, i), m.count, m.definitions_rev)
+
+fn op_value(op: Op) -> IRValue? = match op {
+    Op.Typeq(v) => v,
+    Op.Push(v) => v,
+    Op.Eq(v) => v,
+    Op.Assert(v) => v,
+    _ => undef,
+}
+
+fn with_value(op: Op, v: IRValue) -> Op = match op {
+    Op.Typeq(_) => Op.Typeq(v),
+    Op.Push(_) => Op.Push(v),
+    Op.Eq(_) => Op.Eq(v),
+    Op.Assert(_) => Op.Assert(v),
+    _ => op,
+}
+
+// The instruction that a link leads to in this module, if any.
+fn next_id(l: Link?) -> Fixnum? = match l {
+    undef => undef,
+    x => match x { Link.Instr(id) => id, Link.Value(_) => undef },
+}
+
+// ---------------------------------------------------------------------
+// Replacements.
+
+// Where a link leads once the vanished instructions are skipped.
+fn resolve(rep: IntMap<Link>, l: Link) -> Link {
+    var current = l
+    while true {
+        match current {
+            Link.Value(_) => { return current },
+            Link.Instr(id) => match int_lookup(rep, id) {
+                undef => { return current },
+                next => { current = next },
+            },
+        }
+    }
+    current
+}
+
+// Records that the links to `id` lead to `target`, unless that would make
+// a cycle of vanished instructions.
+fn redirect(rep: IntMap<Link>, id: Fixnum, target: Link) -> IntMap<Link> {
+    let t = resolve(rep, target)
+    match t {
+        Link.Instr(x) => { if x == id { return rep } },
+        Link.Value(_) => {},
+    }
+    int_insert(rep, id, t)
+}
+
+fn map_value(rep: IntMap<Link>, v: IRValue) -> IRValue = match v {
+    IRValue.Instr(id) => match resolve(rep, Link.Instr(id)) {
+        Link.Instr(t) => IRValue.Instr(t),
+        Link.Value(x) => x,
+    },
+    // A site names the instruction that pushes a reason; it follows
+    // only to another instruction.
+    IRValue.Site(id) => match resolve(rep, Link.Instr(id)) {
+        Link.Instr(t) => IRValue.Site(t),
+        Link.Value(_) => v,
+    },
+    IRValue.Pair(h, t) => IRValue.Pair(map_value(rep, h), map_value(rep, t)),
+    IRValue.Dict(k, x, n) => IRValue.Dict(map_value(rep, k), map_value(rep, x), map_value(rep, n)),
+    IRValue.Quad(t, fields) => {
+        var rev: [IRValue] = []
+        for f in fields { rev = [map_value(rep, f), ...rev] }
+        var out: [IRValue] = []
+        for f in rev { out = [f, ...out] }
+        IRValue.Quad(map_value(rep, t), out)
+    },
+    _ => v,
+}
+
+fn map_link(rep: IntMap<Link>, l: Link?) -> Link? = match l {
+    undef => undef,
+    x => match resolve(rep, x) {
+        Link.Instr(t) => Link.Instr(t),
+        Link.Value(v) => Link.Value(map_value(rep, v)),
+    },
+}
+
+fn map_op(rep: IntMap<Link>, op: Op) -> Op = match op_value(op) {
+    undef => op,
+    v => with_value(op, map_value(rep, v)),
+}
+
+fn map_definitions(rep: IntMap<Link>, ds: [Definition]) -> [Definition] = match ds {
+    [] => [],
+    [d, ...rest] => [Definition(d.name, map_value(rep, d.value), d.debug), ...map_definitions(rep, rest)],
+}
+
+fn is_empty(rep: IntMap<Link>) -> Bool = match rep { IntMap.Empty => true, _ => false }
+
+// Rewrites the module through the replacements.
+fn apply(m: IRModule, rep: IntMap<Link>) -> IRModule {
+    if is_empty(rep) { return m }
+    var instrs: IntMap<Instruction> = int_empty()
+    var id = 0
+    while id < m.count {
+        match instr(m, id) {
+            undef => {},
+            i => {
+                instrs = int_insert(instrs, id, Instruction(map_op(rep, i.op), map_link(rep, i.k), map_link(rep, i.f),
+                    i.debug, i.depth))
+            },
+        }
+        id += 1
+    }
+    with_code(m, instrs, m.count, map_definitions(rep, m.definitions_rev))
+}
+
+// ---------------------------------------------------------------------
+// 1. Jump threading.
+
+// 1 when `if` takes `k` on the value, 0 when it takes `f`, -1 when the
+// value is not known here: `false`, `undef`, `nil` and 0 are falsy.
+fn truth(v: IRValue) -> Fixnum = match v {
+    IRValue.Lit(l) => match l { Lit.True => 1, _ => 0 },
+    IRValue.Fix(n) => if n == 0 { 0 } else { 1 },
+    IRValue.Pair(_, _) => 1,
+    _ => -1,
+}
+
+fn thread(m: IRModule) -> Pass {
+    var rep: IntMap<Link> = int_empty()
+    var id = 0
+    while id < m.count {
+        match instr(m, id) {
+            undef => {},
+            i => match i.op {
+                Op.Push(v) => match next_id(i.k) {
+                    undef => {},
+                    j => match instr(m, j) {
+                        undef => {},
+                        target => match target.op {
+                            Op.If => {
+                                let t = truth(v)
+                                let taken = if t == 1 { target.k } else if t == 0 { target.f } else { undef }
+                                match taken {
+                                    undef => {},
+                                    l => { rep = redirect(rep, id, l) },
+                                }
+                            },
+                            Op.Jump => match v {
+                                IRValue.Instr(code) => match instr(m, code) {
+                                    undef => {},
+                                    c => { if c.depth == i.depth { rep = redirect(rep, id, Link.Instr(code)) } },
+                                },
+                                _ => {},
+                            },
+                            _ => {},
+                        },
+                    },
+                },
+                _ => {},
+            },
+        }
+        id += 1
+    }
+    Pass(apply(m, rep), !is_empty(rep))
+}
+
+// ---------------------------------------------------------------------
+// 2. Constant folding.
+
+// The largest fixnum of a target whose fixnums have `bits` bits.
+fn largest(bits: Fixnum) -> Fixnum = ((1 << (bits - 2)) - 1) * 2 + 1
+
+fn fits(n: Fixnum, bits: Fixnum) -> Bool = n <= largest(bits) && n >= 0 - largest(bits) - 1
+
+fn small(n: Fixnum) -> Bool = n <= 1073741824 && n >= -1073741824
+
+// The exact result of `a op b`, when it fits the target's fixnums; never
+// a division, nor a shift or rotation, which depend on the word.
+fn fold_binary(op: AluOp, a: Fixnum, b: Fixnum, bits: Fixnum) -> Fixnum? {
+    if !fits(a, bits) || !fits(b, bits) { return undef }
+    let top = largest(bits)
+    let bottom = 0 - top - 1
+    let r: Fixnum? = match op {
+        AluOp.Add => if (b > 0 && a > top - b) || (b < 0 && a < bottom - b) { undef } else { a + b },
+        AluOp.Sub => if (b < 0 && a > top + b) || (b > 0 && a < bottom + b) { undef } else { a - b },
+        AluOp.Mul => if a == 0 || b == 0 { 0 } else if small(a) && small(b) { a * b } else { undef },
+        AluOp.And => a & b,
+        AluOp.Or => a | b,
+        AluOp.Xor => a ^ b,
+        _ => undef,
+    }
+    match r {
+        undef => undef,
+        x => if fits(x, bits) { x } else { undef },
+    }
+}
+
+fn compare(op: CmpOp, a: Fixnum, b: Fixnum) -> Bool = match op {
+    CmpOp.Eq => a == b,
+    CmpOp.Ge => a >= b,
+    CmpOp.Gt => a > b,
+    CmpOp.Lt => a < b,
+    CmpOp.Le => a <= b,
+    CmpOp.Ne => a != b,
+}
+
+fn fixnum_pushed(i: Instruction?) -> Fixnum? = match i {
+    undef => undef,
+    x => match x.op {
+        Op.Push(v) => match v { IRValue.Fix(n) => n, _ => undef },
+        _ => undef,
+    },
+}
+
+// What `push a` followed by `second` (and `third`) folds to, with the
+// instruction whose continuation and range the result takes.
+record Folded(value: IRValue, last: Instruction)
+
+fn fold_at(m: IRModule, i: Instruction, a: Fixnum, bits: Fixnum) -> Folded? {
+    let jid = next_id(i.k)
+    let j = match jid { undef => undef, x => instr(m, x) }
+    match j {
+        undef => { return undef },
+        second => match second.op {
+            Op.Alu(op) => match op {
+                AluOp.Not => { if fits(a, bits) { return Folded(IRValue.Fix(0 - a - 1), second) } },
+                _ => {},
+            },
+            _ => {},
+        },
+    }
+    match fixnum_pushed(j) {
+        undef => { return undef },
+        b => {
+            let kid = next_id(j.k)
+            let k = match kid { undef => undef, x => instr(m, x) }
+            match k {
+                undef => { return undef },
+                third => match third.op {
+                    Op.Alu(op) => match fold_binary(op, a, b, bits) {
+                        undef => { return undef },
+                        r => { return Folded(IRValue.Fix(r), third) },
+                    },
+                    Op.Cmp(op) => {
+                        if fits(a, bits) && fits(b, bits) { return Folded(v_bool(compare(op, a, b)), third) }
+                        return undef
+                    },
+                    _ => { return undef },
+                },
+            }
+        },
+    }
+}
+
+fn fold(m0: IRModule, bits: Fixnum) -> Pass {
+    var m = m0
+    var changed = false
+    var id = 0
+    while id < m.count {
+        match instr(m, id) {
+            undef => {},
+            i => match fixnum_pushed(i) {
+                undef => {},
+                a => match fold_at(m, i, a, bits) {
+                    undef => {},
+                    f => {
+                        if f.last.k != undef {
+                            m = put(m, id, Instruction(Op.Push(f.value), f.last.k, undef, f.last.debug, i.depth))
+                            changed = true
+                        }
+                    },
+                },
+            },
+        }
+        id += 1
+    }
+    Pass(m, changed)
+}
+
+// ---------------------------------------------------------------------
+// 3. Stack peepholes.
+
+fn peephole(m0: IRModule) -> Pass {
+    var m = m0
+    var rep: IntMap<Link> = int_empty()
+    var changed = false
+    var id = 0
+    while id < m.count {
+        match instr(m, id) {
+            undef => {},
+            i => {
+                let j = match next_id(i.k) { undef => undef, x => instr(m, x) }
+                match i.op {
+                    // `push x, drop 1` and `dup 1, drop 1` vanish.
+                    Op.Push(_) => match j {
+                        undef => {},
+                        second => match second.op {
+                            Op.Drop(n) => {
+                                if n == 1 {
+                                    match second.k { undef => {}, after => { rep = redirect(rep, id, after) } }
+                                }
+                            },
+                            _ => {},
+                        },
+                    },
+                    Op.Dup(d) => match j {
+                        undef => {},
+                        second => match second.op {
+                            Op.Drop(n) => {
+                                if d == 1 && n == 1 {
+                                    match second.k { undef => {}, after => { rep = redirect(rep, id, after) } }
+                                }
+                            },
+                            _ => {},
+                        },
+                    },
+                    // `drop m, drop n` is `drop m+n`, while that stays
+                    // within the reach of `drop`.
+                    Op.Drop(a) => match j {
+                        undef => {},
+                        second => match second.op {
+                            Op.Drop(b) => {
+                                if a > 0 && b > 0 && a + b <= max_index && second.k != undef {
+                                    m = put(m, id, Instruction(Op.Drop(a + b), second.k, undef, i.debug, i.depth))
+                                    changed = true
+                                }
+                            },
+                            _ => {},
+                        },
+                    },
+                    // `pick 1` is `dup 1`.
+                    Op.Pick(n) => {
+                        if n == 1 {
+                            m = put(m, id, Instruction(Op.Dup(1), i.k, i.f, i.debug, i.depth))
+                            changed = true
+                        }
+                    },
+                    // `roll 1` and `roll -1` change nothing.
+                    Op.Roll(n) => {
+                        if n == 1 || n == -1 {
+                            match i.k { undef => {}, after => { rep = redirect(rep, id, after) } }
+                        }
+                    },
+                    _ => {},
+                }
+            },
+        }
+        id += 1
+    }
+    Pass(apply(m, rep), changed || !is_empty(rep))
+}
+
+// ---------------------------------------------------------------------
+// 4. Sharing.
+
+fn text_key(s: String) -> String = join([decimal(length(s)), ":", s], "")
+
+fn opt_key(s: String?) -> String = match s { undef => "-", x => text_key(x) }
+
+fn lit_key(l: Lit) -> String = match l {
+    Lit.Undef => "u",
+    Lit.Nil => "n",
+    Lit.True => "t",
+    Lit.False => "f",
+}
+
+fn type_key(t: IRType) -> String = match t {
+    IRType.Custom(arity) => concat("c", decimal(arity)),
+    _ => match ir_type_name(t) { undef => "?", name => name },
+}
+
+// The value as text, the instructions it names as they are after the
+// replacements, and a site of the instruction itself as `S`, so that two
+// generated aborts of the same kind can merge.
+fn value_key(rep: IntMap<Link>, me: Fixnum, v: IRValue) -> String = match v {
+    IRValue.Lit(l) => concat("L", lit_key(l)),
+    IRValue.Fix(n) => concat("F", decimal(n)),
+    IRValue.Ty(t) => concat("T", type_key(t)),
+    IRValue.Pair(h, t) => join(["P(", value_key(rep, me, h), ",", value_key(rep, me, t), ")"], ""),
+    IRValue.Dict(k, x, n) =>
+        join(["D(", value_key(rep, me, k), ",", value_key(rep, me, x), ",", value_key(rep, me, n), ")"], ""),
+    IRValue.Quad(t, fields) => {
+        var parts: [String] = [")"]
+        var rev: [IRValue] = []
+        for f in fields { rev = [f, ...rev] }
+        for f in rev { parts = [",", value_key(rep, me, f), ...parts] }
+        join(["Q(", value_key(rep, me, t), join(parts, "")], "")
+    },
+    IRValue.Ref(r) => join(["R", opt_key(r.module), text_key(r.name)], ""),
+    IRValue.Instr(id) => match resolve(rep, Link.Instr(id)) {
+        Link.Instr(t) => concat("I", decimal(t)),
+        Link.Value(x) => value_key(rep, me, x),
+    },
+    IRValue.Tag(t) => join(["G", opt_key(t.module), text_key(t.block), decimal(t.position)], ""),
+    IRValue.Atom(name) => concat("A", text_key(name)),
+    IRValue.Site(id) => if id == me { "S" } else {
+        match resolve(rep, Link.Instr(id)) {
+            Link.Instr(t) => if t == me { "S" } else { concat("S", decimal(t)) },
+            Link.Value(_) => concat("S", decimal(id)),
+        }
+    },
+    IRValue.SymbolType => "Y",
+}
+
+fn op_key(rep: IntMap<Link>, me: Fixnum, op: Op) -> String {
+    let immediate = match op {
+        Op.Typeq(v) => value_key(rep, me, v),
+        Op.Quad(n) => decimal(n),
+        Op.Dict(d) => dict_op_name(d),
+        Op.Pair(n) => decimal(n),
+        Op.Part(n) => decimal(n),
+        Op.Nth(n) => decimal(n),
+        Op.Push(v) => value_key(rep, me, v),
+        Op.Drop(n) => decimal(n),
+        Op.Pick(n) => decimal(n),
+        Op.Dup(n) => decimal(n),
+        Op.Roll(n) => decimal(n),
+        Op.Alu(a) => alu_op_name(a),
+        Op.Eq(v) => value_key(rep, me, v),
+        Op.Cmp(c) => cmp_op_name(c),
+        Op.Msg(n) => decimal(n),
+        Op.State(n) => decimal(n),
+        Op.Actor(a) => actor_op_name(a),
+        Op.Assert(v) => value_key(rep, me, v),
+        Op.If => "",
+        Op.Jump => "",
+        Op.End(e) => end_op_name(e),
+    }
+    join([op_name(op), "/", immediate], "")
+}
+
+fn link_key(rep: IntMap<Link>, me: Fixnum, l: Link?) -> String = match l {
+    undef => "-",
+    x => match resolve(rep, x) {
+        Link.Instr(t) => if t == me { "s" } else { concat("i", decimal(t)) },
+        Link.Value(v) => concat("v", value_key(rep, me, v)),
+    },
+}
+
+fn range_key(r: Range?) -> String = match r {
+    undef => "-",
+    x => join([decimal(x.start), ":", decimal(x.end)], ""),
+}
+
+fn instruction_key(rep: IntMap<Link>, id: Fixnum, i: Instruction, debug: Bool) -> String {
+    let last = if debug { [decimal(i.depth), range_key(i.debug)] } else { [decimal(i.depth)] }
+    join([op_key(rep, id, i.op), link_key(rep, id, i.k), link_key(rep, id, i.f), join(last, "|")], "|")
+}
+
+// Merges equal instructions with equal successors, from the last id to
+// the first, so that successors, which mostly come later, merge first.
+// In a debug build the ranges must be equal too.
+fn share(m: IRModule, debug: Bool) -> Pass {
+    var rep: IntMap<Link> = int_empty()
+    var seen: Map<Fixnum> = empty()
+    var id = m.count - 1
+    while id >= 0 {
+        match instr(m, id) {
+            undef => {},
+            i => {
+                let key = instruction_key(rep, id, i, debug)
+                match lookup(seen, key) {
+                    undef => { seen = insert(seen, key, id) },
+                    other => { rep = redirect(rep, id, Link.Instr(other)) },
+                }
+            },
+        }
+        id -= 1
+    }
+    Pass(apply(m, rep), !is_empty(rep))
+}
+
+// ---------------------------------------------------------------------
+// 5. Dead instructions.
+
+fn ids_in(v: IRValue, acc: [Fixnum]) -> [Fixnum] = match v {
+    IRValue.Instr(id) => [id, ...acc],
+    IRValue.Site(id) => [id, ...acc],
+    IRValue.Pair(h, t) => ids_in(h, ids_in(t, acc)),
+    IRValue.Dict(k, x, n) => ids_in(k, ids_in(x, ids_in(n, acc))),
+    IRValue.Quad(t, fields) => {
+        var out = ids_in(t, acc)
+        for f in fields { out = ids_in(f, out) }
+        out
+    },
+    _ => acc,
+}
+
+fn link_ids(l: Link?, acc: [Fixnum]) -> [Fixnum] = match l {
+    undef => acc,
+    x => match x { Link.Instr(id) => [id, ...acc], Link.Value(v) => ids_in(v, acc) },
+}
+
+// The instructions that a definition reaches.
+fn live(m: IRModule) -> IntMap<Bool> {
+    var marked: IntMap<Bool> = int_empty()
+    var pending: [Fixnum] = []
+    for d in definitions_of(m) { pending = ids_in(d.value, pending) }
+    var going = true
+    while going {
+        match pending {
+            [] => { going = false },
+            [id, ...rest] => {
+                pending = rest
+                if !int_contains(marked, id) {
+                    match instr(m, id) {
+                        undef => {},
+                        i => {
+                            marked = int_insert(marked, id, true)
+                            pending = link_ids(i.k, link_ids(i.f, pending))
+                            match op_value(i.op) { undef => {}, v => { pending = ids_in(v, pending) } }
+                        },
+                    }
+                }
+            },
+        }
+    }
+    marked
+}
+
+fn renumber_value(nm: IntMap<Fixnum>, v: IRValue) -> IRValue = match v {
+    IRValue.Instr(id) => match int_lookup(nm, id) { undef => v, n => IRValue.Instr(n) },
+    IRValue.Site(id) => match int_lookup(nm, id) { undef => v, n => IRValue.Site(n) },
+    IRValue.Pair(h, t) => IRValue.Pair(renumber_value(nm, h), renumber_value(nm, t)),
+    IRValue.Dict(k, x, n) => IRValue.Dict(renumber_value(nm, k), renumber_value(nm, x), renumber_value(nm, n)),
+    IRValue.Quad(t, fields) => {
+        var rev: [IRValue] = []
+        for f in fields { rev = [renumber_value(nm, f), ...rev] }
+        var out: [IRValue] = []
+        for f in rev { out = [f, ...out] }
+        IRValue.Quad(renumber_value(nm, t), out)
+    },
+    _ => v,
+}
+
+fn renumber_link(nm: IntMap<Fixnum>, l: Link?) -> Link? = match l {
+    undef => undef,
+    x => match x {
+        Link.Instr(id) => match int_lookup(nm, id) { undef => x, n => Link.Instr(n) },
+        Link.Value(v) => Link.Value(renumber_value(nm, v)),
+    },
+}
+
+fn renumber_definitions(nm: IntMap<Fixnum>, ds: [Definition]) -> [Definition] = match ds {
+    [] => [],
+    [d, ...rest] => [Definition(d.name, renumber_value(nm, d.value), d.debug), ...renumber_definitions(nm, rest)],
+}
+
+record Pruned(m: IRModule, changed: Bool, origin: IntMap<Fixnum>)
+
+// `origin0`: the ids that the instructions had at first.
+fn remove_dead(m: IRModule, origin0: IntMap<Fixnum>) -> Pruned {
+    let marked = live(m)
+    var nm: IntMap<Fixnum> = int_empty()
+    var next = 0
+    var id = 0
+    while id < m.count {
+        if int_contains(marked, id) {
+            nm = int_insert(nm, id, next)
+            next += 1
+        }
+        id += 1
+    }
+    if next == m.count { return Pruned(m, false, origin0) }
+    var origin: IntMap<Fixnum> = int_empty()
+    var instrs: IntMap<Instruction> = int_empty()
+    id = 0
+    while id < m.count {
+        match int_lookup(nm, id) {
+            undef => {},
+            n => match instr(m, id) {
+                undef => {},
+                i => {
+                    let op = match op_value(i.op) { undef => i.op, v => with_value(i.op, renumber_value(nm, v)) }
+                    origin = int_insert(origin, n, match int_lookup(origin0, id) { undef => id, x => x })
+                    instrs = int_insert(instrs, n, Instruction(op, renumber_link(nm, i.k), renumber_link(nm, i.f),
+                        i.debug, i.depth))
+                },
+            },
+        }
+        id += 1
+    }
+    Pruned(with_code(m, instrs, next, renumber_definitions(nm, m.definitions_rev)), true, origin)
+}
+
+// ---------------------------------------------------------------------
+// The rounds.
+
+// Optimizes the module of a target whose fixnums have `bits` bits; in a
+// debug build (`debug`) sharing keeps instructions of different ranges
+// apart.
+export fn optimize(m0: IRModule, debug: Bool, bits: Fixnum) -> Optimized {
+    match verify(m0) {
+        undef => {},
+        problem => { return Optimized.Failed(concat("the lowered IR is not valid: ", problem)) },
+    }
+    var m = m0
+    var origin: IntMap<Fixnum> = int_empty()
+    var round = 1
+    while round <= rounds {
+        var changed = false
+        let threaded = thread(m)
+        let folded = fold(threaded.m, bits)
+        let tidied = peephole(folded.m)
+        let shared = share(tidied.m, debug)
+        let pruned = remove_dead(shared.m, origin)
+        m = pruned.m
+        origin = pruned.origin
+        changed = threaded.changed || folded.changed || tidied.changed || shared.changed || pruned.changed
+        match verify(m) {
+            undef => {},
+            problem => { return Optimized.Failed(join(["round ", decimal(round), ": ", problem], "")) },
+        }
+        if !changed { return Optimized.Ok(m, origin) }
+        round += 1
+    }
+    Optimized.Ok(m, origin)
+}

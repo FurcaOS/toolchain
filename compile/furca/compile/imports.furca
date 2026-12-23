@@ -1,0 +1,166 @@
+// Loading the interfaces of the Furca modules that a module imports by
+// package path, and theirs in turn, as Driver.loadImports and
+// Driver.findObject of the Swift compiler: the search path in order, and
+// the messages for a missing module and for an object that cannot be read.
+import { byte_count } from furca.link.bytes
+import { concat, join } from furca.link.text
+import { Map, empty, insert, lookup, contains, size } from furca.link.map
+import { Files } from furca.link.io
+import { Engine, error } from furca.compile.diag
+import { Source } from furca.compile.source
+import { Module, ImportKind, ModuleRef, PackagePath } from furca.compile.ast
+import { Search } from furca.compile.request
+import { Imported, ImportedParse, ReadInterface, read_interface, imported_module,
+    head_size, section_table, interface_place, read_section } from furca.compile.interface_read
+
+// An import whose interface has been read and parsed.
+export record LoadedImport(imported: Imported, hash: [Fixnum])
+
+// The imports by name, the sources of the module and of the interfaces in
+// the order loaded, and the diagnostics.
+export record Loaded(imports: Map<LoadedImport>, sources: [Source], diag: Engine)
+
+// A module whose imports are being loaded, and the imports still to look at.
+record Frame(src: Source, rest: [PackagePath])
+
+fn reversed<T>(xs: [T]) -> [T] {
+    var r: [T] = []
+    for x in xs { r = [x, ...r] }
+    r
+}
+
+// The package paths that a module imports, in order.
+fn package_paths(m: Module) -> [PackagePath] {
+    var paths: [PackagePath] = []  // reversed
+    for decl in m.imports {
+        let path = match decl.kind {
+            ImportKind.Package(p) => p,
+            ImportKind.Items(_, ModuleRef.Package(p)) => p,
+            ImportKind.Whole(_, ModuleRef.Package(p)) => p,
+            _ => undef,
+        }
+        match path { undef => {}, p => { paths = [p, ...paths] } }
+    }
+    reversed(paths)
+}
+
+fn dotted(path: PackagePath, separator: String) -> String {
+    var names: [String] = []  // reversed
+    for s in path.segments { names = [s.name, ...names] }
+    join(reversed(names), separator)
+}
+
+// `directory` and `relative` joined as NSString.appendingPathComponent
+// joins them: without the trailing `/`s of the directory.
+export fn path_join(directory: String, relative: String) -> String {
+    var d = reversed(directory)
+    var stripping = true
+    while stripping {
+        match d {
+            ['/', next, ...more] => { d = [next, ...more] },
+            _ => { stripping = false },
+        }
+    }
+    match d {
+        [] => relative,
+        ['/'] => concat("/", relative),
+        _ => join([reversed(d), relative], "/"),
+    }
+}
+
+export actor Importer(files: Files) {
+    // The interface of the object `path`, or `undef` when there is no such
+    // file. It reads the header, the section table and the interface
+    // alone, a small part of an object; when something about them is
+    // unusual, it reads the whole object, which tells what is wrong.
+    on interface_at(path: String) -> ReadInterface? {
+        let size = await files.size(path)
+        if size is Fixnum {
+            let head = await files.read_part(path, 0, head_size)
+            if head != undef {
+                let place = section_table(head, size)
+                if place != undef {
+                    let table = await files.read_part(path, place.offset, place.size)
+                    if table != undef {
+                        let section = if byte_count(table) == place.size { interface_place(head, table, size) } else { undef }
+                        if section != undef {
+                            let data = await files.read_part(path, section.offset, section.size)
+                            if data != undef {
+                                if byte_count(data) == section.size { return read_section(data) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let whole = await files.read(path)
+        match whole { undef => undef, b => read_interface(b) }
+    }
+
+    // Loads the imports of `m`, the module of `src`, from the directories
+    // of `search`; new nodes take ids from `1 << 24` on, a block of 2^24
+    // per interface.
+    on load(m: Module, src: Source, search: [Search], diag0: Engine) -> Loaded {
+        var diag = diag0
+        var loaded: Map<LoadedImport> = empty()
+        var sources = [src]  // reversed
+        var stack = [Frame(src, package_paths(m))]
+        while true {
+            match stack {
+                [] => { break },
+                [frame, ...below] => {
+                    match frame.rest {
+                        [] => { stack = below },
+                        [path, ...more] => {
+                            stack = [Frame(frame.src, more), ...below]
+                            let name = dotted(path, ".")
+                            if !contains(loaded, name) {
+                                let relative = concat(dotted(path, "/"), ".o")
+                                var found: ReadInterface? = undef
+                                var object_path = ""
+                                for dir in search {
+                                    if found == undef {
+                                        let read = await self.interface_at(path_join(dir.path, relative))
+                                        match read {
+                                            undef => {},
+                                            b => {
+                                                found = b
+                                                object_path = path_join(dir.name, relative)
+                                            },
+                                        }
+                                    }
+                                }
+                                match found {
+                                    undef => {
+                                        var names: [String] = []
+                                        for dir in search { names = [dir.name, ...names] }
+                                        let searched = if names == [] { "no directories (use -I)" }
+                                                       else { join(reversed(names), ", ") }
+                                        let message = join(["the module '", name, "' was not found: no '", relative,
+                                                            "' in ", searched], "")
+                                        diag = error(diag, message, frame.src, path.range.start, path.range.end)
+                                    },
+                                    r => {
+                                        if r.ok {
+                                            let parsed = imported_module(name, r.interface, (size(loaded) + 1) << 24, diag)
+                                            diag = parsed.diag
+                                            loaded = insert(loaded, name, LoadedImport(parsed.imported, r.hash))
+                                            sources = [parsed.imported.src, ...sources]
+                                            stack = [Frame(parsed.imported.src, package_paths(parsed.imported.module)),
+                                                     ...stack]
+                                        } else {
+                                            let message = join(["cannot import '", name, "' from '", object_path, "': ",
+                                                                r.error], "")
+                                            diag = error(diag, message, frame.src, path.range.start, path.range.end)
+                                        }
+                                    },
+                                }
+                            }
+                        },
+                    }
+                },
+            }
+        }
+        Loaded(loaded, reversed(sources), diag)
+    }
+}

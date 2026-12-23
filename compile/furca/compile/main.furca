@@ -1,0 +1,69 @@
+// The Furca compiler: reads a compile request on standard input, compiles,
+// and writes its outputs through the file-system device. It prints the
+// rendered diagnostics on standard output, whose device takes characters
+// and writes UTF-8; after an error it
+// writes nothing and aborts with `#compile_failed`, which
+// compile/furca-compile turns into exit status 1. A request it cannot read
+// aborts with `#bad_request`, an internal error.
+import { io_key, blob_key, fs_key } from ufork.dev
+import { concat, join } from furca.link.text
+import { Result } from furca.link.result
+import { Console, Files } from furca.link.io
+import { to_list } from furca.link.bytes
+import { source_of } from furca.compile.source
+import { engine, report_issues } from furca.compile.diag
+import { parse_request } from furca.compile.request
+import { Importer } from furca.compile.imports
+import { parse } from furca.compile.parse_module
+import { Compiled, compile } from furca.compile.driver
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let files = create Files(fs, blobs)
+
+    let text = await console.read_request()
+    match parse_request(text) {
+        Result.Failed(errors) => {
+            for e in errors { await console.print(concat("furca-compile: ", e)) }
+            abort #bad_request
+        },
+        Result.Ok(r) => {
+            let read = await files.read(r.path)
+            match read {
+                undef => {
+                    await console.print(concat(r.file, ": error: cannot read the file"))
+                    abort #compile_failed
+                },
+                bytes => {
+                    let src = source_of(r.file, to_list(bytes))
+                    let parsed = parse(src, report_issues(engine(), src), 0, false)
+                    let importer = create Importer(files)
+                    let loaded = await importer.load(parsed.module, src, r.search, parsed.diag)
+                    match compile(r, src, parsed.module, loaded) {
+                        Compiled.Failed(diagnostics) => {
+                            for c in diagnostics { await io(c) }
+                            abort #compile_failed
+                        },
+                        Compiled.Internal(message) => {
+                            await console.print(concat("furca-compile: internal error: ", message))
+                            abort #internal_error
+                        },
+                        Compiled.Done(diagnostics, outputs) => {
+                            for o in outputs {
+                                let written = await files.write(o.path, o.bytes)
+                                if !written {
+                                    await console.print(join(["error: cannot write the output: cannot write '", o.path, "'"], ""))
+                                    abort #compile_failed
+                                }
+                            }
+                            for c in diagnostics { await io(c) }
+                        },
+                    }
+                },
+            }
+        },
+    }
+}

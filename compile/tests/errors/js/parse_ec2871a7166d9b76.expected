@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_ec2871a7166d9b76.furca:1:14: error: an event handler lists the parameters of the event, as in 'on timer.tick(…)'
+actor A { on timer.tick { } }
+             ^~~~~~~~~~
+exit status 1

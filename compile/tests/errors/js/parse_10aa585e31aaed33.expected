@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_10aa585e31aaed33.furca:1:8: error: expected '{' or '=' and the body of the function, found integer literal
+fn f() 1
+       ^
+exit status 1

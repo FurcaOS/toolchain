@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_27eaee86811ea5ca.furca:1:10: error: undeclared type 'Fixnumm'
+const x: Fixnumm = 1
+         ^~~~~~~
+exit status 1

@@ -1,0 +1,7 @@
+record Shape(x: Fixnum)
+type Pairs<K> = [(K, Fixnum)]
+type A = Pairs<Bool>
+type B = Char
+type C = List<Fixnum, Bool>
+type D = Behavior
+type E = (fn() -> Shape)?

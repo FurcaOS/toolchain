@@ -1,0 +1,7 @@
+compile/tests/errors/os/issue_line_breaks.furca:2:26: error: undeclared name 'x'
+export const b: Fixnum = x
+                         ^
+compile/tests/errors/os/issue_line_breaks.furca:3:26: error: undeclared name 'y'
+export const c: Fixnum = y
+                         ^
+exit status 1

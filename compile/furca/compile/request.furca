@@ -1,0 +1,187 @@
+// The compile request: what compile/furca-compile writes on the compiler's
+// standard input (furca-self-hosted-compiler spec, "Inputs and outputs").
+// UTF-8 text, one directive per line, `#` starting a comment, ending with
+// the line `end` or the end of the text:
+//
+//   file NAME          the source file as the user wrote it, for messages
+//   path PATH          the same file, relative to the file-system root
+//   target T           js, rust, fpga or os
+//   profile P          debug or release; debug when not given
+//   module NAME        the module name; from `file` when not given
+//   search NAME PATH   an -I directory as the user wrote it, and relative
+//                      to the root; repeatable, searched in order
+//   output PATH        the output directory, relative to the root; `.`
+//                      when not given
+//   emit-ir            also write <name>.ir.json
+//   optimize           optimize the IR (`--optimize`)
+//   dwarf off          no DWARF in debug objects (`--no-dwarf`, for tests)
+//   end
+//
+// Values are words, so paths have no spaces: the wrapper refuses them.
+import { concat, decimal, equal, join, lines, words } from furca.link.text
+import { Result } from furca.link.result
+
+export enum Target {
+    case Js
+    case Rust
+    case Fpga
+    case Os
+}
+
+export enum Profile {
+    case Debug
+    case Release
+}
+
+// An -I directory: `name` for messages, `path` for the file-system device.
+export record Search(name: String, path: String)
+
+export record Request(file: String, path: String, target: Target, profile: Profile, module: String?,
+                      search: [Search], output: String, emit_ir: Bool, optimize: Bool, dwarf: Bool)
+
+fn cat(parts: [String]) -> String = join(parts, "")
+
+fn quoted(s: String) -> String = cat(["'", s, "'"])
+
+fn before_hash(line: String) -> String {
+    var r = ""
+    for c in line {
+        if c == '#' { break }
+        r = [c, ...r]
+    }
+    var ordered = ""
+    for c in r { ordered = [c, ...ordered] }
+    ordered
+}
+
+fn count_of<T>(xs: [T]) -> Fixnum {
+    var n = 0
+    for _ in xs { n += 1 }
+    n
+}
+
+fn line_of(seen: [(String, Fixnum)], name: String) -> Fixnum? {
+    for (n, line) in seen {
+        if equal(n, name) { return line }
+    }
+    undef
+}
+
+fn reversed<T>(xs: [T]) -> [T] {
+    var r: [T] = []
+    for x in xs { r = [x, ...r] }
+    r
+}
+
+// Parses a request; every error names its line as `request:N:`.
+export fn parse_request(text: String) -> Result<Request> {
+    var errors: [String] = []  // the last first
+    var seen: [(String, Fixnum)] = []
+    var file: String? = undef
+    var path: String? = undef
+    var target: Target? = undef
+    var profile = Profile.Debug
+    var module: String? = undef
+    var search: [Search] = []  // the last first
+    var output = "."
+    var emit_ir = false
+    var optimize = false
+    var dwarf = true
+
+    let all = lines(text)
+    var end_line = 0
+    var number = 0
+    for raw in all {
+        number += 1
+        let ws = words(before_hash(raw))
+        if ws == [] { continue }
+        let directive = ws[0]
+        let values = match ws { [_, ...rest] => rest, [] => [] }
+        let prefix = cat(["request:", decimal(number), ": "])
+        if !equal(directive, "search") {
+            if let first is Fixnum = line_of(seen, directive) {
+                errors = [cat([prefix, quoted(directive), " was already given on line ", decimal(first)]), ...errors]
+                continue
+            }
+            seen = [(directive, number), ...seen]
+        }
+        let n = count_of(values)
+        let one = if n == 1 { values[0] } else { undef }
+        let wrong_count = cat([prefix, quoted(directive), " takes one value, not ", decimal(n)])
+        let no_value = cat([prefix, quoted(directive), " takes no value"])
+        if equal(directive, "end") {
+            if n != 0 { errors = [no_value, ...errors] }
+            end_line = number
+            break
+        } else if equal(directive, "file") || equal(directive, "path") || equal(directive, "module")
+                  || equal(directive, "output") {
+            match one {
+                undef => { errors = [wrong_count, ...errors] },
+                v => {
+                    if equal(directive, "file") {
+                        file = v
+                    } else if equal(directive, "path") {
+                        path = v
+                    } else if equal(directive, "module") {
+                        module = v
+                    } else {
+                        output = v
+                    }
+                },
+            }
+        } else if equal(directive, "search") {
+            match values {
+                [name, p] => { search = [Search(name, p), ...search] },
+                _ => { errors = [cat([prefix, "'search' takes two values, not ", decimal(n)]), ...errors] },
+            }
+        } else if equal(directive, "target") || equal(directive, "profile") || equal(directive, "dwarf") {
+            if let v is String = one {
+                var ok = true
+                if equal(directive, "target") {
+                    if equal(v, "js") { target = Target.Js }
+                    else if equal(v, "rust") { target = Target.Rust }
+                    else if equal(v, "fpga") { target = Target.Fpga }
+                    else if equal(v, "os") { target = Target.Os }
+                    else { ok = false }
+                } else if equal(directive, "profile") {
+                    if equal(v, "debug") { profile = Profile.Debug }
+                    else if equal(v, "release") { profile = Profile.Release }
+                    else { ok = false }
+                } else {
+                    if equal(v, "off") { dwarf = false } else { ok = false }
+                }
+                if !ok {
+                    let allowed = if equal(directive, "target") { "js, rust, fpga, os" }
+                                  else if equal(directive, "profile") { "debug, release" }
+                                  else { "off" }
+                    errors = [cat([prefix, quoted(v), " is not a ", directive, " setting: ", allowed]), ...errors]
+                }
+            } else {
+                errors = [wrong_count, ...errors]
+            }
+        } else if equal(directive, "emit-ir") || equal(directive, "optimize") {
+            if n != 0 {
+                errors = [no_value, ...errors]
+            } else if equal(directive, "emit-ir") {
+                emit_ir = true
+            } else {
+                optimize = true
+            }
+        } else {
+            errors = [cat([prefix, "unknown directive ", quoted(directive)]), ...errors]
+        }
+    }
+
+    // Missing directives are reported at the last line of the request.
+    let line_count = count_of(all)
+    let last = if end_line > 0 { end_line } else if line_count > 1 { line_count } else { 1 }
+    let at_end = cat(["request:", decimal(last), ": "])
+    for name in ["file", "path", "target"] {
+        if line_of(seen, name) == undef { errors = [cat([at_end, "missing directive ", quoted(name)]), ...errors] }
+    }
+    if errors != [] { return Result.Failed(reversed(errors)) }
+    let f = match file { undef => { return Result.Failed([]) }, x => x }
+    let p = match path { undef => { return Result.Failed([]) }, x => x }
+    let t = match target { undef => { return Result.Failed([]) }, x => x }
+    Result.Ok(Request(f, p, t, profile, module, reversed(search), output, emit_ir, optimize, dwarf))
+}

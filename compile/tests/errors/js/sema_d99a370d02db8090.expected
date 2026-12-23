@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_d99a370d02db8090.furca:2:5: error: undeclared name 'count'
+    count + 1
+    ^~~~~
+exit status 1

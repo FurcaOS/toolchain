@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_079dc249385e2bce.furca:2:18: error: the closure copies 'y' when it is created, so it cannot assign it (rule 7)
+ let g = fn () { y = 1 }
+                 ^
+exit status 1

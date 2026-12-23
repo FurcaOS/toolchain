@@ -1,0 +1,4 @@
+export const a: Fixnum = 1
+// aÿþb
+export const b: Fixnum = € 2
+Ã(

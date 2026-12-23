@@ -1,0 +1,10 @@
+compile/tests/errors/js/parse_a7fa794947c8fcde.furca:2:5: error: expected a pattern, found '='
+let = 1
+    ^
+compile/tests/errors/js/parse_a7fa794947c8fcde.furca:4:5: error: expected an expression, found '='
+x = = 3
+    ^
+compile/tests/errors/js/parse_a7fa794947c8fcde.furca:4:1: error: undeclared name 'x'
+x = = 3
+^
+exit status 1

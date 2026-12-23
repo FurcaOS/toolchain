@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_7a95c61b1227c888.furca:1:6: error: a parameter name must be a LowerId, starting with a lowercase letter or '_'
+fn f(N: Fixnum) = N
+     ^
+exit status 1

@@ -1,0 +1,2 @@
+fn double(n: Fixnum) -> Fixnum = 2 * n
+fn f(x: Any) -> Fixnum = double(x)

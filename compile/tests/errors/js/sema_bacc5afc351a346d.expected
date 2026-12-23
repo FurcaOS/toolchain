@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_bacc5afc351a346d.furca:1:10: error: a protocol name must be an UpperId, starting with an uppercase letter
+protocol cell { }
+         ^~~~
+exit status 1

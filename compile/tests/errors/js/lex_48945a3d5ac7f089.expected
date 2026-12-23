@@ -1,0 +1,4 @@
+compile/tests/errors/js/lex_48945a3d5ac7f089.furca:1:2: error: expected '{' after \u
+"\u41"
+ ^~
+exit status 1

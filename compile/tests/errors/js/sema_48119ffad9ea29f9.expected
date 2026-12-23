@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_48119ffad9ea29f9.furca:1:20: error: 'emit' is not supported yet
+actor A { on f() { emit tick(1) } }
+                   ^~~~~~~~~~~~
+exit status 1

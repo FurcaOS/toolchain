@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_e5a7b95be0fb7dd6.furca:1:13: error: expected a type, found ')'
+record P(x: ) { fn m() = 1 }
+            ^
+exit status 1

@@ -1,0 +1,137 @@
+// A readable listing of an IR module, for tests, as the Swift compiler's
+// IRDumper.swift.
+
+import { join, concat, decimal } from furca.link.text
+import { IRValue, IRType, Lit, Op, Link, Instruction, IRModule, ImportEntry, TagBlock, Definition, ir_type_name,
+    op_name, dict_op_name, alu_op_name, cmp_op_name, actor_op_name, end_op_name, imports_of, tag_blocks_of,
+    definitions_of, instructions_of, is_exported } from furca.compile.ir
+
+fn cat(parts: [String]) -> String = join(parts, "")
+
+fn instr_name(id: Fixnum) -> String = concat("i", decimal(id))
+
+export fn dump(m: IRModule) -> String {
+    var lines: [String] = []
+    for e in imports_of(m) {
+        lines = [cat(["import ", e.name, " = \"", e.src, "\""]), ...lines]
+    }
+    for block in tag_blocks_of(m) {
+        let base = match block.fixed_base { undef => "", n => concat(" at ", decimal(n)) }
+        lines = [cat(["tags ", block.name, base, ": ", join(block.members, ", ")]), ...lines]
+    }
+    for d in definitions_of(m) {
+        let exported = if is_exported(m, d.name) { "export " } else { "" }
+        lines = [cat([exported, "define ", d.name, " = ", describe(d.value)]), ...lines]
+    }
+    var index = 0
+    for i in instructions_of(m) {
+        lines = [describe_instr(index, i), ...lines]
+        index = index + 1
+    }
+    return concat(join(reversed(lines, []), "\n"), "\n")
+}
+
+fn reversed(xs: [String], acc: [String]) -> [String] = match xs {
+    [] => acc,
+    [x, ...rest] => reversed(rest, [x, ...acc])
+}
+
+export fn describe_instr(id: Fixnum, i: Instruction) -> String {
+    let head = cat([instr_name(id), " [", decimal(i.depth), "] ", op_name(i.op)])
+    let imm = match immediate(i.op) { undef => head, s => cat([head, " ", s]) }
+    return match i.op {
+        Op.If => cat([imm, " → ", describe_link(i.k), ", ", describe_link(i.f)]),
+        Op.Jump => imm,
+        Op.End(_) => imm,
+        _ => cat([imm, " → ", describe_link(i.k)])
+    }
+}
+
+fn describe_link(l: Link?) -> String = match l {
+    undef => "?",
+    Link.Instr(id) => instr_name(id),
+    Link.Value(v) => describe(v)
+}
+
+fn immediate(op: Op) -> String? = match op {
+    Op.Typeq(v) => describe(v),
+    Op.Push(v) => describe(v),
+    Op.Eq(v) => describe(v),
+    Op.Assert(v) => describe(v),
+    Op.Quad(n) => decimal(n),
+    Op.Pair(n) => decimal(n),
+    Op.Part(n) => decimal(n),
+    Op.Nth(n) => decimal(n),
+    Op.Drop(n) => decimal(n),
+    Op.Pick(n) => decimal(n),
+    Op.Dup(n) => decimal(n),
+    Op.Roll(n) => decimal(n),
+    Op.Msg(n) => decimal(n),
+    Op.State(n) => decimal(n),
+    Op.Dict(d) => dict_op_name(d),
+    Op.Alu(a) => alu_op_name(a),
+    Op.Cmp(c) => cmp_op_name(c),
+    Op.Actor(a) => actor_op_name(a),
+    Op.End(e) => end_op_name(e),
+    Op.If => undef,
+    Op.Jump => undef
+}
+
+fn describe_all(vs: [IRValue]) -> [String] = match vs {
+    [] => [],
+    [v, ...rest] => [describe(v), ...describe_all(rest)]
+}
+
+fn pair_elements(v: IRValue) -> [String] = match v {
+    IRValue.Pair(h, t) => [describe(h), ...pair_elements(t)],
+    _ => []
+}
+
+fn pair_rest(v: IRValue) -> IRValue = match v {
+    IRValue.Pair(_, t) => pair_rest(t),
+    _ => v
+}
+
+fn dict_entries(v: IRValue) -> [String] = match v {
+    IRValue.Dict(k, x, next) => [cat([describe(k), ": ", describe(x)]), ...dict_entries(next)],
+    _ => []
+}
+
+fn is_nil(v: IRValue) -> Bool = match v {
+    IRValue.Lit(l) => match l { Lit.Nil => true, _ => false },
+    _ => false
+}
+
+export fn describe(v: IRValue) -> String = match v {
+    IRValue.Lit(l) => match l {
+        Lit.Undef => "#?",
+        Lit.Nil => "#nil",
+        Lit.True => "#t",
+        Lit.False => "#f"
+    },
+    IRValue.Fix(n) => decimal(n),
+    IRValue.Ty(t) => match ir_type_name(t) {
+        undef => match t { IRType.Custom(a) => concat("type/", decimal(a)), _ => "type/0" },
+        name => cat(["#", name, "_t"])
+    },
+    IRValue.Pair(_, _) => {
+        let elements = pair_elements(v)
+        let rest = pair_rest(v)
+        if is_nil(rest) {
+            cat(["[", join(elements, ", "), "]"])
+        } else {
+            cat(["(", join(elements, ", "), ", ", describe(rest), ")"])
+        }
+    },
+    IRValue.Dict(_, _, _) => cat(["{", join(dict_entries(v), ", "), "}"]),
+    IRValue.Quad(t, fields) => cat(["quad(", join([describe(t), ...describe_all(fields)], ", "), ")"]),
+    IRValue.Ref(r) => match r.module { undef => r.name, m => cat([m, ".", r.name]) },
+    IRValue.Instr(id) => concat("@", instr_name(id)),
+    IRValue.Tag(t) => {
+        let prefix = match t.module { undef => "", m => concat(m, ".") }
+        cat(["tag(", prefix, t.block, "+", decimal(t.position), ")"])
+    },
+    IRValue.Atom(name) => cat(["atom(", name, ")"]),
+    IRValue.Site(id) => cat(["site(", instr_name(id), ")"]),
+    IRValue.SymbolType => "#symbol_t"
+}

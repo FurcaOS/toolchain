@@ -1,0 +1,74 @@
+// The corpus that the stage tests compile again: the modules of
+// compile/tests/corpus.txt, and the objects that the Swift compiler's
+// fixture test made of them in compile/build/corpus, one directory for
+// each target and profile.
+import { concat, join, starts_with, length, equal } from furca.link.text
+import { Search } from furca.compile.request
+import { WordFormat } from furca.compile.object_write
+
+const roots: [String] = ["link", "link/tests", "compiler/Tests/Fixtures", "compile"]
+
+// The root of a corpus module: the longest root that its path starts with.
+export fn root_of(path: String) -> String {
+    var best = ""
+    for r in roots {
+        if starts_with(path, concat(r, "/")) && length(r) > length(best) { best = r }
+    }
+    best
+}
+
+export fn corpus_search(dir_name: String, root: String) -> [Search] {
+    let base = join(["compile/build/corpus/", dir_name, "/"], "")
+    let dir = concat(base, root)
+    var rev: [Search] = [Search(dir, dir)]
+    for r in roots {
+        if !equal(r, root) {
+            let d = concat(base, r)
+            rev = [Search(d, d), ...rev]
+        }
+    }
+    var out: [Search] = []
+    for s in rev { out = [s, ...out] }
+    out
+}
+
+fn drop(s: String, n: Fixnum) -> String = if n <= 0 { s } else { match s { [_, ...rest] => drop(rest, n - 1), _ => "" } }
+
+fn take(s: String, n: Fixnum) -> String = if n <= 0 { "" } else { match s { [c, ...rest] => [c, ...take(rest, n - 1)], _ => "" } }
+
+// `link/furca/link/text.furca` in root `link` is `furca/link/text`.
+export fn module_path(path: String, root: String) -> String {
+    let rest = drop(path, length(root) + 1)
+    take(rest, length(rest) - 6)
+}
+
+export fn dotted(path: String) -> String {
+    var out: [Fixnum] = []
+    for c in path { out = [if c == '/' { '.' } else { c }, ...out] }
+    var r: [Fixnum] = []
+    for c in out { r = [c, ...r] }
+    r
+}
+
+export fn first_line(s: String) -> String {
+    var out: [Fixnum] = []
+    for c in s {
+        if c == '\n' { return reverse_list(out) }
+        out = [c, ...out]
+    }
+    reverse_list(out)
+}
+
+fn reverse_list(cs: [Fixnum]) -> [Fixnum] {
+    var out: [Fixnum] = []
+    for c in cs { out = [c, ...out] }
+    out
+}
+
+export const targets: [String] = ["os", "js", "rust", "fpga"]
+
+export fn format_of(target: String) -> WordFormat =
+    if equal(target, "os") { WordFormat.W64 } else if equal(target, "fpga") { WordFormat.W16 } else { WordFormat.W32 }
+
+export fn bits_of(target: String) -> Fixnum =
+    if equal(target, "os") { 63 } else if equal(target, "fpga") { 15 } else { 31 }

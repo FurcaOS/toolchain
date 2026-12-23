@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_4d800bec7fcc3efc.furca:5:40: error: 'send' is an effect; effects are allowed only in actors, 'boot' and 'test'
+record R(x: Fixnum) { fn f(a: Actor) { send #x to a } }
+                                       ^~~~~~~~~~~~
+exit status 1

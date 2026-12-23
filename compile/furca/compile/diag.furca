@@ -1,0 +1,161 @@
+// Diagnostics, as Diagnostic.swift and DiagnosticRenderer.swift: an engine
+// that keeps them in the order of reporting, and the renderer
+//
+//     hello.furca:3:9: error: undeclared name 'cout'
+//         send cout to debug
+//              ^~~~
+//
+// Lines and columns count from 1, and columns count code points. The
+// marker line copies tabs and gives wide characters two cells and
+// combining marks none.
+import { concat, decimal, equal, join, reverse_onto } from furca.link.text
+import { Source, Location, issue_message, issue_offset, forbidden, code_point_notation, line_start, line_end,
+         location } from furca.compile.source
+import { cells_of } from furca.compile.unicode
+
+export enum Severity {
+    case Error
+    case Warning
+    case Note
+}
+
+// A message about the code points from `start` up to `end` of the file
+// `file`; an empty range marks a position.
+export record Diagnostic(severity: Severity, message: String, file: String, start: Fixnum, end: Fixnum)
+
+// The diagnostics, the last first, and how many are errors.
+export record Engine(reversed: [Diagnostic], errors: Fixnum)
+
+export fn engine() -> Engine = Engine([], 0)
+
+export fn has_errors(e: Engine) -> Bool = e.errors > 0
+
+export fn report(e: Engine, d: Diagnostic) -> Engine = match d.severity {
+    Severity.Error => Engine([d, ...e.reversed], e.errors + 1),
+    _ => Engine([d, ...e.reversed], e.errors),
+}
+
+export fn error(e: Engine, message: String, s: Source, start: Fixnum, end: Fixnum) -> Engine =
+    report(e, Diagnostic(Severity.Error, message, s.name, start, end))
+
+export fn warning(e: Engine, message: String, s: Source, start: Fixnum, end: Fixnum) -> Engine =
+    report(e, Diagnostic(Severity.Warning, message, s.name, start, end))
+
+export fn note(e: Engine, message: String, s: Source, start: Fixnum, end: Fixnum) -> Engine =
+    report(e, Diagnostic(Severity.Note, message, s.name, start, end))
+
+// Reports the issues of the source text (grammar §3.1) as errors.
+export fn report_issues(e: Engine, s: Source) -> Engine {
+    var r = e
+    for issue in s.issues {
+        let offset = issue_offset(issue)
+        r = error(r, issue_message(issue), s, offset, offset + 1)
+    }
+    r
+}
+
+// The diagnostics in the order of reporting.
+export fn diagnostics(e: Engine) -> [Diagnostic] {
+    var r: [Diagnostic] = []
+    for d in e.reversed { r = [d, ...r] }
+    r
+}
+
+fn severity_name(s: Severity) -> String = match s {
+    Severity.Error => "error",
+    Severity.Warning => "warning",
+    Severity.Note => "note",
+}
+
+// All diagnostics rendered in order. A diagnostic of a file that is not
+// among `sources` gets its header line only; of two sources with the same
+// name, the last counts.
+export fn rendered(e: Engine, sources: [Source]) -> String {
+    var parts: [String] = []  // reversed
+    for d in e.reversed {
+        var found: Source? = undef
+        for s in sources {
+            if equal(s.name, d.file) { found = s }
+        }
+        let part = match found {
+            undef => join([d.file, ": ", severity_name(d.severity), ": ", d.message, "\n"], ""),
+            s => render(d, s),
+        }
+        parts = [part, ...parts]
+    }
+    join(parts, "")
+}
+
+// How a code point of the source line is shown: forbidden characters as
+// `<U+202E>`, so that a diagnostic never passes a bidirectional or control
+// character to the terminal.
+fn display_onto(c: Fixnum, out: String) -> String {
+    if c != 9 && forbidden(c) != undef {
+        return reverse_onto(concat(concat("<", code_point_notation(c)), ">"), out)
+    }
+    [c, ...out]
+}
+
+// The terminal cells of a code point; a forbidden one takes the cells of
+// its notation.
+fn cells(c: Fixnum) -> Fixnum {
+    if c != 9 && forbidden(c) != undef {
+        var n = 0
+        for _ in code_point_notation(c) { n += 1 }
+        return n + 2
+    }
+    cells_of(c)
+}
+
+fn reversed(s: String) -> String = reverse_onto(s, "")
+
+// One diagnostic of the source `s`.
+export fn render(d: Diagnostic, s: Source) -> String {
+    let start: Location = location(s, d.start)
+    let header = join([s.name, ":", decimal(start.line), ":", decimal(start.column), ": ", severity_name(d.severity),
+                       ": ", d.message, "\n"], "")
+    let first = line_start(s, start.line)
+    let last = line_end(s, start.line)
+    let lower = if d.start < last { d.start } else { last }
+    let upper = if d.end < last { d.end } else { last }
+
+    // The source line, then padding up to the start of the range and
+    // `^~~~` over its cells on this line; at least one `^`.
+    var source = ""   // reversed
+    var padding = ""  // reversed
+    var marked = 0
+    var rest = s.text
+    var offset = 0
+    while offset < last {
+        match rest {
+            [c, ...more] => {
+                if offset >= first {
+                    source = display_onto(c, source)
+                    if offset < lower {
+                        if c == 9 {
+                            padding = [9, ...padding]
+                        } else {
+                            var k = cells(c)
+                            while k > 0 {
+                                padding = [' ', ...padding]
+                                k -= 1
+                            }
+                        }
+                    } else if offset < upper {
+                        marked += cells(c)
+                    }
+                }
+                rest = more
+            },
+            [] => { offset = last },
+        }
+        offset += 1
+    }
+    var marker = ['^', ...padding]  // reversed
+    var k = marked - 1
+    while k > 0 {
+        marker = ['~', ...marker]
+        k -= 1
+    }
+    join([header, reversed(source), "\n", reversed(marker), "\n"], "")
+}

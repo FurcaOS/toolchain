@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_1663c1c80ffbd76e.furca:1:32: error: the match does not cover every value of type 'Any'; add an arm such as '_' (rule 20)
+fn f(x: Any) -> Fixnum = match x { n is Fixnum => n }
+                               ^
+exit status 1

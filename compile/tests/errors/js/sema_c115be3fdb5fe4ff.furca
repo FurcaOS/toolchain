@@ -1,0 +1,3 @@
+actor A { on ping() { } }
+actor B { on pong() { } }
+actor C: A { on ping() { become B() } }

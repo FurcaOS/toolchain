@@ -1,0 +1,7 @@
+compile/tests/errors/os/issue_tabs.furca:2:10: error: undeclared name 'y'
+		return y	+ z
+		       ^
+compile/tests/errors/os/issue_tabs.furca:2:14: error: undeclared name 'z'
+		return y	+ z
+		        	  ^
+exit status 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_0e46a54674c2dd9f.furca:2:9: error: expected a parameter name, found '='
+  fn a( = 1
+        ^
+exit status 1

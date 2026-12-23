@@ -1,0 +1,4 @@
+compile/tests/errors/js/type_8eae1a2b2cddec15.furca:1:13: error: expected '(', found name 'A'
+type T = fn A
+            ^
+exit status 1

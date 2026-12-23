@@ -1,0 +1,4 @@
+compile/tests/errors/js/lex_205577f103a4ab29.furca:1:3: error: the digit 'a' is not valid in a decimal literal
+12ab
+  ^
+exit status 1

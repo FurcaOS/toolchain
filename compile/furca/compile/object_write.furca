@@ -1,0 +1,1144 @@
+// Writes one module as an ELF relocatable object (object format §5), as
+// the Swift compiler's ObjectWriter.swift and ObjectWriter+ELF.swift:
+// sections per declaration, symbols, relocations, tag blocks, atom
+// groups, the module note, `.furca.imports` and `.furca.interface`.
+
+import { concat, decimal, compare, starts_with } from furca.link.text
+import { Map, empty as map_empty, insert as map_insert, lookup as map_lookup } from furca.link.map
+import { Order, Word64, Builder, builder, put_u8, put_u16, put_u32, put_u64, put_bytes, from_list } from furca.link.bytes
+import { sha256 } from furca.link.sha256
+import { utf8 } from furca.link.io
+import { IntMap, int_empty, int_insert, int_lookup } from furca.compile.intmap
+import { TypedImport } from furca.compile.canonical
+import { Interface, interface_section } from furca.compile.interface_print
+import { IRValue, IRType, Lit, Op, Link, Instruction, IRModule, Definition, TagBlock, ImportEntry, op_name,
+    imports_of, definitions_of, exports_of, tag_blocks_of, instr_at, dict_op_name, alu_op_name, cmp_op_name,
+    actor_op_name, end_op_name, DictOp, AluOp, CmpOp, ActorOp, EndOp } from furca.compile.ir
+import { EHeader, ERel, ENote, Content, ESection, ESym, EW, EWI, elf_writer, w64, add_section, replace_section,
+    section_at, add_symbol, section_symbol, set_size, byte_count, write_elf, sht_progbits, sht_rela, sht_note,
+    sht_group, shf_alloc, shf_execinstr, shf_info_link, shf_group, grp_comdat, shn_undef, shn_abs, stb_local,
+    stb_global, stb_weak, stt_notype, stt_object, stt_func, stv_default, stv_hidden, et_rel } from furca.compile.elf_write
+import { DSec, DTarget, Layout, CodeSection, DefValue, dsec, with_bytes, relocations_of, abbrev_section } from furca.compile.dwarf
+import { debug_flows } from furca.compile.debug_flow
+import { list_section } from furca.compile.dwarf_loc
+import { line_section } from furca.compile.dwarf_line
+import { frame_section } from furca.compile.dwarf_frame
+import { DebugInput, info_section } from furca.compile.dwarf_info
+
+// MARK: Word formats (object format §2, §3.1)
+
+export enum WordFormat {
+    // 16-bit big-endian words, for the FPGA.
+    case W16
+    // 32-bit little-endian words, for the JavaScript host, the Rust
+    // virtual machine and C emulators.
+    case W32
+    // 64-bit little-endian words, for the virtual machine of the
+    // operating system.
+    case W64
+}
+
+export fn format_bits(f: WordFormat) -> Fixnum = match f { WordFormat.W16 => 16, WordFormat.W32 => 32, WordFormat.W64 => 64 }
+fn is64(f: WordFormat) -> Bool = match f { WordFormat.W64 => true, _ => false }
+fn order_of(f: WordFormat) -> Order = match f { WordFormat.W16 => Order.Big, _ => Order.Little }
+fn word_size(f: WordFormat) -> Fixnum = format_bits(f) / 8
+fn quad_size(f: WordFormat) -> Fixnum = 4 * word_size(f)
+fn value_relocation(f: WordFormat) -> Fixnum = match f { WordFormat.W16 => 3, WordFormat.W32 => 1, WordFormat.W64 => 6 }
+fn tag_relocation(f: WordFormat) -> Fixnum = match f { WordFormat.W16 => 4, WordFormat.W32 => 2, WordFormat.W64 => 7 }
+
+const machine: Fixnum = 16#5546
+const r_abs32: Fixnum = 5
+const r_abs64: Fixnum = 8
+const producer: String = "furca 0.1.0"
+const sht_imports: Fixnum = 16#70000001
+const sht_interface: Fixnum = 16#70000002
+const stt_tags: Fixnum = 13
+const shn_tags: Fixnum = 16#FF00
+
+// A word that the compiler writes directly: a fixnum, or a quad of ROM.
+export enum UWord {
+    case Fix(n: Fixnum)
+    case Rom(q: Fixnum)
+}
+
+// The reserved quads (uFork `docs/vm.md`).
+const q_undef: Fixnum = 0
+const q_nil: Fixnum = 1
+const q_false: Fixnum = 2
+const q_true: Fixnum = 3
+const q_type_t: Fixnum = 5
+const q_fixnum_t: Fixnum = 6
+const q_sponsor_t: Fixnum = 7
+const q_actor_t: Fixnum = 8
+const q_instr_t: Fixnum = 11
+const q_pair_t: Fixnum = 12
+const q_dict_t: Fixnum = 13
+
+fn uword_text(w: UWord) -> String = match w {
+    UWord.Fix(n) => concat("fixnum(", concat(decimal(n), ")")),
+    UWord.Rom(q) => concat("rom(", concat(decimal(q), ")"))
+}
+
+// The word of a value (object format §4.1), or `undef` when it does not
+// fit the format.
+fn encode(f: WordFormat, w: UWord) -> Word64? = match w {
+    UWord.Fix(n) => match f {
+        WordFormat.W64 => Word64(16#80000000 | ((n >> 32) & 16#7FFFFFFF), n & 16#FFFFFFFF),
+        WordFormat.W32 => if n < -1073741824 || n > 1073741823 { undef } else { Word64(0, 16#80000000 | (n & 16#7FFFFFFF)) },
+        WordFormat.W16 => if n < -16384 || n > 16383 { undef } else { Word64(0, 16#8000 | (n & 16#7FFF)) }
+    },
+    UWord.Rom(q) => {
+        let limit = match f { WordFormat.W16 => 16384, WordFormat.W32 => 268435456, WordFormat.W64 => 16#1000000000000000 }
+        if q < 0 || q >= limit { undef } else { w64(q) }
+    }
+}
+
+// Why `encode` refused a word, as Swift's WordError prints it.
+fn encode_error(w: UWord) -> String = match w {
+    UWord.Fix(n) => concat("fixnumOutOfRange(", concat(decimal(n), ")")),
+    UWord.Rom(q) => concat("pointerOutOfRange(", concat(decimal(q), ")"))
+}
+
+fn put_word(b: Builder, f: WordFormat, w: Word64) -> Builder = match f {
+    WordFormat.W64 => put_u64(b, w, Order.Little),
+    WordFormat.W32 => put_u32(b, w.lo, Order.Little),
+    WordFormat.W16 => put_u16(b, w.lo & 16#FFFF, Order.Big)
+}
+
+// MARK: Options
+
+// An imported module as `.furca.imports` records it (object format §5.6):
+// the hash of the interface that this module was checked against, all
+// zeros for a module in another language.
+export record ObjImport(name: String, is_src: Bool, hash: [Fixnum])
+
+// Everything that an object holds besides the IR. `imports`: by the import
+// key that the IR uses. `source`: the source text, whose digest goes into
+// the module note. `dwarf`: what the DWARF is made from, or `undef` to
+// write none.
+export record ObjOptions(module_name: String, format: WordFormat, debug: Bool, source: [Fixnum],
+    imports: Map<ObjImport>, typed: [TypedImport], interface: Interface, dwarf: DebugInput?)
+
+export fn zero_hash() -> [Fixnum] {
+    var out: [Fixnum] = []
+    var i = 0
+    while i < 32 {
+        out = [0, ...out]
+        i = i + 1
+    }
+    return out
+}
+
+// MARK: Quads before the sections exist
+
+// Where a quad is: its declaration, its section kind, its index.
+record Loc(decl: Fixnum, text: Bool, index: Fixnum)
+
+enum Word {
+    case Direct(w: UWord)
+    case Local(loc: Loc)
+    case Sym(name: String, addend: Fixnum, tag: Bool)
+}
+
+// `text_instr`: the instruction at each index of `text`.
+record Decl(name: String, text: IntMap<[Word]>, text_count: Fixnum, text_instr: IntMap<Fixnum>,
+    rodata: IntMap<[Word]>, rodata_count: Fixnum)
+
+// `error`: the first error, which ends the writing.
+record O(m: IRModule, opts: ObjOptions, decls: IntMap<Decl>, decl_count: Fixnum, decl_index: Map<Fixnum>,
+    instr_loc: IntMap<Loc>, def_word: Map<Word>, defs: Map<Definition>, atoms: [String], uses_symbol_type: Bool,
+    current: Fixnum, error: String?)
+
+fn o_decls(o: O, decls: IntMap<Decl>, count: Fixnum, index: Map<Fixnum>) -> O =
+    O(o.m, o.opts, decls, count, index, o.instr_loc, o.def_word, o.defs, o.atoms, o.uses_symbol_type, o.current, o.error)
+fn o_decl(o: O, d: Fixnum, decl: Decl) -> O =
+    O(o.m, o.opts, int_insert(o.decls, d, decl), o.decl_count, o.decl_index, o.instr_loc, o.def_word, o.defs, o.atoms,
+        o.uses_symbol_type, o.current, o.error)
+fn o_instr_loc(o: O, id: Fixnum, loc: Loc) -> O =
+    O(o.m, o.opts, o.decls, o.decl_count, o.decl_index, int_insert(o.instr_loc, id, loc), o.def_word, o.defs, o.atoms,
+        o.uses_symbol_type, o.current, o.error)
+fn o_def_word(o: O, name: String, w: Word) -> O =
+    O(o.m, o.opts, o.decls, o.decl_count, o.decl_index, o.instr_loc, map_insert(o.def_word, name, w), o.defs, o.atoms,
+        o.uses_symbol_type, o.current, o.error)
+fn o_atom(o: O, name: String) -> O =
+    O(o.m, o.opts, o.decls, o.decl_count, o.decl_index, o.instr_loc, o.def_word, o.defs,
+        if has_string(o.atoms, name) { o.atoms } else { append_string(o.atoms, name) }, true, o.current, o.error)
+fn o_symbol_type(o: O) -> O =
+    O(o.m, o.opts, o.decls, o.decl_count, o.decl_index, o.instr_loc, o.def_word, o.defs, o.atoms, true, o.current, o.error)
+fn o_current(o: O, d: Fixnum) -> O =
+    O(o.m, o.opts, o.decls, o.decl_count, o.decl_index, o.instr_loc, o.def_word, o.defs, o.atoms, o.uses_symbol_type, d, o.error)
+fn o_fail(o: O, message: String) -> O = match o.error {
+    undef => O(o.m, o.opts, o.decls, o.decl_count, o.decl_index, o.instr_loc, o.def_word, o.defs, o.atoms,
+        o.uses_symbol_type, o.current, message),
+    _ => o
+}
+
+fn has_string(xs: [String], s: String) -> Bool = match xs {
+    [] => false,
+    [x, ...rest] => compare(x, s) == 0 || has_string(rest, s)
+}
+
+fn append_string(xs: [String], s: String) -> [String] = match xs {
+    [] => [s],
+    [x, ...rest] => [x, ...append_string(rest, s)]
+}
+
+fn decl_at(o: O, d: Fixnum) -> Decl = match int_lookup(o.decls, d) {
+    undef => { abort "no such declaration" },
+    x => x
+}
+
+// The declaration that a definition belongs to: `T.m` and `E.C.type`
+// belong to `T` and `E`.
+export fn declaration_name(name: String) -> String {
+    var out: [Fixnum] = []
+    for c in name {
+        if c == '.' { return reverse_chars(out) }
+        out = [c, ...out]
+    }
+    return name
+}
+
+fn reverse_chars(cs: [Fixnum]) -> String {
+    var out: [Fixnum] = []
+    for c in cs { out = [c, ...out] }
+    return out
+}
+
+fn module_name_for_key(o: O, key: String) -> String = match map_lookup(o.opts.imports, key) {
+    undef => match import_src(imports_of(o.m), key) { undef => key, s => s },
+    imported => imported.name
+}
+
+fn import_src(es: [ImportEntry], key: String) -> String? = match es {
+    [] => undef,
+    [e, ...rest] => if compare(e.name, key) == 0 { e.src } else { import_src(rest, key) }
+}
+
+record OI(o: O, i: Fixnum)
+
+fn declaration(o: O, name: String) -> OI = match map_lookup(o.decl_index, name) {
+    undef => {
+        let d = o.decl_count
+        let words: IntMap<[Word]> = int_empty()
+        let instrs: IntMap<Fixnum> = int_empty()
+        let decl = Decl(name, words, 0, instrs, words, 0)
+        OI(o_decls(o, int_insert(o.decls, d, decl), d + 1, map_insert(o.decl_index, name, d)), d)
+    },
+    d => OI(o, d)
+}
+
+fn collect(v: IRValue) -> [Fixnum] = match v {
+    IRValue.Instr(id) => [id],
+    IRValue.Site(id) => [id],
+    IRValue.Pair(a, b) => append_ids(collect(a), collect(b)),
+    IRValue.Dict(k, x, n) => append_ids(collect(k), append_ids(collect(x), collect(n))),
+    IRValue.Quad(t, fields) => append_ids(collect(t), collect_all(fields)),
+    _ => []
+}
+
+fn collect_all(vs: [IRValue]) -> [Fixnum] = match vs {
+    [] => [],
+    [v, ...rest] => append_ids(collect(v), collect_all(rest))
+}
+
+fn append_ids(a: [Fixnum], b: [Fixnum]) -> [Fixnum] = match a {
+    [] => b,
+    [x, ...rest] => [x, ...append_ids(rest, b)]
+}
+
+fn op_value(op: Op) -> IRValue? = match op {
+    Op.Push(v) => v,
+    Op.Typeq(v) => v,
+    Op.Eq(v) => v,
+    Op.Assert(v) => v,
+    _ => undef
+}
+
+// Assigns every instruction reachable from the definitions to the
+// declaration of the first definition that reaches it, in the order in
+// which they run: each instruction is followed by its `k`.
+fn assign_instructions(o0: O) -> O {
+    var o = o0
+    for definition in definitions_of(o.m) {
+        let r = declaration(o, declaration_name(definition.name))
+        o = r.o
+        let d = r.i
+        var pending = collect(definition.value)
+        var going = true
+        while going {
+            match pending {
+                [] => { going = false },
+                [first, ...rest] => {
+                    pending = rest
+                    var next: Fixnum? = first
+                    var walking = true
+                    while walking {
+                        match next {
+                            undef => { walking = false },
+                            id => {
+                                if int_lookup(o.instr_loc, id) != undef {
+                                    walking = false
+                                } else {
+                                    let decl = decl_at(o, d)
+                                    o = o_instr_loc(o, id, Loc(d, true, decl.text_count))
+                                    o = o_decl(o, d, Decl(decl.name, int_insert(decl.text, decl.text_count, []),
+                                        decl.text_count + 1, int_insert(decl.text_instr, decl.text_count, id), decl.rodata,
+                                        decl.rodata_count))
+                                    let i = instr_at(o.m, id)
+                                    var later = match op_value(i.op) { undef => [], v => collect(v) }
+                                    match i.f { undef => {}, fl => match fl { Link.Instr(f) => { later = [f, ...later] }, _ => {} } }
+                                    match i.k { undef => {}, kl => match kl { Link.Value(v) => { later = append_ids(later, collect(v)) }, _ => {} } }
+                                    match i.f { undef => {}, fl => match fl { Link.Value(v) => { later = append_ids(later, collect(v)) }, _ => {} } }
+                                    pending = append_ids(later, pending)
+                                    next = match i.k { undef => undef, kl => match kl { Link.Instr(k) => k, _ => undef } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return o
+}
+
+record OL(o: O, loc: Loc)
+
+fn allocate(o: O, quad: [Word]) -> OL {
+    let d = o.current
+    let decl = decl_at(o, d)
+    let loc = Loc(d, false, decl.rodata_count)
+    let updated = Decl(decl.name, decl.text, decl.text_count, decl.text_instr, int_insert(decl.rodata, decl.rodata_count, quad),
+        decl.rodata_count + 1)
+    return OL(o_decl(o, d, updated), loc)
+}
+
+fn reserve(o: O) -> OL = allocate(o, [])
+
+fn fill(o: O, loc: Loc, quad: [Word]) -> O {
+    let decl = decl_at(o, loc.decl)
+    let updated = if loc.text {
+        Decl(decl.name, int_insert(decl.text, loc.index, quad), decl.text_count, decl.text_instr, decl.rodata, decl.rodata_count)
+    } else {
+        Decl(decl.name, decl.text, decl.text_count, decl.text_instr, int_insert(decl.rodata, loc.index, quad), decl.rodata_count)
+    }
+    return o_decl(o, loc.decl, updated)
+}
+
+const w_undef: Word = Word.Direct(UWord.Rom(0))
+
+fn reserved(q: Fixnum) -> Word = Word.Direct(UWord.Rom(q))
+
+record OW(o: O, w: Word)
+
+fn word(o: O, v: IRValue) -> OW = match v {
+    IRValue.Lit(l) => OW(o, match l {
+        Lit.Undef => reserved(q_undef),
+        Lit.Nil => reserved(q_nil),
+        Lit.False => reserved(q_false),
+        Lit.True => reserved(q_true)
+    }),
+    IRValue.Fix(n) => OW(o, Word.Direct(UWord.Fix(n))),
+    IRValue.Ty(t) => match t {
+        IRType.Type => OW(o, reserved(q_type_t)),
+        IRType.Fixnum => OW(o, reserved(q_fixnum_t)),
+        IRType.Sponsor => OW(o, reserved(q_sponsor_t)),
+        IRType.Actor => OW(o, reserved(q_actor_t)),
+        IRType.Instr => OW(o, reserved(q_instr_t)),
+        IRType.Pair => OW(o, reserved(q_pair_t)),
+        IRType.Dict => OW(o, reserved(q_dict_t)),
+        IRType.Custom(arity) => {
+            let r = allocate(o, [reserved(q_type_t), Word.Direct(UWord.Fix(arity)), w_undef, w_undef])
+            OW(r.o, Word.Local(r.loc))
+        }
+    },
+    IRValue.Pair(_, _) => compound(o, v),
+    IRValue.Dict(_, _, _) => compound(o, v),
+    IRValue.Quad(_, _) => compound(o, v),
+    IRValue.Ref(r) => match r.module {
+        undef => definition(o, r.name),
+        key => OW(o, Word.Sym(concat(module_name_for_key(o, key), concat("::", r.name)), 0, false))
+    },
+    IRValue.Instr(id) => instruction_word(o, id),
+    IRValue.Site(id) => instruction_word(o, id),
+    IRValue.Tag(t) => {
+        let owner = match t.module { undef => o.opts.module_name, key => module_name_for_key(o, key) }
+        OW(o, Word.Sym(concat(owner, concat("::", t.block)), t.position, true))
+    },
+    IRValue.Atom(name) => OW(o_atom(o, name), Word.Sym(concat("#", name), 0, false)),
+    IRValue.SymbolType => OW(o_symbol_type(o), Word.Sym("#:symbol_t", 0, false))
+}
+
+fn instruction_word(o: O, id: Fixnum) -> OW = match int_lookup(o.instr_loc, id) {
+    undef => OW(o_fail(o, concat("the IR refers to 'i", concat(decimal(id), "', which it does not define"))), w_undef),
+    loc => OW(o, Word.Local(loc))
+}
+
+fn compound(o: O, v: IRValue) -> OW {
+    let r = reserve(o)
+    let q = quad_of(r.o, v)
+    return OW(fill(q.o, r.loc, q.quad), Word.Local(r.loc))
+}
+
+record OQ(o: O, quad: [Word])
+
+fn quad_of(o: O, v: IRValue) -> OQ = match v {
+    IRValue.Pair(h, t) => {
+        let a = word(o, h)
+        let b = word(a.o, t)
+        OQ(b.o, [reserved(q_pair_t), a.w, b.w, w_undef])
+    },
+    IRValue.Dict(k, x, n) => {
+        let a = word(o, k)
+        let b = word(a.o, x)
+        let c = word(b.o, n)
+        OQ(c.o, [reserved(q_dict_t), a.w, b.w, c.w])
+    },
+    IRValue.Quad(t, fields) => {
+        let head = word(o, t)
+        var cur = head.o
+        var ws: [Word] = []  // reversed
+        var count = 0
+        for f in fields {
+            if count < 3 {
+                let r = word(cur, f)
+                cur = r.o
+                ws = [r.w, ...ws]
+                count = count + 1
+            }
+        }
+        while count < 3 {
+            ws = [w_undef, ...ws]
+            count = count + 1
+        }
+        var quad: [Word] = []
+        for x in ws { quad = [x, ...quad] }
+        OQ(cur, [head.w, ...quad])
+    },
+    _ => { abort "not a quad" }
+}
+
+// The word of a definition of this module, made on first use.
+fn definition(o0: O, name: String) -> OW = match map_lookup(o0.def_word, name) {
+    undef => match map_lookup(o0.defs, name) {
+        undef => OW(o_fail(o0, concat("the IR refers to '", concat(name, "', which it does not define"))), w_undef),
+        d => {
+            let saved = o0.current
+            let r = declaration(o0, declaration_name(name))
+            let o = o_current(r.o, r.i)
+            let done = match d.value {
+                IRValue.Pair(_, _) => define_compound(o, name, d.value),
+                IRValue.Dict(_, _, _) => define_compound(o, name, d.value),
+                IRValue.Quad(_, _) => define_compound(o, name, d.value),
+                _ => {
+                    let placeholder = o_def_word(o, name, Word.Local(Loc(-1, false, -1)))
+                    let w = word(placeholder, d.value)
+                    o_def_word(w.o, name, w.w)
+                }
+            }
+            let back = o_current(done, saved)
+            OW(back, match map_lookup(back.def_word, name) { undef => w_undef, w => w })
+        }
+    },
+    w => OW(o0, w)
+}
+
+fn define_compound(o: O, name: String, v: IRValue) -> O {
+    let r = reserve(o)
+    let o1 = o_def_word(r.o, name, Word.Local(r.loc))
+    let q = quad_of(o1, v)
+    return fill(q.o, r.loc, q.quad)
+}
+
+fn link_word(o: O, l: Link?) -> OW = match l {
+    undef => OW(o, w_undef),
+    Link.Instr(id) => match int_lookup(o.instr_loc, id) {
+        undef => { abort "an instruction without a place" },
+        loc => OW(o, Word.Local(loc))
+    },
+    Link.Value(v) => word(o, v)
+}
+
+fn opcode(op: Op) -> Fixnum = match op {
+    Op.Jump => 1,
+    Op.Push(_) => 2,
+    Op.If => 3,
+    Op.Typeq(_) => 5,
+    Op.Eq(_) => 6,
+    Op.Assert(_) => 7,
+    Op.Actor(_) => 9,
+    Op.Dict(_) => 10,
+    Op.Alu(_) => 13,
+    Op.Cmp(_) => 14,
+    Op.End(_) => 15,
+    Op.Quad(_) => 16,
+    Op.Pair(_) => 17,
+    Op.Part(_) => 18,
+    Op.Nth(_) => 19,
+    Op.Pick(_) => 20,
+    Op.Roll(_) => 21,
+    Op.Dup(_) => 22,
+    Op.Drop(_) => 23,
+    Op.Msg(_) => 24,
+    Op.State(_) => 25
+}
+
+fn dict_code(d: DictOp) -> Fixnum = match d { DictOp.Has => 0, DictOp.Get => 1, DictOp.Add => 2, DictOp.Set => 3, DictOp.Del => 4 }
+
+fn alu_code(a: AluOp) -> Fixnum = match a {
+    AluOp.Not => 0, AluOp.And => 1, AluOp.Or => 2, AluOp.Xor => 3, AluOp.Add => 4, AluOp.Sub => 5, AluOp.Mul => 6,
+    AluOp.Div => 7, AluOp.Lsl => 8, AluOp.Lsr => 9, AluOp.Asr => 10, AluOp.Rol => 11, AluOp.Ror => 12
+}
+
+fn cmp_code(c: CmpOp) -> Fixnum = match c { CmpOp.Eq => 0, CmpOp.Ge => 1, CmpOp.Gt => 2, CmpOp.Lt => 3, CmpOp.Le => 4, CmpOp.Ne => 5 }
+
+fn actor_code(a: ActorOp) -> Fixnum = match a {
+    ActorOp.Send => 0, ActorOp.Post => 1, ActorOp.Create => 2, ActorOp.Become => 3, ActorOp.Self => 4
+}
+
+fn end_code(e: EndOp) -> Fixnum = match e { EndOp.Abort => -1, EndOp.Stop => 0, EndOp.Commit => 1 }
+
+fn fix(n: Fixnum) -> Word = Word.Direct(UWord.Fix(n))
+
+fn qualified(o: O, code: Fixnum, k: Link?) -> OQ {
+    let r = link_word(o, k)
+    return OQ(r.o, [fix(code), r.w])
+}
+
+fn encode_one(o0: O, i: Instruction) -> OQ {
+    let tail = match op_value(i.op) {
+        undef => match i.op {
+            Op.If => {
+                let t = link_word(o0, i.k)
+                let f = link_word(t.o, i.f)
+                OQ(f.o, [t.w, f.w])
+            },
+            Op.Jump => OQ(o0, [w_undef, w_undef]),
+            Op.End(e) => OQ(o0, [fix(end_code(e)), w_undef]),
+            Op.Dict(d) => qualified(o0, dict_code(d), i.k),
+            Op.Alu(a) => qualified(o0, alu_code(a), i.k),
+            Op.Cmp(c) => qualified(o0, cmp_code(c), i.k),
+            Op.Actor(a) => qualified(o0, actor_code(a), i.k),
+            Op.Quad(n) => qualified(o0, n, i.k),
+            Op.Pair(n) => qualified(o0, n, i.k),
+            Op.Part(n) => qualified(o0, n, i.k),
+            Op.Nth(n) => qualified(o0, n, i.k),
+            Op.Drop(n) => qualified(o0, n, i.k),
+            Op.Pick(n) => qualified(o0, n, i.k),
+            Op.Dup(n) => qualified(o0, n, i.k),
+            Op.Roll(n) => qualified(o0, n, i.k),
+            Op.Msg(n) => qualified(o0, n, i.k),
+            Op.State(n) => qualified(o0, n, i.k),
+            _ => OQ(o0, [w_undef, w_undef])
+        },
+        v => {
+            let a = word(o0, v)
+            let k = link_word(a.o, i.k)
+            OQ(k.o, [a.w, k.w])
+        }
+    }
+    return OQ(tail.o, [reserved(q_instr_t), fix(opcode(i.op)), ...tail.quad])
+}
+
+// In the order of declarations, then of their quads.
+fn encode_instructions(o0: O) -> O {
+    var o = o0
+    let count = o.decl_count
+    var d = 0
+    while d < count {
+        let decl = decl_at(o, d)
+        var index = 0
+        while index < decl.text_count {
+            match int_lookup(decl.text_instr, index) {
+                undef => {},
+                id => {
+                    o = o_current(o, d)
+                    let q = encode_one(o, instr_at(o.m, id))
+                    o = fill(q.o, Loc(d, true, index), q.quad)
+                }
+            }
+            index = index + 1
+        }
+        d = d + 1
+    }
+    return o
+}
+
+fn encode_definitions(o0: O) -> O {
+    var o = o0
+    for d in definitions_of(o.m) { o = definition(o, d.name).o }
+    return o
+}
+
+fn insert_sorted(xs: [String], s: String) -> [String] = match xs {
+    [] => [s],
+    [x, ...rest] => if compare(s, x) < 0 { [s, x, ...rest] } else { [x, ...insert_sorted(rest, s)] }
+}
+
+// The atoms and `symbol_t` as declarations of their own, after the others.
+fn encode_atoms(o0: O) -> O {
+    var o = o0
+    var sorted: [String] = []
+    for a in o.atoms { sorted = insert_sorted(sorted, a) }
+    for atom in sorted {
+        let r = declaration(o, concat("#", atom))
+        o = o_current(r.o, r.i)
+        let head = reserve(o)
+        o = head.o
+        var locs: [Loc] = []  // reversed: the last code point's first
+        for _ in atom {
+            let p = reserve(o)
+            o = p.o
+            locs = [p.loc, ...locs]
+        }
+        var next = reserved(q_nil)
+        var chars = reverse_chars(atom)
+        for loc in locs {
+            match chars {
+                [] => {},
+                [c, ...more] => {
+                    o = fill(o, loc, [reserved(q_pair_t), fix(c), next, w_undef])
+                    next = Word.Local(loc)
+                    chars = more
+                }
+            }
+        }
+        o = fill(o, head.loc, [Word.Sym("#:symbol_t", 0, false), next, w_undef, w_undef])
+    }
+    if o.uses_symbol_type {
+        let r = declaration(o, "#:symbol_t")
+        o = o_current(r.o, r.i)
+        o = allocate(o, [reserved(q_type_t), fix(1), w_undef, w_undef]).o
+    }
+    return o
+}
+
+// MARK: Writing the ELF file
+
+fn is_atom(d: Decl) -> Bool = match d.name { ['#', ..._] => true, _ => false }
+
+fn contains_string(xs: [String], s: String) -> Bool = has_string(xs, s)
+
+fn is_exported_name(o: O, name: String) -> Bool {
+    let exports = exports_of(o.m)
+    return contains_string(exports, name) || contains_string(exports, declaration_name(name))
+}
+
+record Alias(symbol: String, target: String)
+
+// The exported definitions whose value is an import, as alias and target.
+fn aliases(o: O) -> [Alias] {
+    var out: [Alias] = []  // reversed
+    for d in definitions_of(o.m) {
+        if is_exported_name(o, d.name) {
+            match map_lookup(o.def_word, d.name) {
+                undef => {},
+                w => match w {
+                    Word.Sym(target, _, tag) => {
+                        if !tag { out = [Alias(concat(o.opts.module_name, concat("::", d.name)), target), ...out] }
+                    },
+                    _ => {}
+                }
+            }
+        }
+    }
+    var result: [Alias] = []
+    for a in out { result = [a, ...result] }
+    return result
+}
+
+fn uleb(n: Fixnum) -> [Fixnum] {
+    var v = n
+    var out: [Fixnum] = []  // reversed
+    var going = true
+    while going {
+        var b = v & 16#7F
+        v = v >> 7
+        if v != 0 { b = b | 16#80 }
+        out = [b, ...out]
+        going = v != 0
+    }
+    return reverse_chars(out)
+}
+
+fn str_field(s: String) -> [Fixnum] {
+    let bytes = utf8(s)
+    var n = 0
+    for _ in bytes { n = n + 1 }
+    return append_ids(uleb(n), bytes)
+}
+
+// The descriptor of `NT_FURCA_MODULE` (object format §5.5).
+fn module_note(o: O) -> [Fixnum] {
+    let digest = sha256(from_list(utf8(o.opts.source)))
+    return append_ids([if o.opts.debug { 0 } else { 1 }], append_ids(str_field(o.opts.module_name),
+        append_ids(str_field("furca"), append_ids(str_field(producer), digest))))
+}
+
+fn is_src(name: String) -> Bool {
+    for c in name {
+        if c == '/' || c == ':' { return true }
+    }
+    return false
+}
+
+fn count_of<T>(xs: [T]) -> Fixnum {
+    var n = 0
+    for _ in xs { n = n + 1 }
+    return n
+}
+
+// The content of `.furca.imports` (object format §5.6).
+fn imports_section(o: O) -> Builder {
+    let entries = imports_of(o.m)
+    var b = put_bytes(builder(), uleb(count_of(entries)))
+    for e in entries {
+        let m = match map_lookup(o.opts.imports, e.name) { undef => ObjImport(e.src, is_src(e.src), zero_hash()), x => x }
+        b = put_bytes(b, str_field(m.name))
+        b = put_u8(b, if m.is_src { 1 } else { 0 })
+        b = put_bytes(b, m.hash)
+    }
+    b = put_bytes(b, uleb(count_of(o.opts.typed)))
+    for t in o.opts.typed {
+        b = put_bytes(b, str_field(t.symbol))
+        b = put_bytes(b, str_field(t.typename))
+    }
+    let als = aliases(o)
+    b = put_bytes(b, uleb(count_of(als)))
+    for a in als {
+        b = put_bytes(b, str_field(a.symbol))
+        b = put_bytes(b, str_field(a.target))
+    }
+    return b
+}
+
+record Placed(text: IntMap<Fixnum>, rodata: IntMap<Fixnum>)
+
+record Slot(decl: Fixnum, text: Bool, id: Fixnum)
+
+record Sized(id: Fixnum, section: Fixnum, value: Fixnum)
+
+fn quads_of(d: Decl, text: Bool) -> [[Word]] {
+    var out: [[Word]] = []
+    var i = if text { d.text_count } else { d.rodata_count } - 1
+    while i >= 0 {
+        let q = match int_lookup(if text { d.text } else { d.rodata }, i) { undef => [], x => x }
+        out = [q, ...out]
+        i = i - 1
+    }
+    return out
+}
+
+fn has_relocation(quads: [[Word]]) -> Bool {
+    for q in quads {
+        for w in q {
+            match w { Word.Direct(_) => {}, _ => { return true } }
+        }
+    }
+    return false
+}
+
+fn section_of(p: Placed, loc: Loc) -> Fixnum = match int_lookup(if loc.text { p.text } else { p.rodata }, loc.decl) {
+    undef => { abort "a quad without a section" },
+    s => s
+}
+
+fn hidden(o: O, name: String) -> Bool = contains_string(o.opts.interface.hidden, name)
+
+// The ELF object, or the message of the first error.
+export enum Written {
+    case Object(bytes: Builder)
+    case Failed(message: String)
+}
+
+fn emit_elf(o0: O) -> Written {
+    var o = o0
+    let f = o.opts.format
+    let q = quad_size(f)
+    let ws = word_size(f)
+    var elf = elf_writer(EHeader(is64(f), order_of(f), et_rel, machine, match f { WordFormat.W16 => 1, _ => 0 }))
+
+    // COMDAT groups first, filled in once their members exist.
+    var group_decls: [Fixnum] = []  // reversed
+    var group_sections: IntMap<Fixnum> = int_empty()
+    var d = 0
+    while d < o.decl_count {
+        if is_atom(decl_at(o, d)) {
+            group_decls = [d, ...group_decls]
+            let r = add_section(elf, ESection(".group", sht_group, 0, 4, Content.Group(0, grp_comdat, [])))
+            elf = r.w
+            group_sections = int_insert(group_sections, d, r.id)
+        }
+        d = d + 1
+    }
+    let groups = reverse_ids(group_decls)
+
+    // Sections of quads, without relocations yet.
+    let empty_ids: IntMap<Fixnum> = int_empty()
+    var placed = Placed(empty_ids, empty_ids)
+    var slots: [Slot] = []  // reversed
+    d = 0
+    while d < o.decl_count {
+        let decl = decl_at(o, d)
+        let group = if is_atom(decl) { shf_group } else { 0 }
+        for text in [true, false] {
+            let quads = quads_of(decl, text)
+            match quads {
+                [] => {},
+                _ => {
+                    let name = concat(if text { ".text." } else { ".rodata." }, decl.name)
+                    let flags = shf_alloc | (if text { shf_execinstr } else { 0 }) | group
+                    var bytes = builder()
+                    for quad in quads {
+                        for w in quad {
+                            let encoded = match w {
+                                Word.Direct(u) => match encode(f, u) {
+                                    undef => {
+                                        return Written.Failed(concat("a value does not fit the word format: ",
+                                            concat(uword_text(u), concat(" in ", name))))
+                                    },
+                                    x => x
+                                },
+                                _ => w64(0)
+                            }
+                            bytes = put_word(bytes, f, encoded)
+                        }
+                    }
+                    let r = add_section(elf, ESection(name, sht_progbits, flags, q, Content.Data(bytes)))
+                    elf = r.w
+                    placed = if text { Placed(int_insert(placed.text, d, r.id), placed.rodata) }
+                        else { Placed(placed.text, int_insert(placed.rodata, d, r.id)) }
+                    if has_relocation(quads) {
+                        let rr = add_section(elf, ESection(concat(".rela", name), sht_rela, shf_info_link | group,
+                            if is64(f) { 8 } else { 4 }, Content.Relocs(r.id, [])))
+                        elf = rr.w
+                        slots = [Slot(d, text, rr.id), ...slots]
+                    }
+                }
+            }
+        }
+        d = d + 1
+    }
+    let slot_list = reverse_slots(slots)
+
+    // Symbols.
+    var by_name: Map<Fixnum> = map_empty()
+    var sized: [Sized] = []  // in order
+    for definition in definitions_of(o.m) {
+        let name = concat(o.opts.module_name, concat("::", definition.name))
+        let exported = is_exported_name(o, definition.name)
+        let is_hidden = hidden(o, definition.name)
+        let global = exported || is_hidden
+        if global || o.opts.debug {
+            let binding = if global { stb_global } else { stb_local }
+            let visibility = if is_hidden && !exported { stv_hidden } else { stv_default }
+            match map_lookup(o.def_word, definition.name) {
+                undef => {},
+                w => match w {
+                    Word.Local(loc) => {
+                        let section = section_of(placed, loc)
+                        let r = add_symbol(elf, ESym(name, w64(loc.index * q), 0, if loc.text { stt_func } else { stt_object },
+                            binding, visibility, section))
+                        elf = r.w
+                        by_name = map_insert(by_name, name, r.id)
+                        sized = append_sized(sized, Sized(r.id, section, loc.index * q))
+                    },
+                    Word.Direct(u) => match encode(f, u) {
+                        undef => { return Written.Failed(encode_error(u)) },
+                        value => {
+                            let r = add_symbol(elf, ESym(name, value, 0, stt_object, binding, visibility, shn_abs))
+                            elf = r.w
+                            by_name = map_insert(by_name, name, r.id)
+                        }
+                    },
+                    _ => {}
+                }
+            }
+        }
+    }
+    for block in tag_blocks_of(o.m) {
+        let name = concat(o.opts.module_name, concat("::", block.name))
+        let shndx = match block.fixed_base { undef => shn_tags, _ => shn_abs }
+        let value = match block.fixed_base { undef => w64(0), b => w64(b) }
+        let r = add_symbol(elf, ESym(name, value, count_of(block.members), stt_tags, stb_global, stv_default, shndx))
+        elf = r.w
+        by_name = map_insert(by_name, name, r.id)
+    }
+    for g in groups {
+        let decl = decl_at(o, g)
+        let section = match int_lookup(placed.rodata, g) { undef => 0, s => s }
+        let r = add_symbol(elf, ESym(decl.name, w64(0), decl.rodata_count * q, stt_object, stb_weak, stv_default, section))
+        elf = r.w
+        by_name = map_insert(by_name, decl.name, r.id)
+        var members = [section]
+        match first_slot(slot_list, g) { undef => {}, s => { members = [section, s.id] } }
+        let gs = match int_lookup(group_sections, g) { undef => 0, x => x }
+        elf = replace_section(elf, gs, ESection(".group", sht_group, 0, 4, Content.Group(r.id, grp_comdat, members)))
+    }
+    // Sizes: up to the next symbol in the section, or its end.
+    for s in sized {
+        var end = byte_count(section_at(elf, s.section))
+        for other in sized {
+            if other.section == s.section && other.value > s.value && other.value < end { end = other.value }
+        }
+        elf = set_size(elf, s.id, end - s.value)
+    }
+
+    // Relocations.
+    for slot in slot_list {
+        let decl = decl_at(o, slot.decl)
+        let quads = quads_of(decl, slot.text)
+        let target = match int_lookup(if slot.text { placed.text } else { placed.rodata }, slot.decl) { undef => 0, x => x }
+        var entries: [ERel] = []  // reversed
+        var qi = 0
+        for quad in quads {
+            var fi = 0
+            for w in quad {
+                let offset = qi * q + fi * ws
+                match w {
+                    Word.Direct(_) => {},
+                    Word.Local(loc) => {
+                        let s = section_symbol(elf, section_of(placed, loc))
+                        elf = s.w
+                        entries = [ERel(offset, s.id, value_relocation(f), loc.index * q), ...entries]
+                    },
+                    Word.Sym(name, addend, tag) => {
+                        let id = match map_lookup(by_name, name) {
+                            undef => {
+                                let r = add_symbol(elf, ESym(name, w64(0), 0, stt_notype, stb_global, stv_default, shn_undef))
+                                elf = r.w
+                                by_name = map_insert(by_name, name, r.id)
+                                r.id
+                            },
+                            known => known
+                        }
+                        entries = [ERel(offset, id, if tag { tag_relocation(f) } else { value_relocation(f) }, addend), ...entries]
+                    }
+                }
+                fi = fi + 1
+            }
+            qi = qi + 1
+        }
+        let old = section_at(elf, slot.id)
+        elf = replace_section(elf, slot.id, ESection(old.name, old.kind, old.flags, old.alignment,
+            Content.Relocs(target, reverse_rels(entries))))
+    }
+
+    // Undefined symbols of exported aliases' targets, so that the linker
+    // sees them.
+    for a in aliases(o) {
+        if map_lookup(by_name, a.target) == undef {
+            let r = add_symbol(elf, ESym(a.target, w64(0), 0, stt_notype, stb_global, stv_default, shn_undef))
+            elf = r.w
+            by_name = map_insert(by_name, a.target, r.id)
+        }
+    }
+
+    elf = add_section(elf, ESection(".note.furca", sht_note, 0, 4, Content.Notes([ENote("Furca", 1, module_note(o))]))).w
+    elf = add_section(elf, ESection(".furca.imports", sht_imports, 0, 1, Content.Data(imports_section(o)))).w
+    elf = add_section(elf, ESection(".furca.interface", sht_interface, 0, 1,
+        Content.Data(put_bytes(builder(), interface_section(o.opts.interface))))).w
+    match o.opts.dwarf {
+        undef => {},
+        input => { elf = add_dwarf(o, elf, placed, by_name, input) }
+    }
+    return Written.Object(write_elf(elf))
+}
+
+// MARK: DWARF (object format §8)
+
+// The sections of code in order, as the DWARF describes them.
+fn sections_of_code(o: O) -> [CodeSection] {
+    var sections: [CodeSection] = []
+    var d = o.decl_count - 1
+    while d >= 0 {
+        let decl = decl_at(o, d)
+        if decl.text_count > 0 {
+            var ids: [Fixnum] = []
+            var i = decl.text_count - 1
+            while i >= 0 {
+                match int_lookup(decl.text_instr, i) { undef => {}, id => { ids = [id, ...ids] } }
+                i = i - 1
+            }
+            sections = [CodeSection(ids, decl.text_count), ...sections]
+        }
+        d = d - 1
+    }
+    return sections
+}
+
+// The instructions of each section of code that `write_object` writes, for
+// the tests of the DWARF.
+export fn code_sections(m: IRModule, opts: ObjOptions) -> [CodeSection] =
+    sections_of_code(assign_instructions(new_writer(m, opts)))
+
+// The code, and the definitions whose value the DWARF can give.
+fn layout_of(o: O, by_name: Map<Fixnum>) -> Layout {
+    let f = o.opts.format
+    var values: Map<DefValue> = map_empty()
+    for definition in definitions_of(o.m) {
+        match map_lookup(o.def_word, definition.name) {
+            undef => {},
+            w => match w {
+                Word.Direct(u) => match encode(f, u) {
+                    undef => {},
+                    x => { values = map_insert(values, definition.name, DefValue.Plain(x)) }
+                },
+                Word.Local(_) => { values = map_insert(values, definition.name, DefValue.Relocated) },
+                Word.Sym(name, _, _) => {
+                    if map_lookup(by_name, name) != undef {
+                        values = map_insert(values, definition.name, DefValue.Relocated)
+                    }
+                }
+            }
+        }
+    }
+    return Layout(order_of(f), is64(f), word_size(f), sections_of_code(o), values)
+}
+
+// A symbol of the object, and what to add to its value.
+record SymRef(symbol: Fixnum, addend: Fixnum, value: Bool)
+
+// The DWARF adds no symbols: an address is named by the symbol of its
+// section, or by the first definition in it.
+fn quad_ref(o: O, elf: EW, placed: Placed, by_name: Map<Fixnum>, loc: Loc) -> SymRef {
+    let q = quad_size(o.opts.format)
+    let section = section_of(placed, loc)
+    match int_lookup(elf.section_symbols, section) {
+        undef => {},
+        id => { return SymRef(id, loc.index * q, false) }
+    }
+    for definition in definitions_of(o.m) {
+        match map_lookup(o.def_word, definition.name) {
+            undef => {},
+            w => match w {
+                Word.Local(there) => {
+                    if there.decl == loc.decl && there.text == loc.text {
+                        match map_lookup(by_name, concat(o.opts.module_name, concat("::", definition.name))) {
+                            undef => {},
+                            id => { return SymRef(id, (loc.index - there.index) * q, false) }
+                        }
+                    }
+                },
+                _ => {}
+            }
+        }
+    }
+    abort "a section without a symbol"
+}
+
+fn dwarf_ref(o: O, elf: EW, placed: Placed, by_name: Map<Fixnum>, target: DTarget) -> SymRef = match target {
+    DTarget.Instr(id) => match int_lookup(o.instr_loc, id) {
+        undef => { abort "an instruction without a place" },
+        loc => quad_ref(o, elf, placed, by_name, loc)
+    },
+    DTarget.Tag(t) => match map_lookup(by_name, concat(o.opts.module_name, concat("::", t.block))) {
+        undef => { abort "a tag block without a symbol" },
+        id => SymRef(id, t.position, false)
+    },
+    DTarget.Def(name) => match map_lookup(by_name, concat(o.opts.module_name, concat("::", name))) {
+        undef => { abort "a definition without a symbol" },
+        id => SymRef(id, 0, false)
+    },
+    DTarget.Value(name) => {
+        let symbol = match map_lookup(o.def_word, name) {
+            undef => undef,
+            w => match w {
+                Word.Sym(imported, _, _) => map_lookup(by_name, imported),
+                _ => map_lookup(by_name, concat(o.opts.module_name, concat("::", name)))
+            }
+        }
+        match symbol {
+            undef => { abort "a value without a symbol" },
+            id => SymRef(id, match map_lookup(o.def_word, name) { Word.Sym(_, addend, _) => addend, _ => 0 }, true)
+        }
+    }
+}
+
+// Adds a DWARF section, with the section of its relocations after it.
+fn add_dwarf_section(o: O, elf0: EW, placed: Placed, by_name: Map<Fixnum>, name: String, s: DSec) -> EW {
+    let f = o.opts.format
+    let r = add_section(elf0, ESection(name, sht_progbits, 0, 1, Content.Data(s.b)))
+    var entries: [ERel] = []  // reversed
+    for rel in relocations_of(s) {
+        let t = dwarf_ref(o, r.w, placed, by_name, rel.target)
+        let kind = if t.value { value_relocation(f) } else if rel.width == 8 { r_abs64 } else { r_abs32 }
+        entries = [ERel(rel.offset, t.symbol, kind, rel.addend + t.addend), ...entries]
+    }
+    return match entries {
+        [] => r.w,
+        _ => add_section(r.w, ESection(concat(".rela", name), sht_rela, shf_info_link, if is64(f) { 8 } else { 4 },
+            Content.Relocs(r.id, reverse_rels(entries)))).w
+    }
+}
+
+fn add_dwarf(o: O, elf0: EW, placed: Placed, by_name: Map<Fixnum>, input: DebugInput) -> EW {
+    let l = layout_of(o, by_name)
+    let d = input.lowered.dbg
+    let flows = debug_flows(o.m, d, input.origin)
+    let info = info_section(l, input, flows, producer)
+    let add = fn (elf: EW, name: String, s: DSec) -> EW => add_dwarf_section(o, elf, placed, by_name, name, s)
+    var elf = add(elf0, ".debug_info", info.info)
+    elf = add(elf, ".debug_abbrev", with_bytes(dsec(), abbrev_section(info.abbreviations)))
+    elf = add(elf, ".debug_line", line_section(l, o.m, d, flows, input.src, input.path))
+    elf = add(elf, ".debug_rnglists", list_section(l, info.ranges))
+    elf = add(elf, ".debug_loclists", list_section(l, info.locations))
+    return add(elf, ".debug_frame", frame_section(l, o.m, d, flows))
+}
+
+fn reverse_ids(xs: [Fixnum]) -> [Fixnum] {
+    var out: [Fixnum] = []
+    for x in xs { out = [x, ...out] }
+    return out
+}
+
+fn reverse_slots(xs: [Slot]) -> [Slot] {
+    var out: [Slot] = []
+    for x in xs { out = [x, ...out] }
+    return out
+}
+
+fn reverse_rels(xs: [ERel]) -> [ERel] {
+    var out: [ERel] = []
+    for x in xs { out = [x, ...out] }
+    return out
+}
+
+fn append_sized(xs: [Sized], s: Sized) -> [Sized] = match xs {
+    [] => [s],
+    [x, ...rest] => [x, ...append_sized(rest, s)]
+}
+
+fn first_slot(slots: [Slot], d: Fixnum) -> Slot? = match slots {
+    [] => undef,
+    [s, ...rest] => if s.decl == d { s } else { first_slot(rest, d) }
+}
+
+fn first_definitions(ds: [Definition]) -> Map<Definition> {
+    var m: Map<Definition> = map_empty()
+    for d in ds {
+        if map_lookup(m, d.name) == undef { m = map_insert(m, d.name, d) }
+    }
+    return m
+}
+
+fn new_writer(m: IRModule, opts: ObjOptions) -> O {
+    let decls: IntMap<Decl> = int_empty()
+    let index: Map<Fixnum> = map_empty()
+    let locs: IntMap<Loc> = int_empty()
+    let words: Map<Word> = map_empty()
+    return O(m, opts, decls, 0, index, locs, words, first_definitions(definitions_of(m)), [], false, 0, undef)
+}
+
+// The bytes of the object of `m`, or the message of the first error.
+export fn write_object(m: IRModule, opts: ObjOptions) -> Written {
+    var o = new_writer(m, opts)
+    o = assign_instructions(o)
+    o = encode_instructions(o)
+    match o.error { undef => {}, e => { return Written.Failed(e) } }
+    o = encode_definitions(o)
+    match o.error { undef => {}, e => { return Written.Failed(e) } }
+    o = encode_atoms(o)
+    return emit_elf(o)
+}

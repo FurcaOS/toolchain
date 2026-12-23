@@ -1,0 +1,4 @@
+compile/tests/errors/js/lex_0ffdc184ab14edb4.furca:1:2: error: unknown escape sequence '\q'; the escapes are \b \t \n \r \0 \" \' \\ and \u{…}
+"\q"
+ ^~
+exit status 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_2d00c36432be64b8.furca:3:18: error: the call of 'h' is ambiguous: 2 of its overloads fit these arguments
+fn g() { let y = h(1) }
+                 ^~~~
+exit status 1

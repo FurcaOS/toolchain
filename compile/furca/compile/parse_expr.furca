@@ -1,0 +1,1110 @@
+// Expressions (grammar §4.8), patterns (§4.9), blocks and statements
+// (§4.7), parameters and functions (§4.2) and actor bodies (§4.5), as
+// Parser+Expressions.swift, Parser+Patterns.swift, Parser+Statements.swift,
+// Parser+Functions.swift and Parser+Actors.swift. Their rules call each
+// other — a pattern holds an expression after `$`, an expression a block,
+// a lambda or a behavior, a block statements and local functions — and
+// Furca rejects import cycles, so they share this module.
+import { join } from furca.link.text
+import { Token, U64, t_lower, t_upper, t_quoted, t_integer, kw_actor, kw_as, kw_await, kw_become, kw_abort,
+         kw_assert, kw_break, kw_continue, kw_create, kw_else, kw_emit, kw_fn, kw_for, kw_if, kw_in, kw_is, kw_let,
+         kw_match, kw_on, kw_return, kw_self, kw_send, kw_to, kw_var, kw_via, kw_while, op_minus, op_bang, op_tilde,
+         op_bar, op_assign, op_shift_right_unsigned_assign, op_or, op_and, op_equal, op_not_equal, op_less,
+         op_less_equal, op_greater, op_greater_equal, op_pipe, op_caret, op_ampersand, op_shift_left,
+         op_shift_right, op_shift_right_unsigned, op_plus, op_star, op_slash, op_percent, p_left_paren,
+         p_right_paren, p_left_bracket, p_right_bracket, p_left_brace, p_right_brace, p_comma, p_semicolon,
+         p_colon, p_dot, p_ellipsis, p_arrow, p_fat_arrow, p_dollar, p_underscore,
+         is_operator } from furca.compile.token
+import { Range, Ident, Literal, TypeExpr, Pattern, PatternKind, PatternArg, Expr, ExprKind, UnaryOp, Argument,
+         DictEntry, MatchArm, AwaitElse, Block, Stmt, StmtKind, Condition, FnDecl, Binding, Param, FnBody,
+         ActorBody, ActorMember, FieldDecl, Handler, HandlerHead } from furca.compile.ast
+import { P, ROk, RIdent, rev, current, peek, peek_tag, is_at, at_end, advance, next_start, range_from, bump, expect,
+         expect_token, skip_semicolons, ident, at_identifier, parse_identifier, parse_lower_id, parse_upper_id,
+         literal_of, report_error, error_here, error_expected, synchronize } from furca.compile.parse
+import { RType, RTypeOpt, parse_type, parse_annotation, parse_type_params_if_present } from furca.compile.parse_type
+
+export record RExpr(value: Expr, p: P)
+export record RExprOpt(value: Expr?, p: P)
+export record RPat(value: Pattern, p: P)
+export record RBlock(value: Block, p: P)
+export record RStmt(value: Stmt, p: P)
+export record RParams(value: [Param], p: P)
+export record RParamsOpt(value: [Param]?, p: P)
+export record RFn(value: FnDecl?, p: P)
+export record RBody(value: ActorBody?, p: P)
+export record RHead(value: HandlerHead?, p: P)
+record RParam(value: Param?, p: P)
+record RKind(value: ExprKind, p: P)
+record RArgs(value: [Argument], p: P)
+record RCond(value: Condition, p: P)
+record RArm(value: MatchArm, p: P)
+record RField(value: FieldDecl?, p: P)
+record RHandler(value: Handler?, p: P)
+record RMember(value: ActorMember?, p: P)
+
+// MARK: Expressions
+
+// The level of a binary operator, from the loosest (`||`, 1) to the
+// tightest (`*`, 10), or 0. `is` sits on the level of the comparisons.
+fn binary_level(tag: Fixnum) -> Fixnum {
+    if tag == op_or { return 1 }
+    if tag == op_and { return 2 }
+    if tag == op_equal || tag == op_not_equal || tag == op_less || tag == op_less_equal || tag == op_greater
+        || tag == op_greater_equal || tag == kw_is { return 3 }
+    if tag == op_pipe { return 4 }
+    if tag == op_bar { return 5 }
+    if tag == op_caret { return 6 }
+    if tag == op_ampersand { return 7 }
+    if tag == op_shift_left || tag == op_shift_right || tag == op_shift_right_unsigned { return 8 }
+    if tag == op_plus || tag == op_minus { return 9 }
+    if tag == op_star || tag == op_slash || tag == op_percent { return 10 }
+    0
+}
+
+const compare_level: Fixnum = 3
+
+fn lambda_operand_message() -> String =
+    "a lambda is never an operand or a callee; put it in parentheses, as in '(fn (x) => x)(1)'"
+
+fn new_expr(p: P, start: Fixnum, kind: ExprKind) -> RExpr = RExpr(Expr(p.next_id, range_from(p, start), kind), bump(p))
+
+// `Expression ::= OrExpr | LambdaExpr`
+export fn parse_expression(p: P) -> RExpr {
+    if !is_at(p, kw_fn) { return parse_binary(p, 0) }
+    let lambda = parse_lambda(p)
+    // A lambda with an `=>` body takes everything to its right; one with a
+    // block body ends at its `}` (grammar §5 rule 8).
+    let q = lambda.p
+    let tag = current(q).tag
+    if binary_level(tag) != 0 || tag == p_left_paren || tag == p_left_bracket || tag == p_dot {
+        return RExpr(lambda.value, error_here(q, lambda_operand_message()))
+    }
+    lambda
+}
+
+// The operators from `||` to `*` by precedence climbing: one loop takes
+// every operator that binds tighter than `minimum`, and its right operand
+// takes the operators that bind tighter than itself, so each level
+// associates to the left.
+fn parse_binary(p0: P, minimum: Fixnum) -> RExpr {
+    let first = parse_unary(p0)
+    var p = first.p
+    var left = first.value
+    var level = binary_level(current(p).tag)
+    while level != 0 && level > minimum {
+        let op = current(p)
+        p = advance(p)
+        if level == compare_level && is_comparison(left) {
+            p = report_error(p, "comparisons do not chain; write 'a < b && b < c'", op.start, op.end)
+        }
+        var kind = ExprKind.Error
+        if is_operator(op.tag) {
+            let right = parse_binary(p, level)
+            p = right.p
+            if op.tag == op_pipe { p = check_pipe_target(p, right.value) }
+            kind = ExprKind.Binary(op.tag, left, right.value)
+        } else {
+            let t = parse_type(p)  // `is`, the only keyword level
+            p = t.p
+            kind = ExprKind.Is(left, t.value)
+        }
+        let made = new_expr(p, left.range.start, kind)
+        p = made.p
+        left = made.value
+        level = binary_level(current(p).tag)
+    }
+    RExpr(left, p)
+}
+
+// `x |> f(a)` means `f(x, a)`, so the right operand of `|>` names a
+// function or calls one.
+fn check_pipe_target(p: P, target: Expr) -> P {
+    let bad = match target.kind {
+        ExprKind.Literal(_) => true,
+        ExprKind.Unary(_, _) => true,
+        ExprKind.Binary(_, _, _) => true,
+        ExprKind.Is(_, _) => true,
+        ExprKind.Tuple(_) => true,
+        ExprKind.List(_, _) => true,
+        ExprKind.Dict(_) => true,
+        _ => false,
+    }
+    if !bad { return p }
+    report_error(p, "the right operand of '|>' is a function or a call, as in 'x |> f(a)'", target.range.start,
+                 target.range.end)
+}
+
+// Whether `e` is a comparison without parentheses (grammar §5 rule 9).
+fn is_comparison(e: Expr) -> Bool = match e.kind {
+    ExprKind.Is(_, _) => true,
+    ExprKind.Binary(op, _, _) => binary_level(op) == compare_level,
+    _ => false,
+}
+
+// `( '-' | '!' | '~' | 'create' ) UnaryExpr | PostfixExpr`
+fn parse_unary(p0: P) -> RExpr {
+    let start = next_start(p0)
+    let tag = current(p0).tag
+    let op: UnaryOp? = if tag == op_minus { UnaryOp.Negate } else if tag == op_bang { UnaryOp.Not }
+                       else if tag == op_tilde { UnaryOp.Complement } else if tag == kw_create { UnaryOp.Create }
+                       else { undef }
+    match op {
+        undef => parse_postfix(p0),
+        o => {
+            let id = p0.next_id
+            let operand = parse_unary(advance(bump(p0)))
+            let p = operand.p
+            RExpr(Expr(id, range_from(p, start), ExprKind.Unary(o, operand.value)), p)
+        },
+    }
+}
+
+// An error node from the start of `e` to the last token taken.
+fn failed_from(p: P, e: Expr) -> RExpr = new_expr(p, e.range.start, ExprKind.Error)
+
+// `PrimaryExpr ( CallSuffix | MemberSuffix | IndexSuffix )*`. A suffix
+// never starts a line, because a `;` is inserted before `(` and `[`
+// (§3.3); `.` continues the line before it.
+fn parse_postfix(p0: P) -> RExpr {
+    let primary = parse_primary(p0)
+    var p = primary.p
+    var e = primary.value
+    while true {
+        var kind = ExprKind.Error
+        if is_at(p, p_left_paren) {
+            let args = parse_arguments(advance(p))
+            let close = expect(args.p, p_right_paren, "',' or ')'")
+            p = close.p
+            if !close.ok { return failed_from(p, e) }
+            kind = ExprKind.Call(e, args.value)
+        } else if is_at(p, p_dot) {
+            let name = parse_identifier(advance(p), "a member name after '.'")
+            p = name.p
+            match name.value {
+                undef => { return failed_from(p, e) },
+                n => { kind = ExprKind.Member(e, n) },
+            }
+        } else if is_at(p, p_left_bracket) {
+            let key = parse_expression(advance(p))
+            let close = expect_token(key.p, p_right_bracket)
+            p = close.p
+            if !close.ok { return failed_from(p, e) }
+            kind = ExprKind.Index(e, key.value)
+        } else {
+            return RExpr(e, p)
+        }
+        let made = new_expr(p, e.range.start, kind)
+        p = made.p
+        e = made.value
+    }
+    RExpr(e, p)
+}
+
+// `( Argument ( ',' Argument )* ','? )?` up to the `)`, with
+// `Argument ::= ( LowerId ':' )? Expression`.
+fn parse_arguments(p0: P) -> RArgs {
+    var p = p0
+    var args: [Argument] = []
+    while !is_at(p, p_right_paren) && !at_end(p) {
+        let start = next_start(p)
+        var label: Ident? = undef
+        if is_at(p, t_lower) && peek_tag(p, 1) == p_colon {
+            label = ident(current(p))
+            p = advance(advance(p))  // the label and ':'
+        }
+        let value = parse_expression(p)
+        p = value.p
+        args = [Argument(range_from(p, start), label, value.value), ...args]
+        if !is_at(p, p_comma) { return RArgs(rev(args), p) }
+        p = advance(p)
+    }
+    RArgs(rev(args), p)
+}
+
+// `LiteralExpr | Identifier | 'self' | ParenExpr | CollectionExpr | Block
+// | IfExpr | MatchExpr | BehaviorExpr`; a lambda here is an error
+// (grammar §5 rule 8).
+fn parse_primary(p0: P) -> RExpr {
+    let start = next_start(p0)
+    let id = p0.next_id
+    let p = bump(p0)
+    let t = current(p)
+    match literal_of(t) {
+        undef => {},
+        literal => { return finish_primary(id, start, advance(p), ExprKind.Literal(literal)) },
+    }
+    if at_identifier(p) { return finish_primary(id, start, advance(p), ExprKind.Name(ident(t))) }
+    if t.tag == kw_self { return finish_primary(id, start, advance(p), ExprKind.SelfRef) }
+    if t.tag == p_left_paren { return finish_kind(id, start, parse_parenthesized(p)) }
+    if t.tag == p_left_bracket { return finish_kind(id, start, parse_collection(p)) }
+    if t.tag == p_left_brace {
+        let b = parse_block(p, "'{'")
+        return finish_primary(id, start, b.p, ExprKind.Block(b.value))
+    }
+    if t.tag == kw_if { return parse_if(p) }
+    if t.tag == kw_match { return parse_match(p) }
+    if t.tag == kw_fn { return parse_lambda(error_here(p, lambda_operand_message())) }
+    if t.tag == kw_actor { return parse_behavior(p) }
+    if t.tag == kw_await {
+        return parse_await(error_here(p, "'await' begins a 'let', 'var' or expression statement, and nothing else"))
+    }
+    finish_primary(id, start, error_expected(p, "an expression"), ExprKind.Error)
+}
+
+fn finish_primary(id: Fixnum, start: Fixnum, p: P, kind: ExprKind) -> RExpr = RExpr(Expr(id, range_from(p, start), kind), p)
+
+fn finish_kind(id: Fixnum, start: Fixnum, k: RKind) -> RExpr = finish_primary(id, start, k.p, k.value)
+
+// `'(' Expression ( ( ',' Expression )+ ','? )? ')'`: `(e)` groups and
+// `(e, …)` is a tuple (grammar §5 rule 5). There is no empty and no
+// one-element tuple.
+fn parse_parenthesized(p0: P) -> RKind {
+    var p = advance(p0)  // '('
+    if is_at(p, p_right_paren) {
+        return RKind(ExprKind.Error, advance(error_here(p, "there is no empty tuple; '()' is not a value")))
+    }
+    let first = parse_expression(p)
+    p = first.p
+    var elements = [first.value]
+    var count = 1
+    while is_at(p, p_comma) {
+        p = advance(p)
+        if is_at(p, p_right_paren) {
+            if count == 1 { p = error_here(p, "there is no one-element tuple; remove the ','") }
+            break  // a trailing comma
+        }
+        let e = parse_expression(p)
+        p = e.p
+        elements = [e.value, ...elements]
+        count += 1
+    }
+    let close = expect(p, p_right_paren, "',' or ')'")
+    p = close.p
+    if !close.ok { return RKind(ExprKind.Error, p) }
+    match elements {
+        [only] => RKind(ExprKind.Paren(only), p),
+        _ => RKind(ExprKind.Tuple(rev(elements)), p),
+    }
+}
+
+// `'[' ( ':' | CollectionBody )? ']'`: the token after the first element
+// decides between a dict and a list (grammar §5 rule 5).
+fn parse_collection(p0: P) -> RKind {
+    let p = advance(p0)  // '['
+    if is_at(p, p_right_bracket) { return RKind(ExprKind.List([], undef), advance(p)) }
+    if is_at(p, p_colon) && peek_tag(p, 1) == p_right_bracket { return RKind(ExprKind.Dict([]), advance(advance(p))) }
+    if is_at(p, p_ellipsis) {
+        return RKind(ExprKind.Error, error_here(p, "a list needs an element before '...'; '[...xs]' is written 'xs'"))
+    }
+    let first = parse_expression(p)
+    if is_at(first.p, p_colon) { parse_dict(first.p, first.value) } else { parse_list(first.p, first.value) }
+}
+
+// `Expression ( ',' Expression )* ( ',' '...' Expression )? ','? ']'`
+fn parse_list(p0: P, first: Expr) -> RKind {
+    var p = p0
+    var elements = [first]
+    var rest: Expr? = undef
+    while is_at(p, p_comma) {
+        p = advance(p)
+        if is_at(p, p_right_bracket) { break }  // a trailing comma
+        if is_at(p, p_ellipsis) {
+            let r = parse_expression(advance(p))
+            p = r.p
+            rest = r.value
+            if is_at(p, p_comma) { p = advance(p) }
+            break
+        }
+        let e = parse_expression(p)
+        p = e.p
+        elements = [e.value, ...elements]
+    }
+    let close = expect(p, p_right_bracket, "',' or ']'")
+    p = close.p
+    if !close.ok { return RKind(ExprKind.Error, p) }
+    RKind(ExprKind.List(rev(elements), rest), p)
+}
+
+// `':' Expression ( ',' Expression ':' Expression )* ','? ']'` after the
+// first key.
+fn parse_dict(p0: P, first: Expr) -> RKind {
+    var p = p0
+    var entries: [DictEntry] = []
+    var key = first
+    while true {
+        let colon = expect(p, p_colon, "':' and the value of the entry")
+        p = colon.p
+        if !colon.ok { return RKind(ExprKind.Error, p) }
+        let value = parse_expression(p)
+        p = value.p
+        entries = [DictEntry(key, value.value), ...entries]
+        if !is_at(p, p_comma) { break }
+        p = advance(p)
+        if is_at(p, p_right_bracket) { break }
+        let k = parse_expression(p)
+        p = k.p
+        key = k.value
+    }
+    let close = expect(p, p_right_bracket, "',' or ']'")
+    p = close.p
+    if !close.ok { return RKind(ExprKind.Error, p) }
+    RKind(ExprKind.Dict(rev(entries)), p)
+}
+
+// `'if' Condition Block ( 'else' ( IfExpr | Block ) )?`. An `else` before
+// anything else is the failure branch of an `await` (grammar §5 rule 10)
+// and stays for it.
+fn parse_if(p0: P) -> RExpr {
+    let start = next_start(p0)
+    let id = p0.next_id
+    let cond = parse_condition(advance(bump(p0)))  // 'if'
+    let then = parse_block(cond.p, "'{' and the block of the 'if'")
+    var p = then.p
+    var otherwise: Expr? = undef
+    if is_at(p, kw_else) && (peek_tag(p, 1) == p_left_brace || peek_tag(p, 1) == kw_if) {
+        p = advance(p)  // 'else'
+        if is_at(p, kw_if) {
+            let e = parse_if(p)
+            p = e.p
+            otherwise = e.value
+        } else {
+            let block_start = next_start(p)
+            let block_id = p.next_id
+            let b = parse_block(bump(p), "'{'")
+            p = b.p
+            otherwise = Expr(block_id, range_from(p, block_start), ExprKind.Block(b.value))
+        }
+    }
+    RExpr(Expr(id, range_from(p, start), ExprKind.If(cond.value, then.value, otherwise)), p)
+}
+
+// `Expression | 'let' Pattern '=' Expression`; the expression ends before
+// the `{` of the block (grammar §5 rule 3).
+fn parse_condition(p: P) -> RCond {
+    if !is_at(p, kw_let) {
+        let e = parse_expression(p)
+        return RCond(Condition.Plain(e.value), e.p)
+    }
+    let pattern = parse_pattern(advance(p))
+    let value = parse_expression(expect(pattern.p, op_assign, "'=' and the value to match").p)
+    RCond(Condition.Let(pattern.value, value.value), value.p)
+}
+
+// `'match' Expression '{' ( MatchArm ( ArmSep+ MatchArm )* ArmSep* )? '}'`
+// with `ArmSep ::= ',' | ';'`.
+fn parse_match(p0: P) -> RExpr {
+    let start = next_start(p0)
+    let id = p0.next_id
+    let subject = parse_expression(advance(bump(p0)))  // 'match'
+    let open = expect(subject.p, p_left_brace, "'{' and the arms of the match")
+    var p = open.p
+    if !open.ok { return RExpr(Expr(id, range_from(p, start), ExprKind.Error), p) }
+    var arms: [MatchArm] = []
+    p = skip_arm_separators(p)
+    while !is_at(p, p_right_brace) && !at_end(p) {
+        let before = p.index
+        let arm = parse_match_arm(p)
+        p = arm.p
+        arms = [arm.value, ...arms]
+        if is_at(p, p_comma) || is_at(p, p_semicolon) {
+            p = skip_arm_separators(p)
+        } else if !is_at(p, p_right_brace) {
+            p = skip_arm_separators(synchronize(error_expected(p, "',' or a line break between match arms"), 0))
+        }
+        if p.index == before { p = advance(p) }
+    }
+    p = expect_token(p, p_right_brace).p
+    RExpr(Expr(id, range_from(p, start), ExprKind.Match(subject.value, rev(arms))), p)
+}
+
+fn skip_arm_separators(p0: P) -> P {
+    var p = p0
+    while is_at(p, p_comma) || is_at(p, p_semicolon) { p = advance(p) }
+    p
+}
+
+// `Pattern Guard? '=>' Expression`
+fn parse_match_arm(p0: P) -> RArm {
+    let start = next_start(p0)
+    let id = p0.next_id
+    let pattern = parse_pattern(bump(p0))
+    let guard_expr = parse_guard_if_present(pattern.p)
+    let arrow = expect(guard_expr.p, p_fat_arrow, "'=>' and the value of the arm")
+    let body = if arrow.ok { parse_expression(arrow.p) } else { new_expr(arrow.p, next_start(arrow.p), ExprKind.Error) }
+    let p = body.p
+    RArm(MatchArm(id, range_from(p, start), pattern.value, guard_expr.value, body.value), p)
+}
+
+// `Guard ::= 'if' Expression`, after a match pattern or a handler head.
+export fn parse_guard_if_present(p: P) -> RExprOpt {
+    if !is_at(p, kw_if) { return RExprOpt(undef, p) }
+    let e = parse_expression(advance(p))
+    RExprOpt(e.value, e.p)
+}
+
+// `'fn' '(' ParamList? ')' ReturnType? ( '=>' Expression | Block )`
+fn parse_lambda(p0: P) -> RExpr {
+    let start = next_start(p0)
+    let id = p0.next_id
+    let open = expect(advance(bump(p0)), p_left_paren, "'(' and the parameters of the lambda")  // 'fn'
+    var p = open.p
+    if !open.ok { return finish_primary(id, start, p, ExprKind.Error) }
+    let params = parse_param_list(p, false)
+    let close = expect(params.p, p_right_paren, "',' or ')'")
+    p = close.p
+    if !close.ok { return finish_primary(id, start, p, ExprKind.Error) }
+    let return_type = parse_return_type(p)
+    p = return_type.p
+    if is_at(p, p_fat_arrow) {
+        let e = parse_expression(advance(p))
+        return finish_primary(id, start, e.p, ExprKind.Lambda(params.value, return_type.value, FnBody.Expr(e.value)))
+    }
+    if is_at(p, p_left_brace) {
+        let b = parse_block(p, "'{'")
+        return finish_primary(id, start, b.p, ExprKind.Lambda(params.value, return_type.value, FnBody.Block(b.value)))
+    }
+    finish_primary(id, start, error_expected(p, "'=>' or '{' and the body of the lambda"), ExprKind.Error)
+}
+
+// `ReturnType ::= '->' Type`, if present.
+export fn parse_return_type(p: P) -> RTypeOpt {
+    if !is_at(p, p_arrow) { return RTypeOpt(undef, p) }
+    let t = parse_type(advance(p))
+    RTypeOpt(t.value, t.p)
+}
+
+// MARK: Patterns
+
+fn new_pattern(p: P, start: Fixnum, kind: PatternKind) -> RPat =
+    RPat(Pattern(p.next_id, range_from(p, start), kind), bump(p))
+
+// `Pattern ::= AsPattern ( '|' AsPattern )*`
+export fn parse_pattern(p0: P) -> RPat {
+    let start = next_start(p0)
+    let first = parse_as_pattern(p0)
+    if !is_at(first.p, op_bar) { return first }
+    let id = first.p.next_id
+    var p = bump(first.p)
+    var alternatives = [first.value]
+    while is_at(p, op_bar) {
+        let a = parse_as_pattern(advance(p))
+        p = a.p
+        alternatives = [a.value, ...alternatives]
+    }
+    RPat(Pattern(id, range_from(p, start), PatternKind.Or(rev(alternatives))), p)
+}
+
+// `AsPattern ::= TypedPattern ( 'as' LowerId )?`
+fn parse_as_pattern(p0: P) -> RPat {
+    let start = next_start(p0)
+    let typed = parse_typed_pattern(p0)
+    if !is_at(typed.p, kw_as) { return typed }
+    let name = parse_lower_id(advance(typed.p), "a name after 'as'")
+    match name.value {
+        undef => new_pattern(name.p, start, PatternKind.Error),
+        n => new_pattern(name.p, start, PatternKind.As(typed.value, n)),
+    }
+}
+
+// `TypedPattern ::= PrimaryPattern ( 'is' Type )?`
+fn parse_typed_pattern(p0: P) -> RPat {
+    let start = next_start(p0)
+    let primary = parse_primary_pattern(p0)
+    if !is_at(primary.p, kw_is) { return primary }
+    let t = parse_type(advance(primary.p))
+    new_pattern(t.p, start, PatternKind.Typed(primary.value, t.value))
+}
+
+fn pattern_node(id: Fixnum, start: Fixnum, p: P, kind: PatternKind) -> RPat = RPat(Pattern(id, range_from(p, start), kind), p)
+
+fn parse_primary_pattern(p0: P) -> RPat {
+    let start = next_start(p0)
+    let id = p0.next_id
+    var p = bump(p0)
+    let t = current(p)
+    match literal_of(t) {
+        undef => {},
+        literal => { return pattern_node(id, start, advance(p), PatternKind.Literal(literal)) },
+    }
+    let tag = t.tag
+    if tag == p_underscore { return pattern_node(id, start, advance(p), PatternKind.Wildcard) }
+    if tag == op_minus {
+        // `-1`: the sign belongs to the literal.
+        p = advance(p)
+        let n = current(p)
+        if n.tag != t_integer {
+            return pattern_node(id, start, error_expected(p, "an integer after '-' in a pattern"), PatternKind.Error)
+        }
+        if let magnitude is U64 = n.value {
+            return pattern_node(id, start, advance(p), PatternKind.Literal(Literal.Integer(magnitude, true)))
+        }
+        return pattern_node(id, start, advance(p), PatternKind.Error)
+    }
+    if tag == p_dollar { return parse_tag_pattern(p, start, id) }
+    if (tag == t_lower && peek_tag(p, 1) == p_dot) || tag == t_upper { return parse_constructor_pattern(p, start, id) }
+    if tag == t_lower || tag == t_quoted { return pattern_node(id, start, advance(p), PatternKind.Binding(ident(t))) }
+    if tag == p_left_paren {
+        let first = parse_pattern(advance(p))
+        p = first.p
+        var elements = [first.value]
+        var count = 1
+        while is_at(p, p_comma) {
+            p = advance(p)
+            if is_at(p, p_right_paren) && count > 1 { break }  // trailing comma
+            let e = parse_pattern(p)
+            p = e.p
+            elements = [e.value, ...elements]
+            count += 1
+        }
+        let close = expect_token(p, p_right_paren)
+        p = close.p
+        if !close.ok { return pattern_node(id, start, p, PatternKind.Error) }
+        return match elements {
+            [only] => RPat(only, p),
+            _ => pattern_node(id, start, p, PatternKind.Tuple(rev(elements))),
+        }
+    }
+    if tag == p_left_bracket { return parse_list_pattern(p, start, id) }
+    pattern_node(id, start, error_expected(p, "a pattern"), PatternKind.Error)
+}
+
+// `'$' ( Identifier ( '.' Identifier )* | '(' Expression ')' )`
+fn parse_tag_pattern(p0: P, start: Fixnum, id: Fixnum) -> RPat {
+    var p = advance(p0)  // '$'
+    if is_at(p, p_left_paren) {
+        let e = parse_expression(advance(p))
+        let close = expect_token(e.p, p_right_paren)
+        p = close.p
+        if !close.ok { return pattern_node(id, start, p, PatternKind.Error) }
+        return pattern_node(id, start, p, PatternKind.TagExpr(e.value))
+    }
+    var path: [Ident] = []
+    var more = true
+    while more {
+        let segment = parse_identifier(p, if path == [] { "a name or '(' after '$'" } else { "a name after '.'" })
+        p = segment.p
+        match segment.value {
+            undef => { return pattern_node(id, start, p, PatternKind.Error) },
+            s => { path = [s, ...path] },
+        }
+        more = is_at(p, p_dot)
+        if more { p = advance(p) }
+    }
+    pattern_node(id, start, p, PatternKind.TagPath(rev(path)))
+}
+
+// `ConstructorRef ( '(' ( PatternArg ( ',' PatternArg )* ','? )? ')' )?`
+// with `ConstructorRef ::= ( LowerId '.' )* UpperId ( '.' UpperId )*`.
+fn parse_constructor_pattern(p0: P, start: Fixnum, id: Fixnum) -> RPat {
+    var p = p0
+    var path: [Ident] = []
+    while is_at(p, t_lower) && peek_tag(p, 1) == p_dot {
+        path = [ident(current(p)), ...path]
+        p = advance(advance(p))  // the name and '.'
+    }
+    let name = parse_upper_id(p, if path == [] { "a pattern" } else { "a type or case name after '.'" })
+    p = name.p
+    match name.value {
+        undef => { return pattern_node(id, start, p, PatternKind.Error) },
+        n => { path = [n, ...path] },
+    }
+    while is_at(p, p_dot) && peek_tag(p, 1) == t_upper {
+        p = advance(p)  // '.'
+        path = [ident(current(p)), ...path]
+        p = advance(p)
+    }
+    if !is_at(p, p_left_paren) { return pattern_node(id, start, p, PatternKind.Constructor(rev(path), undef)) }
+    p = advance(p)
+    var args: [PatternArg] = []
+    var more = !is_at(p, p_right_paren)
+    while more {
+        let arg_start = next_start(p)
+        var label: Ident? = undef
+        if is_at(p, t_lower) && peek_tag(p, 1) == p_colon {
+            label = ident(current(p))
+            p = advance(advance(p))  // the label and ':'
+        }
+        let pattern = parse_pattern(p)
+        p = pattern.p
+        args = [PatternArg(range_from(p, arg_start), label, pattern.value), ...args]
+        if is_at(p, p_comma) {
+            p = advance(p)
+            more = !is_at(p, p_right_paren)
+        } else {
+            more = false
+        }
+    }
+    let close = expect_token(p, p_right_paren)
+    p = close.p
+    if !close.ok { return pattern_node(id, start, p, PatternKind.Error) }
+    pattern_node(id, start, p, PatternKind.Constructor(rev(path), rev(args)))
+}
+
+// `'[' ( Pattern ( ',' Pattern )* ( ',' '...' Pattern )? ','? )? ']'`
+fn parse_list_pattern(p0: P, start: Fixnum, id: Fixnum) -> RPat {
+    var p = advance(p0)  // '['
+    var elements: [Pattern] = []
+    var rest: Pattern? = undef
+    if !is_at(p, p_right_bracket) {
+        if is_at(p, p_ellipsis) {
+            p = error_here(p, "a list pattern needs an element before '...'; '[...xs]' is written 'xs'")
+            return pattern_node(id, start, p, PatternKind.Error)
+        }
+        let first = parse_pattern(p)
+        p = first.p
+        elements = [first.value]
+        while is_at(p, p_comma) {
+            p = advance(p)
+            if is_at(p, p_right_bracket) { break }  // trailing comma
+            if is_at(p, p_ellipsis) {
+                let r = parse_pattern(advance(p))
+                p = r.p
+                rest = r.value
+                if is_at(p, p_comma) { p = advance(p) }
+                break
+            }
+            let e = parse_pattern(p)
+            p = e.p
+            elements = [e.value, ...elements]
+        }
+    }
+    let close = expect_token(p, p_right_bracket)
+    p = close.p
+    if !close.ok { return pattern_node(id, start, p, PatternKind.Error) }
+    pattern_node(id, start, p, PatternKind.List(rev(elements), rest))
+}
+
+// MARK: Blocks and statements
+
+// `'{' ';'* ( Statement ( ';'+ Statement )* ';'* )? '}'`. No `;` is
+// inserted before `}` (§3.3), so the last statement may end there.
+export fn parse_block(p0: P, what: String) -> RBlock {
+    let start = next_start(p0)
+    let id = p0.next_id
+    let open = expect(bump(p0), p_left_brace, what)
+    var p = open.p
+    if !open.ok { return RBlock(Block(id, range_from(p, start), []), p) }
+    var statements: [Stmt] = []
+    p = skip_semicolons(p)
+    while !is_at(p, p_right_brace) && !at_end(p) {
+        let before = p.index
+        let s = parse_statement(p)
+        p = s.p
+        statements = [s.value, ...statements]
+        if is_at(p, p_semicolon) {
+            p = skip_semicolons(p)
+        } else if !is_at(p, p_right_brace) {
+            p = skip_semicolons(synchronize(error_expected(p, "a line break or ';' after the statement"), 0))
+        }
+        if p.index == before { p = advance(p) }
+    }
+    p = expect_token(p, p_right_brace).p
+    RBlock(Block(id, range_from(p, start), rev(statements)), p)
+}
+
+fn stmt_node(id: Fixnum, start: Fixnum, p: P, kind: StmtKind) -> RStmt = RStmt(Stmt(id, range_from(p, start), kind), p)
+
+fn failed_stmt(id: Fixnum, start: Fixnum, p: P) -> RStmt {
+    let e = Expr(p.next_id, range_from(p, start), ExprKind.Error)
+    RStmt(Stmt(id, range_from(p, start), StmtKind.ExprStmt(e)), bump(p))
+}
+
+// Whether the statement ends here, so that `return` and `abort` have no
+// operand.
+fn at_statement_end(p: P) -> Bool = is_at(p, p_semicolon) || is_at(p, p_right_brace) || at_end(p)
+
+export fn is_assignment(tag: Fixnum) -> Bool = tag >= op_assign && tag <= op_shift_right_unsigned_assign
+
+fn parse_operand_unless_end(p: P) -> RExprOpt {
+    if at_statement_end(p) { return RExprOpt(undef, p) }
+    let e = parse_expression(p)
+    RExprOpt(e.value, e.p)
+}
+
+fn parse_expression_after(p: P, keyword: Fixnum) -> RExprOpt {
+    if !is_at(p, keyword) { return RExprOpt(undef, p) }
+    let e = parse_expression(advance(p))
+    RExprOpt(e.value, e.p)
+}
+
+// A statement of grammar §4.7, or a local function.
+fn parse_statement(p0: P) -> RStmt {
+    let start = next_start(p0)
+    let id = p0.next_id
+    var p = bump(p0)
+    let tag = current(p).tag
+    if tag == kw_let {
+        let pattern = parse_pattern(advance(p))
+        let ty = parse_annotation(pattern.p)
+        let value = parse_initializer(expect(ty.p, op_assign, "'=' and the value").p)
+        return stmt_node(id, start, value.p, StmtKind.Let(pattern.value, ty.value, value.value))
+    }
+    if tag == kw_var {
+        let name = parse_identifier(advance(p), "the name of the variable")
+        return match name.value {
+            undef => failed_stmt(id, start, name.p),
+            n => {
+                let ty = parse_annotation(name.p)
+                let value = parse_initializer(expect(ty.p, op_assign, "'=' and the initial value").p)
+                stmt_node(id, start, value.p, StmtKind.Var(n, ty.value, value.value))
+            },
+        }
+    }
+    if tag == t_lower && is_assignment(peek_tag(p, 1)) {
+        let target = ident(current(p))
+        p = advance(p)
+        let op = current(p).tag
+        let value = parse_expression(advance(p))
+        p = value.p
+        if is_assignment(current(p).tag) {
+            p = error_here(p, "assignments do not chain; an assignment is a statement, not a value")
+        }
+        return stmt_node(id, start, p, StmtKind.Assign(target, op, value.value))
+    }
+    if tag == kw_return {
+        let value = parse_operand_unless_end(advance(p))
+        return stmt_node(id, start, value.p, StmtKind.Return(value.value))
+    }
+    if tag == kw_break { return stmt_node(id, start, advance(p), StmtKind.Break) }
+    if tag == kw_continue { return stmt_node(id, start, advance(p), StmtKind.Continue) }
+    if tag == kw_send {
+        let message = parse_expression(advance(p))
+        let receiver = parse_expression_after(message.p, kw_to)
+        let sponsor = parse_expression_after(receiver.p, kw_via)
+        return stmt_node(id, start, sponsor.p, StmtKind.Send(message.value, receiver.value, sponsor.value))
+    }
+    if tag == kw_emit {
+        let name = parse_lower_id(advance(p), "the name of an event")
+        p = name.p
+        return match name.value {
+            undef => failed_stmt(id, start, p),
+            n => {
+                let open = expect(p, p_left_paren, "'(' and the arguments of the event")
+                if !open.ok { return failed_stmt(id, start, open.p) }
+                let args = parse_arguments(open.p)
+                let close = expect(args.p, p_right_paren, "',' or ')'")
+                if !close.ok { return failed_stmt(id, start, close.p) }
+                stmt_node(id, start, close.p, StmtKind.Emit(n, args.value))
+            },
+        }
+    }
+    if tag == kw_become {
+        let value = parse_expression(advance(p))
+        return stmt_node(id, start, value.p, StmtKind.Become(value.value))
+    }
+    if tag == kw_abort {
+        let value = parse_operand_unless_end(advance(p))
+        return stmt_node(id, start, value.p, StmtKind.Abort(value.value))
+    }
+    if tag == kw_assert {
+        let value = parse_expression(advance(p))
+        return stmt_node(id, start, value.p, StmtKind.Assert(value.value))
+    }
+    if tag == kw_while {
+        let cond = parse_condition(advance(p))
+        let body = parse_block(cond.p, "'{' and the body of the loop")
+        return stmt_node(id, start, body.p, StmtKind.While(cond.value, body.value))
+    }
+    if tag == kw_for {
+        let pattern = parse_pattern(advance(p))
+        let sequence = parse_expression(expect(pattern.p, kw_in, "'in' and the sequence").p)
+        let body = parse_block(sequence.p, "'{' and the body of the loop")
+        return stmt_node(id, start, body.p, StmtKind.For(pattern.value, sequence.value, body.value))
+    }
+    if tag == kw_fn && peek_tag(p, 1) == t_lower {
+        let decl = parse_fn_decl(p, true)
+        return match decl.value {
+            undef => failed_stmt(id, start, decl.p),
+            d => stmt_node(id, start, decl.p, StmtKind.Fn(d)),
+        }
+    }
+    let e = parse_initializer(p)
+    p = e.p
+    if is_assignment(current(p).tag) {
+        p = synchronize(error_here(p, "only a variable is assigned, as in 'x = …'; fields of other values never change"), 0)
+    }
+    stmt_node(id, start, p, StmtKind.ExprStmt(e.value))
+}
+
+// `Initializer ::= Expression | Await` with `Await ::= 'await' Expression
+// ( 'else' ( LowerId | '_' ) Block )?`. An `else` before `{` or `if`
+// belongs to an `if` (grammar §5 rule 10).
+fn parse_initializer(p: P) -> RExpr = if is_at(p, kw_await) { parse_await(p) } else { parse_expression(p) }
+
+fn parse_await(p0: P) -> RExpr {
+    let start = next_start(p0)
+    let id = p0.next_id
+    let operand = parse_expression(advance(bump(p0)))  // 'await'
+    var p = operand.p
+    var failure: AwaitElse? = undef
+    if is_at(p, kw_else) && (peek_tag(p, 1) == t_lower || peek_tag(p, 1) == p_underscore) {
+        p = advance(p)  // 'else'
+        let binding = current(p)
+        let block = parse_block(advance(p), "'{' and the block that handles the failure")
+        p = block.p
+        let name: Ident? = if binding.tag == t_lower { ident(binding) } else { undef }
+        failure = AwaitElse(name, block.value)
+    }
+    RExpr(Expr(id, range_from(p, start), ExprKind.Await(operand.value, failure)), p)
+}
+
+// MARK: Parameters and functions
+
+// `ParamList ::= Param ( ',' Param )* ','?` up to the closing `)`, which
+// the caller takes. `state_parameters` allows `var` and `let` before each
+// parameter, as in the state parameters of an actor (§4.5).
+export fn parse_param_list(p0: P, state_parameters: Bool) -> RParams {
+    var p = p0
+    var params: [Param] = []
+    while !is_at(p, p_right_paren) && !at_end(p) {
+        let param = parse_param(p, state_parameters)
+        p = param.p
+        match param.value {
+            undef => { return RParams(rev(params), p) },
+            x => { params = [x, ...params] },
+        }
+        if !is_at(p, p_comma) { return RParams(rev(params), p) }
+        p = advance(p)
+    }
+    RParams(rev(params), p)
+}
+
+// `Param ::= LowerId TypeAnnotation? ( '=' Expression )?`
+fn parse_param(p0: P, state_parameter: Bool) -> RParam {
+    let start = next_start(p0)
+    let id = p0.next_id
+    var p = bump(p0)
+    var binding = Binding.Plain
+    if is_at(p, kw_var) || is_at(p, kw_let) {
+        if !state_parameter {
+            p = error_here(p, "only the state parameters of an actor are marked 'var' or 'let'")
+        }
+        binding = if is_at(p, kw_var) { Binding.Var } else { Binding.Let }
+        p = advance(p)
+    }
+    let name = parse_identifier(p, "a parameter name")
+    match name.value {
+        undef => RParam(undef, name.p),
+        n => {
+            let ty = parse_annotation(name.p)
+            p = ty.p
+            var default_value: Expr? = undef
+            if is_at(p, op_assign) {
+                let e = parse_expression(advance(p))
+                p = e.p
+                default_value = e.value
+            }
+            RParam(Param(id, range_from(p, start), binding, n, ty.value, default_value), p)
+        },
+    }
+}
+
+// `FieldList ::= '(' ParamList? ')'`, if present: `ok` is false after an
+// error.
+export fn parse_field_list_if_present(p: P) -> RFields {
+    if !is_at(p, p_left_paren) { return RFields(true, undef, p) }
+    let fields = parse_param_list(advance(p), false)
+    let close = expect(fields.p, p_right_paren, "',' or ')'")
+    if !close.ok { return RFields(false, undef, close.p) }
+    RFields(true, fields.value, close.p)
+}
+
+export record RFields(ok: Bool, value: [Param]?, p: P)
+
+// `FnSignature FnBody` with `FnSignature ::= 'fn' LowerId TypeParams? '('
+// ParamList? ')' ReturnType?` and `FnBody ::= Block | '=' Expression`.
+// Protocol methods may omit the body (`body_required` false).
+export fn parse_fn_decl(p0: P, body_required: Bool) -> RFn {
+    let start = next_start(p0)
+    let id = p0.next_id
+    let name = parse_identifier(advance(bump(p0)), "the name of the function")  // 'fn'
+    var p = name.p
+    match name.value {
+        undef => RFn(undef, p),
+        n => {
+            let type_params = parse_type_params_if_present(p)
+            let open = expect(type_params.p, p_left_paren, "'(' and the parameters of the function")
+            if !open.ok { return RFn(undef, open.p) }
+            let params = parse_param_list(open.p, false)
+            let close = expect(params.p, p_right_paren, "',' or ')'")
+            if !close.ok { return RFn(undef, close.p) }
+            let return_type = parse_return_type(close.p)
+            p = return_type.p
+            var body: FnBody? = undef
+            if is_at(p, op_assign) {
+                let e = parse_expression(advance(p))
+                p = e.p
+                body = FnBody.Expr(e.value)
+            } else if is_at(p, p_left_brace) {
+                let b = parse_block(p, "'{'")
+                p = b.p
+                body = FnBody.Block(b.value)
+            } else if body_required && !p.bodies_optional {
+                return RFn(undef, error_expected(p, "'{' or '=' and the body of the function"))
+            }
+            RFn(FnDecl(id, range_from(p, start), n, type_params.value, params.value, return_type.value, body), p)
+        },
+    }
+}
+
+// MARK: Member lists
+
+// The `{` of `'{' ( Member | ';' )* '}'`, and the `;`s after it.
+export fn open_member_list(p: P, what: String) -> ROk {
+    let open = expect(p, p_left_brace, what)
+    if !open.ok { return open }
+    ROk(true, skip_semicolons(open.p))
+}
+
+// Whether another member follows.
+export fn more_members(p: P) -> Bool = !is_at(p, p_right_brace) && !at_end(p)
+
+// After a member: the skip to the next one if it failed (`ok` false), the
+// `;`s, and one token if the member took none, so that no error stops the
+// parse from reaching the end.
+export fn after_member(p0: P, before: Fixnum, ok: Bool) -> P {
+    var p = if ok { p0 } else { synchronize(p0, 0) }
+    p = skip_semicolons(p)
+    if p.index == before { advance(p) } else { p }
+}
+
+export fn close_member_list(p: P) -> P = expect_token(p, p_right_brace).p
+
+// MARK: Actors
+
+// `ActorBody ::= '{' ( ActorMember | ';' )* '}'` with
+// `ActorMember ::= FieldDecl | FnDecl | Handler`.
+export fn parse_actor_body(p0: P, what: String) -> RBody {
+    let start = next_start(p0)
+    let open = open_member_list(p0, what)
+    var p = open.p
+    if !open.ok { return RBody(undef, p) }
+    var members: [ActorMember] = []
+    while more_members(p) {
+        let before = p.index
+        let m = parse_actor_member(p)
+        p = m.p
+        var ok = false
+        match m.value {
+            undef => {},
+            member => {
+                members = [member, ...members]
+                ok = true
+            },
+        }
+        p = after_member(p, before, ok)
+    }
+    p = close_member_list(p)
+    RBody(ActorBody(range_from(p, start), rev(members)), p)
+}
+
+fn parse_actor_member(p: P) -> RMember {
+    let tag = current(p).tag
+    if tag == kw_var || tag == kw_let {
+        let f = parse_field(p)
+        return match f.value { undef => RMember(undef, f.p), x => RMember(ActorMember.Field(x), f.p) }
+    }
+    if tag == kw_fn {
+        let f = parse_fn_decl(p, true)
+        return match f.value { undef => RMember(undef, f.p), x => RMember(ActorMember.Method(x), f.p) }
+    }
+    if tag == kw_on {
+        let h = parse_handler(p)
+        return match h.value { undef => RMember(undef, h.p), x => RMember(ActorMember.Handler(x), h.p) }
+    }
+    RMember(undef, error_expected(p, "'on', 'fn', 'let' or 'var'"))
+}
+
+// `FieldDecl ::= ( 'var' | 'let' ) LowerId TypeAnnotation? '=' Expression`
+fn parse_field(p0: P) -> RField {
+    let start = next_start(p0)
+    let id = p0.next_id
+    let is_var = is_at(p0, kw_var)
+    let name = parse_identifier(advance(bump(p0)), "the name of the field")
+    match name.value {
+        undef => RField(undef, name.p),
+        n => {
+            let ty = parse_annotation(name.p)
+            let assign = expect(ty.p, op_assign, "'=' and the initial value of the field")
+            if !assign.ok { return RField(undef, assign.p) }
+            let value = parse_expression(assign.p)
+            RField(FieldDecl(id, range_from(value.p, start), is_var, n, ty.value, value.value), value.p)
+        },
+    }
+}
+
+// `'on'` followed by a selector head `name(…)`, an event head
+// `source.name(…)` or a pattern (grammar §5 rule 4), then a guard and a
+// block.
+fn parse_handler(p0: P) -> RHandler {
+    let start = next_start(p0)
+    let id = p0.next_id
+    var p = advance(bump(p0))  // 'on'
+    var head: HandlerHead? = undef
+    if is_at(p, t_lower) && peek_tag(p, 1) == p_left_paren {
+        let h = parse_handler_signature(p)
+        p = h.p
+        match h.value {
+            undef => { return RHandler(undef, p) },
+            x => { head = x },
+        }
+    } else if is_at(p, t_lower) && peek_tag(p, 1) == p_dot && peek_tag(p, 2) == t_lower && peek_tag(p, 3) == p_left_paren {
+        let source = ident(current(p))
+        let name = ident(peek(p, 2))
+        let params = parse_param_list(advance(advance(advance(advance(p)))), false)  // source '.' name '('
+        let close = expect(params.p, p_right_paren, "',' or ')'")
+        p = close.p
+        if !close.ok { return RHandler(undef, p) }
+        head = HandlerHead.Event(source, name, params.value)
+    } else if is_at(p, t_lower) && peek_tag(p, 1) == p_dot && peek_tag(p, 2) == t_lower {
+        let first = current(p)
+        let second = peek(p, 2)
+        let name = join([first.text, ".", second.text], "")
+        let message = join(["an event handler lists the parameters of the event, as in 'on ", name, "(…)'"], "")
+        return RHandler(undef, report_error(p, message, first.start, second.end))
+    } else {
+        let pattern = parse_pattern(p)
+        p = pattern.p
+        head = HandlerHead.Pattern(pattern.value)
+    }
+    let guard_expr = parse_guard_if_present(p)
+    p = guard_expr.p
+    var body: Block? = undef
+    if !(p.bodies_optional && !is_at(p, p_left_brace)) {
+        let b = parse_block(p, "'{' and the body of the handler")
+        p = b.p
+        body = b.value
+    }
+    match head {
+        undef => RHandler(undef, p),
+        h => RHandler(Handler(id, range_from(p, start), h, guard_expr.value, body), p),
+    }
+}
+
+// `LowerId '(' ParamList? ')' ReturnType?` after `on`.
+export fn parse_handler_signature(p0: P) -> RHead {
+    let name = parse_identifier(p0, "the name of the handler")
+    match name.value {
+        undef => RHead(undef, name.p),
+        n => {
+            let open = expect(name.p, p_left_paren, "'(' and the parameters of the handler")
+            if !open.ok { return RHead(undef, open.p) }
+            let params = parse_param_list(open.p, false)
+            let close = expect(params.p, p_right_paren, "',' or ')'")
+            if !close.ok { return RHead(undef, close.p) }
+            let return_type = parse_return_type(close.p)
+            RHead(HandlerHead.Selector(n, params.value, return_type.value), return_type.p)
+        },
+    }
+}
+
+// `BehaviorExpr ::= 'actor' ActorBody`
+fn parse_behavior(p0: P) -> RExpr {
+    let start = next_start(p0)
+    let id = p0.next_id
+    let body = parse_actor_body(advance(bump(p0)), "'{' and the body of the behavior")  // 'actor'
+    match body.value {
+        undef => finish_primary(id, start, body.p, ExprKind.Error),
+        b => finish_primary(id, start, body.p, ExprKind.Behavior(b)),
+    }
+}

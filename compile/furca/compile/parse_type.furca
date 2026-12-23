@@ -1,0 +1,230 @@
+// Types (grammar §4.10), as Parser+Types.swift. Types hold no
+// expressions, so their rules need none of the others.
+import { Token, t_lower, t_upper, kw_fn, op_less, op_greater, op_shift_right, op_shift_right_unsigned, op_ampersand,
+         p_left_paren, p_right_paren, p_left_bracket, p_right_bracket, p_comma, p_colon, p_dot, p_arrow,
+         p_question } from furca.compile.token
+import { Range, Ident, TypeExpr, TypeKind, NamedType, TypeParam } from furca.compile.ast
+import { P, rev, current, peek_tag, is_at, advance, next_start, range_from, bump, replace_current, expect, expect_token, ident,
+         parse_identifier, parse_upper_id, error_expected } from furca.compile.parse
+
+export record RType(value: TypeExpr, p: P)
+export record RTypeOpt(value: TypeExpr?, p: P)
+export record RNamed(value: NamedType?, p: P)
+export record RTypeParams(value: [TypeParam], p: P)
+export record RNamedList(value: [NamedType], p: P)
+
+// `': ' Type` if the current token is `:`, else nothing.
+export fn parse_annotation(p: P) -> RTypeOpt {
+    if !is_at(p, p_colon) { return RTypeOpt(undef, p) }
+    let r = parse_type(advance(p))
+    RTypeOpt(r.value, r.p)
+}
+
+// `Type ::= FunctionType | OptionalType`
+export fn parse_type(p0: P) -> RType {
+    let start = next_start(p0)
+    if is_at(p0, kw_fn) { return parse_function_type(p0) }
+    let r = parse_primary_type(p0)
+    var p = r.p
+    if is_at(p, p_question) {
+        p = advance(p)
+        let id = p.next_id
+        p = bump(p)
+        return RType(TypeExpr(id, range_from(p, start), TypeKind.Optional(r.value)), p)
+    }
+    r
+}
+
+fn type_error(id: Fixnum, p: P, start: Fixnum) -> RType = RType(TypeExpr(id, range_from(p, start), TypeKind.Error), p)
+
+// `'fn' '(' ( Type ( ',' Type )* )? ')' '->' Type`. An optional function
+// type needs parentheses: `(fn(A) -> B)?`.
+fn parse_function_type(p0: P) -> RType {
+    let start = next_start(p0)
+    let id = p0.next_id
+    var p = advance(bump(p0))  // 'fn'
+    var params: [TypeExpr] = []
+    let open = expect_token(p, p_left_paren)
+    p = open.p
+    if !open.ok { return type_error(id, p, start) }
+    if !is_at(p, p_right_paren) {
+        var more = true
+        while more {
+            let t = parse_type(p)
+            p = t.p
+            params = [t.value, ...params]
+            more = is_at(p, p_comma)
+            if more { p = advance(p) }
+        }
+    }
+    let close = expect_token(p, p_right_paren)
+    p = close.p
+    if !close.ok { return type_error(id, p, start) }
+    let arrow = expect(p, p_arrow, "'->' and the result type of the function type")
+    p = arrow.p
+    if !arrow.ok { return type_error(id, p, start) }
+    let result = parse_type(p)
+    p = result.p
+    RType(TypeExpr(id, range_from(p, start), TypeKind.Function(rev(params), result.value)), p)
+}
+
+// `NamedType | '(' Type ( ',' Type )* ')' | '[' Type ( ':' Type )? ']'`.
+// `(T)` is `T` itself.
+fn parse_primary_type(p0: P) -> RType {
+    let start = next_start(p0)
+    if is_at(p0, p_left_paren) {
+        let id = p0.next_id
+        var p = advance(bump(p0))
+        let first = parse_type(p)
+        p = first.p
+        var elements = [first.value]
+        while is_at(p, p_comma) {
+            let t = parse_type(advance(p))
+            p = t.p
+            elements = [t.value, ...elements]
+        }
+        let close = expect_token(p, p_right_paren)
+        p = close.p
+        if !close.ok { return type_error(id, p, start) }
+        return match elements {
+            [only] => RType(only, p),
+            _ => RType(TypeExpr(id, range_from(p, start), TypeKind.Tuple(rev(elements))), p),
+        }
+    }
+    if is_at(p0, p_left_bracket) {
+        let id = p0.next_id
+        var p = advance(bump(p0))
+        let element = parse_type(p)
+        p = element.p
+        var kind = TypeKind.List(element.value)
+        if is_at(p, p_colon) {
+            let value = parse_type(advance(p))
+            p = value.p
+            kind = TypeKind.Dict(element.value, value.value)
+        }
+        let close = expect_token(p, p_right_bracket)
+        p = close.p
+        if !close.ok { return type_error(id, p, start) }
+        return RType(TypeExpr(id, range_from(p, start), kind), p)
+    }
+    let named = parse_named_type(p0)
+    let p = named.p
+    match named.value {
+        undef => RType(TypeExpr(p.next_id, range_from(p, start), TypeKind.Error), bump(p)),
+        n => RType(TypeExpr(p.next_id, n.range, TypeKind.Named(n)), bump(p)),
+    }
+}
+
+// `( LowerId '.' )* UpperId TypeArgs?`
+export fn parse_named_type(p0: P) -> RNamed {
+    let start = next_start(p0)
+    let id = p0.next_id
+    var p = bump(p0)
+    var module_path: [Ident] = []
+    while is_at(p, t_lower) && peek_tag(p, 1) == p_dot {
+        module_path = [ident(current(p)), ...module_path]
+        p = advance(advance(p))  // the name and '.'
+    }
+    let name = parse_upper_id(p, if module_path == [] { "a type" } else { "a type name after '.'" })
+    p = name.p
+    match name.value {
+        undef => RNamed(undef, p),
+        n => {
+            var args: [TypeExpr] = []
+            if is_at(p, op_less) {
+                p = advance(p)
+                var more = true
+                while more {
+                    let t = parse_type(p)
+                    p = t.p
+                    args = [t.value, ...args]
+                    more = is_at(p, p_comma)
+                    if more { p = advance(p) }
+                }
+                p = expect_closing_angle(p)
+            }
+            RNamed(NamedType(id, range_from(p, start), rev(module_path), n, rev(args)), p)
+        },
+    }
+}
+
+// `( '<' TypeParam ( ',' TypeParam )* '>' )?`
+export fn parse_type_params_if_present(p0: P) -> RTypeParams {
+    if !is_at(p0, op_less) { return RTypeParams([], p0) }
+    var p = advance(p0)
+    var params: [TypeParam] = []
+    var more = true
+    while more {
+        let start = next_start(p)
+        let id = p.next_id
+        p = bump(p)
+        let name = parse_identifier(p, "a type parameter")
+        p = name.p
+        match name.value {
+            undef => { more = false },
+            n => {
+                var bounds: [NamedType] = []
+                if is_at(p, p_colon) {
+                    p = advance(p)
+                    var more_bounds = true
+                    while more_bounds {
+                        let b = parse_named_type(p)
+                        p = b.p
+                        match b.value {
+                            undef => { more_bounds = false },
+                            bound => {
+                                bounds = [bound, ...bounds]
+                                more_bounds = is_at(p, op_ampersand)
+                                if more_bounds { p = advance(p) }
+                            },
+                        }
+                    }
+                }
+                params = [TypeParam(id, range_from(p, start), n, rev(bounds)), ...params]
+                more = is_at(p, p_comma)
+                if more { p = advance(p) }
+            },
+        }
+    }
+    RTypeParams(rev(params), expect_closing_angle(p))
+}
+
+// `Conformance ::= ':' NamedType ( ',' NamedType )*`, if present.
+export fn parse_conformances_if_present(p0: P) -> RNamedList {
+    if !is_at(p0, p_colon) { return RNamedList([], p0) }
+    parse_named_types(advance(p0), p_comma)
+}
+
+// `NamedType ( sep NamedType )*`, up to the first that fails.
+export fn parse_named_types(p0: P, separator: Fixnum) -> RNamedList {
+    var p = p0
+    var types: [NamedType] = []
+    var more = true
+    while more {
+        let t = parse_named_type(p)
+        p = t.p
+        match t.value {
+            undef => { more = false },
+            n => {
+                types = [n, ...types]
+                more = is_at(p, separator)
+                if more { p = advance(p) }
+            },
+        }
+    }
+    RNamedList(rev(types), p)
+}
+
+// The `>` that closes type arguments or type parameters. A `>>` or `>>>`
+// token is split: its first `>` closes this list and the rest stays for
+// the enclosing ones (grammar §3.6).
+fn expect_closing_angle(p: P) -> P {
+    let t = current(p)
+    if t.tag == op_greater { return advance(p) }
+    if t.tag == op_shift_right || t.tag == op_shift_right_unsigned {
+        let rest = if t.tag == op_shift_right { op_greater } else { op_shift_right }
+        let split = t.start + 1
+        return replace_current(p, Token(rest, split, t.end, false, "", nil), split)
+    }
+    error_expected(p, "'>'")
+}

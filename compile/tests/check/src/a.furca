@@ -1,0 +1,2 @@
+// A module for the checks of compile/furca-compile.
+export const answer: Fixnum = 42

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_40d1009d7f8fc80f.furca:10:8: error: 'await' needs a requestor, a service or a selector message, not a value of type 'Fixnum' (rule 6)
+ await x() }
+       ^
+exit status 1

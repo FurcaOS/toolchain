@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_ab8d387cb8fe0472.furca:1:18: error: expected the name of a member, found name 'Read'
+protocol P = Q { Read }
+                 ^~~~
+exit status 1

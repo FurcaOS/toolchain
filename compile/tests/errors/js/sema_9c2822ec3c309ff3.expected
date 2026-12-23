@@ -1,0 +1,7 @@
+compile/tests/errors/js/sema_9c2822ec3c309ff3.furca:1:10: error: the conformances of the actor 'A' form a cycle (rule 26)
+actor A: B { on ping() { } }
+         ^
+compile/tests/errors/js/sema_9c2822ec3c309ff3.furca:2:10: error: the conformances of the actor 'B' form a cycle (rule 26)
+actor B: A { on ping() { } }
+         ^
+exit status 1

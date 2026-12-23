@@ -1,0 +1,7 @@
+compile/tests/errors/os/issue_control.furca:1:27: error: control character U+0007 is not allowed in Furca source
+export const a: Fixnum = 1<U+0007>
+                          ^~~~~~~~
+compile/tests/errors/os/issue_control.furca:2:26: error: control character U+001B is not allowed in Furca source
+export const b: Fixnum = <U+001B>2
+                         ^~~~~~~~
+exit status 1

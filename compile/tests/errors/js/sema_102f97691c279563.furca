@@ -1,0 +1,1 @@
+fn f(x: Fixnum?) -> Fixnum = if x == undef { x } else { 0 }

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_61944e56cf7dcad7.furca:2:22: error: the record 'S' conforms only to protocols, not to 'R' (rule 21)
+record S(y: Fixnum): R
+                     ^
+exit status 1

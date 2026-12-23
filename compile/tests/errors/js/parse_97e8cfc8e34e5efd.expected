@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_97e8cfc8e34e5efd.furca:1:8: error: expected '{' and the body of the actor, found end of line
+actor A
+       ^
+exit status 1

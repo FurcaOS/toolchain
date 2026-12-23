@@ -1,0 +1,13 @@
+compile/tests/errors/os/missing_import.furca:1:19: error: the module 'examples.nothing' was not found: no 'examples/nothing.o' in compile/build/errors
+import { x } from examples.nothing
+                  ^~~~~~~~~~~~~~~~
+compile/tests/errors/os/missing_import.furca:2:19: error: the module 'a.b.c' was not found: no 'a/b/c.o' in compile/build/errors
+import { y } from a.b.c
+                  ^~~~~
+compile/tests/errors/os/missing_import.furca:1:19: error: cannot find the module 'examples.nothing' on the import search path
+import { x } from examples.nothing
+                  ^~~~~~~~~~~~~~~~
+compile/tests/errors/os/missing_import.furca:2:19: error: cannot find the module 'a.b.c' on the import search path
+import { y } from a.b.c
+                  ^~~~~
+exit status 1

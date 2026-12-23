@@ -1,0 +1,2 @@
+protocol P = Q { Read }
+const x = 1

@@ -1,0 +1,1 @@
+../src/a.furca --target=os --output out -I ../lib -I. --emit-ir --no-dwarf --module m.a --profile release

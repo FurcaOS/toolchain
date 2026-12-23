@@ -1,0 +1,117 @@
+// Tests of the IR JSON and object writers against the Swift compiler: for
+// each corpus module of compile/build/fixtures/sources.txt that has an
+// `os.ir` fixture, and each target and profile that the fixture test
+// compiled it for, the IR JSON and the object must equal the Swift
+// compiler's. Runs with `--fs` at the repository root.
+import { io_key, blob_key, fs_key } from ufork.dev
+import { concat, decimal, join, equal, from_utf8 } from furca.link.text
+import { Console, Files } from furca.link.io
+import { source_of } from furca.compile.source
+import { engine, report_issues, has_errors } from furca.compile.diag
+import { Importer } from furca.compile.imports
+import { parse } from furca.compile.parse_module
+import { analyze } from furca.compile.sema
+import { lower } from furca.compile.lower_expr
+import { ir_json } from furca.compile.ir_json
+import { canonical_of, typed_imports } from furca.compile.canonical
+import { interface_of } from furca.compile.interface_print
+import { ObjOptions, Written, write_object } from furca.compile.object_write
+import { imported_of, object_imports } from furca.compile.driver
+import { chunks, builder_size } from furca.link.bytes
+import { Stages } from lib.stages
+import { root_of, corpus_search, module_path, dotted, first_line, targets, format_of, bits_of } from lib.corpus
+import { Builder } from furca.link.bytes
+
+fn reverse_list(cs: [Fixnum]) -> [Fixnum] {
+    var out: [Fixnum] = []
+    for c in cs { out = [c, ...out] }
+    out
+}
+
+fn bytes_of(b: Builder) -> [Fixnum] {
+    var out: [Fixnum] = []  // reversed
+    var left = builder_size(b)
+    for c in chunks(b) {
+        var k = 0
+        while k < 4 && left > 0 {
+            out = [(c >> (k * 8)) & 255, ...out]
+            k += 1
+            left -= 1
+        }
+    }
+    reverse_list(out)
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let files = create Files(fs, blobs)
+    let stages = create Stages(io, fs, console, files)
+    let importer = create Importer(files)
+    let root_text = await stages.bytes("compile/build/fixtures/root.txt")
+    let repo = match root_text { undef => "", t => first_line(from_utf8(t)) }
+    var total = 0
+    var agreed = 0
+    let cases = await stages.cases()
+    for c in cases {
+        let marker = await stages.exists(concat(c.prefix, "os.ir"))
+        let read = await stages.bytes(c.path)
+        if marker {
+            match read {
+                undef => { await stages.note(concat("FAIL cannot read ", c.path)) },
+                bytes => {
+                    let root = root_of(c.path)
+                    let path = module_path(c.path, root)
+                    let src = source_of(join([repo, "/", c.path], ""), bytes)
+                    let canonical = canonical_of(src)
+                    for target in targets {
+                        for profile in ["debug", "release"] {
+                            let dir_name = join([target, "-", profile], "")
+                            let base = join(["compile/build/corpus/", dir_name, "/", root, "/", path], "")
+                            let json = await stages.exists(concat(base, ".ir.json"))
+                            let object = await stages.exists(concat(base, ".o"))
+                            match object {
+                                false => {},
+                                _ => {
+                                    total += 1
+                                    let parsed = parse(src, report_issues(engine(), src), 0, false)
+                                    let loaded = await importer.load(parsed.module, src, corpus_search(dir_name, root), parsed.diag)
+                                    let a = analyze(parsed.module, src, imported_of(loaded.imports), bits_of(target), loaded.diag)
+                                    if has_errors(a.diag) {
+                                        await stages.note(join(["FAIL semantic errors in ", c.path, " for ", target], ""))
+                                    } else {
+                                        let ir = lower(parsed.module, a.model, src.name)
+                                        let debug = equal(profile, "debug")
+                                        var json_ok = true
+                                        if json {
+                                            let ok = await stages.dump_text(concat(base, ".ir.json"), ir_json(ir, debug, "0.1.0"))
+                                            json_ok = ok
+                                        }
+                                        let options = ObjOptions(dotted(path), format_of(target), debug, src.text,
+                                            object_imports(ir, loaded.imports), typed_imports(parsed.module, canonical),
+                                            interface_of(parsed.module, canonical), undef)
+                                        let written = write_object(ir, options)
+                                        let object_ok = match written {
+                                            Written.Failed(message) => {
+                                                await stages.note(join(["FAIL ", base, ".o: ", message], ""))
+                                                false
+                                            },
+                                            Written.Object(b) => {
+                                                await stages.dump_bytes(concat(base, ".o"), bytes_of(b))
+                                                true
+                                            },
+                                        }
+                                        if json_ok && object_ok { agreed += 1 }
+                                    }
+                                },
+                            }
+                        }
+                    }
+                },
+            }
+        }
+    }
+    await stages.note(join([decimal(agreed), " of ", decimal(total), " objects agree"], ""))
+}

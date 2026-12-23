@@ -1,0 +1,2 @@
+error: a target is required: --target js|rust|fpga|os
+exit status 2

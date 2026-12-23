@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_5592f517591a87e5.furca:2:33: error: a value of type 'Any' must be narrowed with 'is' before it is used as 'Fixnum'
+fn f(x: Any) -> Fixnum = double(x)
+                                ^
+exit status 1

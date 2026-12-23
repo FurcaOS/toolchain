@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_b55af926d8e96ebd.furca:3:23: error: the record 'Sq' does not implement the method 'area' of 'Shape'; the record's 'area' has another signature (rule 22)
+record Sq(s: Fixnum): Shape { fn area() -> Bool = true }
+                      ^~~~~
+exit status 1

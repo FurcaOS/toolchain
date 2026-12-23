@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_6115167446af62f6.furca:1:15: error: expected a module: a string or a package path, found integer literal
+import m from 1
+              ^
+exit status 1

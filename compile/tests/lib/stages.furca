@@ -1,0 +1,118 @@
+// What the stage tests share: the sources that compile/run-tests.sh gives
+// on standard input, lines of compile/build/fixtures/sources.txt up to
+// `end`, and the printing of dumps, which run-tests.sh compares with their
+// fixtures. The files are read through the file-system device at the
+// repository root.
+import { concat, length, lines, words } from furca.link.text
+import { Builder, builder_size, chunks, to_list } from furca.link.bytes
+import { Console, Files, utf8 } from furca.link.io
+
+// The request of the file-system device for the metadata of a file.
+const fs_meta = 1
+
+// A source of the corpus or an error case: its path, and the prefix of its
+// fixtures.
+export record Case(path: String, prefix: String)
+
+fn hex_digit(n: Fixnum) -> Fixnum = if n < 10 { '0' + n } else { 'a' + n - 10 }
+
+export actor Stages(io: Requestor<Fixnum?, Fixnum?>, fs: Requestor<Any, Any>, console: Console, files: Files) {
+    on cases() -> [Case] {
+        let listed = await console.read_request()
+        var cases: [Case] = []  // reversed
+        for line in lines(listed) {
+            match words(line) {
+                [path, prefix] => { cases = [Case(path, prefix), ...cases] },
+                _ => {},
+            }
+        }
+        var ordered: [Case] = []
+        for c in cases { ordered = [c, ...ordered] }
+        ordered
+    }
+
+    // The bytes of a file, or `undef`.
+    on bytes(path: String) -> [Fixnum]? {
+        let read = await files.read(path)
+        match read { undef => undef, b => to_list(b) }
+    }
+
+    // Whether there is a file `path`, without reading it.
+    on exists(path: String) -> Bool {
+        let name = utf8(path)
+        let blob = await files.blob_of(name, length(name))
+        let meta = await fs(fs_meta, blob) else _ { return false }
+        meta != undef
+    }
+
+    // Prints `actual` after the line `%%% FIXTURE`, for run-tests.sh to
+    // compare with that file: reading the fixture here, a byte at a time
+    // through the devices, would take most of the run.
+    on dump(fixture: String, actual: String) -> Bool {
+        await console.print(concat("%%% ", fixture))
+        for c in actual { await io(c) }
+        await io(10)
+        true
+    }
+
+    // Prints `actual`, UTF-8 text, as `dump` does: the I/O device writes
+    // characters, so its bytes are decoded.
+    on dump_text(fixture: String, actual: Builder) -> Bool {
+        await console.print(concat("%%% ", fixture))
+        var left = builder_size(actual)
+        var c = 0
+        var more = 0  // the bytes that the character still needs
+        for chunk in chunks(actual) {
+            var rest = chunk
+            var k = 0
+            while k < 4 && left > 0 {
+                let b = rest & 255
+                rest = rest >> 8
+                k += 1
+                left -= 1
+                if b < 16#80 {
+                    c = b
+                } else if b < 16#C0 {
+                    c = (c << 6) | (b & 63)
+                    more -= 1
+                } else if b < 16#E0 {
+                    c = b & 31
+                    more = 1
+                } else if b < 16#F0 {
+                    c = b & 15
+                    more = 2
+                } else {
+                    c = b & 7
+                    more = 3
+                }
+                if more == 0 { await io(c) }
+            }
+        }
+        await io(10)
+        true
+    }
+
+    // Prints bytes after the line `%%x FIXTURE`, as lines of 16 bytes in
+    // hexadecimal: the I/O device writes characters, not bytes.
+    on dump_bytes(fixture: String, actual: [Fixnum]) -> Bool {
+        await console.print(concat("%%x ", fixture))
+        var column = 0
+        for b in actual {
+            await io(hex_digit(b >> 4))
+            await io(hex_digit(b & 15))
+            column += 1
+            if column == 16 {
+                await io(10)
+                column = 0
+            }
+        }
+        if column > 0 { await io(10) }
+        true
+    }
+
+    // A line for the reader of the test, not part of a dump.
+    on note(line: String) -> Bool {
+        await console.print(concat("%%! ", line))
+        true
+    }
+}

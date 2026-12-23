@@ -1,0 +1,94 @@
+// The tokens of a source as text, one per line, as the Swift compiler's
+// TokenDumper writes them for the stage fixtures:
+//
+//     0..<6 keyword import
+//     45..<45 punct ; inserted
+//     46..<52 keyword export nl
+//
+// The range, the kind and its value, then `nl` when a line break comes
+// before the token. Names show code points outside `!`...`~` as `\u{X}`;
+// integers are decimal; characters and strings are hex code points.
+import { concat, decimal, join, reverse_onto } from furca.link.text
+import { Token, U64, t_lower, t_upper, t_quoted, t_integer, t_character, t_string, t_symbol, t_eof, t_invalid,
+         is_keyword, is_operator, is_punctuator, is_inserted, spelling } from furca.compile.token
+
+// `n` in upper-case hex, without leading zeros.
+export fn hex_upper(n: Fixnum) -> String {
+    if n == 0 { return "0" }
+    var digits = ""
+    var m = n
+    while m > 0 {
+        let d = m % 16
+        digits = [if d < 10 { '0' + d } else { 'A' + d - 10 }, ...digits]
+        m = m / 16
+    }
+    digits
+}
+
+export fn u64_decimal(v: U64) -> String {
+    var hi = v.hi
+    var lo = v.lo
+    if hi == 0 && lo == 0 { return "0" }
+    var digits = ""
+    while hi > 0 || lo > 0 {
+        let x = (hi % 10) * 16#1_0000_0000 + lo
+        hi = hi / 10
+        lo = x / 10
+        digits = ['0' + x % 10, ...digits]
+    }
+    digits
+}
+
+fn escaped(s: String) -> String {
+    var out = ""  // reversed
+    for c in s {
+        if c >= 16#21 && c <= 16#7E {
+            out = [c, ...out]
+        } else {
+            out = reverse_onto(join(["\\u{", hex_upper(c), "}"], ""), out)
+        }
+    }
+    reverse_onto(out, "")
+}
+
+fn describe(t: Token) -> String {
+    let tag = t.tag
+    if tag == t_lower { return concat("lower ", escaped(t.text)) }
+    if tag == t_upper { return concat("upper ", escaped(t.text)) }
+    if tag == t_quoted { return concat("quoted ", escaped(t.text)) }
+    if is_keyword(tag) { return concat("keyword ", spelling(tag)) }
+    if tag == t_integer {
+        if let v is U64 = t.value { return concat("integer ", u64_decimal(v)) }
+    }
+    if tag == t_character {
+        if let c is Fixnum = t.value { return concat("character ", hex_upper(c)) }
+    }
+    if tag == t_string {
+        var parts = ["string"]
+        if let s is [Fixnum] = t.value {
+            for c in s { parts = [hex_upper(c), ...parts] }
+        }
+        var ordered: [String] = []
+        for p in parts { ordered = [p, ...ordered] }
+        return join(ordered, " ")
+    }
+    if tag == t_symbol { return concat("symbol ", escaped(t.text)) }
+    if is_operator(tag) { return concat("op ", spelling(tag)) }
+    if is_punctuator(tag) {
+        let p = concat("punct ", spelling(tag))
+        return if is_inserted(t) { concat(p, " inserted") } else { p }
+    }
+    if tag == t_eof { return "eof" }
+    "invalid"
+}
+
+export fn dump_tokens(tokens: [Token]) -> String {
+    var lines: [String] = []  // reversed
+    for t in tokens {
+        let nl = if t.nl { " nl" } else { "" }
+        lines = [join([decimal(t.start), "..<", decimal(t.end), " ", describe(t), nl, "\n"], ""), ...lines]
+    }
+    var ordered: [String] = []
+    for l in lines { ordered = [l, ...ordered] }
+    join(ordered, "")
+}

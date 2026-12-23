@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_508dbb42a0b63efc.furca:1:27: error: cannot use a value of type 'Symbol' where 'Fixnum' is expected
+boot(caps) { let d = caps[#a] }
+                          ^~
+exit status 1

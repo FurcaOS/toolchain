@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_ba0cb7f2d6bc4a44.furca:1:10: error: expected a name to import, found integer literal
+import { 1 } from m
+         ^
+exit status 1

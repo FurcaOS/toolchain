@@ -1,0 +1,17 @@
+// The predefined names of grammar §4.10, which every module sees in the
+// scope outside its own, as the Swift compiler's Prelude.swift.
+import { Map, empty, insert } from furca.link.map
+import { Model, add_symbol, set_prelude, builtin_names, k_builtin } from furca.compile.symbols
+
+export fn install_prelude(m: Model) -> Model {
+    var next = m
+    var names: Map<Fixnum> = empty()
+    var b = 0
+    for name in builtin_names {
+        let added = add_symbol(next, name, k_builtin, b, undef, undef, undef, false, undef)
+        next = added.model
+        names = insert(names, name, added.id)
+        b = b + 1
+    }
+    set_prelude(next, names)
+}

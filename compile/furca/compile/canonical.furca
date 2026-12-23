@@ -1,0 +1,127 @@
+// Source text printed canonically, as CanonicalText.swift: its tokens,
+// separated by one space, or by one line break where the source breaks
+// the line, so that comments, indentation and blank lines do not change
+// it. Interfaces (object format §5.7) and the types of typed imports
+// (§5.6) are written this way.
+import { join } from furca.link.text
+import { engine } from furca.compile.diag
+import { Source } from furca.compile.source
+import { t_eof } from furca.compile.token
+import { tokenize } from furca.compile.lex
+import { Range, Module, ImportKind, ModuleRef } from furca.compile.ast
+
+// A token and its text as written: a quoted name with its backticks, a
+// string with its quotes.
+export record CToken(tag: Fixnum, start: Fixnum, end: Fixnum, nl: Bool, text: String)
+
+// The tokens of a source without the end of the file, as the lexer gives
+// them before semicolon insertion.
+export record Canonical(tokens: [CToken])
+
+export fn canonical_of(src: Source) -> Canonical {
+    let lexed = tokenize(src, engine())
+    var rest = src.text
+    var pos = 0
+    var out: [CToken] = []  // reversed
+    for t in lexed.tokens {
+        if t.tag != t_eof {
+            while pos < t.start {
+                match rest { [_, ...more] => { rest = more }, [] => {} }
+                pos += 1
+            }
+            var text: [Fixnum] = []  // reversed
+            while pos < t.end {
+                match rest {
+                    [c, ...more] => {
+                        text = [c, ...text]
+                        rest = more
+                    },
+                    [] => {},
+                }
+                pos += 1
+            }
+            out = [CToken(t.tag, t.start, t.end, t.nl, reversed(text)), ...out]
+        }
+    }
+    Canonical(reversed(out))
+}
+
+fn reversed<T>(xs: [T]) -> [T] {
+    var r: [T] = []
+    for x in xs { r = [x, ...r] }
+    r
+}
+
+fn inside(ranges: [Range], offset: Fixnum) -> Bool {
+    for r in ranges {
+        if offset >= r.start && offset < r.end { return true }
+    }
+    false
+}
+
+// The tokens that start inside `range`, without those that start inside
+// one of `omitting`.
+export fn print_range(c: Canonical, range: Range, omitting: [Range]) -> String {
+    var out: [Fixnum] = []  // reversed
+    var first = true
+    for t in c.tokens {
+        if t.start >= range.start && t.start < range.end && !inside(omitting, t.start) {
+            if !first { out = [if t.nl { '\n' } else { ' ' }, ...out] }
+            for ch in t.text { out = [ch, ...out] }
+            first = false
+        }
+    }
+    reversed(out)
+}
+
+// The start of the token before the one at `offset`, when it is of `tag`.
+export fn start_of_token_before(c: Canonical, offset: Fixnum, tag: Fixnum) -> Fixnum? {
+    var previous: CToken? = undef
+    for t in c.tokens {
+        if t.start >= offset {
+            return match previous {
+                undef => undef,
+                p => if p.tag == tag { p.start } else { undef },
+            }
+        }
+        previous = t
+    }
+    undef
+}
+
+// The name of a module, as in symbol names (object format §5.2).
+export fn module_name(r: ModuleRef) -> String = match r {
+    ModuleRef.Url(text, _) => text,
+    ModuleRef.Package(path) => {
+        var names: [String] = []  // reversed
+        for s in path.segments { names = [s.name, ...names] }
+        join(reversed(names), ".")
+    },
+}
+
+export fn is_src(r: ModuleRef) -> Bool = match r { ModuleRef.Url(_, _) => true, _ => false }
+
+// An imported name to which an import item gives a type: its symbol and
+// the type in canonical Furca syntax (object format §5.6).
+export record TypedImport(symbol: String, typename: String)
+
+export fn typed_imports(m: Module, c: Canonical) -> [TypedImport] {
+    var result: [TypedImport] = []  // reversed
+    for decl in m.imports {
+        match decl.kind {
+            ImportKind.Items(items, source) => {
+                for item in items {
+                    match item.ty {
+                        undef => {},
+                        ty => {
+                            let symbol = join([module_name(source), "::", item.name.name], "")
+                            result = [TypedImport(symbol, print_range(c, ty.range, [])), ...result]
+                        },
+                    }
+                }
+            },
+            _ => {},
+        }
+    }
+    reversed(result)
+}

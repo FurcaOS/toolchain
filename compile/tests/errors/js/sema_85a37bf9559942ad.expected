@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_85a37bf9559942ad.furca:2:22: error: only an actor names an actor after the colon (rule 26)
+record R(x: Fixnum): A
+                     ^
+exit status 1

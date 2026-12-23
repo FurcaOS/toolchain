@@ -1,0 +1,1 @@
+fn f() -> List<Fixnum> = [1, true]

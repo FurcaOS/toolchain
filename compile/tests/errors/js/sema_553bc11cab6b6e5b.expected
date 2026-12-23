@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_553bc11cab6b6e5b.furca:1:7: error: the constant 'A' refers to itself
+const A = A
+      ^
+exit status 1

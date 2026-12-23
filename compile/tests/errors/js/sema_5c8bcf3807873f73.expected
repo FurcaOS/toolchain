@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_5c8bcf3807873f73.furca:2:18: error: the type 'T' of 'none' cannot be inferred from the arguments
+fn g() { let x = none() }
+                 ^~~~~~
+exit status 1

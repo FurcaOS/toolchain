@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_18c87d90ceab7994.furca:9:62: error: after an 'await', fields are read-only copies; 'n' cannot be assigned (rule 4)
+actor A(c: Counter, var n: Fixnum) { on go() { while n < 3 { n += 1
+                                                             ^
+exit status 1

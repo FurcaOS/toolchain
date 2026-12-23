@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_148adb96c627d320.furca:10:8: error: 'await' takes a call of a requestor or service, or a selector message such as 'cell.read()' (rule 6)
+ await c }
+       ^
+exit status 1

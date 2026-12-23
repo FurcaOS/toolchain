@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_97e2d282c828f99c.furca:1:43: error: the match does not cover every value of type '(Fixnum, Bool)'; add an arm such as '_' (rule 20)
+fn f(p: (Fixnum, Bool)) -> Fixnum = match p { (n, true) => n }
+                                          ^
+exit status 1

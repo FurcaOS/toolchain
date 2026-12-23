@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_ad03abcefb2e43cc.furca:1:42: error: the match is not exhaustive: '[]' is not covered (rule 20)
+fn f(xs: List<Fixnum>) -> Fixnum = match xs { [x, ...rest] => x }
+                                         ^~
+exit status 1

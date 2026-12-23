@@ -1,0 +1,7 @@
+compile/tests/errors/js/sema_552c3df22781ff84.furca:2:7: error: 'a' is declared twice in this scope
+const a = 2
+      ^
+compile/tests/errors/js/sema_552c3df22781ff84.furca:1:7: note: the first declaration of 'a' is here
+const a = 1
+      ^
+exit status 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_e2fd9a22b9d08768.furca:5:19: error: 'create' is an effect; effects are allowed only in actors, 'boot' and 'test'
+fn f() -> Actor = create Counter(0)
+                  ^~~~~~~~~~~~~~~~~
+exit status 1

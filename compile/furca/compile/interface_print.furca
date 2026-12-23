@@ -1,0 +1,232 @@
+// The interface of a module (object format §5.7), as InterfacePrinter.swift:
+// its imports and exported declarations with complete signatures, the
+// bodies of mixins and of default protocol members verbatim, and the
+// signatures of the private declarations that those bodies use, which it
+// lists as hidden. Also the bytes of the `.furca.interface` section.
+import { equal, length } from furca.link.text
+import { Bytes, builder, put_bytes, finish, from_list } from furca.link.bytes
+import { sha256 } from furca.link.sha256
+import { utf8 } from furca.link.io
+import { op_assign } from furca.compile.token
+import { Range, Module, TopItem, Decl, DeclKind, FnDecl, FnBody, ActorMember, ProtocolMember } from furca.compile.ast
+import { Canonical, print_range, start_of_token_before } from furca.compile.canonical
+
+// Where a verbatim body of the interface text comes from: `length` code
+// points at `start` of the text are the source's from `source_start`.
+export record Origin(start: Fixnum, length: Fixnum, source_start: Fixnum)
+
+export record Interface(text: String, hidden: [String], origins: [Origin])
+
+export fn decl_name(d: Decl) -> String? = match d.kind {
+    DeclKind.Const(x) => x.name.name,
+    DeclKind.TypeAlias(x) => x.name.name,
+    DeclKind.Fn(x) => x.name.name,
+    DeclKind.Record(x) => x.name.name,
+    DeclKind.Enum(x) => x.name.name,
+    DeclKind.Protocol(x) => x.name.name,
+    DeclKind.Projection(x) => x.name.name,
+    DeclKind.Mixin(x) => x.name.name,
+    DeclKind.Actor(x) => x.name.name,
+    DeclKind.Boot(_) => undef,
+    DeclKind.Test(_) => undef,
+}
+
+fn reversed<T>(xs: [T]) -> [T] {
+    var r: [T] = []
+    for x in xs { r = [x, ...r] }
+    r
+}
+
+fn contains(names: [String], name: String) -> Bool {
+    for n in names {
+        if equal(n, name) { return true }
+    }
+    false
+}
+
+// The range that the interface leaves out of a function: its body, with
+// the `=` before an expression body.
+fn body_range(c: Canonical, f: FnDecl) -> Range? = match f.body {
+    undef => undef,
+    b => match b {
+        FnBody.Block(block) => block.range,
+        FnBody.Expr(e) => {
+            let start = match start_of_token_before(c, e.range.start, op_assign) { undef => e.range.start, s => s }
+            Range(start, e.range.end)
+        },
+    },
+}
+
+fn add_body(c: Canonical, ranges: [Range], f: FnDecl) -> [Range] = match body_range(c, f) {
+    undef => ranges,
+    r => [r, ...ranges],
+}
+
+// The ranges that the interface leaves out of a declaration: the bodies of
+// functions, methods and handlers, and the fields of actors.
+fn omitted(c: Canonical, d: Decl) -> [Range] {
+    var result: [Range] = []  // reversed
+    match d.kind {
+        DeclKind.Fn(f) => { result = add_body(c, result, f) },
+        DeclKind.Record(r) => { for m in r.methods { result = add_body(c, result, m) } },
+        DeclKind.Enum(e) => { for m in e.methods { result = add_body(c, result, m) } },
+        DeclKind.Actor(a) => {
+            for member in a.body.members {
+                match member {
+                    ActorMember.Field(f) => { result = [f.range, ...result] },
+                    ActorMember.Method(m) => { result = add_body(c, result, m) },
+                    ActorMember.Handler(h) => {
+                        match h.body { undef => {}, b => { result = [b.range, ...result] } }
+                    },
+                }
+            }
+        },
+        _ => {},
+    }
+    reversed(result)
+}
+
+// Whether the interface keeps a declaration's bodies verbatim.
+fn keeps_bodies(d: Decl) -> Bool = match d.kind {
+    DeclKind.Mixin(_) => true,
+    DeclKind.Protocol(p) => {
+        for member in p.members {
+            let has_body = match member {
+                ProtocolMember.Handler(h) => h.body != undef,
+                ProtocolMember.Method(m) => m.body != undef,
+                ProtocolMember.Event(_) => false,
+            }
+            if has_body { return true }
+        }
+        false
+    },
+    _ => false,
+}
+
+export fn interface_of(m: Module, c: Canonical) -> Interface {
+    var exported_names: [String] = []
+    var any_exported = false
+    for item in m.items {
+        if item.is_exported {
+            match decl_name(item.decl) {
+                undef => {},
+                n => {
+                    any_exported = true
+                    exported_names = [n, ...exported_names]
+                },
+            }
+        }
+    }
+    if !any_exported { return Interface("", [], []) }
+
+    // The private declarations that verbatim bodies use.
+    var hidden: [String] = []  // reversed
+    for item in m.items {
+        if item.is_exported && decl_name(item.decl) != undef && keeps_bodies(item.decl) {
+            let range = item.decl.range
+            var used: [String] = []
+            for t in c.tokens {
+                if t.start >= range.start && t.start < range.end { used = [t.text, ...used] }
+            }
+            for p in m.items {
+                if !p.is_exported {
+                    match decl_name(p.decl) {
+                        undef => {},
+                        n => {
+                            if contains(used, n) && !contains(exported_names, n) && !contains(hidden, n) {
+                                hidden = [n, ...hidden]
+                            }
+                        },
+                    }
+                }
+            }
+        }
+    }
+    let hidden_names = reversed(hidden)
+
+    var text: [Fixnum] = []  // reversed
+    var count = 0
+    var origins: [Origin] = []  // reversed
+    for decl in m.imports {
+        let line = print_range(c, decl.range, [])
+        for ch in line { text = [ch, ...text] }
+        text = ['\n', ...text]
+        count += length(line) + 1
+    }
+    for item in m.items {
+        match decl_name(item.decl) {
+            undef => {},
+            n => {
+                if item.is_exported || contains(hidden_names, n) {
+                    let printed = print_range(c, item.decl.range, omitted(c, item.decl))
+                    let prefix = if item.is_exported { "export " } else { "" }
+                    if keeps_bodies(item.decl) {
+                        // The declaration's text maps to the source from its first token.
+                        origins = [Origin(count + length(prefix), length(printed), item.decl.range.start), ...origins]
+                    }
+                    for ch in prefix { text = [ch, ...text] }
+                    for ch in printed { text = [ch, ...text] }
+                    text = ['\n', ...text]
+                    count += length(prefix) + length(printed) + 1
+                }
+            },
+        }
+    }
+    Interface(reversed(text), hidden_names, reversed(origins))
+}
+
+// MARK: The section
+
+fn uleb(n: Fixnum) -> [Fixnum] {
+    var out: [Fixnum] = []  // reversed
+    var v = n
+    var more = true
+    while more {
+        let byte = v & 16#7F
+        v = v >> 7
+        more = v != 0
+        out = [if more { byte | 16#80 } else { byte }, ...out]
+    }
+    reversed(out)
+}
+
+fn str_field(s: String) -> [Fixnum] {
+    let bytes = utf8(s)
+    var out = reversed(uleb(length(bytes)))
+    for b in bytes { out = [b, ...out] }
+    reversed(out)
+}
+
+// The bytes of the section after its hash.
+export fn interface_body(i: Interface) -> [Fixnum] {
+    var out: [Fixnum] = []  // reversed
+    for b in str_field(i.text) { out = [b, ...out] }
+    for b in uleb(length_of(i.hidden)) { out = [b, ...out] }
+    for h in i.hidden {
+        for b in str_field(h) { out = [b, ...out] }
+    }
+    for b in uleb(length_of(i.origins)) { out = [b, ...out] }
+    for o in i.origins {
+        for b in uleb(o.start) { out = [b, ...out] }
+        for b in uleb(o.length) { out = [b, ...out] }
+        for b in uleb(o.source_start) { out = [b, ...out] }
+    }
+    reversed(out)
+}
+
+fn length_of<T>(xs: [T]) -> Fixnum {
+    var n = 0
+    for _ in xs { n += 1 }
+    n
+}
+
+// The SHA-256 digest of the section after its hash field.
+export fn interface_hash(i: Interface) -> [Fixnum] = sha256(from_list(interface_body(i)))
+
+// The whole section: the hash, then the body.
+export fn interface_section(i: Interface) -> [Fixnum] {
+    let body = interface_body(i)
+    var out = reversed(sha256(from_list(body)))
+    for b in body { out = [b, ...out] }
+    reversed(out)
+}

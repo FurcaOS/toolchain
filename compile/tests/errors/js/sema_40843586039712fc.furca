@@ -1,0 +1,6 @@
+actor Counter(var count: Fixnum) {
+    on bump() { count += 1 }
+    on get() -> Fixnum { count }
+}
+boot(caps) { let c = create Counter(0)
+ send c.bump(1) }

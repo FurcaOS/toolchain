@@ -1,0 +1,10 @@
+compile/tests/errors/os/issue_bidi.furca:1:5: error: bidirectional formatting character U+202E is not allowed in Furca source
+// a<U+202E>b
+    ^~~~~~~~
+compile/tests/errors/os/issue_bidi.furca:3:1: error: bidirectional formatting character U+2066 is not allowed in Furca source
+<U+2066>export const b: Fixnum = 1
+^~~~~~~~
+compile/tests/errors/os/issue_bidi.furca:2:26: error: undeclared name 'x'
+export const a: Fixnum = x
+                         ^
+exit status 1

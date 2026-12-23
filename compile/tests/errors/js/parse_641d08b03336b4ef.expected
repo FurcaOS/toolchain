@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_641d08b03336b4ef.furca:1:8: error: expected the name of the record, found integer literal
+record 1
+       ^
+exit status 1

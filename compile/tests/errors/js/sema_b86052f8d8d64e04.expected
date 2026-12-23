@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_b86052f8d8d64e04.furca:2:26: error: cannot use a value of type '[Bool]' where '[Fixnum]' is expected
+fn g() -> List<Fixnum> = map([1, 2], fn (x) => x > 1)
+                         ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+exit status 1

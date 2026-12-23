@@ -1,0 +1,412 @@
+// An ELF file under construction, as the writer of the Swift compiler's
+// UForkELF/ELF.swift and ByteWriter.swift: sections in the order added,
+// after the null section, then `.symtab`, `.strtab` and `.shstrtab`. The
+// output depends only on what was added and in which order. Bytes go into
+// the linker's builders (furca.link.bytes).
+
+import { Map, empty as map_empty, insert as map_insert, lookup as map_lookup } from furca.link.map
+import { Order, Word64, Builder, builder, builder_size, put_u8, put_u16, put_u32, put_u64, put_bytes, put_zeros,
+    put_builder, pad_to } from furca.link.bytes
+import { utf8 } from furca.link.io
+import { starts_with } from furca.link.text
+import { IntMap, int_empty, int_insert, int_lookup } from furca.compile.intmap
+
+export const sht_progbits: Fixnum = 1
+export const sht_symtab: Fixnum = 2
+export const sht_strtab: Fixnum = 3
+export const sht_rela: Fixnum = 4
+export const sht_note: Fixnum = 7
+export const sht_group: Fixnum = 17
+
+export const shf_alloc: Fixnum = 2
+export const shf_execinstr: Fixnum = 4
+export const shf_info_link: Fixnum = 16#40
+export const shf_group: Fixnum = 16#200
+
+export const grp_comdat: Fixnum = 1
+
+export const shn_undef: Fixnum = 0
+export const shn_abs: Fixnum = 16#FFF1
+
+export const stb_local: Fixnum = 0
+export const stb_global: Fixnum = 1
+export const stb_weak: Fixnum = 2
+
+export const stt_notype: Fixnum = 0
+export const stt_object: Fixnum = 1
+export const stt_func: Fixnum = 2
+export const stt_section: Fixnum = 3
+
+export const stv_default: Fixnum = 0
+export const stv_hidden: Fixnum = 2
+
+export const et_rel: Fixnum = 1
+
+export record EHeader(is64: Bool, order: Order, kind: Fixnum, machine: Fixnum, flags: Fixnum)
+
+export record ERel(offset: Fixnum, symbol: Fixnum, kind: Fixnum, addend: Fixnum)
+
+export record ENote(owner: String, kind: Fixnum, desc: [Fixnum])
+
+export enum Content {
+    case Data(b: Builder)
+    case Relocs(target: Fixnum, entries: [ERel])
+    case Group(signature: Fixnum, flags: Fixnum, members: [Fixnum])
+    case Notes(notes: [ENote])
+}
+
+export record ESection(name: String, kind: Fixnum, flags: Fixnum, alignment: Fixnum, content: Content)
+
+// `shndx`: `shn_undef`, `shn_abs`, a section index or a reserved index.
+export record ESym(name: String, value: Word64, size: Fixnum, kind: Fixnum, binding: Fixnum, visibility: Fixnum,
+    shndx: Fixnum)
+
+// Sections from index 1, symbols from 0, in the order added.
+export record EW(header: EHeader, sections: IntMap<ESection>, section_count: Fixnum, symbols: IntMap<ESym>,
+    symbol_count: Fixnum, section_symbols: IntMap<Fixnum>)
+
+export record EWI(w: EW, id: Fixnum)
+
+export fn elf_writer(h: EHeader) -> EW {
+    let sections: IntMap<ESection> = int_empty()
+    let symbols: IntMap<ESym> = int_empty()
+    let section_symbols: IntMap<Fixnum> = int_empty()
+    return EW(h, sections, 0, symbols, 0, section_symbols)
+}
+
+// A 64-bit word of a fixnum, two's complement for a negative one.
+export fn w64(n: Fixnum) -> Word64 = Word64((n >> 32) & 16#FFFFFFFF, n & 16#FFFFFFFF)
+
+export fn add_section(w: EW, s: ESection) -> EWI {
+    let id = w.section_count + 1
+    return EWI(EW(w.header, int_insert(w.sections, id, s), id, w.symbols, w.symbol_count, w.section_symbols), id)
+}
+
+export fn replace_section(w: EW, id: Fixnum, s: ESection) -> EW =
+    EW(w.header, int_insert(w.sections, id, s), w.section_count, w.symbols, w.symbol_count, w.section_symbols)
+
+export fn section_at(w: EW, id: Fixnum) -> ESection = match int_lookup(w.sections, id) {
+    undef => { abort "no such section" },
+    s => s
+}
+
+export fn add_symbol(w: EW, s: ESym) -> EWI {
+    let id = w.symbol_count
+    return EWI(EW(w.header, w.sections, w.section_count, int_insert(w.symbols, id, s), id + 1, w.section_symbols), id)
+}
+
+// The section symbol of `section`, added on first use.
+export fn section_symbol(w: EW, section: Fixnum) -> EWI = match int_lookup(w.section_symbols, section) {
+    undef => {
+        let r = add_symbol(w, ESym("", w64(0), 0, stt_section, stb_local, stv_default, section))
+        EWI(EW(r.w.header, r.w.sections, r.w.section_count, r.w.symbols, r.w.symbol_count,
+            int_insert(r.w.section_symbols, section, r.id)), r.id)
+    },
+    id => EWI(w, id)
+}
+
+fn symbol_at(w: EW, id: Fixnum) -> ESym = match int_lookup(w.symbols, id) {
+    undef => { abort "no such symbol" },
+    s => s
+}
+
+export fn set_size(w: EW, id: Fixnum, size: Fixnum) -> EW {
+    let s = symbol_at(w, id)
+    let resized = ESym(s.name, s.value, size, s.kind, s.binding, s.visibility, s.shndx)
+    return EW(w.header, w.sections, w.section_count, int_insert(w.symbols, id, resized), w.symbol_count, w.section_symbols)
+}
+
+// The size of a section of bytes, 0 for others.
+export fn byte_count(s: ESection) -> Fixnum = match s.content {
+    Content.Data(b) => builder_size(b),
+    _ => 0
+}
+
+// MARK: Writing
+
+// A string table: the empty string at 0, then each string once, in the
+// order of first use.
+record Strings(b: Builder, offsets: Map<Fixnum>)
+
+record StrAt(t: Strings, offset: Fixnum)
+
+fn strings() -> Strings {
+    let offsets: Map<Fixnum> = map_empty()
+    return Strings(put_u8(builder(), 0), map_insert(offsets, "", 0))
+}
+
+fn add_string(t: Strings, s: String) -> StrAt = match map_lookup(t.offsets, s) {
+    undef => {
+        let offset = builder_size(t.b)
+        StrAt(Strings(put_u8(put_bytes(t.b, utf8(s)), 0), map_insert(t.offsets, s, offset)), offset)
+    },
+    offset => StrAt(t, offset)
+}
+
+record Header(name: Fixnum, kind: Fixnum, flags: Fixnum, link: Fixnum, info: Fixnum, align: Fixnum, entsize: Fixnum)
+
+fn put_word(b: Builder, is64: Bool, n: Fixnum, order: Order) -> Builder =
+    if is64 { put_u64(b, w64(n), order) } else { put_u32(b, n & 16#FFFFFFFF, order) }
+
+// Index 0 is the null symbol, then the local symbols, then the others,
+// each in the order added.
+fn symbol_order(w: EW) -> [Fixnum] {
+    var locals: [Fixnum] = []
+    var others: [Fixnum] = []
+    var i = w.symbol_count - 1
+    while i >= 0 {
+        if symbol_at(w, i).binding == stb_local { locals = [i, ...locals] } else { others = [i, ...others] }
+        i = i - 1
+    }
+    for x in reversed(locals) { others = [x, ...others] }
+    return others
+}
+
+fn reversed(xs: [Fixnum]) -> [Fixnum] {
+    var out: [Fixnum] = []
+    for x in xs { out = [x, ...out] }
+    return out
+}
+
+fn notes_bytes(notes: [ENote], order: Order) -> Builder {
+    var b = builder()
+    for note in notes {
+        let name = put_u8(put_bytes(builder(), utf8(note.owner)), 0)
+        var count = 0
+        for _ in note.desc { count = count + 1 }
+        b = put_u32(b, builder_size(name), order)
+        b = put_u32(b, count, order)
+        b = put_u32(b, note.kind, order)
+        b = put_builder(b, name)
+        b = pad_to(b, 4)
+        b = put_bytes(b, note.desc)
+        b = pad_to(b, 4)
+    }
+    return b
+}
+
+fn max(a: Fixnum, b: Fixnum) -> Fixnum = if a > b { a } else { b }
+
+// The bytes of the file.
+export fn write_elf(w: EW) -> Builder {
+    let h = w.header
+    let order = h.order
+    let is64 = h.is64
+    let symbol_list = symbol_order(w)
+    var position: IntMap<Fixnum> = int_empty()
+    var p = 1
+    for original in symbol_list {
+        position = int_insert(position, original, p)
+        p = p + 1
+    }
+    let symtab = w.section_count + 1
+    let strtab = symtab + 1
+    let shstrtab = symtab + 2
+    // The section names: those of the DWARF come last, so that an object
+    // without it has the same offsets (object format §8.1).
+    var names = strings()
+    var strs = strings()
+    var named = 1
+    while named <= w.section_count {
+        let name = section_at(w, named).name
+        if !(starts_with(name, ".debug_") || starts_with(name, ".rela.debug_")) { names = add_string(names, name).t }
+        named = named + 1
+    }
+    for name in [".symtab", ".strtab", ".shstrtab"] { names = add_string(names, name).t }
+
+    // Contents, newest first.
+    var contents: [Builder] = []
+    var headers: [Header] = []
+    var index = 1
+    while index <= w.section_count {
+        let s = section_at(w, index)
+        var link = 0
+        var info = 0
+        var entsize = 0
+        var b = builder()
+        match s.content {
+            Content.Data(data) => { b = data },
+            Content.Relocs(target, entries) => {
+                for r in entries {
+                    let sym = match int_lookup(position, r.symbol) { undef => 0, x => x }
+                    if is64 {
+                        b = put_u64(b, w64(r.offset), order)
+                        b = put_u64(b, Word64(sym, r.kind), order)
+                        b = put_u64(b, w64(r.addend), order)
+                    } else {
+                        b = put_u32(b, r.offset & 16#FFFFFFFF, order)
+                        b = put_u32(b, ((sym << 8) | (r.kind & 255)) & 16#FFFFFFFF, order)
+                        b = put_u32(b, r.addend & 16#FFFFFFFF, order)
+                    }
+                }
+                link = symtab
+                info = target
+                entsize = if is64 { 24 } else { 12 }
+            },
+            Content.Group(signature, flags, members) => {
+                b = put_u32(b, flags, order)
+                for m in members { b = put_u32(b, m, order) }
+                link = symtab
+                info = match int_lookup(position, signature) { undef => 0, x => x }
+                entsize = 4
+            },
+            Content.Notes(notes) => { b = notes_bytes(notes, order) }
+        }
+        let n = add_string(names, s.name)
+        names = n.t
+        contents = [b, ...contents]
+        headers = [Header(n.offset, s.kind, s.flags, link, info, s.alignment, entsize), ...headers]
+        index = index + 1
+    }
+
+    // Symbol table.
+    var sb = put_zeros(builder(), if is64 { 24 } else { 16 })
+    var first_global = 1
+    var counting = true
+    for original in symbol_list {
+        let s = symbol_at(w, original)
+        if s.binding == stb_local && counting { first_global = first_global + 1 } else { counting = false }
+        var name = 0
+        match s.name {
+            [] => {},
+            _ => {
+                let a = add_string(strs, s.name)
+                strs = a.t
+                name = a.offset
+            }
+        }
+        let info_byte = (s.binding << 4) | (s.kind & 15)
+        if is64 {
+            sb = put_u32(sb, name, order)
+            sb = put_u8(sb, info_byte)
+            sb = put_u8(sb, s.visibility)
+            sb = put_u16(sb, s.shndx, order)
+            sb = put_u64(sb, s.value, order)
+            sb = put_u64(sb, w64(s.size), order)
+        } else {
+            sb = put_u32(sb, name, order)
+            sb = put_u32(sb, s.value.lo, order)
+            sb = put_u32(sb, s.size & 16#FFFFFFFF, order)
+            sb = put_u8(sb, info_byte)
+            sb = put_u8(sb, s.visibility)
+            sb = put_u16(sb, s.shndx, order)
+        }
+    }
+    let word_size = if is64 { 8 } else { 4 }
+    let symtab_name = add_string(names, ".symtab")
+    contents = [sb, ...contents]
+    headers = [Header(symtab_name.offset, sht_symtab, 0, strtab, first_global, word_size, if is64 { 24 } else { 16 }), ...headers]
+    let strtab_name = add_string(names, ".strtab")
+    let shstrtab_name = add_string(names, ".shstrtab")
+    contents = [strs.b, ...contents]
+    headers = [Header(strtab_name.offset, sht_strtab, 0, 0, 0, 1, 0), ...headers]
+    contents = [names.b, ...contents]
+    headers = [Header(shstrtab_name.offset, sht_strtab, 0, 0, 0, 1, 0), ...headers]
+
+    // Layout: header, contents, section header table.
+    let ehsize = if is64 { 64 } else { 52 }
+    let shentsize = if is64 { 64 } else { 40 }
+    let ordered_contents = reversed_builders(contents)
+    let ordered_headers = reversed_headers(headers)
+    var offsets: [Fixnum] = []
+    var pos = ehsize
+    var hs = ordered_headers
+    for c in ordered_contents {
+        match hs {
+            [] => {},
+            [hd, ...more] => {
+                let align = max(1, hd.align)
+                if pos % align != 0 { pos = pos + align - pos % align }
+                offsets = [pos, ...offsets]
+                pos = pos + builder_size(c)
+                hs = more
+            }
+        }
+    }
+    if pos % word_size != 0 { pos = pos + word_size - pos % word_size }
+    let shoff = pos
+    var header_count = 0
+    for _ in ordered_headers { header_count = header_count + 1 }
+
+    var out = builder()
+    out = put_bytes(out, [16#7F, 16#45, 16#4C, 16#46, if is64 { 2 } else { 1 }, match order { Order.Little => 1, Order.Big => 2 }, 1, 0])
+    out = put_zeros(out, 8)
+    out = put_u16(out, h.kind, order)
+    out = put_u16(out, h.machine, order)
+    out = put_u32(out, 1, order)
+    out = put_word(out, is64, 0, order)  // entry
+    out = put_word(out, is64, 0, order)  // program headers
+    out = put_word(out, is64, shoff, order)
+    out = put_u32(out, h.flags, order)
+    out = put_u16(out, ehsize, order)
+    out = put_u16(out, 0, order)
+    out = put_u16(out, 0, order)
+    out = put_u16(out, shentsize, order)
+    out = put_u16(out, header_count + 1, order)
+    out = put_u16(out, shstrtab, order)
+    hs = ordered_headers
+    for c in ordered_contents {
+        match hs {
+            [] => {},
+            [hd, ...more] => {
+                out = pad_to(out, max(1, hd.align))
+                out = put_builder(out, c)
+                hs = more
+            }
+        }
+    }
+    out = pad_to(out, word_size)
+    // Null section header.
+    out = put_zeros(out, shentsize)
+    hs = ordered_headers
+    var cs = ordered_contents
+    for offset in reversed(offsets) {
+        match hs {
+            [] => {},
+            [hd, ...more] => match cs {
+                [] => {},
+                [c, ...cmore] => {
+                    let size = builder_size(c)
+                    if is64 {
+                        out = put_u32(out, hd.name, order)
+                        out = put_u32(out, hd.kind, order)
+                        out = put_u64(out, w64(hd.flags), order)
+                        out = put_u64(out, w64(0), order)
+                        out = put_u64(out, w64(offset), order)
+                        out = put_u64(out, w64(size), order)
+                        out = put_u32(out, hd.link, order)
+                        out = put_u32(out, hd.info, order)
+                        out = put_u64(out, w64(hd.align), order)
+                        out = put_u64(out, w64(hd.entsize), order)
+                    } else {
+                        out = put_u32(out, hd.name, order)
+                        out = put_u32(out, hd.kind, order)
+                        out = put_u32(out, hd.flags, order)
+                        out = put_u32(out, 0, order)
+                        out = put_u32(out, offset, order)
+                        out = put_u32(out, size, order)
+                        out = put_u32(out, hd.link, order)
+                        out = put_u32(out, hd.info, order)
+                        out = put_u32(out, hd.align, order)
+                        out = put_u32(out, hd.entsize, order)
+                    }
+                    hs = more
+                    cs = cmore
+                }
+            }
+        }
+    }
+    return out
+}
+
+fn reversed_builders(xs: [Builder]) -> [Builder] {
+    var out: [Builder] = []
+    for x in xs { out = [x, ...out] }
+    return out
+}
+
+fn reversed_headers(xs: [Header]) -> [Header] {
+    var out: [Header] = []
+    for x in xs { out = [x, ...out] }
+    return out
+}

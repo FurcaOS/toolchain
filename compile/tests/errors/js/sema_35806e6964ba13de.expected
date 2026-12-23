@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_35806e6964ba13de.furca:1:15: error: a field name must be a LowerId, starting with a lowercase letter or '_'
+actor A { var Count = 0 }
+              ^~~~~
+exit status 1

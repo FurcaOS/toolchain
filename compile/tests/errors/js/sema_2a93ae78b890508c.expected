@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_2a93ae78b890508c.furca:1:29: error: 'p' is not a 'var' variable; only 'var' variables and fields are assigned (rule 7)
+fn f(p: Fixnum) -> Fixnum { p = 2
+                            ^
+exit status 1

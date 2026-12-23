@@ -1,0 +1,563 @@
+// Reads the DWARF that furca.compile.dwarf writes back from an object or
+// an image, for the tests: the rows of the line table, the frames, and a
+// text of everything (object format §8). It knows only the forms, the
+// operations and the opcodes that the compiler writes, and stops at any
+// other one.
+import { Bytes, Order, byte_count, read_u8, read_u16, read_u32, read_u64 } from furca.link.bytes
+import { concat, decimal, hex, join } from furca.link.text
+import { Elf, Section, Symbol, Relocation, index_of, section_at, relocations, string_at, sht_rela } from furca.link.elf
+import { Result } from furca.link.result
+import { IntMap, int_empty, int_insert, int_lookup } from furca.compile.intmap
+import { stt_section } from furca.compile.elf_write
+
+// MARK: Sections
+
+// A section with its relocations by offset, and the symbols they name.
+record View(name: String, data: Bytes, order: Order, is64: Bool, relocs: IntMap<Relocation>, symbols: IntMap<Symbol>)
+
+fn no_relocations() -> IntMap<Relocation> {
+    let none: IntMap<Relocation> = int_empty()
+    none
+}
+
+// The symbols by index; a section symbol has the name of its section.
+fn symbols_of(e: Elf) -> IntMap<Symbol> {
+    var out: IntMap<Symbol> = int_empty()
+    var i = 0
+    for s in e.symbols {
+        let named = if s.kind != stt_section { s }
+                    else { Symbol(section_at(e.sections, s.shndx).name, s.value, s.size, s.kind, s.binding, s.visibility, s.shndx) }
+        out = int_insert(out, i, named)
+        i += 1
+    }
+    out
+}
+
+fn view(e: Elf, symbols: IntMap<Symbol>, name: String) -> View? {
+    let index = index_of(e, name)
+    if index < 0 { return undef }
+    var relocs = no_relocations()
+    for s in e.sections {
+        if s.kind == sht_rela && s.info == index {
+            match relocations(e, s) {
+                Result.Ok(list) => { for r in list { relocs = int_insert(relocs, r.offset, r) } },
+                Result.Failed(_) => {},
+            }
+        }
+    }
+    View(name, section_at(e.sections, index).data, e.header.order, e.header.is64, relocs, symbols)
+}
+
+// Where an address points: `section` is the index of a section of an
+// object, or -1 for a plain number, as an image has them.
+export record Place(section: Fixnum, offset: Fixnum, name: String)
+
+// The field of `width` bytes at `offset`: what its relocation names, or
+// its number.
+fn place_of(v: View, offset: Fixnum, width: Fixnum) -> Place = match int_lookup(v.relocs, offset) {
+    undef => Place(-1, if width == 8 { read_u64(v.data, offset, v.order).lo } else { read_u32(v.data, offset, v.order) }, ""),
+    r => match int_lookup(v.symbols, r.symbol) {
+        undef => Place(-1, r.addend, "?"),
+        s => Place(s.shndx, s.value.lo + r.addend, concat(s.name, if r.addend == 0 { "" } else { concat("+0x", hex(r.addend, 0)) })),
+    },
+}
+
+fn shown(p: Place) -> String = if p.name == "" { concat("0x", hex(p.offset, 0)) } else { p.name }
+
+fn address_size(v: View) -> Fixnum = if v.is64 { 8 } else { 4 }
+
+// MARK: LEB128
+
+record Leb(value: Fixnum, next: Fixnum)
+
+fn uleb(b: Bytes, start: Fixnum) -> Leb {
+    var at_byte = start
+    var value = 0
+    var shift = 0
+    while true {
+        let x = read_u8(b, at_byte)
+        at_byte += 1
+        value = value | ((x & 127) << shift)
+        shift += 7
+        if x < 128 { break }
+    }
+    Leb(value, at_byte)
+}
+
+fn sleb(b: Bytes, start: Fixnum) -> Leb {
+    let u = uleb(b, start)
+    let bits = 7 * (u.next - start)
+    Leb(if (u.value >> (bits - 1)) & 1 == 1 { u.value - (1 << bits) } else { u.value }, u.next)
+}
+
+// The offset after the NUL of the string at `start`.
+fn after_string(b: Bytes, start: Fixnum) -> Fixnum {
+    var i = start
+    while read_u8(b, i) != 0 { i += 1 }
+    i + 1
+}
+
+fn reversed<T>(xs: [T]) -> [T] {
+    var out: [T] = []
+    for x in xs { out = [x, ...out] }
+    out
+}
+
+// MARK: The line table
+
+// A row, at `quad` quads after the start of its sequence.
+export record LineRow(quad: Fixnum, line: Fixnum, column: Fixnum, extent: Fixnum, is_stmt: Bool, prologue_end: Bool)
+
+// The rows from `start` on; the sequence ends `quads` quads after it.
+export record Sequence(start: Place, rows: [LineRow], quads: Fixnum)
+
+export fn line_sequences(e: Elf) -> [Sequence] = match view(e, symbols_of(e), ".debug_line") {
+    undef => [],
+    v => sequences(v),
+}
+
+fn sequences(v: View) -> [Sequence] {
+    let b = v.data
+    var out: [Sequence] = []  // the last first
+    var unit = 0
+    while unit < byte_count(b) {
+        let stop = unit + 4 + read_u32(b, unit, v.order)
+        var i = unit + 12 + read_u32(b, unit + 8, v.order)  // after the header
+        let line_base = read_u8(b, unit + 15) - 256
+        let line_range = read_u8(b, unit + 16)
+        let opcode_base = read_u8(b, unit + 17)
+        var start = Place(-1, 0, "")
+        var rows: [LineRow] = []  // the last first
+        var quad = 0
+        var line = 1
+        var column = 0
+        var extent = 0
+        var is_stmt = false
+        var prologue_end = false
+        while i < stop {
+            let op = read_u8(b, i)
+            i += 1
+            var row = false
+            if op >= opcode_base {
+                quad += (op - opcode_base) / line_range
+                line += line_base + (op - opcode_base) % line_range
+                row = true
+            } else {
+                match op {
+                    0 => {
+                        let size = uleb(b, i)
+                        let code = read_u8(b, size.next)
+                        i = size.next + size.value
+                        match code {
+                            16#01 => {
+                                out = [Sequence(start, reversed(rows), quad), ...out]
+                                rows = []
+                                quad = 0
+                                line = 1
+                                column = 0
+                                extent = 0
+                                is_stmt = false
+                            },
+                            16#02 => { start = place_of(v, size.next + 1, size.value - 1) },
+                            16#ff => { extent = uleb(b, size.next + 1).value },
+                            _ => { abort "an extended opcode of the line table" },
+                        }
+                    },
+                    1 => { row = true },
+                    2 => {
+                        let n = uleb(b, i)
+                        quad += n.value
+                        i = n.next
+                    },
+                    3 => {
+                        let n = sleb(b, i)
+                        line += n.value
+                        i = n.next
+                    },
+                    4 => { i = uleb(b, i).next },
+                    5 => {
+                        let n = uleb(b, i)
+                        column = n.value
+                        i = n.next
+                    },
+                    6 => { is_stmt = !is_stmt },
+                    10 => { prologue_end = true },
+                    _ => { abort "an opcode of the line table" },
+                }
+            }
+            if row {
+                rows = [LineRow(quad, line, column, extent, is_stmt, prologue_end), ...rows]
+                prologue_end = false
+            }
+        }
+        unit = stop
+    }
+    reversed(out)
+}
+
+// MARK: Frames
+
+// From `quad` on, the canonical frame address is the stack pointer plus
+// `depth`, and the return address is in the slot `ret`, or nowhere for -1.
+export record FrameRow(quad: Fixnum, depth: Fixnum, ret: Fixnum)
+
+export record Frame(start: Place, quads: Fixnum, rows: [FrameRow])
+
+record Rules(quad: Fixnum, depth: Fixnum, ret: Fixnum, rows: [FrameRow])
+
+export fn frames(e: Elf) -> [Frame] = match view(e, symbols_of(e), ".debug_frame") {
+    undef => [],
+    v => frames_in(v),
+}
+
+fn frames_in(v: View) -> [Frame] {
+    let b = v.data
+    let width = address_size(v)
+    var cies: IntMap<Rules> = int_empty()
+    var units: IntMap<Fixnum> = int_empty()  // the code alignment factors
+    var out: [Frame] = []  // the last first
+    var i = 0
+    while i < byte_count(b) {
+        let stop = i + 4 + read_u32(b, i, v.order)
+        let cie = read_u32(b, i + 4, v.order)
+        if cie == 16#ffff_ffff {
+            // version, augmentation "", address size, segment size
+            let factor = uleb(b, i + 12)
+            let register = uleb(b, sleb(b, factor.next).next)
+            cies = int_insert(cies, i, run_rules(b, v.order, register.next, stop, Rules(0, 0, -1, [])))
+            units = int_insert(units, i, factor.value)
+        } else {
+            let unit = match int_lookup(units, cie) { undef => { abort "an FDE without a CIE" }, x => x }
+            let initial = match int_lookup(cies, cie) { undef => Rules(0, 0, -1, []), x => x }
+            let size = read_u32(b, i + 8 + width + (if v.is64 && is_big(v.order) { 4 } else { 0 }), v.order)
+            let first = [FrameRow(0, initial.depth, initial.ret)]
+            let done = run_rules(b, v.order, i + 8 + 2 * width, stop, Rules(0, initial.depth, initial.ret, first))
+            out = [Frame(place_of(v, i + 8, width), size / unit, reversed(done.rows)), ...out]
+        }
+        i = stop
+    }
+    reversed(out)
+}
+
+fn is_big(o: Order) -> Bool = match o { Order.Big => true, _ => false }
+
+// Runs the instructions from `start` up to `stop`; rows with the last first.
+fn run_rules(b: Bytes, order: Order, start: Fixnum, stop: Fixnum, rules: Rules) -> Rules {
+    var i = start
+    var r = rules
+    while i < stop {
+        let op = read_u8(b, i)
+        i += 1
+        var moved = 0
+        var changed = false
+        if op >> 6 == 1 {
+            moved = op & 63
+        } else if op >> 6 == 2 {
+            let n = uleb(b, i)
+            i = n.next
+            r = Rules(r.quad, r.depth, n.value - 1, r.rows)
+            changed = true
+        } else {
+            match op {
+                16#00 => {},
+                16#02 => {
+                    moved = read_u8(b, i)
+                    i += 1
+                },
+                16#03 => {
+                    moved = read_u16(b, i, order)
+                    i += 2
+                },
+                16#04 => {
+                    moved = read_u32(b, i, order)
+                    i += 4
+                },
+                16#07 => {
+                    i = uleb(b, i).next
+                    r = Rules(r.quad, r.depth, -1, r.rows)
+                    changed = true
+                },
+                16#0c => {
+                    let n = uleb(b, uleb(b, i).next)
+                    i = n.next
+                    r = Rules(r.quad, n.value, r.ret, r.rows)
+                    changed = true
+                },
+                16#0e => {
+                    let n = uleb(b, i)
+                    i = n.next
+                    r = Rules(r.quad, n.value, r.ret, r.rows)
+                    changed = true
+                },
+                _ => { abort "a call frame instruction" },
+            }
+        }
+        if moved > 0 { r = Rules(r.quad + moved, r.depth, r.ret, r.rows) }
+        if changed {
+            let now = FrameRow(r.quad, r.depth, r.ret)
+            r = Rules(r.quad, r.depth, r.ret, match r.rows {
+                [last, ...earlier] if last.quad == r.quad => [now, ...earlier],
+                rows => [now, ...rows],
+            })
+        }
+    }
+    r
+}
+
+// MARK: The text
+
+fn tag_name(tag: Fixnum) -> String = match tag {
+    16#02 => "DW_TAG_class_type",
+    16#05 => "DW_TAG_formal_parameter",
+    16#0d => "DW_TAG_member",
+    16#11 => "DW_TAG_compile_unit",
+    16#13 => "DW_TAG_structure_type",
+    16#1c => "DW_TAG_inheritance",
+    16#27 => "DW_TAG_constant",
+    16#2e => "DW_TAG_subprogram",
+    16#34 => "DW_TAG_variable",
+    16#38 => "DW_TAG_interface_type",
+    16#4f01 => "DW_TAG_UFORK_event",
+    16#4f02 => "DW_TAG_UFORK_fault",
+    _ => concat("DW_TAG_", hex(tag, 0)),
+}
+
+fn attribute_name(attribute: Fixnum) -> String = match attribute {
+    16#02 => "DW_AT_location",
+    16#03 => "DW_AT_name",
+    16#10 => "DW_AT_stmt_list",
+    16#11 => "DW_AT_low_pc",
+    16#12 => "DW_AT_high_pc",
+    16#13 => "DW_AT_language",
+    16#1c => "DW_AT_const_value",
+    16#25 => "DW_AT_producer",
+    16#34 => "DW_AT_artificial",
+    16#36 => "DW_AT_calling_convention",
+    16#39 => "DW_AT_decl_column",
+    16#3a => "DW_AT_decl_file",
+    16#3b => "DW_AT_decl_line",
+    16#3c => "DW_AT_declaration",
+    16#40 => "DW_AT_frame_base",
+    16#49 => "DW_AT_type",
+    16#55 => "DW_AT_ranges",
+    16#6e => "DW_AT_linkage_name",
+    16#74 => "DW_AT_rnglists_base",
+    16#8c => "DW_AT_loclists_base",
+    16#3d01 => "DW_AT_UFORK_type",
+    16#3d02 => "DW_AT_UFORK_behavior",
+    16#3d03 => "DW_AT_UFORK_type_quad",
+    16#3d04 => "DW_AT_UFORK_tag",
+    16#3d05 => "DW_AT_UFORK_fault_kind",
+    _ => concat("DW_AT_", hex(attribute, 0)),
+}
+
+fn number_name(attribute: Fixnum, n: Fixnum) -> String = match (attribute, n) {
+    (16#13, 16#8f01) => "DW_LANG_UFORK_furca",
+    (16#36, 16#01) => "DW_CC_normal",
+    (16#36, 16#e0) => "DW_CC_UFORK_message",
+    (16#36, 16#e1) => "DW_CC_UFORK_continuation",
+    (16#12, _) => concat("+0x", hex(n, 0)),
+    _ => decimal(n),
+}
+
+// The location expression in the bytes from `start` up to `stop`.
+fn expression(b: Bytes, start: Fixnum, stop: Fixnum) -> String {
+    var parts: [String] = []  // the last first
+    var i = start
+    while i < stop {
+        let op = read_u8(b, i)
+        i += 1
+        let plain = match op {
+            16#52 => "DW_OP_reg2",
+            16#9c => "DW_OP_call_frame_cfa",
+            16#9f => "DW_OP_stack_value",
+            _ => "",
+        }
+        if plain != "" {
+            parts = [plain, ...parts]
+        } else {
+            let name = match op {
+                16#72 => "DW_OP_breg2 ",
+                16#74 => "DW_OP_breg4 ",
+                16#91 => "DW_OP_fbreg ",
+                16#ff => "DW_OP_UFORK_nth ",
+                _ => { abort "an operation of a location" },
+            }
+            let n = sleb(b, i)
+            i = n.next
+            parts = [concat(name, decimal(n.value)), ...parts]
+        }
+    }
+    join(reversed(parts), ", ")
+}
+
+// The entries of the list `index` of `.debug_rnglists`, or with `located`
+// of `.debug_loclists`.
+fn list_text(v: View?, index: Fixnum, located: Bool) -> String {
+    let lists = match v { undef => { return "no section" }, x => x }
+    let b = lists.data
+    let kind_base = if located { 16#06 } else { 16#05 }
+    var i = 12 + read_u32(b, 12 + 4 * index, lists.order)
+    var base = Place(-1, 0, "")
+    var parts: [String] = []  // the last first
+    while true {
+        let kind = read_u8(b, i)
+        i += 1
+        if kind == 0 { break }
+        if kind == kind_base {
+            base = place_of(lists, i, address_size(lists))
+            i += address_size(lists)
+        } else {
+            let from_byte = uleb(b, i)
+            let to_byte = uleb(b, from_byte.next)
+            i = to_byte.next
+            var text = join([shown(base), " [0x", hex(from_byte.value, 0), ", 0x", hex(to_byte.value, 0), ")"], "")
+            if located {
+                let size = uleb(b, i)
+                i = size.next + size.value
+                text = join([text, ": ", expression(b, size.next, i)], "")
+            }
+            parts = [text, ...parts]
+        }
+    }
+    join(reversed(parts), "; ")
+}
+
+record Abbreviation(tag: Fixnum, children: Bool, attributes: [(Fixnum, Fixnum)])
+
+fn abbreviations(b: Bytes, start: Fixnum) -> IntMap<Abbreviation> {
+    var out: IntMap<Abbreviation> = int_empty()
+    var i = start
+    while true {
+        let code = uleb(b, i)
+        if code.value == 0 { break }
+        let tag = uleb(b, code.next)
+        let children = read_u8(b, tag.next) != 0
+        i = tag.next + 1
+        var attributes: [(Fixnum, Fixnum)] = []  // the last first
+        while true {
+            let attribute = uleb(b, i)
+            let form = uleb(b, attribute.next)
+            i = form.next
+            if attribute.value == 0 { break }
+            attributes = [(attribute.value, form.value), ...attributes]
+        }
+        out = int_insert(out, code.value, Abbreviation(tag.value, children, reversed(attributes)))
+    }
+    out
+}
+
+record Shown(text: String, next: Fixnum)
+
+// The value at `i` of an attribute in `form`.
+fn value_text(v: View, ranges: View?, locations: View?, attribute: Fixnum, form: Fixnum, i: Fixnum) -> Shown {
+    let b = v.data
+    let width = match form { 16#01 => address_size(v), 16#0b => 1, 16#05 => 2, 16#06 => 4, 16#07 => 8, _ => 0 }
+    if width > 0 {
+        if form == 16#01 || int_lookup(v.relocs, i) != undef {
+            // Without a relocation the lowest half of an address of 8 bytes.
+            return Shown(shown(place_of(v, i, width)), i + width)
+        }
+        let n = if width == 1 { number_name(attribute, read_u8(b, i)) }
+                else if width == 2 { number_name(attribute, read_u16(b, i, v.order)) }
+                else if width == 4 { number_name(attribute, read_u32(b, i, v.order)) }
+                else {
+                    let w = read_u64(b, i, v.order)
+                    join(["0x", hex(w.hi, 8), hex(w.lo, 8)], "")
+                }
+        return Shown(n, i + width)
+    }
+    match form {
+        16#08 => Shown(string_at(b, i), after_string(b, i)),
+        16#0f => {
+            let n = uleb(b, i)
+            Shown(number_name(attribute, n.value), n.next)
+        },
+        16#13 => Shown(concat("0x", hex(read_u32(b, i, v.order), 0)), i + 4),
+        16#17 => Shown(concat("0x", hex(read_u32(b, i, v.order), 0)), i + 4),
+        16#18 => {
+            let size = uleb(b, i)
+            Shown(expression(b, size.next, size.next + size.value), size.next + size.value)
+        },
+        16#19 => Shown("true", i),
+        16#22 => {
+            let n = uleb(b, i)
+            Shown(list_text(locations, n.value, true), n.next)
+        },
+        16#23 => {
+            let n = uleb(b, i)
+            Shown(list_text(ranges, n.value, false), n.next)
+        },
+        _ => { abort "a form of an attribute" },
+    }
+}
+
+fn indent(n: Fixnum) -> String = if n <= 0 { "" } else { [' ', ' ', ...indent(n - 1)] }
+
+fn pad(s: String, width: Fixnum) -> String {
+    var n = 0
+    for _ in s { n += 1 }
+    var out = s
+    var spaces = ""
+    while n < width {
+        spaces = [' ', ...spaces]
+        n += 1
+    }
+    concat(out, spaces)
+}
+
+// The lines of `.debug_info`.
+fn info_lines(e: Elf, symbols: IntMap<Symbol>) -> [String] {
+    let v = match view(e, symbols, ".debug_info") { undef => { return [] }, x => x }
+    let table = match view(e, symbols, ".debug_abbrev") { undef => { return [] }, x => x }
+    let ranges = view(e, symbols, ".debug_rnglists")
+    let locations = view(e, symbols, ".debug_loclists")
+    var out: [String] = []  // the last first
+    var unit = 0
+    while unit < byte_count(v.data) {
+        let stop = unit + 4 + read_u32(v.data, unit, v.order)
+        let codes = abbreviations(table.data, read_u32(v.data, unit + 8, v.order))
+        var i = unit + 12
+        var level = 0
+        while i < stop {
+            let code = uleb(v.data, i)
+            i = code.next
+            if code.value == 0 {
+                level -= 1
+            } else {
+                let a = match int_lookup(codes, code.value) { undef => { abort "an abbreviation" }, x => x }
+                out = [concat(indent(level), tag_name(a.tag)), ...out]
+                for (attribute, form) in a.attributes {
+                    let value = value_text(v, ranges, locations, attribute, form, i)
+                    i = value.next
+                    out = [join([indent(level + 1), pad(attribute_name(attribute), 26), value.text], ""), ...out]
+                }
+                if a.children { level += 1 }
+            }
+        }
+        unit = stop
+    }
+    reversed(out)
+}
+
+// Everything as lines: the entries, the line table, the frames.
+export fn dwarf_text(e: Elf) -> [String] {
+    var out: [String] = reversed(info_lines(e, symbols_of(e)))  // the last first
+    for s in line_sequences(e) {
+        out = [concat("lines of ", shown(s.start)), ...out]
+        for r in s.rows {
+            out = [join(["  ", pad(concat("q", decimal(r.quad)), 6), pad(join([decimal(r.line), ":", decimal(r.column)], ""), 8),
+                         decimal(r.extent), if r.is_stmt { " is_stmt" } else { "" },
+                         if r.prologue_end { " prologue_end" } else { "" }], ""), ...out]
+        }
+        out = [concat("  end at q", decimal(s.quads)), ...out]
+    }
+    for f in frames(e) {
+        out = [join(["frame of ", shown(f.start), ", ", decimal(f.quads), " quads"], ""), ...out]
+        for r in f.rows {
+            out = [join(["  ", pad(concat("q", decimal(r.quad)), 6), "depth ", decimal(r.depth),
+                         if r.ret < 0 { "" } else { concat(", return address in slot ", decimal(r.ret)) }], ""), ...out]
+        }
+    }
+    reversed(out)
+}

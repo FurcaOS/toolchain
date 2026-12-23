@@ -1,0 +1,7 @@
+compile/tests/errors/js/parse_76562a57e98f9b61.furca:2:11: error: expected '}', found end of file
+fn b() = 2
+          ^
+compile/tests/errors/js/parse_76562a57e98f9b61.furca:1:13: error: undeclared name 'x'
+fn a() { if x { }
+            ^
+exit status 1

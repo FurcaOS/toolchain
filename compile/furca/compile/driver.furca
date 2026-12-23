@@ -1,0 +1,156 @@
+// The compile pipeline after the reads, as `Driver.swift`: semantic
+// analysis, lowering, the object and the IR JSON. The reads and writes,
+// which need the file-system device, are main's.
+import { concat, join, equal } from furca.link.text
+import { Map, empty, insert, fold, lookup } from furca.link.map
+import { Builder } from furca.link.bytes
+import { Source } from furca.compile.source
+import { rendered, has_errors } from furca.compile.diag
+import { Module } from furca.compile.ast
+import { Request, Target, Profile } from furca.compile.request
+import { Imported } from furca.compile.interface_read
+import { LoadedImport, Loaded, path_join } from furca.compile.imports
+import { analyze } from furca.compile.sema
+import { lower_module } from furca.compile.lower_expr
+import { ir_json } from furca.compile.ir_json
+import { canonical_of, typed_imports } from furca.compile.canonical
+import { interface_of } from furca.compile.interface_print
+import { WordFormat, ObjImport, ObjOptions, Written, write_object } from furca.compile.object_write
+import { IRModule, imports_of } from furca.compile.ir
+import { IntMap } from furca.compile.intmap
+import { DebugInput } from furca.compile.dwarf_info
+import { Optimized, optimize } from furca.compile.opt
+
+// The version that the IR JSON names, the Swift compiler's.
+const version = "0.1.0"
+
+export record Output(path: String, bytes: Builder)
+
+// What the pipeline gives main: the text for standard error, and the
+// files to write when it succeeded. `Internal` is an internal error, such
+// as optimized IR that the verifier rejects.
+export enum Compiled {
+    case Failed(diagnostics: String)
+    case Done(diagnostics: String, outputs: [Output])
+    case Internal(message: String)
+}
+
+fn reversed(s: String) -> String {
+    var out = ""
+    for c in s { out = [c, ...out] }
+    out
+}
+
+fn drop_prefix(s: String, prefix: String) -> String {
+    var rest = s
+    for c in prefix {
+        match rest {
+            [d, ...more] => {
+                if c != d { return s }
+                rest = more
+            },
+            _ => { return s },
+        }
+    }
+    rest
+}
+
+// The module name: `--module`, or the input path without `./` and
+// `.furca`, its slashes made dots.
+export fn module_name(r: Request) -> String {
+    match r.module {
+        undef => {},
+        name => { return name },
+    }
+    let path = drop_prefix(r.file, "./")
+    let tail = reversed(drop_prefix(reversed(path), reversed(".furca")))
+    var out = ""
+    for c in tail { out = [if c == '/' { '.' } else { c }, ...out] }
+    reversed(out)
+}
+
+// The last dotted part of the module name: the outputs' base name.
+export fn base_name(module: String) -> String {
+    var last = ""
+    for c in module {
+        if c == '.' { last = "" } else { last = [c, ...last] }
+    }
+    reversed(last)
+}
+
+// The path of the source file in its package, as the DWARF names it, so
+// that no path of the machine that compiles gets into the object.
+export fn package_path(module: String) -> String {
+    var out: [Fixnum] = []
+    for c in module { out = [if c == '.' { '/' } else { c }, ...out] }
+    concat(reversed(out), ".furca")
+}
+
+export fn format_of(t: Target) -> WordFormat = match t {
+    Target.Os => WordFormat.W64,
+    Target.Fpga => WordFormat.W16,
+    Target.Js => WordFormat.W32,
+    Target.Rust => WordFormat.W32,
+}
+
+// A fixnum is a word without its fixnum bit (grammar §3.5).
+export fn fixnum_bits(t: Target) -> Fixnum = match t {
+    Target.Os => 63,
+    Target.Fpga => 15,
+    Target.Js => 31,
+    Target.Rust => 31,
+}
+
+export fn imported_of(loaded: Map<LoadedImport>) -> Map<Imported> {
+    let start: Map<Imported> = empty()
+    fold(loaded, start, fn (acc: Map<Imported>, name: String, l: LoadedImport) -> Map<Imported> => insert(acc, name, l.imported))
+}
+
+export fn object_imports(m: IRModule, loaded: Map<LoadedImport>) -> Map<ObjImport> {
+    var out: Map<ObjImport> = empty()
+    for e in imports_of(m) {
+        match lookup(loaded, e.src) {
+            undef => {},
+            found => { out = insert(out, e.name, ObjImport(e.src, false, found.hash)) },
+        }
+    }
+    out
+}
+
+// Everything after the imports were loaded: `src` is the source as read,
+// `module` its syntax tree, `loaded` the imports with the diagnostics so
+// far.
+export fn compile(r: Request, src: Source, module: Module, loaded: Loaded) -> Compiled {
+    let a = analyze(module, src, imported_of(loaded.imports), fixnum_bits(r.target), loaded.diag)
+    let diagnostics = rendered(a.diag, loaded.sources)
+    if has_errors(a.diag) { return Compiled.Failed(diagnostics) }
+    let whole = lower_module(module, a.model, src.name)
+    let lowered = whole.b.module
+    let name = module_name(r)
+    let base = base_name(name)
+    let debug = match r.profile { Profile.Debug => true, Profile.Release => false }
+    var ir = lowered
+    var origin: IntMap<Fixnum>? = undef
+    if r.optimize {
+        match optimize(lowered, debug, fixnum_bits(r.target)) {
+            Optimized.Failed(message) => { return Compiled.Internal(concat("the optimizer failed: ", message)) },
+            Optimized.Ok(m, ids) => {
+                ir = m
+                origin = ids
+            },
+        }
+    }
+    let canonical = canonical_of(src)
+    let dwarf = if debug && r.dwarf { DebugInput(whole, module, src, origin, name, package_path(name)) } else { undef }
+    let options = ObjOptions(name, format_of(r.target), debug, src.text, object_imports(ir, loaded.imports),
+        typed_imports(module, canonical), interface_of(module, canonical), dwarf)
+    match write_object(ir, options) {
+        Written.Failed(message) => Compiled.Failed(join([r.file, ": error: ", message, "\n"], "")),
+        Written.Object(object) => {
+            let o = Output(path_join(r.output, concat(base, ".o")), object)
+            if !r.emit_ir { return Compiled.Done(diagnostics, [o]) }
+            let json = Output(path_join(r.output, concat(base, ".ir.json")), ir_json(ir, debug, version))
+            Compiled.Done(diagnostics, [o, json])
+        },
+    }
+}

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_927494a28eb6d389.furca:5:9: error: 'Fixnum' does not conform to 'Shape', the bound of 'T'
+fn g(b: Box<Fixnum>) = 1
+        ^~~~~~~~~~~
+exit status 1

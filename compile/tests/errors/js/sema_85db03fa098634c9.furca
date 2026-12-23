@@ -1,0 +1,4 @@
+protocol Shape { fn area() -> Fixnum }
+record Sq(s: Fixnum): Shape { fn area() -> Fixnum = s * s }
+record R(w: Fixnum)
+fn f<T: R>(x: T) -> Fixnum = 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/type_719c2790e10bfb5f.furca:1:12: error: expected a type name after '.', found name 'y'
+type T = x.y
+           ^
+exit status 1

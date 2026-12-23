@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_443f30140c765317.furca:2:5: error: 'send' is an effect; effects are allowed only in actors, 'boot' and 'test'
+    send x to a
+    ^~~~~~~~~~~
+exit status 1

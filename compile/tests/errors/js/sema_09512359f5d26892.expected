@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_09512359f5d26892.furca:10:16: error: cannot use a value of type 'Fixnum' where 'Bool' is expected
+ let b: Bool = await k() }
+               ^~~~~~~~~
+exit status 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_da8f1fd58c414f9f.furca:6:9: error: the type 'Counter' has no handler 'nope'
+ send c.nope() }
+        ^~~~
+exit status 1

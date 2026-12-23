@@ -1,0 +1,9 @@
+# The slow steps of run-tests.sh, which `run-tests.sh --slow` adds: the
+# stages after parsing against the Swift compiler's fixtures, and the
+# end-to-end matrix.
+stage lib.sema_test 3 4 103
+stage lib.ir_test 3 4 103
+stage lib.obj_test 3 4 103
+stage lib.debug_test 3 4 103
+script opt_runs
+script matrix

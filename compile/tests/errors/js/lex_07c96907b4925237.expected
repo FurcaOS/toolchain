@@ -1,0 +1,4 @@
+compile/tests/errors/js/lex_07c96907b4925237.furca:1:1: error: '#_' is not a symbol: '_' is the wildcard
+#_
+^~
+exit status 1

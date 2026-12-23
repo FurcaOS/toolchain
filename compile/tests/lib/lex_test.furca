@@ -1,0 +1,39 @@
+// Tests of the lexer and semicolon insertion against the Swift compiler:
+// for each source of compile/build/fixtures/sources.txt, the token dump
+// and the lexer's diagnostics must equal its `tokens.txt` fixture. Runs
+// with `--fs` at the repository root.
+import { io_key, blob_key, fs_key } from ufork.dev
+import { concat, decimal, join } from furca.link.text
+import { Console, Files } from furca.link.io
+import { source_of } from furca.compile.source
+import { engine, report_issues, rendered } from furca.compile.diag
+import { tokenize } from furca.compile.lex
+import { insert_semicolons } from furca.compile.semicolons
+import { dump_tokens } from lib.token_dump
+import { Stages } from lib.stages
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let stages = create Stages(io, fs, console, create Files(fs, blobs))
+    var total = 0
+    var agreed = 0
+    let cases = await stages.cases()
+    for c in cases {
+        total += 1
+        let read = await stages.bytes(c.path)
+        match read {
+            undef => { await stages.note(concat("FAIL cannot read ", c.path)) },
+            bytes => {
+                let src = source_of(c.path, bytes)
+                let lexed = tokenize(src, report_issues(engine(), src))
+                let actual = concat(dump_tokens(insert_semicolons(lexed.tokens)), rendered(lexed.diag, [src]))
+                let ok = await stages.dump(concat(c.prefix, "tokens.txt"), actual)
+                if ok { agreed += 1 }
+            },
+        }
+    }
+    await stages.note(join([decimal(agreed), " of ", decimal(total), " token dumps agree"], ""))
+}

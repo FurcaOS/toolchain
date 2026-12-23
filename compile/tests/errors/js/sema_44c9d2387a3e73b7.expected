@@ -1,0 +1,7 @@
+compile/tests/errors/js/sema_44c9d2387a3e73b7.furca:1:21: error: the module 'examples.fib' was not found: no 'examples/fib.o' in compile/build/errors
+import { Fib } from examples.fib
+                    ^~~~~~~~~~~~
+compile/tests/errors/js/sema_44c9d2387a3e73b7.furca:1:21: error: cannot find the module 'examples.fib' on the import search path
+import { Fib } from examples.fib
+                    ^~~~~~~~~~~~
+exit status 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_1e0a3b7721ea9cb2.furca:1:14: error: expected a type name after '.', found end of file
+type A = std.
+             ^
+exit status 1

@@ -1,0 +1,2 @@
+record P(x: Fixnum, y: Fixnum)
+fn f(p: P) -> Fixnum = match p { P(x) => x }

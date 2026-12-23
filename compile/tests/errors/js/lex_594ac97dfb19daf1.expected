@@ -1,0 +1,4 @@
+compile/tests/errors/js/lex_594ac97dfb19daf1.furca:1:1: error: '#nil' is not a symbol; write 'nil'
+#nil
+^~~~
+exit status 1

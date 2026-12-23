@@ -1,0 +1,3 @@
+fn next() -> Fixnum {
+    count + 1
+}

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_dfbdf2cfc284578a.furca:4:29: error: a value of type 'T' has no method 'area'
+fn f<T>(x: T) -> Fixnum = x.area()
+                            ^~~~
+exit status 1

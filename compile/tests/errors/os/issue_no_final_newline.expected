@@ -1,0 +1,4 @@
+compile/tests/errors/os/issue_no_final_newline.furca:1:26: error: undeclared name 'zz'
+export const a: Fixnum = zz
+                         ^~
+exit status 1

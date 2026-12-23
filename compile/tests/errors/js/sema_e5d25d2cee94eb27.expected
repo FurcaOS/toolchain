@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_e5d25d2cee94eb27.furca:1:24: error: cannot use a value of type 'Bool' where 'Fixnum' is expected
+fn f() -> Fixnum = 1 + true
+                       ^~~~
+exit status 1

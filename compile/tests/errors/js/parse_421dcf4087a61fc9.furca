@@ -1,0 +1,5 @@
+actor A {
+  on f( { }
+  on g() { }
+}
+const c = 1

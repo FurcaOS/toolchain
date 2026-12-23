@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_918894f0aa43e73c.furca:1:14: error: expected 'on', 'fn' or 'event', found keyword 'const'
+protocol P { const x = 1 }
+             ^~~~~
+exit status 1

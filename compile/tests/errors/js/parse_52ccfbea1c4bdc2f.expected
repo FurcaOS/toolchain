@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_52ccfbea1c4bdc2f.furca:1:8: error: expected '{' and the cases of the enum, found name 'X'
+enum E X
+       ^
+exit status 1

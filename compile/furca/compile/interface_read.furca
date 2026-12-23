@@ -1,0 +1,341 @@
+// Reads the interface of a compiled module, as InterfaceReader.swift, and
+// parses it for semantic analysis. The ELF header and section table are
+// read here as UForkELF's ELFFile reads them, so that a damaged object
+// gives the Swift compiler's messages.
+import { concat, decimal, join, from_utf8 } from furca.link.text
+import { Bytes, Order, byte_count, read_u8, slice, to_list } from furca.link.bytes
+import { utf8 } from furca.link.io
+import { Engine } from furca.compile.diag
+import { Source, source_of } from furca.compile.source
+import { Module } from furca.compile.ast
+import { Parsed, parse } from furca.compile.parse_module
+import { Interface, Origin, interface_hash } from furca.compile.interface_print
+
+// The interface of an object and the hash that it records, or why it
+// cannot be read.
+export record ReadInterface(ok: Bool, error: String, hash: [Fixnum], interface: Interface)
+
+fn failed(why: String) -> ReadInterface = ReadInterface(false, why, [], Interface("", [], []))
+
+const machine: Fixnum = 16#5546
+const flag_word16: Fixnum = 1
+const et_rel: Fixnum = 1
+const sht_null: Fixnum = 0
+const sht_nobits: Fixnum = 8
+const sht_interface: Fixnum = 16#7000_0002
+
+// An unsigned field of `size` bytes, or -1 past the end of the file (the
+// offset is then the error).
+fn unsigned(b: Bytes, little: Bool, offset: Fixnum, size: Fixnum) -> Fixnum {
+    if offset < 0 || offset + size > byte_count(b) { return -1 }
+    var v = 0
+    var i = 0
+    while i < size {
+        let byte = read_u8(b, offset + i)
+        let shift = if little { i * 8 } else { (size - 1 - i) * 8 }
+        v = v | (byte << shift)
+        i += 1
+    }
+    v
+}
+
+fn truncated(offset: Fixnum) -> String = concat("the file ends before offset ", decimal(offset))
+
+record Raw(kind: Fixnum, data: Bytes)
+
+// The interface of an uFork object's bytes.
+export fn read_interface(b: Bytes) -> ReadInterface {
+    let n = byte_count(b)
+    if n < 16 || read_u8(b, 0) != 16#7F || read_u8(b, 1) != 'E' || read_u8(b, 2) != 'L' || read_u8(b, 3) != 'F' {
+        return failed("not a uFork object: not an ELF file")
+    }
+    let class = read_u8(b, 4)
+    if class != 1 && class != 2 {
+        return failed(concat("not a uFork object: unknown ELF class ", decimal(class)))
+    }
+    let data = read_u8(b, 5)
+    if data != 1 && data != 2 {
+        return failed(concat("not a uFork object: unknown ELF byte order ", decimal(data)))
+    }
+    let is64 = class == 2
+    let little = data == 1
+    let word = if is64 { 8 } else { 4 }
+    // The fields in the order ELFFile reads them, each failing at its offset.
+    let flags_at = 24 + 3 * word
+    let offsets = [16, 18, 24, 24 + 2 * word, flags_at, flags_at + 10, flags_at + 12, flags_at + 14]
+    let sizes = [2, 2, word, word, 4, 2, 2, 2]
+    var values: [Fixnum] = []  // reversed
+    var os = offsets
+    var ss = sizes
+    while true {
+        match (os, ss) {
+            ([o, ...orest], [s, ...srest]) => {
+                let v = unsigned(b, little, o, s)
+                if v < 0 { return failed(concat("not a uFork object: ", truncated(o))) }
+                values = [v, ...values]
+                os = orest
+                ss = srest
+            },
+            _ => { break },
+        }
+    }
+    // values, last first: shstrndx, shnum, shentsize, flags, shoff, entry, machine, type
+    let (shstrndx, shnum, shentsize, flags, shoff, kind, mach) = match values {
+        [a, b2, c, d, e, _, g, h] => (a, b2, c, d, e, h, g),
+        _ => (0, 0, 0, 0, 0, 0, 0),
+    }
+    var raws: [Raw] = []  // reversed
+    var i = 0
+    while i < shnum {
+        let o = shoff + i * shentsize
+        let field_offsets = [o, o + 4, o + 8, o + 8 + 2 * word, o + 8 + 3 * word, o + 8 + 4 * word, o + 12 + 4 * word,
+                             o + 16 + 4 * word, o + 16 + 5 * word]
+        let field_sizes = [4, 4, word, word, word, 4, 4, word, word]
+        var fields: [Fixnum] = []  // reversed
+        var fo = field_offsets
+        var fs = field_sizes
+        while true {
+            match (fo, fs) {
+                ([x, ...xr], [s, ...sr]) => {
+                    let v = unsigned(b, little, x, s)
+                    if v < 0 { return failed(concat("not a uFork object: ", truncated(x))) }
+                    fields = [v, ...fields]
+                    fo = xr
+                    fs = sr
+                },
+                _ => { break },
+            }
+        }
+        // fields, last first: entsize, align, info, link, size, offset, flags, type, name
+        let (stype, offset, size) = match fields {
+            [_, _, _, _, sz, off, _, t, _] => (t, off, sz),
+            _ => (0, 0, 0),
+        }
+        var section_data = slice(b, 0, 0)
+        if stype != sht_nobits && stype != sht_null {
+            if offset < 0 || size < 0 || offset + size > n {
+                return failed(concat("not a uFork object: ", truncated(offset)))
+            }
+            section_data = slice(b, offset, size)
+        }
+        raws = [Raw(stype, section_data), ...raws]
+        i += 1
+    }
+    if shstrndx >= shnum { return failed("not a uFork object: no section name table") }
+    let word16 = !is64 && !little && flags == flag_word16
+    let word32 = !is64 && little && flags == 0
+    let word64 = is64 && little && flags == 0
+    if mach != machine || !(word16 || word32 || word64) || kind != et_rel {
+        return failed("not a uFork object: the header is not that of a uFork object")
+    }
+    var section: Bytes? = undef
+    for r in raws {  // the last of the reversed list is the first section
+        if r.kind == sht_interface { section = r.data }
+    }
+    match section {
+        undef => failed("the object has no '.furca.interface' section"),
+        s => read_section(s),
+    }
+}
+
+// A part of a file.
+export record Place(offset: Fixnum, size: Fixnum)
+
+// The size of the first bytes of an object that `section_table` needs.
+export const head_size: Fixnum = 64
+
+// Where the section header table of an object is, from its first bytes
+// and the size of its file; `undef` when anything about it is unusual, and
+// `read_interface` over the whole file is to say what.
+export fn section_table(head: Bytes, size: Fixnum) -> Place? {
+    if byte_count(head) < head_size || read_u8(head, 0) != 16#7F || read_u8(head, 1) != 'E' { return undef }
+    if read_u8(head, 2) != 'L' || read_u8(head, 3) != 'F' { return undef }
+    let class = read_u8(head, 4)
+    let data = read_u8(head, 5)
+    if (class != 1 && class != 2) || (data != 1 && data != 2) { return undef }
+    let word = if class == 2 { 8 } else { 4 }
+    let little = data == 1
+    let flags_at = 24 + 3 * word
+    let flags = unsigned(head, little, flags_at, 4)
+    let word_format = if class == 2 { little && flags == 0 } else { if little { flags == 0 } else { flags == flag_word16 } }
+    if !word_format || unsigned(head, little, 18, 2) != machine || unsigned(head, little, 16, 2) != et_rel { return undef }
+    let offset = unsigned(head, little, 24 + 2 * word, word)
+    let entry_size = unsigned(head, little, flags_at + 10, 2)
+    let count = unsigned(head, little, flags_at + 12, 2)
+    if entry_size != 16 + 6 * word || unsigned(head, little, flags_at + 14, 2) >= count { return undef }
+    if offset < 0 || offset + entry_size * count > size { return undef }
+    Place(offset, entry_size * count)
+}
+
+// Where the `.furca.interface` section is, from the first bytes of the
+// object, its section header table and the size of its file; `undef` as
+// for `section_table`.
+export fn interface_place(head: Bytes, table: Bytes, size: Fixnum) -> Place? {
+    let word = if read_u8(head, 4) == 2 { 8 } else { 4 }
+    let little = read_u8(head, 5) == 1
+    let entry_size = 16 + 6 * word
+    var found: Place? = undef
+    var o = 0
+    while o < byte_count(table) {
+        let kind = unsigned(table, little, o + 4, 4)
+        let offset = unsigned(table, little, o + 8 + 2 * word, word)
+        let count = unsigned(table, little, o + 8 + 3 * word, word)
+        if kind < 0 { return undef }
+        if kind != sht_nobits && kind != sht_null {
+            if offset < 0 || count < 0 || offset + count > size { return undef }
+            if kind == sht_interface && found == undef { found = Place(offset, count) }
+        }
+        o += entry_size
+    }
+    found
+}
+
+// A field reader over the section: the offset, or -1 after an error.
+record Field(value: Fixnum, offset: Fixnum, error: String)
+record Text(value: String, offset: Fixnum, error: String)
+
+fn read_uleb(b: Bytes, offset0: Fixnum) -> Field {
+    var result = 0
+    var shift = 0
+    var offset = offset0
+    while true {
+        if offset >= byte_count(b) { return Field(0, -1, truncated(offset)) }
+        let byte = read_u8(b, offset)
+        offset += 1
+        result = result | ((byte & 16#7F) << shift)
+        if byte & 16#80 == 0 { return Field(result, offset, "") }
+        shift += 7
+        if shift > 63 { return Field(0, -1, "a LEB128 number is too long") }
+    }
+    Field(0, -1, "")
+}
+
+fn read_str(b: Bytes, offset0: Fixnum) -> Text {
+    let count = read_uleb(b, offset0)
+    if count.offset < 0 { return Text("", -1, count.error) }
+    let offset = count.offset
+    if count.value < 0 || offset + count.value > byte_count(b) { return Text("", -1, truncated(offset)) }
+    let bytes = to_list(slice(b, offset, count.value))
+    if !is_utf8(bytes) { return Text("", -1, "a string is not UTF-8") }
+    Text(from_utf8(bytes), offset + count.value, "")
+}
+
+// Whether `bytes` are well-formed UTF-8 (the Unicode Standard, table 3-7).
+fn is_utf8(bytes: [Fixnum]) -> Bool {
+    var rest = bytes
+    while true {
+        match rest {
+            [] => { return true },
+            [b0, ...more] => {
+                if b0 < 16#80 {
+                    rest = more
+                } else {
+                    let (count, low, high) = if b0 >= 16#C2 && b0 <= 16#DF { (1, 16#80, 16#BF) }
+                        else if b0 == 16#E0 { (2, 16#A0, 16#BF) }
+                        else if b0 >= 16#E1 && b0 <= 16#EC { (2, 16#80, 16#BF) }
+                        else if b0 == 16#ED { (2, 16#80, 16#9F) }
+                        else if b0 >= 16#EE && b0 <= 16#EF { (2, 16#80, 16#BF) }
+                        else if b0 == 16#F0 { (3, 16#90, 16#BF) }
+                        else if b0 >= 16#F1 && b0 <= 16#F3 { (3, 16#80, 16#BF) }
+                        else if b0 == 16#F4 { (3, 16#80, 16#8F) }
+                        else { (0, 0, 0) }
+                    if count == 0 { return false }
+                    var k = 0
+                    var tail = more
+                    while k < count {
+                        match tail {
+                            [c, ...t] => {
+                                let lo = if k == 0 { low } else { 16#80 }
+                                let hi = if k == 0 { high } else { 16#BF }
+                                if c < lo || c > hi { return false }
+                                tail = t
+                            },
+                            [] => { return false },
+                        }
+                        k += 1
+                    }
+                    rest = tail
+                }
+            },
+        }
+    }
+    true
+}
+
+// The interface from the bytes of its section.
+export fn read_section(b: Bytes) -> ReadInterface {
+    if byte_count(b) < 32 { return failed(truncated(0)) }
+    let hash = to_list(slice(b, 0, 32))
+    let text = read_str(b, 32)
+    if text.offset < 0 { return failed(text.error) }
+    let hidden_count = read_uleb(b, text.offset)
+    if hidden_count.offset < 0 { return failed(hidden_count.error) }
+    var offset = hidden_count.offset
+    var hidden: [String] = []  // reversed
+    var k = 0
+    while k < hidden_count.value {
+        let h = read_str(b, offset)
+        if h.offset < 0 { return failed(h.error) }
+        hidden = [h.value, ...hidden]
+        offset = h.offset
+        k += 1
+    }
+    let origin_count = read_uleb(b, offset)
+    if origin_count.offset < 0 { return failed(origin_count.error) }
+    offset = origin_count.offset
+    var origins: [Origin] = []  // reversed
+    k = 0
+    while k < origin_count.value {
+        let start = read_uleb(b, offset)
+        if start.offset < 0 { return failed(start.error) }
+        let length = read_uleb(b, start.offset)
+        if length.offset < 0 { return failed(length.error) }
+        let source_start = read_uleb(b, length.offset)
+        if source_start.offset < 0 { return failed(source_start.error) }
+        origins = [Origin(start.value, length.value, source_start.value), ...origins]
+        offset = source_start.offset
+        k += 1
+    }
+    let interface = Interface(text.value, reversed(hidden), reversed(origins))
+    if !same_bytes(interface_hash(interface), hash) {
+        return failed("the hash of the interface does not match its text")
+    }
+    ReadInterface(true, "", hash, interface)
+}
+
+fn reversed<T>(xs: [T]) -> [T] {
+    var r: [T] = []
+    for x in xs { r = [x, ...r] }
+    r
+}
+
+fn same_bytes(a: [Fixnum], b: [Fixnum]) -> Bool {
+    var x = a
+    var y = b
+    while true {
+        match (x, y) {
+            ([], []) => { return true },
+            ([c, ...xs], [d, ...ys]) => {
+                if c != d { return false }
+                x = xs
+                y = ys
+            },
+            _ => { return false },
+        }
+    }
+    false
+}
+
+// An imported module: its interface parsed, where bodies may be omitted.
+export record Imported(name: String, module: Module, src: Source)
+
+// Parses the text of an interface as the module `name` for semantic
+// analysis. Hidden names stay out of reach of importers because the
+// interface does not export them.
+export record ImportedParse(imported: Imported, diag: Engine)
+
+export fn imported_module(name: String, i: Interface, node_id_base: Fixnum, diag: Engine) -> ImportedParse {
+    let src = source_of(concat(name, " (interface)"), utf8(i.text))
+    let parsed = parse(src, diag, node_id_base, true)
+    ImportedParse(Imported(name, parsed.module, src), parsed.diag)
+}

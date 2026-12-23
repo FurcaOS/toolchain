@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_22668a9d723804c9.furca:2:52: error: a pattern of type 'Bool' never matches a value of type 'Fixnum'
+fn f(e: E) -> Fixnum = match e { A => 1, B => 2, C(true) => 3, C(_) => 4 }
+                                                   ^~~~
+exit status 1

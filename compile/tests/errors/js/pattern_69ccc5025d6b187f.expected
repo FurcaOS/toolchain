@@ -1,0 +1,7 @@
+compile/tests/errors/js/pattern_69ccc5025d6b187f.furca:2:16: error: expected an integer after '-' in a pattern, found name 'x'
+    match x { -x => {} }
+               ^
+compile/tests/errors/js/pattern_69ccc5025d6b187f.furca:2:11: error: the match does not cover every value of type 'Any'; add an arm such as '_' (rule 20)
+    match x { -x => {} }
+          ^
+exit status 1

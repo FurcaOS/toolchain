@@ -1,0 +1,8 @@
+fn a() {
+  let = 1
+  let y = 2
+  if y { let = 3 }
+  y
+}
+const k = )
+fn c() = 1

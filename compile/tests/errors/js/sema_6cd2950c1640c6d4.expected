@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_6cd2950c1640c6d4.furca:2:2: error: 'x' is not a 'var' variable; only 'var' variables and fields are assigned (rule 7)
+ x = 2
+ ^
+exit status 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_2f341b9fd47555c2.furca:2:14: error: 'become' is used only in an actor
+boot(caps) { become A() }
+             ^~~~~~~~~~
+exit status 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/lex_ceb0ae86a9c2c408.furca:1:1: error: '#undef' is not a symbol; write 'undef'
+#undef
+^~~~~~
+exit status 1

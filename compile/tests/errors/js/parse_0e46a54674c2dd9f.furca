@@ -1,0 +1,5 @@
+record P {
+  fn a( = 1
+  fn b() = 2
+}
+const c = 3

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_85c9089754f8ca8b.furca:3:23: error: the record 'Sq' does not implement the method 'area' of 'Shape' (rule 22)
+record Sq(s: Fixnum): Shape
+                      ^~~~~
+exit status 1

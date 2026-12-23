@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_754eaf01f1e36ffd.furca:1:4: error: 'f' calls itself, so it must declare its return type
+fn f(n: Fixnum) = if n == 0 { 0 } else { f(n - 1) }
+   ^
+exit status 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_f473ea1705126c2c.furca:1:12: error: expected '}', found name 'b'
+import { a b } from x
+           ^
+exit status 1

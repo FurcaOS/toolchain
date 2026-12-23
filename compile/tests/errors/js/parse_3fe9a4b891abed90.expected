@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_3fe9a4b891abed90.furca:1:14: error: expected 'from', found name 'fron'
+import { a } fron m
+             ^~~~
+exit status 1

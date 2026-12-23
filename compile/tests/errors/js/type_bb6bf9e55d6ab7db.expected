@@ -1,0 +1,7 @@
+compile/tests/errors/js/type_bb6bf9e55d6ab7db.furca:1:12: error: expected a declaration, found '?'
+type T = A??
+           ^
+compile/tests/errors/js/type_bb6bf9e55d6ab7db.furca:1:10: error: undeclared type 'A'
+type T = A??
+         ^
+exit status 1

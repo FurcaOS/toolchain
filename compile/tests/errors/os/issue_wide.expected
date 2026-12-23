@@ -1,0 +1,10 @@
+compile/tests/errors/os/issue_wide.furca:2:21: error: undeclared name 'q'
+    let s = "é😀中" + q
+                      ^
+compile/tests/errors/os/issue_wide.furca:2:13: error: cannot use a value of type '[Fixnum]' where 'Fixnum' is expected
+    let s = "é😀中" + q
+            ^~~~~~~
+compile/tests/errors/os/issue_wide.furca:3:5: error: cannot use a value of type 'Fixnum' where '[Fixnum]' is expected
+    s
+    ^
+exit status 1

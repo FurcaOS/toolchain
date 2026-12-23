@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_bd35fb9be19cec81.furca:1:4: error: a function name must be a LowerId, starting with a lowercase letter or '_'
+fn Square(n: Fixnum) = n
+   ^~~~~~
+exit status 1

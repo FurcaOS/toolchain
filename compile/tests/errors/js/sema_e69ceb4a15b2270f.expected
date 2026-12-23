@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_e69ceb4a15b2270f.furca:10:18: error: cannot use a value of type 'Bool' where 'Fixnum' is expected
+ let n = await s(true) }
+                 ^~~~
+exit status 1

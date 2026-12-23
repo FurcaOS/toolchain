@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_4a39c6595eb21247.furca:5:30: error: 'return' in a handler without a reply type takes no value (rule 5)
+actor B { on stop() { return 1 } }
+                             ^
+exit status 1

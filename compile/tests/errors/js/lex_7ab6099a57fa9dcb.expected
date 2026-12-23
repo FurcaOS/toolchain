@@ -1,0 +1,4 @@
+compile/tests/errors/js/lex_7ab6099a57fa9dcb.furca:1:5: error: the digit '2' is not valid in radix 2
+2#102
+    ^
+exit status 1

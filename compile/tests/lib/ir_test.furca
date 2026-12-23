@@ -1,0 +1,86 @@
+// Tests of the lowering against the Swift compiler: for each corpus module
+// of compile/build/fixtures/sources.txt that has an `os.ir` fixture, the
+// IR dump of the lowered module must equal the Swift compiler's, compiled
+// with the search path of the fixture test. Runs with `--fs` at the
+// repository root.
+import { io_key, blob_key, fs_key } from ufork.dev
+import { concat, decimal, join, starts_with, length, equal } from furca.link.text
+import { Map, empty, insert, fold } from furca.link.map
+import { Console, Files } from furca.link.io
+import { source_of } from furca.compile.source
+import { engine, report_issues, has_errors } from furca.compile.diag
+import { Search } from furca.compile.request
+import { Imported } from furca.compile.interface_read
+import { LoadedImport, Importer } from furca.compile.imports
+import { parse } from furca.compile.parse_module
+import { analyze } from furca.compile.sema
+import { lower } from furca.compile.lower_expr
+import { dump } from furca.compile.ir_dump
+import { Stages } from lib.stages
+
+const roots: [String] = ["link", "link/tests", "compiler/Tests/Fixtures", "compile"]
+
+// The root of a corpus module: the longest root that its path starts with.
+fn root_of(path: String) -> String {
+    var best = ""
+    for r in roots {
+        if starts_with(path, concat(r, "/")) && length(r) > length(best) { best = r }
+    }
+    best
+}
+
+fn corpus_search(root: String) -> [Search] {
+    let dir = concat("compile/build/corpus/os-debug/", root)
+    var rev: [Search] = [Search(dir, dir)]
+    for r in roots {
+        if !equal(r, root) {
+            let d = concat("compile/build/corpus/os-debug/", r)
+            rev = [Search(d, d), ...rev]
+        }
+    }
+    var out: [Search] = []
+    for s in rev { out = [s, ...out] }
+    out
+}
+
+fn imported_of(loaded: Map<LoadedImport>) -> Map<Imported> {
+    let start: Map<Imported> = empty()
+    fold(loaded, start, fn (acc: Map<Imported>, name: String, l: LoadedImport) -> Map<Imported> => insert(acc, name, l.imported))
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let files = create Files(fs, blobs)
+    let stages = create Stages(io, fs, console, files)
+    let importer = create Importer(files)
+    var total = 0
+    var agreed = 0
+    let cases = await stages.cases()
+    for c in cases {
+        let fixture = concat(c.prefix, "os.ir")
+        let expected = await stages.exists(fixture)
+        let read = await stages.bytes(c.path)
+        if expected {
+            total += 1
+            match read {
+                undef => { await stages.note(concat("FAIL cannot read ", c.path)) },
+                bytes => {
+                    let src = source_of(c.path, bytes)
+                    let parsed = parse(src, report_issues(engine(), src), 0, false)
+                    let loaded = await importer.load(parsed.module, src, corpus_search(root_of(c.path)), parsed.diag)
+                    let a = analyze(parsed.module, src, imported_of(loaded.imports), 63, loaded.diag)
+                    if has_errors(a.diag) {
+                        await stages.note(concat("FAIL semantic errors in ", c.path))
+                    } else {
+                        let ok = await stages.dump(fixture, dump(lower(parsed.module, a.model, c.path)))
+                        if ok { agreed += 1 }
+                    }
+                },
+            }
+        }
+    }
+    await stages.note(join([decimal(agreed), " of ", decimal(total), " IR dumps agree"], ""))
+}

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_09eb115008f04916.furca:1:15: error: an enum case name must be an UpperId, starting with an uppercase letter
+enum E { case red }
+              ^~~
+exit status 1

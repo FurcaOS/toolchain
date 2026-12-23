@@ -1,0 +1,19 @@
+compile/tests/errors/js/parse_962ea92a30aa08e5.furca:1:18: error: comparisons do not chain; write 'a < b && b < c'
+const ok = a < b < c
+                 ^
+compile/tests/errors/js/parse_962ea92a30aa08e5.furca:1:12: error: undeclared name 'a'
+const ok = a < b < c
+           ^
+compile/tests/errors/js/parse_962ea92a30aa08e5.furca:1:16: error: undeclared name 'b'
+const ok = a < b < c
+               ^
+compile/tests/errors/js/parse_962ea92a30aa08e5.furca:1:20: error: undeclared name 'c'
+const ok = a < b < c
+                   ^
+compile/tests/errors/js/parse_962ea92a30aa08e5.furca:1:12: error: cannot use a value of type 'Bool' where 'Fixnum' is expected
+const ok = a < b < c
+           ^~~~~
+compile/tests/errors/js/parse_962ea92a30aa08e5.furca:1:12: error: the value of a constant is known when the module is compiled: literals, collections and records of constants, and references to constants, functions and behaviors (rule 2)
+const ok = a < b < c
+           ^~~~~~~~~
+exit status 1

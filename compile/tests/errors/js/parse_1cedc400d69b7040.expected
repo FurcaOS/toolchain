@@ -1,0 +1,10 @@
+compile/tests/errors/js/parse_1cedc400d69b7040.furca:2:5: error: 'await' begins a 'let', 'var' or expression statement, and nothing else
+1 + await g()
+    ^~~~~
+compile/tests/errors/js/parse_1cedc400d69b7040.furca:2:11: error: undeclared name 'g'
+1 + await g()
+          ^
+compile/tests/errors/js/parse_1cedc400d69b7040.furca:2:5: error: 'await' is used only in a handler, 'boot' or 'test' (§4.7)
+1 + await g()
+    ^~~~~~~~~
+exit status 1

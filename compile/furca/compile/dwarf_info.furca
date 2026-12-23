@@ -1,0 +1,714 @@
+// The debugging information entries, `.debug_info` (object format §8.4),
+// with the abbreviations and the lists that they name: the compilation
+// unit, the interface types of protocols and tags, constants, structure
+// and class types, and the bodies of code with their parameters,
+// variables and faults.
+import { concat, join, equal } from furca.link.text
+import { Map, lookup as map_lookup } from furca.link.map
+import { utf8 } from furca.link.io
+import { put_u8, Word64 } from furca.link.bytes
+import { IntMap, int_empty, int_insert, int_lookup, int_keys, int_contains } from furca.compile.intmap
+import { Range, Module, Decl, DeclKind, Param, EnumCase, Handler, HandlerHead, ProtocolMember, EventDecl,
+    ActorDecl } from furca.compile.ast
+import { Source, location } from furca.compile.source
+import { FType } from furca.compile.types
+import { Model, Symbol, SymbolDecl, sym, declared_of, symbol_type, member_order_of, k_event, k_mixin } from furca.compile.symbols
+import { describe, declared_supertypes } from furca.compile.type_system
+import { IRModule, IRValue, TagRef } from furca.compile.ir
+import { L, name_of, type_name } from furca.compile.lower
+import { tagged_members, tag_block_name, own_tagged, state_symbols, takes_receiver } from furca.compile.lower_data
+import { Dbg, Body, BodyKind, BodyParam, ParamPlace, FaultMark, body_of, self_symbol } from furca.compile.debug
+import { Flows, Point, Item, original } from furca.compile.debug_flow
+import { SlotRun, Lists, ListAt, no_lists, add_location_list, add_range_list, list_header_size, in_slot, in_message,
+    in_state, whole_message, frame_cfa } from furca.compile.dwarf_loc
+import { DSec, DTarget, Layout, CodeSection, DefValue, Run, AttrForm, Abbrevs, abbrevs, abbrev, dsec, dsize, with_bytes,
+    d_u8, d_u16, d_u32, d_uleb, d_string, d_word, d_reloc, d_append, address_bytes, quad_bytes, dw_version, dw_ut_compile,
+    dw_tag_class_type, dw_tag_formal_parameter, dw_tag_member, dw_tag_compile_unit, dw_tag_structure_type,
+    dw_tag_inheritance, dw_tag_constant, dw_tag_subprogram, dw_tag_variable, dw_tag_interface_type, dw_tag_ufork_event,
+    dw_tag_ufork_fault, dw_at_location, dw_at_name, dw_at_stmt_list, dw_at_low_pc, dw_at_high_pc, dw_at_language,
+    dw_at_const_value, dw_at_producer, dw_at_artificial, dw_at_calling_convention, dw_at_decl_column, dw_at_decl_file,
+    dw_at_decl_line, dw_at_declaration, dw_at_frame_base, dw_at_type, dw_at_ranges, dw_at_linkage_name,
+    dw_at_rnglists_base, dw_at_loclists_base, dw_at_ufork_type, dw_at_ufork_behavior, dw_at_ufork_type_quad,
+    dw_at_ufork_tag, dw_at_ufork_fault_kind, dw_form_addr, dw_form_data1, dw_form_data2, dw_form_data4, dw_form_data8,
+    dw_form_string, dw_form_udata, dw_form_ref4, dw_form_sec_offset, dw_form_exprloc, dw_form_flag_present,
+    dw_form_loclistx, dw_form_rnglistx, dw_lang_ufork_furca, dw_cc_normal, dw_cc_ufork_message,
+    dw_cc_ufork_continuation } from furca.compile.dwarf
+
+// What the entries are made from. `lowered` knows the declarations and
+// their names; `origin` maps the instructions of an optimized module to
+// those of the lowering; `path` names the source file in its package.
+export record DebugInput(lowered: L, module: Module, src: Source, origin: IntMap<Fixnum>?, module_name: String,
+    path: String)
+
+// MARK: Where the bodies and variables are
+
+record FaultSite(id: Fixnum, mark: FaultMark)
+
+// `runs`, `slots` and `faults` by body, newest first; the slots then by
+// symbol.
+record Places(runs: IntMap<[Run]>, slots: IntMap<IntMap<[SlotRun]>>, faults: IntMap<[FaultSite]>)
+
+fn runs_of(p: Places, body: Fixnum) -> [Run] = match int_lookup(p.runs, body) { undef => [], rs => reversed(rs) }
+
+fn reversed<T>(xs: [T]) -> [T] {
+    var out: [T] = []
+    for x in xs { out = [x, ...out] }
+    out
+}
+
+fn extended_runs(runs: [Run], section: Fixnum, first: Fixnum, index: Fixnum) -> [Run] = match runs {
+    [r, ...rest] if r.section == section && r.stop == index => [Run(section, first, r.start, index + 1), ...rest],
+    _ => [Run(section, first, index, index + 1), ...runs],
+}
+
+fn extended_slots(runs: [SlotRun], section: Fixnum, first: Fixnum, index: Fixnum, slot: Fixnum) -> [SlotRun] = match runs {
+    [r, ...rest] if r.run.section == section && r.run.stop == index && r.slot == slot =>
+        [SlotRun(Run(section, first, r.run.start, index + 1), slot), ...rest],
+    _ => [SlotRun(Run(section, first, index, index + 1), slot), ...runs],
+}
+
+fn count_items(items: [Item]) -> Fixnum {
+    var n = 0
+    for _ in items { n += 1 }
+    n
+}
+
+fn places(l: Layout, d: Dbg, flows: Flows, origin: IntMap<Fixnum>?) -> Places {
+    var runs: IntMap<[Run]> = int_empty()
+    var slots: IntMap<IntMap<[SlotRun]>> = int_empty()
+    var faults: IntMap<[FaultSite]> = int_empty()
+    var section = 0
+    for s in l.sections {
+        let first = match s.instrs { [] => 0, [id, ..._] => id }
+        var index = 0
+        for id in s.instrs {
+            match int_lookup(flows.points, id) {
+                undef => {},
+                p => {
+                    let before = match int_lookup(runs, p.body) { undef => [], rs => rs }
+                    runs = int_insert(runs, p.body, extended_runs(before, section, first, index))
+                    let known = match int_lookup(slots, p.body) {
+                        undef => {
+                            let none: IntMap<[SlotRun]> = int_empty()
+                            none
+                        },
+                        found => found,
+                    }
+                    var here = known
+                    var changed = false
+                    var slot = count_items(p.stack) - 1
+                    for item in p.stack {
+                        for symbol in item.symbols {
+                            if symbol != -1 {
+                                let old = match int_lookup(here, symbol) { undef => [], rs => rs }
+                                here = int_insert(here, symbol, extended_slots(old, section, first, index, slot))
+                                changed = true
+                            }
+                        }
+                        slot -= 1
+                    }
+                    if changed { slots = int_insert(slots, p.body, here) }
+                    match int_lookup(d.faults, original(origin, id)) {
+                        undef => {},
+                        mark => {
+                            let old = match int_lookup(faults, p.body) { undef => [], fs => fs }
+                            faults = int_insert(faults, p.body, [FaultSite(id, mark), ...old])
+                        },
+                    }
+                },
+            }
+            index += 1
+        }
+        section += 1
+    }
+    Places(runs, slots, faults)
+}
+
+// MARK: Writing entries
+
+// The value of an attribute, by its form.
+enum AV {
+    case Text(s: String)
+    // `data1`, `data2`, `data4`, `data8`, `udata`, `ref4`, `sec_offset`,
+    // `loclistx`, `rnglistx`.
+    case Number(n: Fixnum)
+    case Target(t: DTarget, addend: Fixnum)
+    case Word(w: Word64)
+    case Expression(e: DSec)
+    case Flag
+}
+
+record Attr(attr: Fixnum, form: Fixnum, value: AV)
+
+// The entries so far, without the header of the unit; `protocols`: the
+// offsets of the interface types, by symbol.
+record I(input: DebugInput, l: Layout, places: Places, flows: Flows, tails: IntMap<String>, s: DSec, a: Abbrevs,
+    locations: Lists, ranges: Lists, protocols: IntMap<Fixnum>, children: IntMap<[Fixnum]>)
+
+fn with_section(i: I, s: DSec, a: Abbrevs) -> I =
+    I(i.input, i.l, i.places, i.flows, i.tails, s, a, i.locations, i.ranges, i.protocols, i.children)
+fn with_locations(i: I, locations: Lists) -> I =
+    I(i.input, i.l, i.places, i.flows, i.tails, i.s, i.a, locations, i.ranges, i.protocols, i.children)
+fn with_ranges(i: I, ranges: Lists) -> I =
+    I(i.input, i.l, i.places, i.flows, i.tails, i.s, i.a, i.locations, ranges, i.protocols, i.children)
+fn with_protocol(i: I, symbol: Fixnum, offset: Fixnum) -> I =
+    I(i.input, i.l, i.places, i.flows, i.tails, i.s, i.a, i.locations, i.ranges, int_insert(i.protocols, symbol, offset), i.children)
+
+fn form_width(l: Layout, form: Fixnum) -> Fixnum =
+    if form == dw_form_data1 { 1 }
+    else if form == dw_form_data2 { 2 }
+    else if form == dw_form_data8 { 8 }
+    else if form == dw_form_addr { address_bytes(l) }
+    else { 4 }
+
+fn put_value(s: DSec, l: Layout, x: Attr) -> DSec = match x.value {
+    AV.Text(t) => d_string(s, t),
+    AV.Number(n) => if x.form == dw_form_udata || x.form == dw_form_loclistx || x.form == dw_form_rnglistx { d_uleb(s, n) }
+        else { d_word(s, form_width(l, x.form), n, l.order) },
+    AV.Target(t, addend) => d_reloc(s, form_width(l, x.form), t, addend, l.order),
+    AV.Word(w) => if x.form == dw_form_data8 { d_u32(d_u32(s, w.lo, l.order), w.hi, l.order) }
+        else { d_word(s, form_width(l, x.form), w.lo, l.order) },
+    AV.Expression(e) => d_append(d_uleb(s, dsize(e)), e),
+    AV.Flag => s,
+}
+
+fn attr_forms(attrs: [Attr]) -> [AttrForm] = match attrs {
+    [] => [],
+    [x, ...rest] => [AttrForm(x.attr, x.form), ...attr_forms(rest)],
+}
+
+fn put_die(i: I, tag: Fixnum, children: Bool, attrs: [Attr]) -> I {
+    let code = abbrev(i.a, tag, children, attr_forms(attrs))
+    var s = d_uleb(i.s, code.code)
+    for x in attrs { s = put_value(s, i.l, x) }
+    with_section(i, s, code.a)
+}
+
+fn close(i: I) -> I = with_section(i, d_u8(i.s, 0), i.a)
+
+// Ends the entry that `opened` began after `before`, or writes it again as
+// one without children when nothing followed in `i`.
+fn close_entry(before: I, opened: I, i: I, tag: Fixnum, attrs: [Attr]) -> I =
+    if dsize(i.s) == dsize(opened.s) { put_die(with_section(i, before.s, before.a), tag, false, attrs) } else { close(i) }
+
+fn append(a: [Attr], b: [Attr]) -> [Attr] = match a {
+    [] => b,
+    [x, ...rest] => [x, ...append(rest, b)],
+}
+
+fn text(attr: Fixnum, s: String) -> Attr = Attr(attr, dw_form_string, AV.Text(s))
+fn flag(attr: Fixnum) -> Attr = Attr(attr, dw_form_flag_present, AV.Flag)
+
+fn model(i: I) -> Model = i.input.lowered.model
+
+// The position of a declaration.
+fn position(i: I, range: Range) -> [Attr] {
+    let p = location(i.input.src, range.start)
+    [Attr(dw_at_decl_file, dw_form_data1, AV.Number(0)), Attr(dw_at_decl_line, dw_form_udata, AV.Number(p.line)),
+        Attr(dw_at_decl_column, dw_form_udata, AV.Number(p.column))]
+}
+
+fn position_of(i: I, symbol: Fixnum) -> [Attr] = match sym(model(i), symbol).range {
+    undef => [],
+    r => if sym(model(i), symbol).origin == undef { position(i, r) } else { [] },
+}
+
+fn type_attr(i: I, symbol: Fixnum) -> [Attr] = match symbol_type(model(i), symbol) {
+    undef => [],
+    t => [text(dw_at_ufork_type, describe(model(i), t))],
+}
+
+fn linkage(i: I, name: String) -> Attr = text(dw_at_linkage_name, join([i.input.module_name, "::", name], ""))
+
+// MARK: Source text
+
+// The text from the start of each line on, by the offset of the line.
+fn line_tails(src: Source) -> IntMap<String> {
+    let none: IntMap<String> = int_empty()
+    var out = int_insert(none, 0, src.text)
+    var offset = 0
+    var rest = src.text
+    while true {
+        match rest {
+            [] => { return out },
+            [c, ...more] => {
+                offset += 1
+                rest = more
+                if c == '\n' { out = int_insert(out, offset, more) }
+            },
+        }
+    }
+    out
+}
+
+fn is_blank(c: Fixnum) -> Bool = c == ' ' || c == '\n' || c == '\r' || c == '\t'
+
+// The source text of a range on one line, runs of blanks as one space.
+fn source_text(i: I, range: Range) -> String {
+    let column = location(i.input.src, range.start).column
+    var rest = match int_lookup(i.tails, range.start - column + 1) { undef => "", t => t }
+    var skip = column - 1
+    var left = range.end - range.start
+    var out: [Fixnum] = []  // reversed
+    var blank = false
+    while left > 0 {
+        match rest {
+            [] => { left = 0 },
+            [c, ...more] => {
+                rest = more
+                if skip > 0 {
+                    skip -= 1
+                } else {
+                    left -= 1
+                    if is_blank(c) {
+                        blank = true
+                    } else {
+                        if blank && out != [] { out = [' ', ...out] }
+                        blank = false
+                        out = [c, ...out]
+                    }
+                }
+            },
+        }
+    }
+    reversed(out)
+}
+
+// MARK: Bodies
+
+fn body_attrs(i0: I, index: Fixnum, b: Body, runs: [Run]) -> AttrsAt {
+    let q = quad_bytes(i0.l)
+    var i = i0
+    let name = match b.kind {
+        BodyKind.Function => if b.owner >= 0 { function_name(i, b) } else { b.name },
+        BodyKind.Dispatch => "(dispatch)",
+        BodyKind.Lambda => "(lambda)",
+        BodyKind.Thunk => concat(b.name, " (closure)"),
+        BodyKind.Continuation => "(await)",
+        _ => b.name,
+    }
+    var attrs = [text(dw_at_name, name)]
+    match b.linkage { undef => {}, x => { attrs = append(attrs, [linkage(i, x)]) } }
+    match runs {
+        [r] => {
+            attrs = append(attrs, [Attr(dw_at_low_pc, dw_form_addr, AV.Target(DTarget.Instr(r.first), r.start * q)),
+                Attr(dw_at_high_pc, dw_form_data4, AV.Number((r.stop - r.start) * q))])
+        },
+        _ => {
+            let added = add_range_list(i.l, i.ranges, runs)
+            i = with_ranges(i, added.lists)
+            attrs = append(attrs, [Attr(dw_at_ranges, dw_form_rnglistx, AV.Number(added.index))])
+        },
+    }
+    let convention = match b.kind {
+        BodyKind.Continuation => dw_cc_ufork_continuation,
+        BodyKind.Handler => dw_cc_ufork_message,
+        BodyKind.Dispatch => dw_cc_ufork_message,
+        BodyKind.Entry => dw_cc_ufork_message,
+        _ => dw_cc_normal,
+    }
+    attrs = append(attrs, [Attr(dw_at_frame_base, dw_form_exprloc, AV.Expression(frame_cfa())),
+        Attr(dw_at_calling_convention, dw_form_data1, AV.Number(convention))])
+    attrs = append(attrs, position(i, b.range))
+    let artificial = match b.kind { BodyKind.Dispatch => true, BodyKind.Thunk => true, _ => false }
+    AttrsAt(i, if artificial { append(attrs, [flag(dw_at_artificial)]) } else { attrs })
+}
+
+record AttrsAt(i: I, attrs: [Attr])
+
+// `T.m` for a method.
+fn function_name(i: I, b: Body) -> String {
+    let m = model(i)
+    if !takes_receiver(m, b.owner) { return b.name }
+    match sym(m, b.owner).parent {
+        undef => b.name,
+        p => join([sym(m, p).name, ".", b.name], ""),
+    }
+}
+
+fn slots_of(i: I, body: Fixnum, symbol: Fixnum) -> [SlotRun] = match int_lookup(i.places.slots, body) {
+    undef => [],
+    by_symbol => match int_lookup(by_symbol, symbol) { undef => [], runs => reversed(runs) },
+}
+
+// The location of a variable on the stack: one expression when it stays in
+// its slot for all of the body, a list otherwise.
+fn stack_location(i: I, body: Fixnum, symbol: Fixnum) -> AttrsAt {
+    let slots = slots_of(i, body, symbol)
+    match slots {
+        [] => { return AttrsAt(i, []) },
+        [s] => match runs_of(i.places, body) {
+            [r] => {
+                if r.section == s.run.section && r.start == s.run.start && r.stop == s.run.stop {
+                    return AttrsAt(i, [expression(in_slot(s.slot))])
+                }
+            },
+            _ => {},
+        },
+        _ => {},
+    }
+    let added = add_location_list(i.l, i.locations, slots)
+    AttrsAt(with_locations(i, added.lists), [Attr(dw_at_location, dw_form_loclistx, AV.Number(added.index))])
+}
+
+fn expression(e: DSec) -> Attr = Attr(dw_at_location, dw_form_exprloc, AV.Expression(e))
+
+fn put_variable(i0: I, tag: Fixnum, body: Fixnum, b: Body, symbol: Fixnum, place: ParamPlace) -> I {
+    let at_place = match place {
+        ParamPlace.OnStack => stack_location(i0, body, symbol),
+        ParamPlace.Message => AttrsAt(i0, [expression(whole_message())]),
+        ParamPlace.Part(n) => AttrsAt(i0, [expression(in_message(n))]),
+    }
+    put_named(at_place.i, tag, b, symbol, at_place.attrs)
+}
+
+fn put_named(i: I, tag: Fixnum, b: Body, symbol: Fixnum, where_it_is: [Attr]) -> I {
+    if symbol == self_symbol {
+        let m = model(i)
+        let owner = if b.owner >= 0 { sym(m, b.owner).parent } else { undef }
+        let of_type = match owner { undef => [], p => [text(dw_at_ufork_type, sym(m, p).name)] }
+        return put_die(i, tag, false, append([text(dw_at_name, "self")], append(of_type,
+            append(where_it_is, [flag(dw_at_artificial)]))))
+    }
+    put_die(i, tag, false, append([text(dw_at_name, sym(model(i), symbol).name)],
+        append(type_attr(i, symbol), append(position_of(i, symbol), where_it_is))))
+}
+
+fn is_param(params: [BodyParam], symbol: Fixnum) -> Bool = match params {
+    [] => false,
+    [p, ...rest] => p.symbol == symbol || is_param(rest, symbol),
+}
+
+fn put_faults(i0: I, body: Fixnum) -> I {
+    var i = i0
+    let sites = match int_lookup(i.places.faults, body) { undef => [], fs => reversed(fs) }
+    for f in sites {
+        let name = match f.mark.what { undef => [], r => [text(dw_at_name, source_text(i, r))] }
+        i = put_die(i, dw_tag_ufork_fault, false, append([Attr(dw_at_low_pc, dw_form_addr, AV.Target(DTarget.Instr(f.id), 0)),
+            Attr(dw_at_ufork_fault_kind, dw_form_data1, AV.Number(f.mark.kind))], name))
+    }
+    i
+}
+
+fn put_body(i0: I, index: Fixnum) -> I {
+    let b = body_of(i0.input.lowered.dbg, index)
+    let runs = runs_of(i0.places, index)
+    if runs == [] { return i0 }
+    let head = body_attrs(i0, index, b, runs)
+    let opened = put_die(head.i, dw_tag_subprogram, true, head.attrs)
+    var i = opened
+    for p in b.params { i = put_variable(i, dw_tag_formal_parameter, index, b, p.symbol, p.place) }
+    let on_stack = match int_lookup(i.places.slots, index) { undef => [], by_symbol => int_keys(by_symbol) }
+    for symbol in on_stack {
+        if !is_param(b.params, symbol) { i = put_variable(i, dw_tag_variable, index, b, symbol, ParamPlace.OnStack) }
+    }
+    // The fields of the actor, unless the handler works on copies.
+    match b.kind {
+        BodyKind.Handler => {
+            var n = 1
+            for field in state_symbols(model(i), b.owner) {
+                if slots_of(i, index, field) == [] {
+                    i = put_named(i, dw_tag_variable, b, field, [expression(in_state(n))])
+                }
+                n += 1
+            }
+        },
+        _ => {},
+    }
+    i = put_faults(i, index)
+    i = put_children(i, index)
+    close_entry(head.i, opened, i, dw_tag_subprogram, head.attrs)
+}
+
+fn put_children(i0: I, index: Fixnum) -> I {
+    var i = i0
+    let inner = match int_lookup(i.children, index) { undef => [], ids => reversed(ids) }
+    for c in inner {
+        // Handlers are entries of the class type of their actor.
+        let is_handler = match body_of(i.input.lowered.dbg, c).kind { BodyKind.Handler => true, _ => false }
+        if !is_handler { i = put_body(i, c) }
+    }
+    i
+}
+
+fn put_handlers(i0: I, dispatch: Fixnum) -> I {
+    var i = i0
+    let inner = match int_lookup(i.children, dispatch) { undef => [], ids => reversed(ids) }
+    for c in inner {
+        let is_handler = match body_of(i.input.lowered.dbg, c).kind { BodyKind.Handler => true, _ => false }
+        if is_handler { i = put_body(i, c) }
+    }
+    i
+}
+
+// The bodies in each body, newest first; those in none under -1.
+fn children_of(d: Dbg, flows: Flows) -> IntMap<[Fixnum]> {
+    var out: IntMap<[Fixnum]> = int_empty()
+    var index = 0
+    while index < d.body_count {
+        let b = body_of(d, index)
+        // The closure of a named function serves the whole module.
+        let shared = match b.kind { BodyKind.Thunk => b.linkage != undef, _ => false }
+        let parent = if shared { -1 } else { match int_lookup(flows.parents, index) { undef => b.parent, p => p } }
+        out = int_insert(out, parent, [index, ...match int_lookup(out, parent) { undef => [], ids => ids }])
+        index += 1
+    }
+    out
+}
+
+// MARK: Types
+
+// The tag of a member at `position` of a tag block of this module.
+fn tag_attr(i: I, block: String, position: Fixnum) -> Attr =
+    Attr(dw_at_ufork_tag, if i.l.is64 { dw_form_data8 } else { dw_form_data4 },
+        AV.Target(DTarget.Tag(TagRef(undef, block, position)), 0))
+
+// A signature as the source writes it, without a guard or a body.
+fn signature(i: I, symbol: Fixnum) -> String {
+    match sym(model(i), symbol).decl {
+        undef => {},
+        d => match d {
+            SymbolDecl.OfHandler(h) => {
+                let stop = match h.head {
+                    HandlerHead.Selector(name, params, reply) => match reply {
+                        undef => closing(i, name.range.end, params),
+                        r => r.range.end,
+                    },
+                    _ => h.range.end,
+                }
+                return source_text(i, Range(h.range.start, stop))
+            },
+            SymbolDecl.OfEvent(e) => { return source_text(i, e.range) },
+            _ => {},
+        },
+    }
+    sym(model(i), symbol).name
+}
+
+// The end of the parameter list that starts after `start`: the offset
+// after the first `)` behind the last parameter.
+fn closing(i: I, start: Fixnum, params: [Param]) -> Fixnum {
+    var offset = start
+    for p in params { offset = p.range.end }
+    let column = location(i.input.src, offset).column
+    var rest = match int_lookup(i.tails, offset - column + 1) { undef => "", t => t }
+    var skip = column - 1
+    while true {
+        match rest {
+            [] => { return offset },
+            [c, ...more] => {
+                rest = more
+                if skip > 0 {
+                    skip -= 1
+                } else {
+                    offset += 1
+                    if c == ')' { return offset }
+                }
+            },
+        }
+    }
+    offset
+}
+
+fn put_interface(i0: I, symbol: Fixnum, name: String, members: [Fixnum], artificial: Bool) -> I {
+    let block = tag_block_name(i0.input.lowered, symbol)
+    let extra = if artificial { [flag(dw_at_artificial)] } else { [] }
+    let attrs = append([text(dw_at_name, name), linkage(i0, block)], append(position_of(i0, symbol), extra))
+    let opened = put_die(i0, dw_tag_interface_type, true, attrs)
+    var i = opened
+    var position = 0
+    for member in members {
+        let shown = [text(dw_at_name, sym(model(i), member).name), tag_attr(i, block, position),
+            text(dw_at_ufork_type, signature(i, member))]
+        i = if sym(model(i), member).kind == k_event { put_die(i, dw_tag_ufork_event, false, shown) }
+            else { put_die(i, dw_tag_subprogram, false, append(shown, [flag(dw_at_declaration)])) }
+        position += 1
+    }
+    close_entry(i0, opened, i, dw_tag_interface_type, attrs)
+}
+
+fn put_members(i0: I, fields: [Fixnum]) -> I {
+    var i = i0
+    for field in fields {
+        i = put_die(i, dw_tag_member, false, append([text(dw_at_name, sym(model(i), field).name)],
+            append(type_attr(i, field), position_of(i, field))))
+    }
+    i
+}
+
+fn put_param_members(i0: I, fields: [Param]) -> I {
+    var ids: [Fixnum] = []
+    for f in fields { match declared_of(model(i0), f.id) { undef => {}, id => { ids = [id, ...ids] } } }
+    put_members(i0, reversed(ids))
+}
+
+fn put_structure(i0: I, symbol: Fixnum, name: String, fields: [Param]?) -> I {
+    let quad = Attr(dw_at_ufork_type_quad, dw_form_addr, AV.Target(DTarget.Def(type_name(i0.input.lowered, symbol)), 0))
+    let attrs = append([text(dw_at_name, name), quad], position_of(i0, symbol))
+    let opened = put_die(i0, dw_tag_structure_type, true, attrs)
+    let i = match fields { undef => opened, fs => put_param_members(opened, fs) }
+    close_entry(i0, opened, i, dw_tag_structure_type, attrs)
+}
+
+fn put_class(i0: I, symbol: Fixnum) -> I {
+    let l = i0.input.lowered
+    let name = name_of(l, symbol)
+    let code = Attr(dw_at_ufork_behavior, dw_form_addr, AV.Target(DTarget.Def(name), 0))
+    let attrs = append([text(dw_at_name, name), code], position_of(i0, symbol))
+    let opened = put_die(i0, dw_tag_class_type, true, attrs)
+    var i = put_members(opened, state_symbols(model(opened), symbol))
+    for t in declared_supertypes(model(i), symbol) {
+        match t {
+            FType.Nominal(id, _) => match int_lookup(i.protocols, id) {
+                undef => {},
+                offset => { i = put_die(i, dw_tag_inheritance, false, [Attr(dw_at_type, dw_form_ref4, AV.Number(offset))]) },
+            },
+            _ => {},
+        }
+    }
+    let dispatch = dispatch_of(l.dbg, symbol)
+    if dispatch >= 0 {
+        i = put_body(i, dispatch)
+        i = put_handlers(i, dispatch)
+    }
+    close_entry(i0, opened, i, dw_tag_class_type, attrs)
+}
+
+fn dispatch_of(d: Dbg, actor_symbol: Fixnum) -> Fixnum {
+    var index = 0
+    while index < d.body_count {
+        let b = body_of(d, index)
+        match b.kind {
+            BodyKind.Dispatch => { if b.owner == actor_symbol { return index } },
+            _ => {},
+        }
+        index += 1
+    }
+    -1
+}
+
+// `DW_AT_const_value`, when the object can give the value.
+fn const_value(i: I, name: String) -> [Attr] {
+    let form = if i.l.word == 8 { dw_form_data8 } else if i.l.word == 4 { dw_form_data4 } else { dw_form_data2 }
+    match map_lookup(i.l.values, name) {
+        undef => [],
+        v => match v {
+            DefValue.Plain(w) => [Attr(dw_at_const_value, form, AV.Word(w))],
+            DefValue.Relocated => [Attr(dw_at_const_value, form, AV.Target(DTarget.Value(name), 0))],
+        },
+    }
+}
+
+// MARK: The unit
+
+// Interface types come first, so that the types that conform to them can
+// refer back to them: those of this module, then declarations of the
+// other ones that its actors name.
+fn put_interfaces(i0: I) -> I {
+    var i = i0
+    for item in i0.input.module.items {
+        match declared_of(model(i), item.decl.id) {
+            undef => {},
+            id => match item.decl.kind {
+                DeclKind.Protocol(_) => {
+                    i = with_protocol(i, id, dsize(i.s) + unit_header_size(i.l))
+                    i = put_interface(i, id, sym(model(i), id).name, tagged_members(model(i), id), false)
+                },
+                DeclKind.Actor(_) => match own_tagged(model(i), id) {
+                    [] => {},
+                    own => { i = put_interface(i, id, tag_block_name(i.input.lowered, id), own, true) },
+                },
+                _ => {},
+            },
+        }
+    }
+    for item in i0.input.module.items {
+        match declared_of(model(i), item.decl.id) {
+            undef => {},
+            id => match item.decl.kind {
+                DeclKind.Actor(_) => {
+                    for t in declared_supertypes(model(i), id) {
+                        match t {
+                            FType.Nominal(p, _) => {
+                                if !int_contains(i.protocols, p) && sym(model(i), p).kind != k_mixin {
+                                    i = with_protocol(i, p, dsize(i.s) + unit_header_size(i.l))
+                                    i = put_die(i, dw_tag_interface_type, false,
+                                        [text(dw_at_name, sym(model(i), p).name), flag(dw_at_declaration)])
+                                }
+                            },
+                            _ => {},
+                        }
+                    }
+                },
+                _ => {},
+            },
+        }
+    }
+    i
+}
+
+fn put_declaration(i: I, decl: Decl) -> I = match declared_of(model(i), decl.id) {
+    undef => i,
+    id => match decl.kind {
+        DeclKind.Const(_) => {
+            let name = name_of(i.input.lowered, id)
+            put_die(i, dw_tag_constant, false, append([text(dw_at_name, sym(model(i), id).name)],
+                append(type_attr(i, id), append(position_of(i, id), const_value(i, name)))))
+        },
+        DeclKind.Record(r) => put_structure(i, id, sym(model(i), id).name, r.fields),
+        DeclKind.Enum(e) => put_cases(i, sym(model(i), id).name, e.cases),
+        DeclKind.Actor(_) => put_class(i, id),
+        _ => i,
+    },
+}
+
+fn put_cases(i: I, owner: String, cases: [EnumCase]) -> I = match cases {
+    [] => i,
+    [c, ...rest] => match declared_of(model(i), c.id) {
+        undef => put_cases(i, owner, rest),
+        id => put_cases(put_structure(i, id, join([owner, ".", c.name.name], ""), c.fields), owner, rest),
+    },
+}
+
+// The length, the version, the type of the unit, the size of an address
+// and the offset of its abbreviations.
+fn unit_header_size(l: Layout) -> Fixnum = 12
+
+export record InfoSections(info: DSec, abbreviations: Abbrevs, locations: Lists, ranges: Lists)
+
+export fn info_section(l: Layout, input: DebugInput, flows: Flows, producer: String) -> InfoSections {
+    let d = input.lowered.dbg
+    let none: IntMap<Fixnum> = int_empty()
+    var i = I(input, l, places(l, d, flows, input.origin), flows, line_tails(input.src), dsec(), abbrevs(), no_lists(),
+        no_lists(), none, children_of(d, flows))
+    var all: [Run] = []  // reversed
+    var index = 0
+    for s in l.sections {
+        match s.instrs { [] => {}, [first, ..._] => { all = [Run(index, first, 0, s.count), ...all] } }
+        index += 1
+    }
+    let added = add_range_list(l, i.ranges, reversed(all))
+    i = with_ranges(i, added.lists)
+    i = put_die(i, dw_tag_compile_unit, true, [
+        // The linker finds and rebases these three by their place.
+        Attr(dw_at_stmt_list, dw_form_sec_offset, AV.Number(0)),
+        Attr(dw_at_loclists_base, dw_form_sec_offset, AV.Number(list_header_size)),
+        Attr(dw_at_rnglists_base, dw_form_sec_offset, AV.Number(list_header_size)),
+        text(dw_at_producer, producer),
+        Attr(dw_at_language, dw_form_data2, AV.Number(dw_lang_ufork_furca)),
+        text(dw_at_name, input.path),
+        Attr(dw_at_low_pc, dw_form_addr, AV.Number(0)),
+        Attr(dw_at_ranges, dw_form_rnglistx, AV.Number(added.index))])
+    i = put_interfaces(i)
+    for item in input.module.items { i = put_declaration(i, item.decl) }
+    let roots = match int_lookup(i.children, -1) { undef => [], ids => reversed(ids) }
+    for b in roots {
+        let is_dispatch = match body_of(d, b).kind { BodyKind.Dispatch => true, _ => false }
+        if !is_dispatch { i = put_body(i, b) }
+    }
+    i = close(i)
+    var s = d_u32(dsec(), unit_header_size(l) - 4 + dsize(i.s), l.order)
+    s = d_u8(d_u8(d_u16(s, dw_version, l.order), dw_ut_compile), address_bytes(l))
+    s = d_u32(s, 0, l.order)
+    InfoSections(d_append(s, i.s), i.a, i.locations, i.ranges)
+}

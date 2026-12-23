@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_3daa3cd5239294f8.furca:10:31: error: only a requestor replies with an error, so this 'await' cannot fail; remove 'else'
+ let n = await c.get() else e { abort e } }
+                              ^~~~~~~~~~~
+exit status 1

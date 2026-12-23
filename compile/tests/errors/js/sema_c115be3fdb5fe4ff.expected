@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_c115be3fdb5fe4ff.furca:3:33: error: 'B' is not a subtype of 'C', so 'become' would break the type of the actor (rule 25)
+actor C: A { on ping() { become B() } }
+                                ^~~
+exit status 1

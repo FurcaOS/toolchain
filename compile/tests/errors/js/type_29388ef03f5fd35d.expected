@@ -1,0 +1,4 @@
+compile/tests/errors/js/type_29388ef03f5fd35d.furca:1:10: error: expected a type, found integer literal
+type T = 1
+         ^
+exit status 1

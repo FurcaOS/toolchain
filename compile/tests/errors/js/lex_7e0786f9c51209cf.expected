@@ -1,0 +1,4 @@
+compile/tests/errors/js/lex_7e0786f9c51209cf.furca:1:1: error: radix 08 is not valid; a radix is from 2 to 36 without leading zeros
+08#7
+^~
+exit status 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_b36efc619a5e975e.furca:5:40: error: cannot use a value of type 'Bool' where 'Fixnum' is expected
+actor B(var n: Fixnum) { on go() { n = true } }
+                                       ^~~~
+exit status 1

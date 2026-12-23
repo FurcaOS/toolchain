@@ -1,0 +1,2 @@
+enum E { case A, B, C(x: Fixnum) }
+fn f(e: E) -> Fixnum = match e { A => 1, B => 2, C(true) => 3, C(_) => 4 }

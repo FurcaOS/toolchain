@@ -1,0 +1,106 @@
+# Steps of run-tests.sh: library MODULE | compile MODULE | link MODULE [KEY...]
+# | run MODULE [KEY...] [-- OPTION...] | stage MODULE [KEY...] | check NAME | script NAME
+library furca.compile.request
+compile lib.request_test
+run lib.request_test 3
+# Source text and diagnostics against the Swift renderer.
+library furca.compile.source
+library furca.compile.unicode
+library furca.compile.diag
+compile lib.render_test
+run lib.render_test 3 4 103 -- --fs .. --quota 268435456,1048576,4294967296
+# The lexer against the Swift compiler's token dumps.
+library furca.compile.token
+library furca.compile.lex_lit
+library furca.compile.lex
+library furca.compile.semicolons
+compile lib.token_dump
+compile lib.stages
+compile lib.lex_test
+stage lib.lex_test 3 4 103
+# The parser against the Swift compiler's AST dumps.
+library furca.compile.ast
+library furca.compile.ast_dump
+library furca.compile.parse
+library furca.compile.parse_type
+library furca.compile.parse_expr
+library furca.compile.parse_decl
+library furca.compile.parse_module
+compile lib.parse_test
+stage lib.parse_test 3 4 103
+# Interfaces against the .furca.interface sections of the Swift objects.
+library furca.compile.intmap
+library furca.compile.canonical
+library furca.compile.interface_print
+library furca.compile.interface_read
+library furca.compile.imports
+compile lib.interface_test
+stage lib.interface_test 3 4 103
+# Semantic analysis against the Swift compiler's diagnostics.
+library furca.compile.types
+library furca.compile.const_value
+library furca.compile.symbols
+library furca.compile.type_system
+library furca.compile.check
+library furca.compile.check_const
+library furca.compile.check_decl
+library furca.compile.check_pat
+library furca.compile.check_expr
+library furca.compile.prelude
+library furca.compile.resolve
+library furca.compile.subset
+library furca.compile.sema
+compile lib.sema_test
+# The IR, its lowering, IR JSON and the object writer.
+library furca.compile.ir
+library furca.compile.ir_build
+library furca.compile.ir_dump
+# With what the DWARF needs, since the lowering makes its side table.
+library furca.compile.debug
+library furca.compile.lower
+library furca.compile.lower_data
+library furca.compile.lower_expr
+library furca.compile.ir_json
+library furca.compile.elf_write
+library furca.compile.md5
+compile lib.md5_test
+run lib.md5_test 3
+library furca.compile.dwarf
+compile lib.dwarf_test
+run lib.dwarf_test 3
+library furca.compile.debug_flow
+library furca.compile.dwarf_loc
+library furca.compile.dwarf_line
+library furca.compile.dwarf_frame
+library furca.compile.dwarf_info
+library furca.compile.object_write
+compile lib.ir_test
+# The optimizer on small IR inputs.
+library furca.compile.opt_verify
+library furca.compile.opt
+compile lib.opt_test
+run lib.opt_test 3
+# The compiler, and compile/furca-compile with it.
+library furca.compile.driver
+compile lib.corpus
+compile lib.obj_test
+library furca.compile.main
+link furca.compile.main 3 4 103
+check missing_target
+check unknown_option
+check plain
+check outputs
+check missing_file
+check write_failure
+check import_failure
+check internal_error
+# The DWARF, read back: of examples.hello, whose dump is that of object
+# format §10.3, and in tests/slow.txt of every module of the corpus.
+library furca.compile.dwarf_dump
+compile lib.debug_object
+compile lib.without_dwarf
+compile lib.dwarf_dump_test
+run lib.dwarf_dump_test 3 4 103 -- --fs ../../.. --quota 1073741824,16777216,274877906944
+compile lib.debug_test
+# The DWARF through the Furca linker, read by LLVM's tools.
+script dwarf_link

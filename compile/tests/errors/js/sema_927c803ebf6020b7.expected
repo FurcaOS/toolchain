@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_927c803ebf6020b7.furca:2:10: error: the actor 'B' does not implement the handler 'ping' of 'A' (rule 26)
+actor B: A { }
+         ^
+exit status 1

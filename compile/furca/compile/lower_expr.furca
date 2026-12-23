@@ -1,0 +1,1711 @@
+// Lowers a checked module to uFork IR as grammar §7 maps it, as the
+// Swift compiler's Lowering.swift and its extensions for expressions,
+// statements, functions, patterns, actors and `await`. These lower each
+// other, and Furca rejects import cycles, so they share this module; the
+// parts that emit code without lowering expressions are
+// furca.compile.lower and lower_data.
+
+import { concat, equal, decimal } from furca.link.text
+import { Map, empty as map_empty, insert as map_insert, lookup as map_lookup } from furca.link.map
+import { IntMap, int_empty, int_insert, int_lookup } from furca.compile.intmap
+import { Range, Ident, Literal, UnaryOp, TypeExpr, Param, FnDecl, FnBody, Module, Decl, DeclKind, ActorDecl,
+    ActorMember, Handler, HandlerHead, Block, Stmt, StmtKind, Condition, Expr, ExprKind, Argument, DictEntry,
+    MatchArm, AwaitElse, Pattern, PatternKind, PatternArg, EnumCase } from furca.compile.ast
+import { U64, op_and, op_or, op_pipe, op_plus, op_minus, op_star, op_slash, op_percent, op_ampersand, op_bar,
+    op_caret, op_shift_left, op_shift_right, op_shift_right_unsigned, op_equal, op_not_equal, op_less, op_less_equal,
+    op_greater, op_greater_equal, op_assign, op_plus_assign, op_minus_assign, op_star_assign, op_slash_assign,
+    op_percent_assign, op_ampersand_assign, op_bar_assign, op_caret_assign, op_shift_left_assign,
+    op_shift_right_assign } from furca.compile.token
+import { FType, unwrapped } from furca.compile.types
+import { Model, Symbol, SymbolDecl, AwaitKind, await_reply, sym, declared_of, first_ref, target_of, node_type,
+    symbol_type, is_selector_message, is_unwrapping, constant_value, await_of, captures_of, k_function, k_case,
+    k_record, k_actor, k_record_field, k_constant, k_imported, k_handler, k_event, k_module } from furca.compile.symbols
+import { type_of } from furca.compile.type_system
+import { block_awaits } from furca.compile.check
+import { IRValue, IRType, IRRef, TagRef, Op, AluOp, CmpOp, DictOp, ActorOp, EndOp, IRModule, v_undef, v_nil, v_true,
+    v_false, add_export, is_exported, has_definition, definition_count } from furca.compile.ir
+import { B, Flow, BState } from furca.compile.ir_build
+import { L, LI, LIf, Local, FrameKind, Loop, Pending, lowering, lw_b, lw_scopes, lw_kind, lw_loops, lw_entries,
+    lw_receiver, lw_assigned, lw_self_slot, em, em_id, ldepth, name_of, has_name, ref, type_name, type_ref,
+    import_key_of, lower_imports, assign_names, queue_function, push_scope, pop_scope, bind, bind_quiet, mark_local, mark_locals, local, load,
+    load_or_ref, store, drop_under, l_if, l_flow, l_reachable, l_resume, l_merge, l_link, l_link_value, l_next_id,
+    l_define, l_begin, l_begin_return, l_state, l_restore, l_pack, l_unpack, l_enter, l_leave,
+    l_params, l_stmt, l_prologue, l_await } from furca.compile.lower
+import { BodyKind, BodyParam, ParamPlace, self_symbol } from furca.compile.debug
+import { has_id, ids_length, params_length, index_of_param, literal, constant, build_pairs, build_quad,
+    select_field, constructor_params, case_has_no_fields, FieldIndex, field_index, emit_binary_operator,
+    lower_abort, lower_return, lower_list_walk, is_trivial_test, lower_type_test, reversed_flows,
+    check_parameter_type, takes_receiver, lifted_captures, fn_params, tag_value, handler_tags, selector_params,
+    has_reply, declare_tag_blocks, state_symbols, handler_decls, assigns_fields, lower_store_fields, lower_commit,
+    store_field } from furca.compile.lower_data
+
+// MARK: Small helpers
+
+fn args_length(args: [Argument]) -> Fixnum = match args {
+    [] => 0,
+    [_, ...rest] => 1 + args_length(rest)
+}
+
+fn exprs_length(es: [Expr]) -> Fixnum = match es {
+    [] => 0,
+    [_, ...rest] => 1 + exprs_length(rest)
+}
+
+fn patterns_length(ps: [Pattern]) -> Fixnum = match ps {
+    [] => 0,
+    [_, ...rest] => 1 + patterns_length(rest)
+}
+
+fn stmts_length(ss: [Stmt]) -> Fixnum = match ss {
+    [] => 0,
+    [_, ...rest] => 1 + stmts_length(rest)
+}
+
+fn names_length(ns: [String]) -> Fixnum = match ns {
+    [] => 0,
+    [_, ...rest] => 1 + names_length(rest)
+}
+
+fn arg_at(args: [Argument], i: Fixnum) -> Argument = match args {
+    [] => { abort "argument index out of range" },
+    [a, ...rest] => if i == 0 { a } else { arg_at(rest, i - 1) }
+}
+
+fn param_at(ps: [Param], i: Fixnum) -> Param? = match ps {
+    [] => undef,
+    [p, ...rest] => if i == 0 { p } else { param_at(rest, i - 1) }
+}
+
+fn reversed_ids(xs: [Fixnum]) -> [Fixnum] {
+    var out: [Fixnum] = []
+    for x in xs { out = [x, ...out] }
+    return out
+}
+
+fn indices(n: Fixnum) -> [Fixnum?] {
+    var out: [Fixnum?] = []
+    var i = n - 1
+    while i >= 0 {
+        out = [i, ...out]
+        i = i - 1
+    }
+    return out
+}
+
+fn order_length(xs: [Fixnum?]) -> Fixnum = match xs {
+    [] => 0,
+    [_, ...rest] => 1 + order_length(rest)
+}
+
+// The arguments of a call in the order of the parameters, as semantic
+// analysis matched them; `undef` where an argument is missing.
+fn argument_order(l: L, node: Fixnum, args: [Argument]) -> [Fixnum?] = match int_lookup(l.model.argument_order, node) {
+    undef => indices(args_length(args)),
+    order => order
+}
+
+fn argument_count(l: L, node: Fixnum, args: [Argument]) -> Fixnum = match int_lookup(l.model.argument_order, node) {
+    undef => args_length(args),
+    order => order_length(order)
+}
+
+fn is_wildcard(p: Pattern) -> Bool = match p.kind { PatternKind.Wildcard => true, _ => false }
+
+fn type_of_expr(l: L, te: TypeExpr) -> FType = match node_type(l.model, te.id) {
+    undef => type_of(l.model, te, []).ty,
+    t => t
+}
+
+// The frame of the code being lowered, to lower other code in between and
+// come back.
+record Saved(scopes: [IntMap<Local>], kind: FrameKind, loops: [Loop], receiver: Local?, state: BState)
+
+fn save(l: L) -> Saved = Saved(l.scopes, l.kind, l.loops, l.receiver, l_state(l))
+
+fn restore_frame(l: L, s: Saved) -> L =
+    l_restore(lw_receiver(lw_loops(lw_kind(lw_scopes(l, s.scopes), s.kind), s.loops), s.receiver), s.state)
+
+fn fresh_scopes(l: L) -> L {
+    let scope: IntMap<Local> = int_empty()
+    return lw_scopes(l, [scope])
+}
+
+// MARK: Expressions
+
+// Lowers `e`, which leaves its value on top of the stack.
+fn lower_expr(l: L, e: Expr) -> L {
+    let range = e.range
+    return match e.kind {
+        ExprKind.Literal(lit) => em(l, Op.Push(literal(lit)), range),
+        ExprKind.Name(_) => lower_name(l, e),
+        ExprKind.SelfRef => match l.self_slot {
+            undef => em(l, Op.Actor(ActorOp.Self), range),
+            slot => load(l, slot, range)
+        },
+        ExprKind.Unary(op, operand) => lower_unary(l, e, op, operand),
+        ExprKind.Binary(op, left, right) => lower_binary(l, e, op, left, right),
+        ExprKind.Is(value, te) => {
+            let t = match node_type(l.model, e.id) { undef => FType.Any, _ => type_of_expr(l, te) }
+            lower_type_test(lower_expr(l, value), t, range)
+        },
+        ExprKind.Call(callee, args) => lower_call(l, e, callee, args),
+        ExprKind.Member(target, name) => lower_member(l, e, target, name),
+        ExprKind.Index(target, key) => lower_index(l, e, target, key),
+        ExprKind.Paren(inner) => lower_expr(l, inner),
+        ExprKind.Tuple(elements) => build_pairs(lower_exprs(l, elements), exprs_length(elements), range),
+        ExprKind.List(elements, rest) => lower_list(l, elements, rest, range),
+        ExprKind.Dict(entries) => lower_dict(l, entries, range),
+        ExprKind.Block(b) => lower_block(l, b, true),
+        ExprKind.If(c, then, otherwise) => lower_if(l, c, then, otherwise, range),
+        ExprKind.Match(subject, arms) => lower_match(l, subject, arms, range),
+        ExprKind.Lambda(params, _, body) => lower_lambda(l, e, params, body),
+        ExprKind.Await(call, otherwise) => lower_await(l, e, call, otherwise),
+        // Outside the core subset; semantic analysis reported it.
+        ExprKind.Behavior(_) => em(l, Op.Push(v_undef), range),
+        ExprKind.Error => em(l, Op.Push(v_undef), range)
+    }
+}
+
+fn lower_exprs(l: L, es: [Expr]) -> L = match es {
+    [] => l,
+    [e, ...rest] => lower_exprs(lower_expr(l, e), rest)
+}
+
+fn lower_opt(l: L, e: Expr?, range: Range?) -> L = match e {
+    undef => em(l, Op.Push(v_undef), range),
+    x => lower_expr(l, x)
+}
+
+fn lower_name(l: L, e: Expr) -> L {
+    let range = e.range
+    let found = match target_of(l.model, e.id) { undef => first_ref(l.model, e.id), t => t }
+    return match found {
+        undef => em(l, Op.Push(v_undef), range),
+        id => match local(l, id) {
+            undef => {
+                let k = sym(l.model, id).kind
+                if k == k_function {
+                    lower_function_value(l, id, range)
+                } else if k == k_case {
+                    em(l, Op.Push(ref(l, id)), range)
+                } else if k == k_record_field {
+                    // A field of the record whose method this is: from `self`.
+                    let fi = match sym(l.model, id).parent { undef => undef, owner => field_index(l.model, owner, sym(l.model, id).name) }
+                    match fi {
+                        undef => em(l, Op.Push(v_undef), range),
+                        x => match l.receiver {
+                            undef => em(l, Op.Push(v_undef), range),
+                            slot => select_field(load(l, slot, range), x.index, x.count, range)
+                        }
+                    }
+                } else {
+                    em(l, Op.Push(ref(l, id)), range)
+                }
+            },
+            found_local => load(l, found_local, range)
+        }
+    }
+}
+
+fn lower_unary(l: L, e: Expr, op: UnaryOp, operand: Expr) -> L {
+    let range = e.range
+    return match op {
+        UnaryOp.Negate => match operand.kind {
+            ExprKind.Literal(lit) => match lit {
+                Literal.Integer(m, negative) => em(l, Op.Push(literal(Literal.Integer(m, !negative))), range),
+                _ => em(em(lower_expr(l, operand), Op.Push(IRValue.Fix(-1)), range), Op.Alu(AluOp.Mul), range)
+            },
+            _ => em(em(lower_expr(l, operand), Op.Push(IRValue.Fix(-1)), range), Op.Alu(AluOp.Mul), range)
+        },
+        UnaryOp.Complement => em(lower_expr(l, operand), Op.Alu(AluOp.Not), range),
+        UnaryOp.Not => em(lower_expr(l, operand), Op.Eq(v_false), range),
+        UnaryOp.Create =>
+            // The state, then the code on top.
+            em(em(lower_expr(l, operand), Op.Part(1), range), Op.Actor(ActorOp.Create), range)
+    }
+}
+
+fn is_arithmetic(op: Fixnum) -> Bool =
+    op == op_plus || op == op_minus || op == op_star || op == op_slash || op == op_percent || op == op_ampersand
+        || op == op_bar || op == op_caret || op == op_shift_left || op == op_shift_right
+        || op == op_shift_right_unsigned
+
+fn lower_binary(l0: L, e: Expr, op: Fixnum, left: Expr, right: Expr) -> L {
+    let range = e.range
+    if op == op_and || op == op_or {
+        var l = em(lower_expr(l0, left), Op.Dup(1), range)
+        let f = l_if(l, range)
+        l = l_resume(f.l, if op == op_and { f.yes } else { f.no })
+        l = em(l, Op.Drop(1), range)
+        l = lower_expr(l, right)
+        return l_merge(l, [l_flow(l), if op == op_and { f.no } else { f.yes }])
+    }
+    if op == op_pipe { return lower_pipe(l0, e, left, right) }
+    let l = lower_expr(lower_expr(l0, left), right)
+    if is_arithmetic(op) { return emit_binary_operator(l, op, range) }
+    if op == op_equal { return em(l, Op.Cmp(CmpOp.Eq), range) }
+    if op == op_not_equal { return em(l, Op.Cmp(CmpOp.Ne), range) }
+    if op == op_less { return em(l, Op.Cmp(CmpOp.Lt), range) }
+    if op == op_less_equal { return em(l, Op.Cmp(CmpOp.Le), range) }
+    if op == op_greater { return em(l, Op.Cmp(CmpOp.Gt), range) }
+    if op == op_greater_equal { return em(l, Op.Cmp(CmpOp.Ge), range) }
+    return em(l, Op.Drop(1), range)
+}
+
+fn lower_member(l: L, e: Expr, target: Expr, name: Ident) -> L {
+    let range = e.range
+    match target_of(l.model, e.id) {
+        undef => {},
+        id => {
+            let k = sym(l.model, id).kind
+            if k == k_record_field {
+                let lt = lower_expr(l, target)
+                return match sym(l.model, id).parent {
+                    undef => lt,
+                    owner => match field_index(l.model, owner, name.name) {
+                        undef => lt,
+                        fi => select_field(lt, fi.index, fi.count, range)
+                    }
+                }
+            }
+            if k == k_case || k == k_constant || k == k_imported { return em(l, Op.Push(ref(l, id)), range) }
+            if k == k_function { return lower_function_value(l, id, range) }
+            // `Proto.name`: the tag of a member.
+            if k == k_handler || k == k_event { return em(l, Op.Push(tag_value(l, id)), range) }
+        }
+    }
+    match target.kind {
+        ExprKind.Name(_) => match first_ref(l.model, target.id) {
+            undef => {},
+            m => {
+                if sym(l.model, m).kind == k_module {
+                    match import_key_of(l, m) {
+                        undef => {},
+                        key => { return em(l, Op.Push(IRValue.Ref(IRRef(key, name.name))), range) }
+                    }
+                }
+            }
+        },
+        _ => {}
+    }
+    return lower_expr(l, target)
+}
+
+fn lower_index(l0: L, e: Expr, target: Expr, key: Expr) -> L {
+    let range = e.range
+    let target_type = match node_type(l0.model, target.id) { undef => FType.Any, t => t }
+    var l = lower_expr(l0, target)
+    match unwrapped(target_type) {
+        FType.Dict(_, _) => { return em(lower_expr(l, key), Op.Dict(DictOp.Get), range) },
+        _ => {}
+    }
+    // A list: the tail after `key` elements, whose head is the element.
+    let literal_index = match key.kind {
+        ExprKind.Literal(lit) => match lit {
+            Literal.Integer(m, negative) => if negative { -1 } else { m.hi * 4294967296 + m.lo },
+            _ => -1
+        },
+        _ => -1
+    }
+    if literal_index >= 0 {
+        if literal_index > 0 { l = em(l, Op.Nth(0 - literal_index), range) }
+    } else {
+        l = lower_list_walk(lower_expr(l, key), range)
+    }
+    l = em(l, Op.Dup(1), range)
+    l = em(l, Op.Typeq(IRValue.Ty(IRType.Pair)), range)
+    let f = l_if(l, range)
+    l = l_resume(f.l, f.no)
+    l = lower_abort(l, "index", range, range)
+    l = l_resume(l, f.yes)
+    return em(l, Op.Nth(1), range)
+}
+
+fn lower_list(l: L, elements: [Expr], rest: Expr?, range: Range) -> L {
+    let tail = fn (x: L) -> L => match rest { undef => em(x, Op.Push(v_nil), range), r => lower_expr(x, r) }
+    return match elements {
+        [] => tail(l),
+        _ => build_pairs(tail(lower_exprs(l, elements)), exprs_length(elements) + 1, range)
+    }
+}
+
+fn lower_dict(l0: L, entries: [DictEntry], range: Range) -> L {
+    var l = em(l0, Op.Push(v_nil), range)
+    for entry in entries {
+        l = em(lower_expr(lower_expr(l, entry.key), entry.value), Op.Dict(DictOp.Set), range)
+    }
+    return l
+}
+
+// Pushes the arguments of a call in the order of the parameters, with
+// default values where an argument is missing.
+fn lower_arguments(l0: L, e: Expr, args: [Argument], params: [Param]) -> L {
+    var l = l0
+    var slot = 0
+    for arg_index in argument_order(l0, e.id, args) {
+        match arg_index {
+            undef => {
+                let default_value = match param_at(params, slot) { undef => undef, p => p.default_value }
+                match default_value {
+                    undef => { l = em(l, Op.Push(v_undef), e.range) },
+                    v => { l = lower_expr(l, v) }
+                }
+            },
+            i => { l = lower_expr(l, arg_at(args, i).value) }
+        }
+        slot = slot + 1
+    }
+    return l
+}
+
+// The value of a constructor call: a record, an enum case with fields, or
+// the behavior of an actor.
+fn lower_construction(l0: L, e: Expr, target: Fixnum, args: [Argument]) -> L {
+    let l = lower_arguments(l0, e, args, constructor_params(l0.model, target))
+    let count = order_length(argument_order(l0, e.id, args))
+    if sym(l.model, target).kind == k_actor { return lower_behavior_value(l, target, count, e.range) }
+    return build_quad(l, type_ref(l, target), count, e.range)
+}
+
+// MARK: Blocks and statements
+
+// Lowers a block. With `value`, leaves the value of its last expression
+// statement, or `undef`; the locals of the block are dropped at its end.
+fn lower_block(l0: L, b: Block, value: Bool) -> L {
+    var l = push_scope(l0)
+    let base = ldepth(l)
+    let count = stmts_length(b.statements)
+    var index = 0
+    var rest = b.statements
+    var going = true
+    while going {
+        match rest {
+            [] => { going = false },
+            [s, ...more] => {
+                if !l_reachable(l) {
+                    going = false
+                } else {
+                    let last = index == count - 1
+                    let value_expr = if last && value { match s.kind { StmtKind.ExprStmt(x) => x, _ => undef } } else { undef }
+                    let start = l_next_id(l)
+                    match value_expr {
+                        undef => {
+                            l = l_stmt(lower_statement(l, s), start)
+                            if last && value && l_reachable(l) { l = em(l, Op.Push(v_undef), b.range) }
+                        },
+                        x => { l = l_stmt(lower_expr(l, x), start) }
+                    }
+                    index = index + 1
+                    rest = more
+                }
+            }
+        }
+    }
+    if count == 0 && value { l = em(l, Op.Push(v_undef), b.range) }
+    if l_reachable(l) {
+        let extra = ldepth(l) - base - if value { 1 } else { 0 }
+        if value {
+            l = drop_under(l, extra, b.range)
+        } else if extra > 0 {
+            l = em(l, Op.Drop(extra), undef)
+        }
+    }
+    return pop_scope(l)
+}
+
+fn lower_statement(l0: L, s: Stmt) -> L {
+    let range = s.range
+    return match s.kind {
+        StmtKind.Let(p, _, value) => bind_pattern(lower_expr(l0, value), p, range),
+        StmtKind.Var(_, _, value) => {
+            let l = lower_expr(l0, value)
+            let found = match declared_of(l.model, s.id) { undef => first_ref(l.model, s.id), id => id }
+            match found { undef => l, id => bind(l, id, Local.Stack(ldepth(l) - 1)) }
+        },
+        StmtKind.Assign(_, op, value) => lower_assignment(l0, s, op, value),
+        StmtKind.ExprStmt(e) => {
+            let l = lower_expr(l0, e)
+            if l_reachable(l) { em(l, Op.Drop(1), range) } else { l }
+        },
+        StmtKind.Return(value) => {
+            let l = lower_opt(l0, value, range)
+            if !l_reachable(l) {
+                l
+            } else {
+                match l.kind {
+                    FrameKind.Function(_) => lower_return(l, range),
+                    _ => lower_commit(l, range)
+                }
+            }
+        },
+        StmtKind.Break => leave_loop(l0, true, range),
+        StmtKind.Continue => leave_loop(l0, false, range),
+        StmtKind.Send(message, receiver, sponsor) => lower_send(l0, message, receiver, sponsor, range),
+        StmtKind.Become(value) => lower_become(l0, value, range),
+        StmtKind.Abort(reason) => em(lower_opt(l0, reason, range), Op.End(EndOp.Abort), range),
+        StmtKind.Assert(c) => {
+            let f = l_if(lower_expr(l0, c), range)
+            let l = lower_abort(l_resume(f.l, f.no), "assert", range, c.range)
+            l_resume(l, f.yes)
+        },
+        StmtKind.While(c, body) => lower_while(l0, c, body, range),
+        StmtKind.For(p, sequence, body) => lower_for(l0, p, sequence, body, range),
+        // A local function is a closure bound like a `let`.
+        StmtKind.Fn(f) => match declared_of(l0.model, f.id) {
+            undef => l0,
+            id => {
+                let l = lower_function_value(queue_function(l0, f), id, range)
+                bind(l, id, Local.Stack(ldepth(l) - 1))
+            }
+        },
+        StmtKind.Emit(_, _) => l0
+    }
+}
+
+fn compound_operator(op: Fixnum) -> Fixnum {
+    if op == op_plus_assign { return op_plus }
+    if op == op_minus_assign { return op_minus }
+    if op == op_star_assign { return op_star }
+    if op == op_slash_assign { return op_slash }
+    if op == op_percent_assign { return op_percent }
+    if op == op_ampersand_assign { return op_ampersand }
+    if op == op_bar_assign { return op_bar }
+    if op == op_caret_assign { return op_caret }
+    if op == op_shift_left_assign { return op_shift_left }
+    if op == op_shift_right_assign { return op_shift_right }
+    return op_shift_right_unsigned
+}
+
+fn lower_assignment(l0: L, s: Stmt, op: Fixnum, value: Expr) -> L {
+    let range = s.range
+    return match first_ref(l0.model, s.id) {
+        undef => l0,
+        id => match local(l0, id) {
+            undef => l0,
+            target => {
+                let l = if op == op_assign {
+                    lower_expr(l0, value)
+                } else {
+                    emit_binary_operator(lower_expr(load(l0, target, range), value), compound_operator(op), range)
+                }
+                match target {
+                    // The stack moves while the value is stored.
+                    Local.Stack(slot) => mark_local(store(l, slot, range), id, target),
+                    Local.State(index) => store_field(l, index, range)
+                }
+            }
+        }
+    }
+}
+
+// MARK: Conditionals and loops
+
+fn lower_if(l0: L, c: Condition, then: Block, otherwise: Expr?, range: Range) -> L {
+    let base = ldepth(l0)
+    var l = l0
+    var then_flow = l_flow(l0)
+    var else_flow = l_flow(l0)
+    match c {
+        Condition.Plain(e) => {
+            let f = l_if(lower_expr(l, e), range)
+            l = lower_block(l_resume(f.l, f.yes), then, true)
+            then_flow = l_flow(l)
+            else_flow = f.no
+        },
+        Condition.Let(p, value) => {
+            l = push_scope(lower_expr(l, value))
+            let r = match_pattern(l, p, base, is_unwrapping(l.model, p.id), base, range)
+            l = lower_block(r.l, then, true)
+            if l_reachable(l) { l = drop_under(l, ldepth(l) - base - 1, range) }
+            l = pop_scope(l)
+            then_flow = l_flow(l)
+            l = l_merge(l, r.fails)
+            else_flow = l_flow(l)
+        }
+    }
+    l = l_resume(l, else_flow)
+    if l_reachable(l) { l = lower_opt(l, otherwise, range) }
+    return l_merge(l, [then_flow, l_flow(l)])
+}
+
+fn leave_loop(l0: L, is_break: Bool, range: Range) -> L = match l0.loops {
+    [] => l0,
+    [loop, ...outer] => {
+        var l = l0
+        let extra = ldepth(l) - loop.depth
+        if extra > 0 { l = em(l, Op.Drop(extra), range) }
+        let updated = if is_break {
+            Loop(loop.depth, [l_flow(l), ...loop.breaks], loop.continues)
+        } else {
+            Loop(loop.depth, loop.breaks, [l_flow(l), ...loop.continues])
+        }
+        l_merge(lw_loops(l, [updated, ...outer]), [])
+    }
+}
+
+record Popped(l: L, loop: Loop)
+
+fn pop_loop(l: L) -> Popped = match l.loops {
+    [] => { abort "no loop" },
+    [loop, ...outer] => Popped(lw_loops(l, outer), loop)
+}
+
+fn concat_flows(a: [Flow], b: [Flow]) -> [Flow] = match a {
+    [] => b,
+    [x, ...rest] => [x, ...concat_flows(rest, b)]
+}
+
+fn lower_while(l0: L, c: Condition, body: Block, range: Range) -> L {
+    let base = ldepth(l0)
+    let head = l_next_id(l0)
+    var l = lw_loops(l0, [Loop(base, [], []), ...l0.loops])
+    var exits: [Flow] = []
+    match c {
+        Condition.Plain(e) => {
+            let f = l_if(lower_expr(l, e), range)
+            exits = [f.no]
+            l = lower_block(l_resume(f.l, f.yes), body, false)
+        },
+        Condition.Let(p, value) => {
+            l = push_scope(lower_expr(l, value))
+            let r = match_pattern(l, p, base, is_unwrapping(l.model, p.id), base, range)
+            exits = r.fails
+            l = lower_block(r.l, body, false)
+            if l_reachable(l) && ldepth(l) > base { l = em(l, Op.Drop(ldepth(l) - base), range) }
+            l = pop_scope(l)
+        }
+    }
+    let p = pop_loop(l)
+    l = l_merge(p.l, [l_flow(p.l), ...reversed_flows(p.loop.continues, [])])
+    l = l_link(l, head)
+    return l_merge(l, concat_flows(exits, reversed_flows(p.loop.breaks, [])))
+}
+
+// `for p in xs`: over the elements of a list, or the `key, value` pairs
+// of a dict.
+fn lower_for(l0: L, p: Pattern, sequence: Expr, body: Block, range: Range) -> L {
+    let sequence_type = match node_type(l0.model, sequence.id) { undef => FType.Any, t => t }
+    let is_dict = match unwrapped(sequence_type) { FType.Dict(_, _) => true, _ => false }
+    var l = lower_expr(l0, sequence)
+    let cursor = ldepth(l) - 1
+    let head = l_next_id(l)
+    l = em(l, Op.Dup(1), range)
+    l = em(l, Op.Typeq(IRValue.Ty(if is_dict { IRType.Dict } else { IRType.Pair })), range)
+    let f = l_if(l, range)
+    l = l_resume(f.l, f.yes)
+    l = lw_loops(l, [Loop(ldepth(l), [], []), ...l.loops])
+    l = push_scope(l)
+    l = em(l, Op.Dup(1), range)
+    if is_dict {
+        l = em(l, Op.Dup(1), range)
+        l = select_field(l, 0, 3, range)
+        l = em(l, Op.Roll(2), range)
+        l = select_field(l, 1, 3, range)
+        l = build_pairs(l, 2, range)
+    } else {
+        l = em(l, Op.Nth(1), range)
+    }
+    l = bind_pattern(l, p, range)
+    l = lower_block(l, body, false)
+    if l_reachable(l) && ldepth(l) > cursor + 1 { l = em(l, Op.Drop(ldepth(l) - cursor - 1), range) }
+    l = pop_scope(l)
+    let popped = pop_loop(l)
+    l = l_merge(popped.l, [l_flow(popped.l), ...reversed_flows(popped.loop.continues, [])])
+    if l_reachable(l) {
+        // The cursor moves to the rest of the sequence.
+        l = if is_dict { select_field(l, 2, 3, range) } else { em(l, Op.Nth(-1), range) }
+        l = l_link(l, head)
+    }
+    l = l_merge(l, [f.no, ...reversed_flows(popped.loop.breaks, [])])
+    return em(l, Op.Drop(1), range)
+}
+
+// MARK: Functions
+
+fn lower_function(l0: L, f: FnDecl, id: Fixnum) -> L = match f.body {
+    undef => l0,
+    body => {
+        let saved = save(l0)
+        let has_receiver = takes_receiver(l0.model, id)
+        let captured = lifted_captures(l0.model, id)
+        let own = params_length(f.params) + if has_receiver { 1 } else { 0 }
+        let captured_count = ids_length(captured)
+        let arguments = own + captured_count
+        var l = fresh_scopes(l0)
+        l = lw_receiver(l, if has_receiver { Local.Stack(0) } else { undef })
+        l = lw_loops(lw_kind(l, FrameKind.Function(arguments)), [])
+        let shown = params_on_stack(l.model, f.params)
+        l = l_enter(l, BodyKind.Function, sym(l.model, id).name, name_of(l, id), f.range, arguments, id,
+            if has_receiver { [BodyParam(self_symbol, ParamPlace.OnStack), ...shown] } else { shown })
+        if has_receiver { l = mark_local(l, self_symbol, Local.Stack(0)) }
+        var index = if has_receiver { 1 } else { 0 }
+        for param in f.params {
+            match declared_of(l.model, param.id) { undef => {}, symbol => { l = bind(l, symbol, Local.Stack(index)) } }
+            index = index + 1
+        }
+        var offset = 0
+        for symbol in captured {
+            l = bind(l, symbol, Local.Stack(own + captured_count - 1 - offset))
+            offset = offset + 1
+        }
+        l = l_begin(l, arguments + 1)
+        l = l_prologue(l)
+        let entry = l_next_id(l)
+        l = lw_entries(l, int_insert(l.entries, id, entry))
+        l = l_define(l, name_of(l, id), IRValue.Instr(entry), f.range)
+        l = l_leave(lower_function_body(l, body))
+        restore_frame(l, saved)
+    }
+}
+
+// The parameters of a function, which its caller pushed.
+fn params_on_stack(m: Model, params: [Param]) -> [BodyParam] = match params {
+    [] => [],
+    [p, ...rest] => match declared_of(m, p.id) {
+        undef => params_on_stack(m, rest),
+        id => [BodyParam(id, ParamPlace.OnStack), ...params_on_stack(m, rest)]
+    }
+}
+
+fn lower_function_body(l0: L, body: FnBody) -> L = match body {
+    FnBody.Expr(e) => {
+        let l = l_stmt(lower_expr(l0, e), l_next_id(l0))
+        if l_reachable(l) { lower_return(l, e.range) } else { l }
+    },
+    FnBody.Block(b) => {
+        let l = lower_block(l0, b, true)
+        if l_reachable(l) { lower_return(l, b.range) } else { l }
+    }
+}
+
+// Pushes the captured values of a local function for a call: the last
+// first, so that the first lies next to the return address.
+fn push_captures(l0: L, captured: [Fixnum], range: Range?) -> L {
+    var l = l0
+    for id in reversed_ids(captured) { l = load_or_ref(l, id, range) }
+    return l
+}
+
+fn lower_call(l0: L, e: Expr, callee: Expr, args: [Argument]) -> L {
+    if is_selector_message(l0.model, e.id) { return lower_selector_message(l0, e, callee, args, false) }
+    match target_of(l0.model, e.id) {
+        undef => {},
+        target => {
+            let k = sym(l0.model, target).kind
+            if k == k_record || k == k_case || k == k_actor { return lower_construction(l0, e, target, args) }
+            if k == k_function {
+                let receives = takes_receiver(l0.model, target)
+                let receiver_expr = if receives { match callee.kind { ExprKind.Member(base, _) => base, _ => undef } } else { undef }
+                var l = l0
+                match receiver_expr {
+                    undef => {
+                        if receives {
+                            // A method called by its plain name inside another.
+                            match l.receiver { undef => {}, slot => { l = load(l, slot, e.range) } }
+                        }
+                    },
+                    x => { l = lower_expr(l, x) }
+                }
+                let params = fn_params(l.model, target)
+                l = lower_arguments(l, e, args, params)
+                let captured = lifted_captures(l.model, target)
+                l = push_captures(l, captured, e.range)
+                let pushed = em_id(l, Op.Push(v_undef), e.range)
+                l = pushed.l
+                let d = ldepth(l) - 1 - params_length(params) - (if receives { 1 } else { 0 }) - ids_length(captured)
+                l = l_link_value(l, ref(l, target))
+                return l_begin_return(l, d + 1, [pushed.id])
+            }
+        }
+    }
+    // A function value: a closure `code,env`.
+    let l = lower_arguments(l0, e, args, [])
+    return lower_closure_call(l, callee, args_length(args), e.range)
+}
+
+// Calls the closure that `callee` evaluates to, with `arguments` already
+// on the stack.
+fn lower_closure_call(l0: L, callee: Expr, arguments: Fixnum, range: Range) -> L {
+    let pushed = em_id(l0, Op.Push(v_undef), range)
+    var l = lower_expr(pushed.l, callee)
+    l = em(l, Op.Part(1), range)  // env, then code on top
+    let d = ldepth(l) - 3 - arguments
+    l = em(l, Op.Jump, range)
+    return l_begin_return(l, d + 1, [pushed.id])
+}
+
+// `x |> f(args)` is `f(x, args)`; `x |> f` is `f(x)`. Semantic analysis
+// checked them as those calls, under the ids used here.
+fn lower_pipe(l: L, e: Expr, left: Expr, right: Expr) -> L {
+    let piped = Argument(left.range, undef, left)
+    return match right.kind {
+        ExprKind.Call(callee, args) => {
+            let call = Expr(right.id, e.range, ExprKind.Call(callee, [piped, ...args]))
+            lower_call(l, call, callee, [piped, ...args])
+        },
+        _ => {
+            let call = Expr(e.id, e.range, ExprKind.Call(right, [piped]))
+            lower_call(l, call, right, [piped])
+        }
+    }
+}
+
+fn range_or(l: L, range: Range?) -> Range = match range { undef => Range(0, 0), r => r }
+
+// A named function as a value: a closure with an empty environment whose
+// code drops it and enters the function.
+fn lower_function_value(l0: L, id: Fixnum, range: Range?) -> L {
+    let captured = lifted_captures(l0.model, id)
+    let arity = params_length(fn_params(l0.model, id))
+    match captured {
+        [] => {},
+        _ => {
+            // The environment holds the captured values; the code unpacks
+            // them into the parameters that the lifted function takes.
+            var l = l0
+            for symbol in captured { l = load_or_ref(l, symbol, range) }
+            let n = ids_length(captured)
+            l = em(l, Op.Push(v_nil), range)
+            l = build_pairs(l, n + 1, range)
+            let saved = l_state(l)
+            l = l_begin(l, arity + 2)
+            l = l_enter(l, BodyKind.Thunk, name_of(l, id), undef, range_or(l, range), arity, id, [])
+            let entry = em_id(l, Op.Part(n), range)  // the first value on top, nil below the last
+            l = em(entry.l, Op.Roll(n + 1), range)
+            l = em(l, Op.Drop(1), range)
+            l = em(l, Op.Roll(n + 1), range)  // the return address on top again
+            l = l_leave(l_link_value(l, ref(l, id)))
+            l = l_restore(l, saved)
+            l = em(l, Op.Push(IRValue.Instr(entry.id)), range)
+            return em(l, Op.Pair(1), range)
+        }
+    }
+    let name = concat(name_of(l0, id), ".closure")
+    var l = l0
+    if !has_definition(l.b.module, name) {
+        let saved = l_state(l)
+        l = l_begin(l, arity + 2)
+        l = l_enter(l, BodyKind.Thunk, name_of(l, id), name, range_or(l, range), arity, id, [])
+        let entry = em_id(l, Op.Drop(1), range)
+        l = l_leave(l_link_value(entry.l, ref(entry.l, id)))
+        l = l_define(l, name, IRValue.Pair(IRValue.Instr(entry.id), v_nil), undef)
+        l = l_restore(l, saved)
+    }
+    return em(l, Op.Push(IRValue.Ref(IRRef(undef, name))), range)
+}
+
+fn lower_lambda(l0: L, e: Expr, params: [Param], body: FnBody) -> L {
+    let range = e.range
+    let captured = match captures_of(l0.model, e.id) { undef => [], ids => ids }
+    let n = ids_length(captured)
+    // The environment: the captured values, as a list.
+    var l = l0
+    for id in captured { l = load_or_ref(l, id, range) }
+    l = em(l, Op.Push(v_nil), range)
+    if n > 0 { l = build_pairs(l, n + 1, range) }
+    // The code: arguments, return address, environment.
+    let saved = save(l)
+    let saved_self = l.self_slot
+    let saved_assigned = l.assigned
+    l = lw_assigned(lw_self_slot(l, undef), undef)
+    l = lw_receiver(fresh_scopes(l), undef)
+    let count = params_length(params)
+    l = lw_loops(lw_kind(l, FrameKind.Function(count)), [])
+    l = l_enter(l, BodyKind.Lambda, "fn", undef, range, count, -1, params_on_stack(l.model, params))
+    var index = 0
+    for param in params {
+        match declared_of(l.model, param.id) { undef => {}, symbol => { l = bind(l, symbol, Local.Stack(index)) } }
+        index = index + 1
+    }
+    l = l_begin(l, count + 2)
+    let entry = l_next_id(l)
+    if n == 0 {
+        l = em(l, Op.Drop(1), range)
+    } else {
+        l = em(l, Op.Part(n), range)
+        // The captured values are on top, the first on top; the tail `nil`
+        // stays below them.
+        var offset = 0
+        for id in captured {
+            l = bind(l, id, Local.Stack(count + 1 + n - offset))
+            offset = offset + 1
+        }
+    }
+    l = l_leave(lower_function_body(l_prologue(l), body))
+    l = restore_frame(l, saved)
+    l = lw_assigned(lw_self_slot(l, saved_self), saved_assigned)
+    l = em(l, Op.Push(IRValue.Instr(entry)), range)
+    return em(l, Op.Pair(1), range)
+}
+
+// MARK: Patterns
+
+// A pattern is matched against a subject at a fixed stack position; the
+// parts that it takes apart stay on the stack as locals, and its names
+// are bound to them. Each failed test leaves a flow that has dropped back
+// to `cleanup_to`; `fails` are newest first.
+record PM(cleanup_to: Fixnum, fails: [Flow])
+
+record LM(l: L, pm: PM)
+
+// The lowering and the flows of failed tests, in order.
+record LFs(l: L, fails: [Flow])
+
+// With a Bool on top, fails when it is `fail_when`.
+fn test_top(l0: L, pm: PM, fail_when: Bool, range: Range?) -> LM {
+    let f = l_if(l0, range)
+    var l = l_resume(f.l, if fail_when { f.yes } else { f.no })
+    let extra = ldepth(l) - pm.cleanup_to
+    if extra > 0 { l = em(l, Op.Drop(extra), range) }
+    let fails = [l_flow(l), ...pm.fails]
+    l = l_resume(l, if fail_when { f.no } else { f.yes })
+    return LM(l, PM(pm.cleanup_to, fails))
+}
+
+// Matches the value on top of the stack against an irrefutable or checked
+// pattern of a `let`, `for` or parameter: a failure aborts with
+// `#pattern`.
+fn bind_pattern(l0: L, p: Pattern, range: Range) -> L {
+    let subject = ldepth(l0) - 1
+    let r = match_pattern(l0, p, subject, false, subject + 1, range)
+    return match r.fails {
+        [] => r.l,
+        _ => {
+            let success = l_flow(r.l)
+            let l = lower_abort(l_merge(r.l, r.fails), "pattern", range, p.range)
+            l_resume(l, success)
+        }
+    }
+}
+
+// Emits the tests of `p` against the value at `subject`. Gives the flows
+// of failed tests, at depth `cleanup_to`.
+fn match_pattern(l0: L, p: Pattern, subject: Fixnum, unwrap: Bool, cleanup_to: Fixnum, range: Range) -> LFs {
+    var r = LM(l0, PM(cleanup_to, []))
+    if unwrap {
+        let l = em(load(l0, Local.Stack(subject), range), Op.Eq(v_undef), range)
+        r = test_top(l, r.pm, true, range)
+    }
+    r = match_one(r.l, p, subject, r.pm)
+    return LFs(r.l, reversed_flows(r.pm.fails, []))
+}
+
+fn load_subject(l: L, subject: Fixnum, range: Range) -> L = load(l, Local.Stack(subject), range)
+
+fn match_one(l0: L, p: Pattern, subject: Fixnum, pm0: PM) -> LM {
+    let range = p.range
+    return match p.kind {
+        PatternKind.Wildcard => LM(l0, pm0),
+        PatternKind.Error => LM(l0, pm0),
+        PatternKind.Binding(_) => match declared_of(l0.model, p.id) {
+            undef => LM(l0, pm0),
+            id => LM(bind(l0, id, Local.Stack(subject)), pm0)
+        },
+        PatternKind.Literal(lit) => test_top(em(load_subject(l0, subject, range), Op.Eq(literal(lit)), range), pm0, false, range),
+        PatternKind.TagPath(_) => test_top(em(lower_tag_pattern_value(load_subject(l0, subject, range), p), Op.Cmp(CmpOp.Eq), range), pm0, false, range),
+        PatternKind.TagExpr(_) => test_top(em(lower_tag_pattern_value(load_subject(l0, subject, range), p), Op.Cmp(CmpOp.Eq), range), pm0, false, range),
+        PatternKind.Constructor(_, args) => match target_of(l0.model, p.id) {
+            undef => LM(l0, pm0),
+            target => match_constructor(l0, target, match args { undef => [], a => a }, subject, pm0, range)
+        },
+        PatternKind.Tuple(elements) => match_tuple(l0, elements, subject, pm0, range),
+        PatternKind.List(elements, rest) => match_list(l0, elements, rest, subject, pm0, range),
+        PatternKind.Or(alternatives) => match_alternatives(l0, alternatives, subject, pm0, range),
+        PatternKind.As(inner, _) => {
+            let r = match_one(l0, inner, subject, pm0)
+            match declared_of(r.l.model, p.id) {
+                undef => r,
+                id => LM(bind(r.l, id, Local.Stack(subject)), r.pm)
+            }
+        },
+        PatternKind.Typed(inner, te) => {
+            let t = type_of_expr(l0, te)
+            var r = LM(l0, pm0)
+            if !is_trivial_test(t) {
+                r = test_top(lower_type_test(load_subject(l0, subject, range), t, range), pm0, false, range)
+            }
+            match_one(r.l, inner, subject, r.pm)
+        }
+    }
+}
+
+fn match_constructor(l0: L, target: Fixnum, args: [PatternArg], subject: Fixnum, pm0: PM, range: Range) -> LM {
+    var l = load_subject(l0, subject, range)
+    let params = constructor_params(l.model, target)
+    let count = params_length(params)
+    let k = sym(l.model, target).kind
+    if k == k_case && count == 0 && case_has_no_fields(l.model, target) {
+        l = em(l, Op.Eq(ref(l, target)), range)
+    } else {
+        l = em(l, Op.Typeq(type_ref(l, target)), range)
+    }
+    var r = test_top(l, pm0, false, range)
+    var position = 0
+    for arg in args {
+        let index = match arg.label {
+            undef => {
+                let i = position
+                position = position + 1
+                i
+            },
+            label => index_of_param(params, label.name)
+        }
+        if index >= 0 && !is_wildcard(arg.pattern) {
+            let lf = select_field(load_subject(r.l, subject, range), index, count, range)
+            r = match_one(lf, arg.pattern, ldepth(lf) - 1, r.pm)
+        }
+    }
+    return r
+}
+
+fn match_tuple(l0: L, elements: [Pattern], subject: Fixnum, pm0: PM, range: Range) -> LM {
+    let n = patterns_length(elements)
+    var r = LM(l0, pm0)
+    // `a,b,c`: the first n-1 tails are pairs.
+    var k = 0
+    while k < n - 1 {
+        var l = load_subject(r.l, subject, range)
+        if k > 0 { l = em(l, Op.Nth(0 - k), range) }
+        l = em(l, Op.Typeq(IRValue.Ty(IRType.Pair)), range)
+        r = test_top(l, r.pm, false, range)
+        k = k + 1
+    }
+    k = 0
+    for element in elements {
+        if !is_wildcard(element) {
+            var l = load_subject(r.l, subject, range)
+            if k < n - 1 {
+                l = em(l, Op.Nth(k + 1), range)
+            } else if k > 0 {
+                l = em(l, Op.Nth(0 - k), range)
+            }
+            r = match_one(l, element, ldepth(l) - 1, r.pm)
+        }
+        k = k + 1
+    }
+    return r
+}
+
+fn match_list(l0: L, elements: [Pattern], rest: Pattern?, subject: Fixnum, pm0: PM, range: Range) -> LM {
+    let n = patterns_length(elements)
+    let has_rest = rest != undef
+    var r = LM(l0, pm0)
+    var k = 0
+    while k < n {
+        var l = load_subject(r.l, subject, range)
+        if k > 0 { l = em(l, Op.Nth(0 - k), range) }
+        l = em(l, Op.Typeq(IRValue.Ty(IRType.Pair)), range)
+        r = test_top(l, r.pm, false, range)
+        k = k + 1
+    }
+    if !has_rest {
+        var l = load_subject(r.l, subject, range)
+        if n > 0 { l = em(l, Op.Nth(0 - n), range) }
+        l = em(l, Op.Eq(v_nil), range)
+        r = test_top(l, r.pm, false, range)
+    }
+    k = 0
+    for element in elements {
+        if !is_wildcard(element) {
+            let l = em(load_subject(r.l, subject, range), Op.Nth(k + 1), range)
+            r = match_one(l, element, ldepth(l) - 1, r.pm)
+        }
+        k = k + 1
+    }
+    match rest {
+        undef => {},
+        rp => {
+            var l = load_subject(r.l, subject, range)
+            if n > 0 { l = em(l, Op.Nth(0 - n), range) }
+            r = match_one(l, rp, ldepth(l) - 1, r.pm)
+        }
+    }
+    return r
+}
+
+// `$x`: the value of a name or a tag.
+fn lower_tag_pattern_value(l: L, p: Pattern) -> L = match target_of(l.model, p.id) {
+    undef => match p.kind {
+        PatternKind.TagExpr(e) => lower_expr(l, e),
+        _ => match first_ref(l.model, p.id) {
+            undef => em(l, Op.Push(v_undef), p.range),
+            id => load_or_ref(l, id, p.range)
+        }
+    },
+    target => {
+        let k = sym(l.model, target).kind
+        if k == k_handler || k == k_event {
+            em(l, Op.Push(tag_value(l, target)), p.range)
+        } else {
+            em(l, Op.Push(ref(l, target)), p.range)
+        }
+    }
+}
+
+// The names that the alternatives of an or-pattern bind, in order of
+// first appearance, and the symbols of each.
+record Names(order: [String], symbols: Map<[Fixnum]>)
+
+fn add_name(m: Model, ns: Names, name: String, node: Fixnum) -> Names = match declared_of(m, node) {
+    undef => ns,
+    id => match map_lookup(ns.symbols, name) {
+        undef => Names(append_name(ns.order, name), map_insert(ns.symbols, name, [id])),
+        ids => Names(ns.order, map_insert(ns.symbols, name, append_symbol(ids, id)))
+    }
+}
+
+fn append_name(xs: [String], x: String) -> [String] = match xs {
+    [] => [x],
+    [y, ...rest] => [y, ...append_name(rest, x)]
+}
+
+fn append_symbol(xs: [Fixnum], x: Fixnum) -> [Fixnum] = match xs {
+    [] => [x],
+    [y, ...rest] => [y, ...append_symbol(rest, x)]
+}
+
+fn collect_names(m: Model, ns: Names, p: Pattern) -> Names = match p.kind {
+    PatternKind.Binding(name) => add_name(m, ns, name.name, p.id),
+    PatternKind.As(inner, name) => add_name(m, collect_names(m, ns, inner), name.name, p.id),
+    PatternKind.Constructor(_, args) => match args {
+        undef => ns,
+        a => collect_arg_names(m, ns, a)
+    },
+    PatternKind.Tuple(ps) => collect_all(m, ns, ps),
+    PatternKind.Or(ps) => collect_all(m, ns, ps),
+    PatternKind.List(ps, rest) => {
+        let after = collect_all(m, ns, ps)
+        match rest { undef => after, r => collect_names(m, after, r) }
+    },
+    PatternKind.Typed(inner, _) => collect_names(m, ns, inner),
+    _ => ns
+}
+
+fn collect_all(m: Model, ns: Names, ps: [Pattern]) -> Names = match ps {
+    [] => ns,
+    [p, ...rest] => collect_all(m, collect_names(m, ns, p), rest)
+}
+
+fn collect_arg_names(m: Model, ns: Names, args: [PatternArg]) -> Names = match args {
+    [] => ns,
+    [a, ...rest] => collect_arg_names(m, collect_names(m, ns, a.pattern), rest)
+}
+
+fn symbols_of(ns: Names, name: String) -> [Fixnum] = match map_lookup(ns.symbols, name) { undef => [], ids => ids }
+
+fn first_local(l: L, ids: [Fixnum]) -> Local? = match ids {
+    [] => undef,
+    [id, ...rest] => match local(l, id) { undef => first_local(l, rest), found => found }
+}
+
+// The alternatives of an or-pattern bind the same names: each successful
+// alternative leaves their values in the same order on top of the stack.
+fn match_alternatives(l0: L, alternatives: [Pattern], subject: Fixnum, pm0: PM, range: Range) -> LM {
+    let base = ldepth(l0)
+    let ns = collect_all(l0.model, Names([], map_empty()), alternatives)
+    let name_count = names_length(ns.order)
+    var l = l0
+    var successes: [Flow] = []
+    var next: [Flow] = []
+    var index = 0
+    var rest = alternatives
+    var going = true
+    while going {
+        match rest {
+            [] => { going = false },
+            [alternative, ...more] => {
+                if index > 0 { l = l_merge(l, next) }
+                if index > 0 && !l_reachable(l) {
+                    going = false
+                } else {
+                    l = push_scope(l)
+                    let inner = match_one(l, alternative, subject, PM(base, []))
+                    l = inner.l
+                    // The values of the names, in order, then drop the parts.
+                    let parts = ldepth(l) - base
+                    for name in ns.order {
+                        l = match first_local(l, symbols_of(ns, name)) {
+                            undef => em(l, Op.Push(v_undef), range),
+                            found => load(l, found, range)
+                        }
+                    }
+                    if parts > 0 {
+                        for _ in ns.order { l = em(l, Op.Roll(0 - (parts + name_count)), range) }
+                        l = em(l, Op.Drop(parts), range)
+                    }
+                    l = pop_scope(l)
+                    successes = [l_flow(l), ...successes]
+                    next = reversed_flows(inner.pm.fails, [])
+                    index = index + 1
+                    rest = more
+                }
+            }
+        }
+    }
+    // The last alternative's failures fail the whole pattern.
+    l = l_merge(l, next)
+    var pm = pm0
+    if l_reachable(l) {
+        let extra = ldepth(l) - pm.cleanup_to
+        if extra > 0 { l = em(l, Op.Drop(extra), range) }
+        pm = PM(pm.cleanup_to, [l_flow(l), ...pm.fails])
+    }
+    l = l_merge(l, reversed_flows(successes, []))
+    var offset = 0
+    for name in ns.order {
+        for id in symbols_of(ns, name) { l = bind(l, id, Local.Stack(base + offset)) }
+        offset = offset + 1
+    }
+    return LM(l, pm)
+}
+
+fn lower_match(l0: L, subject: Expr, arms: [MatchArm], range: Range) -> L {
+    let base = ldepth(l0)
+    var l = lower_expr(l0, subject)
+    var results: [Flow] = []
+    var rest = arms
+    var going = true
+    while going {
+        match rest {
+            [] => { going = false },
+            [arm, ...more] => {
+                if !l_reachable(l) {
+                    going = false
+                } else {
+                    l = push_scope(l)
+                    let r = match_pattern(l, arm.pattern, base, false, base + 1, arm.range)
+                    l = r.l
+                    var fails = r.fails
+                    match arm.guard_expr {
+                        undef => {},
+                        g => {
+                            let t = test_top(lower_expr(l, g), PM(base + 1, []), false, g.range)
+                            l = t.l
+                            fails = concat_flows(fails, reversed_flows(t.pm.fails, []))
+                        }
+                    }
+                    l = lower_expr(l, arm.body)
+                    if l_reachable(l) { l = drop_under(l, ldepth(l) - base - 1, arm.range) }
+                    l = pop_scope(l)
+                    results = [l_flow(l), ...results]
+                    l = l_merge(l, fails)
+                    rest = more
+                }
+            }
+        }
+    }
+    if l_reachable(l) { l = lower_abort(l, "pattern", range, subject.range) }
+    return l_merge(l, reversed_flows(results, []))
+}
+
+// MARK: Actors
+
+// With the state arguments of `act` on the stack, computes its fields and
+// leaves the behavior value `code,state`.
+fn lower_behavior_value(l0: L, act: Fixnum, arguments: Fixnum, range: Range?) -> L {
+    let state = state_symbols(l0.model, act)
+    let base = ldepth(l0) - arguments
+    var l = push_scope(l0)
+    var index = 0
+    for id in state {
+        if index < arguments {
+            l = bind_quiet(l, id, Local.Stack(base + index))
+        } else {
+            l = match sym(l.model, id).decl {
+                SymbolDecl.OfField(field) => lower_expr(l, field.value),
+                _ => em(l, Op.Push(v_undef), undef)
+            }
+            l = bind_quiet(l, id, Local.Stack(ldepth(l) - 1))
+        }
+        index = index + 1
+    }
+    l = pop_scope(l)
+    l = em(l, Op.Push(v_nil), range)
+    l = build_pairs(l, ids_length(state) + 1, range)
+    l = em(l, Op.Push(ref(l, act)), range)
+    return em(l, Op.Pair(1), range)
+}
+
+fn lower_behavior(l0: L, a: ActorDecl, id: Fixnum, range: Range) -> L {
+    let saved = save(l0)
+    var l = l_begin(l0, 0)
+    let entry = l_next_id(l)
+    l = l_define(l, name_of(l, id), IRValue.Instr(entry), range)
+    l = lw_receiver(fresh_scopes(l), undef)
+    l = lw_loops(lw_kind(l, FrameKind.Entry), [])
+    l = l_enter(l, BodyKind.Dispatch, name_of(l, id), name_of(l, id), range, -1, id, [])
+    let state = state_symbols(l.model, id)
+    var index = 1
+    for symbol in state {
+        l = bind(l, symbol, Local.State(index))
+        index = index + 1
+    }
+    let tags = handler_tags(l, id)
+    var rest = handler_decls(l.model, a, id)
+    var going = true
+    while going {
+        match rest {
+            [] => { going = false },
+            [h, ...more] => {
+                let symbol = declared_of(l.model, h.id)
+                let handler_tags_of = match symbol {
+                    undef => [],
+                    s => match int_lookup(tags, s) { undef => [], ts => ts }
+                }
+                l = lower_handler(l, h, handler_tags_of, state, id)
+                if !l_reachable(l) { going = false }
+                rest = more
+            }
+        }
+    }
+    if l_reachable(l) { l = lower_abort(l, "no_handler", range, a.name.range) }
+    l = l_leave(l)
+    for member in a.body.members {
+        match member { ActorMember.Method(f) => { l = queue_function(l, f) }, _ => {} }
+    }
+    return restore_frame(l, saved)
+}
+
+// The parameters of a selector handler in the message `tag,request` or
+// `tag,customer,request`, whose tail after `skipped` items is the request.
+fn params_in_message(m: Model, params: [Param], skipped: Fixnum, index: Fixnum) -> [BodyParam] = match params {
+    [] => [],
+    [p, ...rest] => {
+        let last = match rest { [] => true, _ => false }
+        let place = ParamPlace.Part(if last { 0 - skipped - index } else { skipped + index + 1 })
+        let others = params_in_message(m, rest, skipped, index + 1)
+        match declared_of(m, p.id) { undef => others, id => [BodyParam(id, place), ...others] }
+    }
+}
+
+// The name of the whole message, when the pattern gives it one.
+fn message_param(m: Model, p: Pattern) -> [BodyParam] = match p.kind {
+    PatternKind.Binding(_) => match declared_of(m, p.id) { undef => [], id => [BodyParam(id, ParamPlace.Message)] },
+    PatternKind.Typed(inner, _) => message_param(m, inner),
+    _ => []
+}
+
+fn entry_params(m: Model, parameter: Pattern?) -> [BodyParam] = match parameter {
+    undef => [],
+    p => message_param(m, p)
+}
+
+// Tests whether the message is for `handler`; on a match runs it,
+// otherwise continues with the next handler.
+fn lower_handler(l0: L, handler: Handler, tags: [TagRef], state: [Fixnum], act: Fixnum) -> L {
+    let range = handler.range
+    var fails: [Flow] = []
+    var l = push_scope(l0)
+    match handler.head {
+        HandlerHead.Selector(name, params, reply_type) => {
+            // The selector is one of the handler's tags.
+            var matched: [Flow] = []
+            for tag in tags {
+                l = em(l, Op.Msg(1), range)
+                l = em(l, Op.Eq(IRValue.Tag(tag)), range)
+                let f = l_if(l, range)
+                matched = [f.yes, ...matched]
+                l = l_resume(f.l, f.no)
+            }
+            fails = [l_flow(l)]
+            l = l_merge(l, reversed_flows(matched, []))
+            let has_reply_type = reply_type != undef
+            let reply = if has_reply_type { ldepth(l) } else { undef }
+            l = l_enter(l, BodyKind.Handler, name.name, undef, range, -1, act, [])
+            if has_reply_type { l = em(l, Op.Msg(2), range) }
+            let request = if has_reply_type { -2 } else { -1 }
+            let count = params_length(params)
+            l = l_params(l, params_in_message(l.model, params, 0 - request, 0))
+            var index = 0
+            for param in params {
+                l = em(l, Op.Msg(request), param.range)
+                if count > 1 {
+                    l = em(l, if index < count - 1 { Op.Nth(index + 1) } else { Op.Nth(0 - index) }, param.range)
+                }
+                match declared_of(l.model, param.id) {
+                    undef => {},
+                    id => {
+                        let t = match symbol_type(l.model, id) { undef => FType.Any, x => x }
+                        l = check_parameter_type(l, t, param.range, param.range)
+                        l = bind(l, id, Local.Stack(ldepth(l) - 1))
+                    }
+                }
+                index = index + 1
+            }
+            l = lw_kind(l, FrameKind.Handler(reply))
+        },
+        HandlerHead.Pattern(p) => {
+            l = l_enter(l, BodyKind.Handler, "on", undef, range, -1, act, message_param(l.model, p))
+            l = em(l, Op.Msg(0), range)
+            let r = match_pattern(l, p, 0, false, 0, range)
+            l = r.l
+            fails = r.fails
+            l = lw_kind(l, FrameKind.Handler(undef))
+        },
+        HandlerHead.Event(_, name, _) => {
+            l = l_enter(l, BodyKind.Handler, name.name, undef, range, -1, act, [])
+            fails = [l_flow(l)]
+            l = l_merge(l, [])
+        }
+    }
+    match handler.guard_expr {
+        undef => {},
+        g => {
+            if l_reachable(l) {
+                let t = test_top(lower_expr(l, g), PM(0, []), false, g.range)
+                l = t.l
+                fails = concat_flows(fails, reversed_flows(t.pm.fails, []))
+            }
+        }
+    }
+    match handler.body {
+        undef => {},
+        body => {
+            if l_reachable(l) {
+                let awaits = block_awaits(body)
+                if awaits {
+                    l = em(l, Op.Actor(ActorOp.Self), range)
+                    l = lw_self_slot(l, Local.Stack(ldepth(l) - 1))
+                }
+                l = load_fields_if_assigned(l, body, state, awaits)
+                l = lower_block(l_prologue(l), body, true)
+                if l_reachable(l) { l = lower_commit(l, range) }
+            }
+        }
+    }
+    l = l_leave(pop_scope(l))
+    l = lw_self_slot(lw_assigned(lw_kind(l, FrameKind.Entry), undef), undef)
+    return l_merge(l, fails)
+}
+
+// A handler that assigns fields works on copies of them on the stack, from
+// which `commit` builds the new state. A handler that awaits reads them
+// from copies too, which the continuation actor keeps.
+fn load_fields_if_assigned(l0: L, body: Block, state: [Fixnum], awaits: Bool) -> L {
+    let assigns = assigns_fields(l0.model, body, state)
+    let count = ids_length(state)
+    if count == 0 || !(assigns || awaits) { return l0 }
+    var l = em(l0, Op.State(0), body.range)
+    l = em(l, Op.Part(count), body.range)
+    // `nil`, then the last field … the first on top.
+    let top = ldepth(l) - 1
+    var index = 0
+    for id in state {
+        l = bind(l, id, Local.Stack(top - index))
+        index = index + 1
+    }
+    if assigns { l = lw_assigned(l, state) }
+    return l
+}
+
+fn lower_send(l0: L, message: Expr, receiver: Expr?, sponsor: Expr?, range: Range) -> L {
+    var l = l0
+    match receiver {
+        undef => match message.kind {
+            ExprKind.Call(callee, args) => { l = lower_selector_message(l, message, callee, args, true) },
+            _ => { return l0 }
+        },
+        target => { l = lower_expr(lower_expr(l, message), target) }
+    }
+    return match sponsor {
+        undef => em(l, Op.Actor(ActorOp.Send), range),
+        sp => em(lower_expr(l, sp), Op.Actor(ActorOp.Post), range)
+    }
+}
+
+// Pushes the request of a selector message: `nil`, the one argument, or
+// the tuple of the arguments.
+fn pack_request(l: L, count: Fixnum, range: Range) -> L {
+    if count == 0 { return em(l, Op.Push(v_nil), range) }
+    if count == 1 { return l }
+    return build_pairs(l, count, range)
+}
+
+// Pushes the selector message `target.name(args)`, and the target after
+// it when `with_target` is set.
+fn lower_selector_message(l0: L, e: Expr, callee: Expr, args: [Argument], with_target: Bool) -> L {
+    let range = e.range
+    let receiver = match callee.kind { ExprKind.Member(r, _) => r, _ => undef }
+    let handler = target_of(l0.model, e.id)
+    let missing = receiver == undef || handler == undef
+    if missing {
+        let l = em(l0, Op.Push(v_undef), range)
+        return if with_target { em(l, Op.Push(v_undef), range) } else { l }
+    }
+    return match receiver {
+        undef => l0,
+        r => match handler {
+            undef => l0,
+            h => {
+                let replies = has_reply(l0.model, h)
+                var l = em(l0, Op.Push(tag_value(l0, h)), range)
+                if replies { l = em(l, Op.Push(v_undef), range) }  // no customer
+                l = lower_arguments(l, e, args, selector_params(l.model, h))
+                l = pack_request(l, argument_count(l, e.id, args), range)
+                l = build_pairs(l, if replies { 3 } else { 2 }, range)
+                if with_target { lower_expr(l, r) } else { l }
+            }
+        }
+    }
+}
+
+fn lower_become(l0: L, value: Expr, range: Range) -> L {
+    let l = em(em(lower_expr(l0, value), Op.Part(1), range), Op.Actor(ActorOp.Become), range)
+    // The new behavior replaces the state that `commit` would store.
+    return lw_assigned(l, undef)
+}
+
+// `boot` and `test`: behaviors that receive the capabilities of the
+// program as a `Dict<Fixnum, Actor>` (grammar §4.6).
+fn lower_entry_point(l0: L, name: String, parameter: Pattern?, body: Block, range: Range) -> L {
+    let saved = save(l0)
+    var l = l_begin(l0, 0)
+    let entry = l_next_id(l)
+    l = l_define(l, name, IRValue.Instr(entry), range)
+    l = lw_receiver(fresh_scopes(l), undef)
+    l = lw_loops(lw_kind(l, FrameKind.Entry), [])
+    l = l_enter(l, BodyKind.Entry, name, name, range, -1, -1,
+        entry_params(l.model, parameter))
+    match parameter {
+        undef => { l = em(l, Op.Msg(0), range) },
+        p => {
+            l = em(l, Op.Msg(0), p.range)
+            l = bind_pattern(l, p, p.range)
+        }
+    }
+    if block_awaits(body) {
+        l = em(l, Op.Actor(ActorOp.Self), range)
+        l = lw_self_slot(l, Local.Stack(ldepth(l) - 1))
+    }
+    l = lower_block(l_prologue(l), body, true)
+    if l_reachable(l) { l = lower_commit(l, range) }
+    l = lw_self_slot(l_leave(l), undef)
+    return restore_frame(l, saved)
+}
+
+// MARK: Await
+
+// `await` (grammar §4.7, §7): `actor create` of a continuation actor `k`
+// whose behavior is the rest of the handler. The state of `k` is a copy
+// of the whole stack at the `await`; the code of `k` is the next
+// instruction of the handler: it restores the stack from the state,
+// pushes the reply and goes on.
+fn lower_await(l0: L, e: Expr, operand: Expr, failure: AwaitElse?) -> L {
+    let range = e.range
+    let kind = await_of(l0.model, e.id)
+    let call = match operand.kind { ExprKind.Call(_, _) => true, _ => false }
+    if kind == undef || !call { return em(l0, Op.Push(v_undef), range) }
+    return match kind {
+        undef => l0,
+        k => match operand.kind {
+            ExprKind.Call(callee, args) => lower_await_call(l0, e, operand, k, callee, args, failure),
+            _ => l0
+        }
+    }
+}
+
+fn lower_await_call(l0: L, e: Expr, operand: Expr, kind: AwaitKind, callee: Expr, args: [Argument],
+        failure: AwaitElse?) -> L {
+    let range = e.range
+    // The state of `k`: the stack, as `part` gives it back.
+    let d = ldepth(l0)
+    var l = l0
+    if d == 0 {
+        l = em(l, Op.Push(v_nil), range)
+    } else {
+        l = em(l, Op.Dup(d), range)
+        l = l_pack(l, d, range)
+    }
+    let code = em_id(l, Op.Push(v_undef), range)  // the entry of the continuation
+    l = em(code.l, Op.Actor(ActorOp.Create), range)
+    let k = Local.Stack(d)
+    match kind {
+        AwaitKind.Service(_) => {
+            l = load(l, k, range)
+            match args {
+                [] => {},
+                _ => {
+                    l = lower_request(l, args, operand.range)
+                    l = build_pairs(l, 2, range)  // k,args
+                }
+            }
+            l = lower_expr(l, callee)
+        },
+        AwaitKind.Requestor(_) => {
+            l = em(l, Op.Push(v_undef), range)  // to_cancel
+            l = load(l, k, range)
+            l = match args { [] => em(l, Op.Push(v_undef), range), _ => lower_request(l, args, operand.range) }
+            l = build_pairs(l, 3, range)
+            l = lower_expr(l, callee)
+        },
+        AwaitKind.Selector(handler, _) => match callee.kind {
+            ExprKind.Member(receiver, _) => {
+                l = em(l, Op.Push(tag_value(l, handler)), range)
+                l = load(l, k, range)
+                l = lower_arguments(l, operand, args, selector_params(l.model, handler))
+                l = pack_request(l, argument_count(l, operand.id, args), range)
+                l = build_pairs(l, 3, range)
+                l = lower_expr(l, receiver)
+            },
+            _ => { return l }
+        }
+    }
+    l = em(l, Op.Actor(ActorOp.Send), range)
+    // The transaction commits at the `await`.
+    l = lower_store_fields(l, range)
+    l = em(l, Op.End(EndOp.Commit), range)
+
+    // The continuation.
+    l = l_begin_return(l, 0, [code.id])
+    l = l_await(l, code.id, range)
+    if d > 0 { l = em(l, Op.State(0), range) }
+    l = mark_locals(l_unpack(l, d, range))
+    let reply = await_reply(kind)
+    return match kind {
+        AwaitKind.Requestor(_) => {
+            l = em(l, Op.Msg(1), range)
+            let f = l_if(l, range)
+            l = l_resume(f.l, f.no)
+            l = em(l, Op.Msg(-1), range)  // the error
+            match failure {
+                undef => { l = em(l, Op.End(EndOp.Abort), range) },
+                fb => {
+                    l = push_scope(l)
+                    match declared_of(l.model, e.id) {
+                        undef => {},
+                        symbol => { l = bind(l, symbol, Local.Stack(ldepth(l) - 1)) }
+                    }
+                    l = lower_block(l, fb.block, false)
+                    l = pop_scope(l)
+                    if l_reachable(l) { l = lower_abort(l, "await", fb.block.range, range) }
+                }
+            }
+            l = l_resume(l, f.yes)
+            l = em(l, Op.Msg(-1), range)  // the output
+            check_parameter_type(l, reply, range, range)
+        },
+        _ => check_parameter_type(em(l, Op.Msg(0), range), reply, range, range)
+    }
+}
+
+// Pushes the input of a requestor or service: the one argument, or the
+// tuple of them.
+fn lower_request(l0: L, args: [Argument], range: Range) -> L {
+    var l = l0
+    for a in args { l = lower_expr(l, a.value) }
+    let n = args_length(args)
+    if n > 1 { l = build_pairs(l, n, range) }
+    return l
+}
+
+// MARK: Module
+
+fn min(a: Fixnum, b: Fixnum) -> Fixnum = if a < b { a } else { b }
+
+fn fields_count(fs: [Param]?) -> Fixnum = match fs { undef => 0, ps => params_length(ps) }
+
+fn lower_declaration(l0: L, d: Decl) -> L {
+    let declared = declared_of(l0.model, d.id)
+    return match d.kind {
+        DeclKind.Const(c) => match declared {
+            undef => l0,
+            id => {
+                let value = match constant_value(l0.model, id) { undef => v_undef, v => constant(l0, v) }
+                l_define(l0, name_of(l0, id), value, c.value.range)
+            }
+        },
+        DeclKind.Record(r) => match declared {
+            undef => l0,
+            id => {
+                var l = l_define(l0, name_of(l0, id), IRValue.Ty(IRType.Custom(min(fields_count(r.fields), 3))), d.range)
+                for method in r.methods { l = queue_function(l, method) }
+                l
+            }
+        },
+        DeclKind.Enum(en) => match declared {
+            undef => l0,
+            _ => {
+                var l = l0
+                for c in en.cases {
+                    match declared_of(l.model, c.id) {
+                        undef => {},
+                        case_id => {
+                            let tn = type_name(l, case_id)
+                            l = l_define(l, tn, IRValue.Ty(IRType.Custom(min(fields_count(c.fields), 3))), c.range)
+                            if c.fields == undef {
+                                l = l_define(l, name_of(l, case_id), IRValue.Quad(IRValue.Ref(IRRef(undef, tn)), []), c.range)
+                            }
+                        }
+                    }
+                }
+                for method in en.methods { l = queue_function(l, method) }
+                l
+            }
+        },
+        DeclKind.Fn(f) => queue_function(l0, f),
+        DeclKind.Actor(a) => match declared {
+            undef => l0,
+            id => lower_behavior(l0, a, id, d.range)
+        },
+        DeclKind.Boot(b) => lower_entry_point(l0, "boot", b.parameter, b.body, d.range),
+        DeclKind.Test(t) => {
+            let name = if has_definition(l0.b.module, "test") {
+                concat("test#", decimal(definition_count(l0.b.module)))
+            } else {
+                "test"
+            }
+            lower_entry_point(l0, name, t.parameter, t.body, d.range)
+        },
+        _ => l0
+    }
+}
+
+fn lower_pending_functions(l0: L) -> L {
+    var l = l0
+    var index = 0
+    while index < l.pending_count {
+        match int_lookup(l.pending, index) {
+            undef => {},
+            p => {
+                if int_lookup(l.entries, p.id) == undef { l = lower_function(l, p.decl, p.id) }
+            }
+        }
+        index = index + 1
+    }
+    return l
+}
+
+fn with_export(l: L, name: String) -> L = lw_b(l, set_module(l, add_export(l.b.module, name)))
+
+fn set_module(l: L, m: IRModule) -> B = B(m, l.b.flow, l.b.at_entry, l.b.debug)
+
+// Lowers `module` and gives its IR; `source` names its file.
+export fn lower(module: Module, model: Model, source: String) -> IRModule = lower_module(module, model, source).b.module
+
+// The same, with everything that the lowering knows: the IR is
+// `b.module`, the names of the declarations `names`, and the side table
+// for the debug information `dbg`.
+export fn lower_module(module: Module, model: Model, source: String) -> L {
+    var l = lowering(model, source)
+    l = lower_imports(l, module.imports)
+    l = assign_names(l, module)
+    l = declare_tag_blocks(l, module)
+    for item in module.items { l = lower_declaration(l, item.decl) }
+    l = lower_pending_functions(l)
+    for item in module.items {
+        if item.is_exported {
+            match declared_of(l.model, item.decl.id) {
+                undef => {},
+                id => { if has_name(l, id) { l = with_export(l, name_of(l, id)) } }
+            }
+        }
+    }
+    for item in module.items {
+        match item.decl.kind {
+            DeclKind.Boot(_) => { l = with_export(l, "boot") },
+            DeclKind.Test(_) => { if !is_exported(l.b.module, "test") { l = with_export(l, "test") } },
+            _ => {}
+        }
+    }
+    return l
+}

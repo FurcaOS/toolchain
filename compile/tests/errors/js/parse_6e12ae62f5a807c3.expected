@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_6e12ae62f5a807c3.furca:1:7: error: expected the name of the actor, found integer literal
+actor 1 { }
+      ^
+exit status 1

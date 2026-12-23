@@ -1,0 +1,41 @@
+// The DWARF of examples.hello (object format §10.3): compiles
+// link/tests/examples/hello.furca for `os` in the debug profile, and
+// prints what furca.compile.dwarf_dump reads in the object. Runs with
+// `--fs` at the repository root.
+import { io_key, blob_key, fs_key } from ufork.dev
+import { Console, Files } from furca.link.io
+import { finish, to_list } from furca.link.bytes
+import { read_elf } from furca.link.elf
+import { Result } from furca.link.result
+import { source_of } from furca.compile.source
+import { engine, report_issues } from furca.compile.diag
+import { Importer } from furca.compile.imports
+import { parse } from furca.compile.parse_module
+import { Written } from furca.compile.object_write
+import { dwarf_text } from furca.compile.dwarf_dump
+import { corpus_search } from lib.corpus
+import { debug_object } from lib.debug_object
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let files = create Files(fs, blobs)
+    let importer = create Importer(files)
+    let read = await files.read("link/tests/examples/hello.furca")
+    let bytes = match read { undef => [], b => to_list(b) }
+    let src = source_of("examples/hello.furca", bytes)
+    let parsed = parse(src, report_issues(engine(), src), 0, false)
+    let loaded = await importer.load(parsed.module, src, corpus_search("os-debug", "link/tests"), parsed.diag)
+    match debug_object(parsed.module, src, loaded, "examples.hello", "os") {
+        undef => { await console.print("examples.hello has errors") },
+        made => match made.whole {
+            Written.Failed(message) => { await console.print(message) },
+            Written.Object(b) => match read_elf(finish(b)) {
+                Result.Failed(_) => { await console.print("not an ELF file") },
+                Result.Ok(e) => { for line in dwarf_text(e) { await console.print(line) } },
+            },
+        },
+    }
+}

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_29d38a264848fc03.furca:5:37: error: cannot use a value of type 'Bool' where 'Fixnum' is expected
+boot(caps) { let c = create Counter(true) }
+                                    ^~~~
+exit status 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/type_9c915a2a9d9d9170.furca:1:16: error: expected '->' and the result type of the function type, found name 'B'
+type T = fn(A) B
+               ^
+exit status 1

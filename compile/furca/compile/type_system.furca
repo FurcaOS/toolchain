@@ -1,0 +1,407 @@
+// Types of declarations, the conversion of type expressions to FType and
+// the subtype relation of grammar §4.10, as the Swift compiler's
+// TypeSystem.swift. Errors of type expressions are collected as reports,
+// in reverse order, and the caller decides whether to report them.
+import { concat, join, decimal } from furca.link.text
+import { Range, TypeExpr, TypeKind, NamedType, TypeParam, DeclKind, Ident } from furca.compile.ast
+import { FType, Subst, teq, teq_all, optional_of, unwrapped, substitute, zip_bindings } from furca.compile.types
+import { Model, Symbol, SymbolDecl, sym, declared_of, first_ref, builtin_arity, b_any, b_bool, b_fixnum, b_char,
+         b_string, b_symbol, b_pair, b_list, b_dict, b_actor, b_behavior, b_requestor, b_service, b_sponsor, b_type,
+         b_undef, k_builtin, k_type_param, k_alias, k_record, k_enum, k_protocol, k_projection, k_actor,
+         k_mixin } from furca.compile.symbols
+
+// MARK: Names of types
+
+export fn describe(m: Model, t: FType) -> String = match t {
+    FType.Any => "Any",
+    FType.Bool => "Bool",
+    FType.Fixnum => "Fixnum",
+    FType.Symbol => "Symbol",
+    FType.Undef => "Undef",
+    FType.Actor => "Actor",
+    FType.Sponsor => "Sponsor",
+    FType.Type => "Type",
+    FType.Nominal(id, args) =>
+        if args == [] { sym(m, id).name } else { join([sym(m, id).name, "<", describe_all(m, args), ">"], "") },
+    FType.Behavior(p) => match p { FType.Actor => "Behavior", _ => join(["Behavior<", describe(m, p), ">"], "") },
+    FType.Pair(h, tl) => join(["Pair<", describe(m, h), ", ", describe(m, tl), ">"], ""),
+    FType.Tuple(es) => join(["(", describe_all(m, es), ")"], ""),
+    FType.List(e) => join(["[", describe(m, e), "]"], ""),
+    FType.Dict(k, v) => join(["[", describe(m, k), ": ", describe(m, v), "]"], ""),
+    FType.Optional(inner) => match inner {
+        FType.Function(_, _) => join(["(", describe(m, inner), ")?"], ""),
+        _ => concat(describe(m, inner), "?"),
+    },
+    FType.Function(ps, r) => join(["fn(", describe_all(m, ps), ") -> ", describe(m, r)], ""),
+    FType.Requestor(i, o) => join(["Requestor<", describe(m, i), ", ", describe(m, o), ">"], ""),
+    FType.Service(a, r) => join(["Service<", describe(m, a), ", ", describe(m, r), ">"], ""),
+    FType.TypeParam(id) => sym(m, id).name,
+    FType.Never => "Never",
+    FType.Error => "<error>",
+}
+
+export fn describe_all(m: Model, ts: [FType]) -> String {
+    var parts: [String] = []
+    for t in ts { parts = [describe(m, t), ...parts] }
+    var ordered: [String] = []
+    for p in parts { ordered = [p, ...ordered] }
+    join(ordered, ", ")
+}
+
+// MARK: Declarations
+
+fn declared_ids(m: Model, params: [TypeParam]) -> [Fixnum] = match params {
+    [] => [],
+    [p, ...rest] => match declared_of(m, p.id) {
+        undef => declared_ids(m, rest),
+        id => [id, ...declared_ids(m, rest)],
+    },
+}
+
+// The type parameters of a generic declaration.
+export fn type_params(m: Model, id: Fixnum) -> [Fixnum] = match sym(m, id).decl {
+    SymbolDecl.OfDecl(decl) => match decl.kind {
+        DeclKind.TypeAlias(t) => declared_ids(m, t.type_params),
+        DeclKind.Fn(f) => declared_ids(m, f.type_params),
+        DeclKind.Record(r) => declared_ids(m, r.type_params),
+        DeclKind.Enum(e) => declared_ids(m, e.type_params),
+        DeclKind.Protocol(p) => declared_ids(m, p.type_params),
+        DeclKind.Projection(p) => declared_ids(m, p.type_params),
+        DeclKind.Actor(a) => declared_ids(m, a.type_params),
+        DeclKind.Mixin(x) => declared_ids(m, x.type_params),
+        _ => [],
+    },
+    SymbolDecl.OfFn(f) => declared_ids(m, f.type_params),
+    _ => [],
+}
+
+fn named_types(m: Model, named: [NamedType]) -> [FType] = match named {
+    [] => [],
+    [n, ...rest] => [type_of_named(m, n, []).ty, ...named_types(m, rest)],
+}
+
+fn concat_named(a: [NamedType], b: [NamedType]) -> [NamedType] = match a {
+    [] => b,
+    [x, ...rest] => [x, ...concat_named(rest, b)],
+}
+
+// The protocols and actors that a record, enum, protocol or actor
+// declares after its colon (grammar §6 rule 21), with its own type
+// parameters in them.
+export fn declared_supertypes(m: Model, id: Fixnum) -> [FType] = match sym(m, id).decl {
+    SymbolDecl.OfDecl(decl) => match decl.kind {
+        DeclKind.Record(r) => named_types(m, r.conformances),
+        DeclKind.Enum(e) => named_types(m, e.conformances),
+        DeclKind.Protocol(p) => named_types(m, p.conformances),
+        DeclKind.Actor(a) => named_types(m, concat_named(a.conformances, a.mixins)),
+        DeclKind.Mixin(x) => named_types(m, x.conformances),
+        _ => [],
+    },
+    _ => [],
+}
+
+// The bounds of a type parameter (grammar §6 rule 17).
+export fn bounds(m: Model, param: Fixnum) -> [FType] = match sym(m, param).decl {
+    SymbolDecl.OfTypeParam(decl) => named_types(m, decl.bounds),
+    _ => [],
+}
+
+// MARK: Type expressions
+
+export record Report(message: String, range: Range)
+
+// A type and the reports so far, in reverse order.
+export record TyRes(ty: FType, rev: [Report])
+
+record TysRes(tys: [FType], rev: [Report])
+
+export fn type_of(m: Model, e: TypeExpr, rev: [Report]) -> TyRes = match e.kind {
+    TypeKind.Named(n) => type_of_named(m, n, rev),
+    TypeKind.Function(ps, r) => {
+        let params = types_of(m, ps, rev)
+        let result = type_of(m, r, params.rev)
+        TyRes(FType.Function(params.tys, result.ty), result.rev)
+    },
+    TypeKind.Optional(inner) => {
+        let i = type_of(m, inner, rev)
+        TyRes(optional_of(i.ty), i.rev)
+    },
+    TypeKind.Tuple(es) => {
+        let r = types_of(m, es, rev)
+        TyRes(FType.Tuple(r.tys), r.rev)
+    },
+    TypeKind.List(el) => {
+        let r = type_of(m, el, rev)
+        TyRes(FType.List(r.ty), r.rev)
+    },
+    TypeKind.Dict(k, v) => {
+        let key = type_of(m, k, rev)
+        let value = type_of(m, v, key.rev)
+        TyRes(FType.Dict(key.ty, value.ty), value.rev)
+    },
+    TypeKind.Error => TyRes(FType.Error, rev),
+}
+
+fn types_of(m: Model, es: [TypeExpr], rev: [Report]) -> TysRes = match es {
+    [] => TysRes([], rev),
+    [e, ...rest] => {
+        let first = type_of(m, e, rev)
+        let others = types_of(m, rest, first.rev)
+        TysRes([first.ty, ...others.tys], others.rev)
+    },
+}
+
+fn length(ts: [FType]) -> Fixnum {
+    var n = 0
+    for _ in ts { n = n + 1 }
+    n
+}
+
+fn ids_length(ids: [Fixnum]) -> Fixnum {
+    var n = 0
+    for _ in ids { n = n + 1 }
+    n
+}
+
+fn nth(ts: [FType], i: Fixnum) -> FType = match ts {
+    [t, ...rest] => if i == 0 { t } else { nth(rest, i - 1) },
+    _ => FType.Error,
+}
+
+fn arity_report(s: Symbol, expected: Fixnum, got: Fixnum, range: Range) -> Report {
+    let noun = if expected == 1 { "type argument" } else { "type arguments" }
+    Report(join(["'", s.name, "' takes ", decimal(expected), " ", noun, ", not ", decimal(got)], ""), range)
+}
+
+export fn type_of_named(m: Model, named: NamedType, rev0: [Report]) -> TyRes {
+    let a = types_of(m, named.args, rev0)
+    let args = a.tys
+    let rev = a.rev
+    let count = length(args)
+    match first_ref(m, named.id) {
+        undef => {
+            // Unresolved (reported already), or a type of a module in
+            // another language, which is `Any` (grammar §4.1).
+            return TyRes(if named.module_path == [] { FType.Error } else { FType.Any }, rev)
+        },
+        id => {
+            let s = sym(m, id)
+            if s.kind == k_builtin {
+                let b = s.builtin
+                // `Behavior` alone means `Behavior<Actor>` (§4.5).
+                if b == b_behavior && count == 0 { return TyRes(FType.Behavior(FType.Actor), rev) }
+                let arity = builtin_arity(b)
+                if count != arity { return TyRes(FType.Error, [arity_report(s, arity, count, named.range), ...rev]) }
+                let t = if b == b_any { FType.Any }
+                    else if b == b_bool { FType.Bool }
+                    else if b == b_fixnum || b == b_char { FType.Fixnum }
+                    else if b == b_string { FType.List(FType.Fixnum) }
+                    else if b == b_symbol { FType.Symbol }
+                    else if b == b_pair { FType.Pair(nth(args, 0), nth(args, 1)) }
+                    else if b == b_list { FType.List(nth(args, 0)) }
+                    else if b == b_dict { FType.Dict(nth(args, 0), nth(args, 1)) }
+                    else if b == b_actor { FType.Actor }
+                    else if b == b_behavior { FType.Behavior(nth(args, 0)) }
+                    else if b == b_requestor { FType.Requestor(nth(args, 0), nth(args, 1)) }
+                    else if b == b_service { FType.Service(nth(args, 0), nth(args, 1)) }
+                    else if b == b_sponsor { FType.Sponsor }
+                    else if b == b_type { FType.Type }
+                    else { FType.Undef }
+                return TyRes(t, rev)
+            }
+            if s.kind == k_type_param {
+                if count != 0 { return TyRes(FType.Error, [arity_report(s, 0, count, named.range), ...rev]) }
+                return TyRes(FType.TypeParam(id), rev)
+            }
+            if s.kind == k_alias {
+                let params = type_params(m, id)
+                let n = ids_length(params)
+                if count != n { return TyRes(FType.Error, [arity_report(s, n, count, named.range), ...rev]) }
+                match s.decl {
+                    SymbolDecl.OfDecl(decl) => match decl.kind {
+                        DeclKind.TypeAlias(alias) => {
+                            let target = type_of(m, alias.ty, rev)
+                            return TyRes(substitute(target.ty, zip_bindings(params, args)), target.rev)
+                        },
+                        _ => { return TyRes(FType.Error, rev) },
+                    },
+                    _ => { return TyRes(FType.Error, rev) },
+                }
+            }
+            if s.kind == k_record || s.kind == k_enum || s.kind == k_protocol || s.kind == k_projection
+                || s.kind == k_actor || s.kind == k_mixin {
+                let params = type_params(m, id)
+                let n = ids_length(params)
+                if count != n { return TyRes(FType.Error, [arity_report(s, n, count, named.range), ...rev]) }
+                // Rule 17: the arguments conform to the bounds.
+                let map = zip_bindings(params, args)
+                var out = rev
+                for b in map {
+                    match b.ty {
+                        FType.Error => {},
+                        arg => {
+                            for bound in bounds(m, b.param) {
+                                if !is_subtype(m, arg, substitute(bound, map)) {
+                                    out = [Report(join([subject(m, arg), " does not conform to '", describe(m, bound),
+                                                        "', the bound of '", sym(m, b.param).name, "'"], ""),
+                                                  named.range), ...out]
+                                }
+                            }
+                        },
+                    }
+                }
+                return TyRes(FType.Nominal(id, args), out)
+            }
+            TyRes(FType.Error, rev)
+        },
+    }
+}
+
+// A type for the start of a message: "the record 'R'" for a declared
+// type, "'Fixnum'" for others.
+export fn subject(m: Model, t: FType) -> String = match t {
+    FType.Nominal(id, _) => {
+        let k = sym(m, id).kind
+        let kind = if k == k_record { "the record " } else if k == k_enum { "the enum " }
+            else if k == k_actor { "the actor " } else if k == k_protocol { "the protocol " } else { "" }
+        join([kind, "'", describe(m, t), "'"], "")
+    },
+    _ => join(["'", describe(m, t), "'"], ""),
+}
+
+// MARK: Subtyping
+
+// Whether a value of type `a` can be used where `b` is expected (grammar
+// §4.10).
+export fn is_subtype(m: Model, a: FType, b: FType) -> Bool = subtype(m, a, b, [])
+
+fn contains_id(ids: [Fixnum], id: Fixnum) -> Bool = match ids {
+    [] => false,
+    [x, ...rest] => x == id || contains_id(rest, id),
+}
+
+fn any_subtype(m: Model, xs: [FType], b: FType, visited: [Fixnum]) -> Bool = match xs {
+    [] => false,
+    [x, ...rest] => subtype(m, x, b, visited) || any_subtype(m, rest, b, visited),
+}
+
+fn all_subtypes(m: Model, xs: [FType], ys: [FType], visited: [Fixnum]) -> Bool = match (xs, ys) {
+    ([x, ...xr], [y, ...yr]) => subtype(m, x, y, visited) && all_subtypes(m, xr, yr, visited),
+    _ => true,
+}
+
+fn args_fit(xs: [FType], ys: [FType]) -> Bool = match (xs, ys) {
+    ([x, ...xr], [y, ...yr]) => (teq(x, y) || match x { FType.Never => true, _ => false }) && args_fit(xr, yr),
+    _ => true,
+}
+
+fn substitute_each(ts: [FType], map: [Subst]) -> [FType] = match ts {
+    [] => [],
+    [t, ...rest] => [substitute(t, map), ...substitute_each(rest, map)],
+}
+
+fn subtype(m: Model, a: FType, b: FType, visited: [Fixnum]) -> Bool {
+    if teq(a, b) { return true }
+    match (a, b) {
+        (FType.Error, _) => true,
+        (_, FType.Error) => true,
+        (FType.Never, _) => true,
+        (_, FType.Any) => true,
+        (_, FType.Optional(inner)) => match a {
+            FType.Undef => true,
+            FType.Optional(other) => subtype(m, other, inner, visited),
+            _ => subtype(m, a, inner, visited),
+        },
+        (FType.TypeParam(p), _) => any_subtype(m, bounds(m, p), b, visited),
+        (FType.Nominal(id, _), FType.Actor) => is_capability(m, id),
+        (FType.List(x), FType.List(y)) => subtype(m, x, y, visited),
+        (FType.Behavior(x), FType.Behavior(y)) => subtype(m, x, y, visited),
+        (FType.Pair(h1, t1), FType.Pair(h2, t2)) => subtype(m, h1, h2, visited) && subtype(m, t1, t2, visited),
+        (FType.Tuple(xs), FType.Tuple(ys)) => length(xs) == length(ys) && all_subtypes(m, xs, ys, visited),
+        (FType.Tuple(xs), FType.Pair(h, tl)) => match xs {
+            [x0, x1] => subtype(m, x0, h, visited) && subtype(m, x1, tl, visited),
+            [x0, ...rest] => match rest {
+                [] => false,
+                _ => subtype(m, x0, h, visited) && subtype(m, FType.Tuple(rest), tl, visited),
+            },
+            _ => false,
+        },
+        (FType.Dict(k1, v1), FType.Dict(k2, v2)) => teq(k1, k2) && subtype(m, v1, v2, visited),
+        (FType.Function(p1, r1), FType.Function(p2, r2)) =>
+            length(p1) == length(p2) && all_subtypes(m, p2, p1, visited) && subtype(m, r1, r2, visited),
+        (FType.Requestor(i1, o1), FType.Requestor(i2, o2)) => subtype(m, i2, i1, visited) && subtype(m, o1, o2, visited),
+        (FType.Service(i1, o1), FType.Service(i2, o2)) => subtype(m, i2, i1, visited) && subtype(m, o1, o2, visited),
+        (FType.Requestor(_, _), FType.Actor) => true,
+        (FType.Service(_, _), FType.Actor) => true,
+        (FType.Nominal(x, x_args), FType.Nominal(y, y_args)) => {
+            // Declared generic types are invariant (§4.10). A type
+            // argument `Never` is that of a case without fields, which
+            // holds no value of the parameter and so is a value of every
+            // instance.
+            if x == y { return args_fit(x_args, y_args) }
+            if contains_id(visited, x) { return false }
+            let map = zip_bindings(type_params(m, x), x_args)
+            any_subtype(m, substitute_each(declared_supertypes(m, x), map), b, [x, ...visited])
+        },
+        _ => false,
+    }
+}
+
+// Whether values of the nominal type are actors: protocols and actors.
+export fn is_capability(m: Model, id: Fixnum) -> Bool {
+    let k = sym(m, id).kind
+    k == k_protocol || k == k_projection || k == k_actor
+}
+
+// The closest common supertype of two types, for the branches of an `if`
+// or a `match` (§4.10).
+export fn type_join(m: Model, a: FType, b: FType) -> FType {
+    if is_subtype(m, a, b) { return b }
+    if is_subtype(m, b, a) { return a }
+    match a { FType.Undef => { return optional_of(b) }, _ => {} }
+    match b { FType.Undef => { return optional_of(a) }, _ => {} }
+    match a { FType.Optional(x) => { return optional_of(type_join(m, x, unwrapped(b))) }, _ => {} }
+    match b { FType.Optional(y) => { return optional_of(type_join(m, a, y)) }, _ => {} }
+    match (a, b) {
+        (FType.List(x), FType.List(y)) => FType.List(type_join(m, x, y)),
+        (FType.Tuple(xs), FType.Tuple(ys)) =>
+            if length(xs) == length(ys) { FType.Tuple(join_each(m, xs, ys)) } else { FType.Any },
+        (FType.Nominal(x, _), FType.Nominal(y, _)) => {
+            // A protocol that both declare, in the order of the first.
+            for candidate in all_supertypes(m, a, []).tys {
+                if is_subtype(m, b, candidate) { return candidate }
+            }
+            if is_capability(m, x) && is_capability(m, y) { FType.Actor } else { FType.Any }
+        },
+        _ => FType.Any,
+    }
+}
+
+fn join_each(m: Model, xs: [FType], ys: [FType]) -> [FType] = match (xs, ys) {
+    ([x, ...xr], [y, ...yr]) => [type_join(m, x, y), ...join_each(m, xr, yr)],
+    _ => [],
+}
+
+// The supertypes in Swift's order, and the visited set, which grows
+// along the walk as Swift's `inout` set does.
+record Supers(tys: [FType], visited: [Fixnum])
+
+fn all_supertypes(m: Model, t: FType, visited: [Fixnum]) -> Supers = match t {
+    FType.Nominal(id, args) => {
+        if contains_id(visited, id) { return Supers([], visited) }
+        var seen = [id, ...visited]
+        let map = zip_bindings(type_params(m, id), args)
+        var rev: [FType] = []
+        for s in declared_supertypes(m, id) {
+            let supertype = substitute(s, map)
+            rev = [supertype, ...rev]
+            let deeper = all_supertypes(m, supertype, seen)
+            seen = deeper.visited
+            for d in deeper.tys { rev = [d, ...rev] }
+        }
+        var ordered: [FType] = []
+        for x in rev { ordered = [x, ...ordered] }
+        Supers(ordered, seen)
+    },
+    _ => Supers([], visited),
+}

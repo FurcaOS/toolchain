@@ -1,0 +1,266 @@
+// Tokens of the lexical grammar (grammar §3), as Token.swift. A token's
+// kind is one fixnum, `tag`, so that the parser compares fixnums: the
+// kinds below 100, then the keywords from 100, the operators from 200 and
+// the punctuators from 300, each in the order of the Swift enums.
+
+// The code-point range of a token is `start..<end`. `nl` tells whether a
+// line break, or a block comment that spans one, comes before it, for
+// semicolon insertion (grammar §3.3). `text` is the name of an identifier
+// (for a quoted one, the text between the backticks) or of a symbol
+// (after `#`), and empty for other tokens. `value` is a `U64` for an
+// integer, the code point of a character and the code points of a string,
+// and `nil` for other tokens.
+export record Token(tag: Fixnum, start: Fixnum, end: Fixnum, nl: Bool, text: String, value: Any)
+
+// An integer literal's value, which may exceed a fixnum: its high and low
+// 32 bits.
+export record U64(hi: Fixnum, lo: Fixnum)
+
+// `[a-z_][A-Za-z0-9_]*`, not a keyword and not `_` alone.
+export const t_lower: Fixnum = 1
+// `[A-Z][A-Za-z0-9_]*`.
+export const t_upper: Fixnum = 2
+// `` `name` ``.
+export const t_quoted: Fixnum = 3
+// A decimal or radix literal (grammar §3.5); whether it fits the target's
+// fixnums is checked later, after unary minus.
+export const t_integer: Fixnum = 4
+export const t_character: Fixnum = 5
+export const t_string: Fixnum = 6
+// `#name`.
+export const t_symbol: Fixnum = 7
+export const t_eof: Fixnum = 8
+// Text that is no token; the lexer has reported an error for it.
+export const t_invalid: Fixnum = 9
+
+// Keywords.
+export const kw_abort: Fixnum = 100
+export const kw_actor: Fixnum = 101
+export const kw_as: Fixnum = 102
+export const kw_assert: Fixnum = 103
+export const kw_at: Fixnum = 104
+export const kw_await: Fixnum = 105
+export const kw_become: Fixnum = 106
+export const kw_boot: Fixnum = 107
+export const kw_break: Fixnum = 108
+export const kw_case: Fixnum = 109
+export const kw_const: Fixnum = 110
+export const kw_continue: Fixnum = 111
+export const kw_create: Fixnum = 112
+export const kw_else: Fixnum = 113
+export const kw_emit: Fixnum = 114
+export const kw_enum: Fixnum = 115
+export const kw_event: Fixnum = 116
+export const kw_export: Fixnum = 117
+export const kw_false: Fixnum = 118
+export const kw_fn: Fixnum = 119
+export const kw_for: Fixnum = 120
+export const kw_from: Fixnum = 121
+export const kw_if: Fixnum = 122
+export const kw_import: Fixnum = 123
+export const kw_in: Fixnum = 124
+export const kw_is: Fixnum = 125
+export const kw_let: Fixnum = 126
+export const kw_match: Fixnum = 127
+export const kw_mixin: Fixnum = 128
+export const kw_nil: Fixnum = 129
+export const kw_on: Fixnum = 130
+export const kw_protocol: Fixnum = 131
+export const kw_record: Fixnum = 132
+export const kw_return: Fixnum = 133
+export const kw_self: Fixnum = 134
+export const kw_send: Fixnum = 135
+export const kw_test: Fixnum = 136
+export const kw_to: Fixnum = 137
+export const kw_true: Fixnum = 138
+export const kw_type: Fixnum = 139
+export const kw_undef: Fixnum = 140
+export const kw_var: Fixnum = 141
+export const kw_via: Fixnum = 142
+export const kw_while: Fixnum = 143
+export const kw_with: Fixnum = 144
+
+// Operators.
+export const op_plus: Fixnum = 200  // +
+export const op_minus: Fixnum = 201  // -
+export const op_star: Fixnum = 202  // *
+export const op_slash: Fixnum = 203  // /
+export const op_percent: Fixnum = 204  // %
+export const op_ampersand: Fixnum = 205  // &
+export const op_bar: Fixnum = 206  // |
+export const op_caret: Fixnum = 207  // ^
+export const op_tilde: Fixnum = 208  // ~
+export const op_bang: Fixnum = 209  // !
+export const op_shift_left: Fixnum = 210  // <<
+export const op_shift_right: Fixnum = 211  // >>
+export const op_shift_right_unsigned: Fixnum = 212  // >>>
+export const op_and: Fixnum = 213  // &&
+export const op_or: Fixnum = 214  // ||
+export const op_pipe: Fixnum = 215  // |>
+export const op_equal: Fixnum = 216  // ==
+export const op_not_equal: Fixnum = 217  // !=
+export const op_less: Fixnum = 218  // <
+export const op_less_equal: Fixnum = 219  // <=
+export const op_greater: Fixnum = 220  // >
+export const op_greater_equal: Fixnum = 221  // >=
+export const op_assign: Fixnum = 222  // =
+export const op_plus_assign: Fixnum = 223  // +=
+export const op_minus_assign: Fixnum = 224  // -=
+export const op_star_assign: Fixnum = 225  // *=
+export const op_slash_assign: Fixnum = 226  // /=
+export const op_percent_assign: Fixnum = 227  // %=
+export const op_ampersand_assign: Fixnum = 228  // &=
+export const op_bar_assign: Fixnum = 229  // |=
+export const op_caret_assign: Fixnum = 230  // ^=
+export const op_shift_left_assign: Fixnum = 231  // <<=
+export const op_shift_right_assign: Fixnum = 232  // >>=
+export const op_shift_right_unsigned_assign: Fixnum = 233  // >>>=
+
+// Punctuators.
+export const p_left_paren: Fixnum = 300  // (
+export const p_right_paren: Fixnum = 301  // )
+export const p_left_bracket: Fixnum = 302  // [
+export const p_right_bracket: Fixnum = 303  // ]
+export const p_left_brace: Fixnum = 304  // {
+export const p_right_brace: Fixnum = 305  // }
+export const p_comma: Fixnum = 306  // ,
+export const p_semicolon: Fixnum = 307  // ;
+export const p_colon: Fixnum = 308  // :
+export const p_dot: Fixnum = 309  // .
+export const p_ellipsis: Fixnum = 310  // ...
+export const p_arrow: Fixnum = 311  // ->
+export const p_fat_arrow: Fixnum = 312  // =>
+export const p_question: Fixnum = 313  // ?
+export const p_dollar: Fixnum = 314  // $
+export const p_underscore: Fixnum = 315  // _
+
+// The keywords in the order of their codes.
+export fn keyword_names() -> [String] = [
+    "abort",
+    "actor",
+    "as",
+    "assert",
+    "at",
+    "await",
+    "become",
+    "boot",
+    "break",
+    "case",
+    "const",
+    "continue",
+    "create",
+    "else",
+    "emit",
+    "enum",
+    "event",
+    "export",
+    "false",
+    "fn",
+    "for",
+    "from",
+    "if",
+    "import",
+    "in",
+    "is",
+    "let",
+    "match",
+    "mixin",
+    "nil",
+    "on",
+    "protocol",
+    "record",
+    "return",
+    "self",
+    "send",
+    "test",
+    "to",
+    "true",
+    "type",
+    "undef",
+    "var",
+    "via",
+    "while",
+    "with",
+]
+
+fn operator_spellings() -> [String] = [
+    "+",
+    "-",
+    "*",
+    "/",
+    "%",
+    "&",
+    "|",
+    "^",
+    "~",
+    "!",
+    "<<",
+    ">>",
+    ">>>",
+    "&&",
+    "||",
+    "|>",
+    "==",
+    "!=",
+    "<",
+    "<=",
+    ">",
+    ">=",
+    "=",
+    "+=",
+    "-=",
+    "*=",
+    "/=",
+    "%=",
+    "&=",
+    "|=",
+    "^=",
+    "<<=",
+    ">>=",
+    ">>>=",
+]
+
+fn punctuator_spellings() -> [String] = [
+    "(",
+    ")",
+    "[",
+    "]",
+    "{",
+    "}",
+    ",",
+    ";",
+    ":",
+    ".",
+    "...",
+    "->",
+    "=>",
+    "?",
+    "$",
+    "_",
+]
+
+fn nth(xs: [String], n: Fixnum) -> String {
+    var k = n
+    for x in xs {
+        if k == 0 { return x }
+        k -= 1
+    }
+    ""
+}
+
+export fn is_keyword(tag: Fixnum) -> Bool = tag >= 100 && tag < 200
+
+export fn is_operator(tag: Fixnum) -> Bool = tag >= 200 && tag < 300
+
+export fn is_punctuator(tag: Fixnum) -> Bool = tag >= 300 && tag < 400
+
+// The spelling of a keyword, operator or punctuator; empty for other tags.
+export fn spelling(tag: Fixnum) -> String {
+    if is_keyword(tag) { return nth(keyword_names(), tag - 100) }
+    if is_operator(tag) { return nth(operator_spellings(), tag - 200) }
+    if is_punctuator(tag) { return nth(punctuator_spellings(), tag - 300) }
+    ""
+}
+
+// Whether a token is a `;` that semicolon insertion added.
+export fn is_inserted(t: Token) -> Bool = t.tag == p_semicolon && t.start == t.end

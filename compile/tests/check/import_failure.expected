@@ -1,0 +1,10 @@
+../src/b.furca:3:24: error: cannot import 'broken' from '../src/lib/broken.o': not a uFork object: not an ELF file
+import { answer } from broken
+                       ^~~~~~
+../src/b.furca:3:24: error: cannot find the module 'broken' on the import search path
+import { answer } from broken
+                       ^~~~~~
+../src/b.furca:4:26: error: undeclared name 'answer'
+export const b: Fixnum = answer
+                         ^~~~~~
+exit status 1

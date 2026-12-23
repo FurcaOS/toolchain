@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_8fdadb40ac9bff20.furca:1:6: error: expected '(' and the parameters of the function, found integer literal
+fn f 1
+     ^
+exit status 1

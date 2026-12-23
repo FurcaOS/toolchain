@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_281357bf42658216.furca:2:20: error: missing the argument 'a'
+fn f() -> Fixnum = g()
+                   ^~~
+exit status 1

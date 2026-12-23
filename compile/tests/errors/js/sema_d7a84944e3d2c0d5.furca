@@ -1,0 +1,2 @@
+record P(x: Fixnum, y: Fixnum) { fn sum() -> Fixnum = x + y }
+fn f(p: P) -> Fixnum = p.z

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_6c27e39a3743da65.furca:2:34: error: 'A' has no fields; write it without '(…)'
+fn f(e: E) -> Fixnum = match e { A(1) => 1, _ => 3 }
+                                 ^~~~
+exit status 1

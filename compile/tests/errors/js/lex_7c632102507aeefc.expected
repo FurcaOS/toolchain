@@ -1,0 +1,4 @@
+compile/tests/errors/js/lex_7c632102507aeefc.furca:1:1: error: radix 37 is not valid; a radix is from 2 to 36 without leading zeros
+37#0
+^~
+exit status 1

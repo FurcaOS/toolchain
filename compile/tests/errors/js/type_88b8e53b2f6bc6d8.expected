@@ -1,0 +1,4 @@
+compile/tests/errors/js/type_88b8e53b2f6bc6d8.furca:1:12: error: expected ']', found end of line
+type T = [A
+           ^
+exit status 1

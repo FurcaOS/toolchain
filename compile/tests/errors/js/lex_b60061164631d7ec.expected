@@ -1,0 +1,4 @@
+compile/tests/errors/js/lex_b60061164631d7ec.furca:1:2: error: U+D800 is not a Unicode scalar value
+"\u{D800}"
+ ^~~~~~~~
+exit status 1

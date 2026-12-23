@@ -1,0 +1,54 @@
+// Tests of furca.compile.request: each request prints its parse, or its
+// errors, one per line.
+import { io_key } from ufork.dev
+import { concat, join } from furca.link.text
+import { Result } from furca.link.result
+import { Console } from furca.link.io
+import { Request, Target, Profile, parse_request } from furca.compile.request
+
+fn flag(b: Bool) -> String = if b { "yes" } else { "no" }
+
+fn describe(r: Request) -> String {
+    var dirs: [String] = []
+    for s in r.search { dirs = [concat(concat(s.name, "="), s.path), ...dirs] }
+    var ordered: [String] = []
+    for d in dirs { ordered = [d, ...ordered] }
+    join([
+        "file", r.file,
+        "path", r.path,
+        "target", match r.target { Target.Js => "js", Target.Rust => "rust", Target.Fpga => "fpga", Target.Os => "os" },
+        "profile", match r.profile { Profile.Debug => "debug", Profile.Release => "release" },
+        "module", match r.module { undef => "-", x => x },
+        "search", join(ordered, ","),
+        "output", r.output,
+        "emit-ir", flag(r.emit_ir),
+        "optimize", flag(r.optimize),
+        "dwarf", flag(r.dwarf),
+    ], " ")
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let console = create Console(io)
+    let cases: [(String, String)] = [
+        ("minimal", "file a.furca\npath a.furca\ntarget os\nend\n"),
+        ("full", "# Everything.\nfile ../src/a.furca  # as written\npath src/a.furca\ntarget js\nprofile release\nmodule m.a\nsearch build x/build\nsearch ../lib lib\noutput x/out\nemit-ir\noptimize\ndwarf off\nend\n"),
+        ("no-end", "file a.furca\npath a.furca\ntarget fpga"),
+        ("missing", "file a.furca\nend\n"),
+        ("empty", ""),
+        ("bad-target", "file a\npath a\ntarget wasm\nend\n"),
+        ("bad-values", "file a b\npath a\ntarget os\nprofile fast\nsearch x\nemit-ir now\ndwarf on\nend\n"),
+        ("repeated", "file a\nfile b\npath a\ntarget os\nend\n"),
+        ("unknown", "file a\npath a\ntarget os\nentry boot\nend\n"),
+        ("end-early", "file a\nend\npath a\ntarget os\n"),
+        ("end-value", "file a\npath a\ntarget os\nend now\n"),
+    ]
+    for (label, text) in cases {
+        match parse_request(text) {
+            Result.Ok(r) => { await console.print(concat(concat(label, ": ok "), describe(r))) },
+            Result.Failed(errors) => {
+                for e in errors { await console.print(concat(concat(label, ": "), e)) }
+            },
+        }
+    }
+}

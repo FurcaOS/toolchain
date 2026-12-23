@@ -1,0 +1,7 @@
+compile/tests/errors/js/pattern_f07acd5bb7a0fa54.furca:2:18: error: expected a pattern, found ')'
+    match x { (a,) => {} }
+                 ^
+compile/tests/errors/js/pattern_f07acd5bb7a0fa54.furca:2:11: error: the match does not cover every value of type 'Any'; add an arm such as '_' (rule 20)
+    match x { (a,) => {} }
+          ^
+exit status 1

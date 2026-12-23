@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_e79675661bede9af.furca:5:20: error: 'send' is an effect; effects are allowed only in actors, 'boot' and 'test'
+fn f(a: Counter) { send a.bump() }
+                   ^~~~~~~~~~~~~
+exit status 1

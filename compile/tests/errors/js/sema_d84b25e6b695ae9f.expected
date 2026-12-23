@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_d84b25e6b695ae9f.furca:3:20: error: no 'f' takes arguments of the types (Symbol)
+fn g() -> Fixnum = f(#a)
+                   ^~~~~
+exit status 1

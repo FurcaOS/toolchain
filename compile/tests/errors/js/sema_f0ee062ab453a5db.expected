@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_f0ee062ab453a5db.furca:10:8: error: the handler 'bump' declares no reply type, so it cannot be awaited; send the message instead (rule 6)
+ await c.bump() }
+       ^~~~~~~~
+exit status 1

@@ -1,0 +1,650 @@
+// The syntax tree as indented text, exactly as the Swift compiler's
+// ASTDumper writes it for golden tests and the stage fixtures; the
+// compiler itself does not use it.
+//
+//     Stmt.send 125..<145
+//       message: Expr.literal 130..<136 #hello
+//       to: Expr.name 140..<145 debug
+//
+// ASTDumper works by reflection. Here each node first becomes a `V`, what
+// Swift's `Mirror` shows of it: its type name, its `kind`, its range and
+// its other fields by their Swift names; then `write` follows ASTDumper's
+// rules. A node is `Type.kind range` with its fields below; a struct
+// without a range shows its fields in place of its parent's kind; `nil`s,
+// empty lists and `false` are left out.
+import { concat, decimal, join, reverse_onto } from furca.link.text
+import { U64, spelling } from furca.compile.token
+import { Range, Ident, Literal, TypeExpr, TypeKind, NamedType, Pattern, PatternKind, PatternArg, Expr, ExprKind,
+         UnaryOp, Argument, DictEntry, MatchArm, AwaitElse, Block, Stmt, StmtKind, Condition, Module, ImportDecl,
+         ImportKind, ImportItem, ModuleRef, PackagePath, TopItem, Decl, DeclKind, ConstDecl, TypeAliasDecl,
+         TypeParam, FnDecl, Binding, Param, FnBody, RecordDecl, EnumDecl, EnumCase, ProtocolDecl, TagBase,
+         ProtocolMember, EventDecl, ProjectionDecl, ActorDecl, MixinDecl, ActorBody, ActorMember, FieldDecl, Handler,
+         HandlerHead, BootDecl, TestDecl, TestName } from furca.compile.ast
+
+// What Swift's Mirror shows of a value.
+enum V {
+    // A leaf of ASTDumper.leafText: a string, a range, a literal, an
+    // operator, a number or an enum case without values.
+    case Leaf(text: String)
+    // An `Ident`: a leaf, `name @range`, that shows as `name` alone where
+    // its range is that of its node.
+    case Id(name: String, range: String)
+    // A `Bool`: a leaf, left out when false.
+    case Flag(value: Bool)
+    // A struct; `kind` is an `Enum` or `undef`, `range` is empty without
+    // one.
+    case Struct(type_name: String, kind: V?, range: String, fields: [Field])
+    // An enum case and its associated values: one value, or a `Tuple`.
+    case Enum(name: String, payload: V?)
+    case Tuple(children: [Field])
+    case Coll(items: [V])
+    // An optional: `Some` with a value, or `None`.
+    case Some(value: V)
+    case None
+}
+
+// A labelled child; the label is empty for an unlabelled tuple element.
+record Field(label: String, value: V)
+
+// MARK: Writing, as ASTDumper
+
+fn leaf_text(v: V) -> String? = match v {
+    V.Leaf(text) => text,
+    V.Id(name, range) => join([name, " @", range], ""),
+    V.Flag(value) => if value { "true" } else { "false" },
+    // Swift's casts look through optionals.
+    V.Some(x) => leaf_text(x),
+    _ => undef,
+}
+
+fn is_omitted(v: V) -> Bool = match v {
+    V.Flag(value) => !value,
+    V.None => true,
+    V.Coll(items) => items == [],
+    V.Some(V.Flag(value)) => !value,
+    _ => false,
+}
+
+// The lines written so far, the last first.
+fn put(out: [String], text: String) -> [String] = [text, ...out]
+
+fn indent(depth: Fixnum) -> String {
+    var s = ""
+    var k = depth
+    while k > 0 {
+        s = [' ', ' ', ...s]
+        k -= 1
+    }
+    s
+}
+
+fn write(out: [String], v: V, label: String, depth: Fixnum) -> [String] {
+    let ind = indent(depth)
+    let prefix = match label {
+        [] => ind,
+        ['-'] => concat(ind, "- "),
+        _ => join([ind, label, ": "], ""),
+    }
+    if let leaf is String = leaf_text(v) { return put(out, concat(prefix, leaf)) }
+    match v {
+        V.None => out,
+        V.Some(x) => write(out, x, label, depth),
+        V.Coll(items) => {
+            var o = out
+            if label != [] { o = put(o, join([ind, label, ":"], "")) }
+            let d = if label == [] { depth } else { depth + 1 }
+            for item in items { o = write(o, item, "-", d) }
+            o
+        },
+        V.Struct(type_name, kind, range, fields) => {
+            let base = if range == [] { type_name } else { join([type_name, " ", range], "") }
+            let node_range: String? = if range != [] { range } else { undef }
+            let o = match kind {
+                undef => put(out, concat(prefix, base)),
+                k => match k {
+                    V.Enum(name, p) => {
+                        let header = if range == [] { join([type_name, ".", name], "") }
+                                     else { join([type_name, ".", name, " ", range], "") }
+                        write_kind(out, concat(prefix, header), p, node_range, depth)
+                    },
+                    _ => put(out, concat(prefix, base)),
+                },
+            }
+            write_fields(o, fields, depth + 1)
+        },
+        V.Enum(name, payload) => match payload {
+            undef => put(out, concat(prefix, name)),
+            p => match inline_text(p, undef) {
+                undef => write_payload(put(out, concat(prefix, name)), p, depth + 1),
+                text => put(out, join([prefix, name, " ", text], "")),
+            },
+        },
+        V.Tuple(_) => write_payload(out, v, depth),
+        _ => out,
+    }
+}
+
+// A node's header line, with its kind's payload inline or below it.
+fn write_kind(out: [String], header: String, payload: V?, node_range: String?, depth: Fixnum) -> [String] = match payload {
+    undef => put(out, header),
+    p => match inline_text(p, node_range) {
+        undef => write_payload(put(out, header), p, depth + 1),
+        text => put(out, join([header, " ", text], "")),
+    },
+}
+
+// The associated values of an enum case: a tuple's elements by label, the
+// fields of a struct without a range, or a single node.
+fn write_payload(out: [String], p: V, depth: Fixnum) -> [String] = match p {
+    V.Tuple(children) => {
+        var o = out
+        for child in children {
+            if !is_omitted(child.value) { o = write(o, child.value, child.label, depth) }
+        }
+        o
+    },
+    V.Struct(_, _, range, fields) if range == [] => write_fields(out, fields, depth),
+    _ => write(out, p, "", depth),
+}
+
+fn write_fields(out: [String], fields: [Field], depth: Fixnum) -> [String] {
+    var o = out
+    for f in fields {
+        if !is_omitted(f.value) { o = write(o, f.value, f.label, depth) }
+    }
+    o
+}
+
+fn same_text(a: String, b: String) -> Bool {
+    var x = a
+    var y = b
+    while true {
+        match (x, y) {
+            ([], []) => { return true },
+            ([c, ...xs], [d, ...ys]) => {
+                if c != d { return false }
+                x = xs
+                y = ys
+            },
+            _ => { return false },
+        }
+    }
+    false
+}
+
+// One line for a payload of leaves: a leaf, or a tuple whose elements are
+// all leaves. A name at the range of its node shows without range.
+fn inline_text(p: V, node_range: String?) -> String? {
+    let ident = match p { V.Some(x) => x, _ => p }
+    match ident {
+        V.Id(name, range) => { if let r is String = node_range { if same_text(range, r) { return name } } },
+        _ => {},
+    }
+    if let leaf is String = leaf_text(p) { return leaf }
+    match p {
+        V.Tuple(children) => {
+            var parts: [String] = []  // reversed
+            for child in children {
+                if !is_omitted(child.value) {
+                    match leaf_text(child.value) {
+                        undef => { return undef },
+                        leaf => {
+                            parts = [if child.label == [] { leaf } else { join([child.label, ": ", leaf], "") }, ...parts]
+                        },
+                    }
+                }
+            }
+            if parts == [] { return undef }
+            var ordered: [String] = []
+            for x in parts { ordered = [x, ...ordered] }
+            join(ordered, " ")
+        },
+        _ => undef,
+    }
+}
+
+// MARK: Leaves
+
+fn hex_upper(n: Fixnum, width: Fixnum) -> String {
+    var digits = ""
+    var m = n
+    var count = 0
+    while m > 0 || count < width {
+        let d = m % 16
+        digits = [if d < 10 { '0' + d } else { 'A' + d - 10 }, ...digits]
+        m = m / 16
+        count += 1
+    }
+    digits
+}
+
+// `Unicode.Scalar.escaped(asASCII: true)`.
+fn escaped_ascii(c: Fixnum) -> String {
+    if c == 0 { return "\\0" }
+    if c == 9 { return "\\t" }
+    if c == 10 { return "\\n" }
+    if c == 13 { return "\\r" }
+    if c == '"' { return "\\\"" }
+    if c == '\'' { return "\\'" }
+    if c == '\\' { return "\\\\" }
+    if c >= 16#20 && c <= 16#7E { return [c] }
+    let width = if c < 16#80 { 2 } else if c <= 16#FFFF { 4 } else { 8 }
+    join(["\\u{", hex_upper(c, width), "}"], "")
+}
+
+// `String.debugDescription`: in quotes, with `"`, `\`, `'`, the four
+// control escapes and the other ASCII controls escaped, and the rest as
+// it is.
+fn debug_description(s: String) -> String {
+    var out = ['"']  // reversed
+    for c in s {
+        if c == 0 || c == 9 || c == 10 || c == 13 || c == '"' || c == '\'' || c == '\\' {
+            out = reverse_onto(escaped_ascii(c), out)
+        } else if c < 16#20 || c == 16#7F {
+            out = reverse_onto(join(["\\u{", hex_upper(c, 2), "}"], ""), out)
+        } else {
+            out = [c, ...out]
+        }
+    }
+    reverse_onto(['"', ...out], "")
+}
+
+fn u64_decimal(v: U64) -> String {
+    var hi = v.hi
+    var lo = v.lo
+    if hi == 0 && lo == 0 { return "0" }
+    var digits = ""
+    while hi > 0 || lo > 0 {
+        let x = (hi % 10) * 16#1_0000_0000 + lo
+        hi = hi / 10
+        lo = x / 10
+        digits = ['0' + x % 10, ...digits]
+    }
+    digits
+}
+
+fn literal_text(l: Literal) -> String = match l {
+    Literal.Integer(magnitude, negative) => if negative { concat("-", u64_decimal(magnitude)) } else { u64_decimal(magnitude) },
+    Literal.Character(c) => join(["'", escaped_ascii(c), "'"], ""),
+    Literal.Text(s) => {
+        var out = ['"']  // reversed
+        for c in s { out = reverse_onto(escaped_ascii(c), out) }
+        reverse_onto(['"', ...out], "")
+    },
+    Literal.Symbol(name) => concat("#", name),
+    Literal.Boolean(value) => if value { "true" } else { "false" },
+    Literal.Nil => "nil",
+    Literal.Undef => "undef",
+}
+
+fn range_text(r: Range) -> String = join([decimal(r.start), "..<", decimal(r.end)], "")
+
+fn leaf(text: String) -> V = V.Leaf(text)
+
+fn id(i: Ident) -> V = V.Id(i.name, range_text(i.range))
+
+fn op(tag: Fixnum) -> V = V.Leaf(join(["'", spelling(tag), "'"], ""))
+
+fn f(label: String, value: V) -> Field = Field(label, value)
+
+// An unlabelled tuple element.
+fn u(value: V) -> Field = Field("", value)
+
+fn node(type_name: String, kind_name: String, payload: V?, r: Range) -> V =
+    V.Struct(type_name, V.Enum(kind_name, payload), range_text(r), [])
+
+fn plain(type_name: String, r: Range, fields: [Field]) -> V = V.Struct(type_name, undef, range_text(r), fields)
+
+fn rangeless(type_name: String, fields: [Field]) -> V = V.Struct(type_name, undef, "", fields)
+
+fn ids(xs: [Ident]) -> V {
+    var r: [V] = []
+    for x in xs { r = [id(x), ...r] }
+    V.Coll(reversed(r))
+}
+
+fn reversed<T>(xs: [T]) -> [T] {
+    var r: [T] = []
+    for x in xs { r = [x, ...r] }
+    r
+}
+
+fn opt_id(x: Ident?) -> V = match x { undef => V.None, v => V.Some(id(v)) }
+
+// MARK: Mirrors of the nodes
+
+fn type_expr(t: TypeExpr) -> V = match t.kind {
+    TypeKind.Named(n) => node("TypeExpr", "named", named_type(n), t.range),
+    TypeKind.Function(params, result) =>
+        node("TypeExpr", "function", V.Tuple([f("params", type_exprs(params)), f("result", type_expr(result))]), t.range),
+    TypeKind.Optional(w) => node("TypeExpr", "optional", type_expr(w), t.range),
+    TypeKind.Tuple(elements) => node("TypeExpr", "tuple", type_exprs(elements), t.range),
+    TypeKind.List(element) => node("TypeExpr", "list", type_expr(element), t.range),
+    TypeKind.Dict(key, value) =>
+        node("TypeExpr", "dict", V.Tuple([f("key", type_expr(key)), f("value", type_expr(value))]), t.range),
+    TypeKind.Error => node("TypeExpr", "error", undef, t.range),
+}
+
+fn type_exprs(xs: [TypeExpr]) -> V {
+    var r: [V] = []
+    for x in xs { r = [type_expr(x), ...r] }
+    V.Coll(reversed(r))
+}
+
+fn opt_type(x: TypeExpr?) -> V = match x { undef => V.None, v => V.Some(type_expr(v)) }
+
+fn named_type(n: NamedType) -> V =
+    plain("NamedType", n.range, [f("modulePath", ids(n.module_path)), f("name", id(n.name)), f("args", type_exprs(n.args))])
+
+fn named_types(xs: [NamedType]) -> V {
+    var r: [V] = []
+    for x in xs { r = [named_type(x), ...r] }
+    V.Coll(reversed(r))
+}
+
+fn pattern(p: Pattern) -> V = match p.kind {
+    PatternKind.Wildcard => node("Pattern", "wildcard", undef, p.range),
+    PatternKind.Binding(name) => node("Pattern", "binding", id(name), p.range),
+    PatternKind.Literal(value) => node("Pattern", "literal", leaf(literal_text(value)), p.range),
+    PatternKind.TagPath(path) => node("Pattern", "tagPath", ids(path), p.range),
+    PatternKind.TagExpr(value) => node("Pattern", "tagExpr", expr(value), p.range),
+    PatternKind.Constructor(path, args) => {
+        let a = match args { undef => V.None, xs => V.Some(pattern_args(xs)) }
+        node("Pattern", "constructor", V.Tuple([f("path", ids(path)), f("args", a)]), p.range)
+    },
+    PatternKind.Tuple(elements) => node("Pattern", "tuple", patterns(elements), p.range),
+    PatternKind.List(elements, rest) => node("Pattern", "list", V.Tuple([u(patterns(elements)), f("rest", opt_pattern(rest))]), p.range),
+    PatternKind.Or(alternatives) => node("Pattern", "or", patterns(alternatives), p.range),
+    PatternKind.As(inner, name) => node("Pattern", "as", V.Tuple([u(pattern(inner)), u(id(name))]), p.range),
+    PatternKind.Typed(inner, ty) => node("Pattern", "typed", V.Tuple([u(pattern(inner)), u(type_expr(ty))]), p.range),
+    PatternKind.Error => node("Pattern", "error", undef, p.range),
+}
+
+fn patterns(xs: [Pattern]) -> V {
+    var r: [V] = []
+    for x in xs { r = [pattern(x), ...r] }
+    V.Coll(reversed(r))
+}
+
+fn opt_pattern(x: Pattern?) -> V = match x { undef => V.None, v => V.Some(pattern(v)) }
+
+fn pattern_args(xs: [PatternArg]) -> V {
+    var r: [V] = []
+    for x in xs { r = [plain("PatternArg", x.range, [f("label", opt_id(x.label)), f("pattern", pattern(x.pattern))]), ...r] }
+    V.Coll(reversed(r))
+}
+
+fn unary_op(o: UnaryOp) -> V = match o {
+    UnaryOp.Negate => leaf("'-'"),
+    UnaryOp.Not => leaf("'!'"),
+    UnaryOp.Complement => leaf("'~'"),
+    UnaryOp.Create => leaf("'create'"),
+}
+
+fn expr(e: Expr) -> V = match e.kind {
+    ExprKind.Literal(value) => node("Expr", "literal", leaf(literal_text(value)), e.range),
+    ExprKind.Name(name) => node("Expr", "name", id(name), e.range),
+    ExprKind.SelfRef => node("Expr", "self", undef, e.range),
+    ExprKind.Unary(o, operand) => node("Expr", "unary", V.Tuple([u(unary_op(o)), u(expr(operand))]), e.range),
+    ExprKind.Binary(o, left, right) => node("Expr", "binary", V.Tuple([u(op(o)), u(expr(left)), u(expr(right))]), e.range),
+    ExprKind.Is(value, ty) => node("Expr", "is", V.Tuple([u(expr(value)), u(type_expr(ty))]), e.range),
+    ExprKind.Call(callee, args) => node("Expr", "call", V.Tuple([u(expr(callee)), f("args", arguments(args))]), e.range),
+    ExprKind.Member(target, name) => node("Expr", "member", V.Tuple([u(expr(target)), u(id(name))]), e.range),
+    ExprKind.Index(target, key) => node("Expr", "index", V.Tuple([u(expr(target)), u(expr(key))]), e.range),
+    ExprKind.Paren(inner) => node("Expr", "paren", expr(inner), e.range),
+    ExprKind.Tuple(elements) => node("Expr", "tuple", exprs(elements), e.range),
+    ExprKind.List(elements, rest) => node("Expr", "list", V.Tuple([u(exprs(elements)), f("rest", opt_expr(rest))]), e.range),
+    ExprKind.Dict(entries) => {
+        var r: [V] = []
+        for d in entries { r = [rangeless("DictEntry", [f("key", expr(d.key)), f("value", expr(d.value))]), ...r] }
+        node("Expr", "dict", V.Coll(reversed(r)), e.range)
+    },
+    ExprKind.Block(b) => node("Expr", "block", block(b), e.range),
+    ExprKind.If(cond, then, otherwise) =>
+        node("Expr", "if", V.Tuple([u(condition(cond)), f("then", block(then)), f("else", opt_expr(otherwise))]), e.range),
+    ExprKind.Match(subject, arms) => {
+        var r: [V] = []
+        for a in arms {
+            r = [plain("MatchArm", a.range, [f("pattern", pattern(a.pattern)), f("guardExpr", opt_expr(a.guard_expr)),
+                                             f("body", expr(a.body))]), ...r]
+        }
+        node("Expr", "match", V.Tuple([u(expr(subject)), f("arms", V.Coll(reversed(r)))]), e.range)
+    },
+    ExprKind.Behavior(body) => node("Expr", "behavior", actor_body(body), e.range),
+    ExprKind.Lambda(params, return_type, body) =>
+        node("Expr", "lambda", V.Tuple([f("params", param_list(params)), f("returnType", opt_type(return_type)),
+                                        f("body", fn_body(body))]), e.range),
+    ExprKind.Await(call, otherwise) => {
+        let o = match otherwise {
+            undef => V.None,
+            a => V.Some(rangeless("AwaitElse", [f("binding", opt_id(a.binding)), f("block", block(a.block))])),
+        }
+        node("Expr", "await", V.Tuple([u(expr(call)), f("else", o)]), e.range)
+    },
+    ExprKind.Error => node("Expr", "error", undef, e.range),
+}
+
+fn exprs(xs: [Expr]) -> V {
+    var r: [V] = []
+    for x in xs { r = [expr(x), ...r] }
+    V.Coll(reversed(r))
+}
+
+fn opt_expr(x: Expr?) -> V = match x { undef => V.None, v => V.Some(expr(v)) }
+
+fn arguments(xs: [Argument]) -> V {
+    var r: [V] = []
+    for x in xs { r = [plain("Argument", x.range, [f("label", opt_id(x.label)), f("value", expr(x.value))]), ...r] }
+    V.Coll(reversed(r))
+}
+
+fn condition(c: Condition) -> V = match c {
+    Condition.Plain(value) => V.Enum("expr", expr(value)),
+    Condition.Let(p, value) => V.Enum("let", V.Tuple([u(pattern(p)), u(expr(value))])),
+}
+
+fn block(b: Block) -> V {
+    var r: [V] = []
+    for s in b.statements { r = [stmt(s), ...r] }
+    plain("Block", b.range, [f("statements", V.Coll(reversed(r)))])
+}
+
+fn opt_block(x: Block?) -> V = match x { undef => V.None, v => V.Some(block(v)) }
+
+fn stmt(s: Stmt) -> V = match s.kind {
+    StmtKind.Let(p, ty, value) =>
+        node("Stmt", "let", V.Tuple([u(pattern(p)), f("type", opt_type(ty)), f("value", expr(value))]), s.range),
+    StmtKind.Var(name, ty, value) =>
+        node("Stmt", "var", V.Tuple([u(id(name)), f("type", opt_type(ty)), f("value", expr(value))]), s.range),
+    StmtKind.Assign(target, o, value) =>
+        node("Stmt", "assign", V.Tuple([f("target", id(target)), f("op", op(o)), f("value", expr(value))]), s.range),
+    StmtKind.ExprStmt(value) => node("Stmt", "expr", expr(value), s.range),
+    StmtKind.Return(value) => node("Stmt", "return", opt_expr(value), s.range),
+    StmtKind.Break => node("Stmt", "break", undef, s.range),
+    StmtKind.Continue => node("Stmt", "continue", undef, s.range),
+    StmtKind.Send(message, receiver, sponsor) =>
+        node("Stmt", "send", V.Tuple([f("message", expr(message)), f("to", opt_expr(receiver)),
+                                      f("via", opt_expr(sponsor))]), s.range),
+    StmtKind.Emit(name, args) => node("Stmt", "emit", V.Tuple([u(id(name)), f("args", arguments(args))]), s.range),
+    StmtKind.Become(value) => node("Stmt", "become", expr(value), s.range),
+    StmtKind.Abort(reason) => node("Stmt", "abort", opt_expr(reason), s.range),
+    StmtKind.Assert(cond) => node("Stmt", "assert", expr(cond), s.range),
+    StmtKind.While(cond, body) => node("Stmt", "while", V.Tuple([u(condition(cond)), u(block(body))]), s.range),
+    StmtKind.For(p, sequence, body) =>
+        node("Stmt", "for", V.Tuple([u(pattern(p)), f("in", expr(sequence)), u(block(body))]), s.range),
+    StmtKind.Fn(decl) => node("Stmt", "fn", fn_decl(decl), s.range),
+}
+
+fn module_ref(m: ModuleRef) -> V = match m {
+    ModuleRef.Url(text, r) => V.Enum("string", V.Tuple([u(leaf(debug_description(text))), u(leaf(range_text(r)))])),
+    ModuleRef.Package(path) => V.Enum("package", package_path(path)),
+}
+
+fn package_path(p: PackagePath) -> V = plain("PackagePath", p.range, [f("segments", ids(p.segments))])
+
+fn import_decl(i: ImportDecl) -> V = match i.kind {
+    ImportKind.Whole(local, source) =>
+        node("ImportDecl", "module", V.Tuple([f("local", id(local)), f("from", module_ref(source))]), i.range),
+    ImportKind.Items(items, source) => {
+        var r: [V] = []
+        for x in items {
+            r = [plain("ImportItem", x.range, [f("name", id(x.name)), f("alias", opt_id(x.alias)), f("type", opt_type(x.ty))]),
+                 ...r]
+        }
+        node("ImportDecl", "items", V.Tuple([u(V.Coll(reversed(r))), f("from", module_ref(source))]), i.range)
+    },
+    ImportKind.Package(path) => node("ImportDecl", "package", package_path(path), i.range),
+}
+
+fn type_params(xs: [TypeParam]) -> V {
+    var r: [V] = []
+    for x in xs { r = [plain("TypeParam", x.range, [f("name", id(x.name)), f("bounds", named_types(x.bounds))]), ...r] }
+    V.Coll(reversed(r))
+}
+
+fn binding(b: Binding) -> V = match b {
+    Binding.Plain => leaf("plain"),
+    Binding.Let => leaf("let"),
+    Binding.Var => leaf("var"),
+}
+
+fn param_list(xs: [Param]) -> V {
+    var r: [V] = []
+    for x in xs {
+        r = [plain("Param", x.range, [f("binding", binding(x.binding)), f("name", id(x.name)), f("type", opt_type(x.ty)),
+                                      f("defaultValue", opt_expr(x.default_value))]), ...r]
+    }
+    V.Coll(reversed(r))
+}
+
+fn opt_params(x: [Param]?) -> V = match x { undef => V.None, v => V.Some(param_list(v)) }
+
+fn fn_body(b: FnBody) -> V = match b {
+    FnBody.Block(x) => V.Enum("block", block(x)),
+    FnBody.Expr(value) => V.Enum("expr", expr(value)),
+}
+
+fn fn_decl(d: FnDecl) -> V {
+    let body = match d.body { undef => V.None, b => V.Some(fn_body(b)) }
+    plain("FnDecl", d.range, [f("name", id(d.name)), f("typeParams", type_params(d.type_params)),
+                              f("params", param_list(d.params)), f("returnType", opt_type(d.return_type)), f("body", body)])
+}
+
+fn fn_decls(xs: [FnDecl]) -> V {
+    var r: [V] = []
+    for x in xs { r = [fn_decl(x), ...r] }
+    V.Coll(reversed(r))
+}
+
+fn handler(h: Handler) -> V {
+    let head = match h.head {
+        HandlerHead.Selector(name, params, return_type) =>
+            V.Enum("selector", V.Tuple([f("name", id(name)), f("params", param_list(params)),
+                                        f("returnType", opt_type(return_type))])),
+        HandlerHead.Event(source, name, params) =>
+            V.Enum("event", V.Tuple([f("source", id(source)), f("name", id(name)), f("params", param_list(params))])),
+        HandlerHead.Pattern(p) => V.Enum("pattern", pattern(p)),
+    }
+    plain("Handler", h.range, [f("head", head), f("guardExpr", opt_expr(h.guard_expr)), f("body", opt_block(h.body))])
+}
+
+fn actor_body(b: ActorBody) -> V {
+    var r: [V] = []
+    for m in b.members {
+        let member = match m {
+            ActorMember.Field(x) =>
+                V.Enum("field", plain("FieldDecl", x.range, [f("isVar", V.Flag(x.is_var)), f("name", id(x.name)),
+                                                             f("type", opt_type(x.ty)), f("value", expr(x.value))])),
+            ActorMember.Method(x) => V.Enum("method", fn_decl(x)),
+            ActorMember.Handler(x) => V.Enum("handler", handler(x)),
+        }
+        r = [member, ...r]
+    }
+    plain("ActorBody", b.range, [f("members", V.Coll(reversed(r)))])
+}
+
+fn decl_kind(k: DeclKind) -> V = match k {
+    DeclKind.Const(d) => V.Enum("const", rangeless("ConstDecl", [f("name", id(d.name)), f("type", opt_type(d.ty)),
+                                                                f("value", expr(d.value))])),
+    DeclKind.TypeAlias(d) => V.Enum("typeAlias", rangeless("TypeAliasDecl", [f("name", id(d.name)),
+                                                                            f("typeParams", type_params(d.type_params)),
+                                                                            f("type", type_expr(d.ty))])),
+    DeclKind.Fn(d) => V.Enum("fn", fn_decl(d)),
+    DeclKind.Record(d) => V.Enum("record", rangeless("RecordDecl", [f("name", id(d.name)),
+                                                                   f("typeParams", type_params(d.type_params)),
+                                                                   f("fields", opt_params(d.fields)),
+                                                                   f("conformances", named_types(d.conformances)),
+                                                                   f("methods", fn_decls(d.methods))])),
+    DeclKind.Enum(d) => {
+        var cases: [V] = []
+        for c in d.cases { cases = [plain("EnumCase", c.range, [f("name", id(c.name)), f("fields", opt_params(c.fields))]), ...cases] }
+        V.Enum("enum", rangeless("EnumDecl", [f("name", id(d.name)), f("typeParams", type_params(d.type_params)),
+                                             f("conformances", named_types(d.conformances)), f("cases", V.Coll(reversed(cases))),
+                                             f("methods", fn_decls(d.methods))]))
+    },
+    DeclKind.Protocol(d) => {
+        let tag_base = match d.tag_base {
+            undef => V.None,
+            t => V.Some(plain("TagBase", t.range, [f("negative", V.Flag(t.negative)), f("magnitude", leaf(u64_decimal(t.magnitude)))])),
+        }
+        var members: [V] = []
+        for m in d.members {
+            let member = match m {
+                ProtocolMember.Method(x) => V.Enum("method", fn_decl(x)),
+                ProtocolMember.Handler(x) => V.Enum("handler", handler(x)),
+                ProtocolMember.Event(x) => V.Enum("event", plain("EventDecl", x.range, [f("name", id(x.name)),
+                                                                                       f("params", param_list(x.params))])),
+            }
+            members = [member, ...members]
+        }
+        V.Enum("protocol", rangeless("ProtocolDecl", [f("name", id(d.name)), f("typeParams", type_params(d.type_params)),
+                                                     f("tagBase", tag_base), f("conformances", named_types(d.conformances)),
+                                                     f("members", V.Coll(reversed(members)))]))
+    },
+    DeclKind.Projection(d) => V.Enum("projection", rangeless("ProjectionDecl", [f("name", id(d.name)),
+                                                                               f("typeParams", type_params(d.type_params)),
+                                                                               f("base", named_type(d.base)),
+                                                                               f("members", ids(d.members))])),
+    DeclKind.Mixin(d) => V.Enum("mixin", rangeless("MixinDecl", [f("name", id(d.name)), f("typeParams", type_params(d.type_params)),
+                                                                f("conformances", named_types(d.conformances)),
+                                                                f("body", actor_body(d.body))])),
+    DeclKind.Actor(d) => V.Enum("actor", rangeless("ActorDecl", [f("name", id(d.name)), f("typeParams", type_params(d.type_params)),
+                                                                f("stateParams", opt_params(d.state_params)),
+                                                                f("conformances", named_types(d.conformances)),
+                                                                f("mixins", named_types(d.mixins)),
+                                                                f("body", actor_body(d.body))])),
+    DeclKind.Boot(d) => V.Enum("boot", rangeless("BootDecl", [f("parameter", pattern(d.parameter)), f("body", block(d.body))])),
+    DeclKind.Test(d) => {
+        let name = match d.name {
+            TestName.Ident(x) => V.Enum("ident", id(x)),
+            TestName.Text(text, r) => V.Enum("string", V.Tuple([u(leaf(debug_description(text))), u(leaf(range_text(r)))])),
+        }
+        V.Enum("test", rangeless("TestDecl", [f("name", name), f("parameter", opt_pattern(d.parameter)), f("body", block(d.body))]))
+    },
+}
+
+fn module_mirror(m: Module) -> V {
+    var imports: [V] = []
+    for i in m.imports { imports = [import_decl(i), ...imports] }
+    var items: [V] = []
+    for t in m.items {
+        let d = t.decl
+        let decl = V.Struct("Decl", decl_kind(d.kind), range_text(d.range), [])
+        items = [rangeless("TopItem", [f("isExported", V.Flag(t.is_exported)), f("decl", decl)]), ...items]
+    }
+    plain("Module", m.range, [f("imports", V.Coll(reversed(imports))), f("items", V.Coll(reversed(items)))])
+}
+
+fn text_of(lines: [String]) -> String {
+    var out = ""  // reversed
+    for line in reversed(lines) { out = ['\n', ...reverse_onto(line, out)] }
+    reverse_onto(out, "")
+}
+
+export fn dump_module(m: Module) -> String = text_of(write([], module_mirror(m), "", 0))
+
+export fn dump_expr(e: Expr) -> String = text_of(write([], expr(e), "", 0))
+
+export fn dump_type(t: TypeExpr) -> String = text_of(write([], type_expr(t), "", 0))
+
+export fn dump_pattern(p: Pattern) -> String = text_of(write([], pattern(p), "", 0))

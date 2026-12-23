@@ -1,0 +1,4 @@
+error: unknown option '--frobnicate'
+usage: furca-compile FILE --target js|rust|fpga|os [--profile debug|release] [--output DIR]
+       [--emit-ir] [--module NAME] [-I DIR]... [--optimize|-O] [--no-dwarf] [--compiler IMAGE]
+exit status 2

@@ -1,0 +1,25 @@
+// The entry point of semantic analysis, as the Swift compiler's
+// Sema.swift: resolve the names of a module, reject the constructs
+// outside the core subset, and check types; the tables go into one
+// model. `bits` is the width of a fixnum on the target: 31 on the
+// Rust/WASM virtual machine, 63 on 64-bit words, 15 on 16-bit cores
+// (grammar §3.5).
+import { Map } from furca.link.map
+import { Source } from furca.compile.source
+import { Engine } from furca.compile.diag
+import { Module } from furca.compile.ast
+import { Imported } from furca.compile.interface_read
+import { Model } from furca.compile.symbols
+import { resolve_module } from furca.compile.resolve
+import { check_subset } from furca.compile.subset
+import { checker } from furca.compile.check
+import { check_module } from furca.compile.check_expr
+
+export record Analyzed(model: Model, diag: Engine)
+
+export fn analyze(m: Module, src: Source, imports: Map<Imported>, bits: Fixnum, diag: Engine) -> Analyzed {
+    let resolved = resolve_module(m, src, imports, diag)
+    let subset = check_subset(m, resolved.model, src, resolved.diag)
+    let k = check_module(checker(resolved.model, src, bits, subset), m)
+    Analyzed(k.model, k.diag)
+}

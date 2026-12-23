@@ -1,0 +1,4 @@
+compile/tests/errors/js/lex_07c94207b4920ff2.furca:1:1: error: '#t' is not a symbol; write 'true'
+#t
+^~
+exit status 1

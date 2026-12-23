@@ -1,6 +1,6 @@
 # Furca grammar
 
-Status: draft 1.3 (2026-12-22). Draft 1.2 resolves the gaps that the first compiler found (§9); draft 1.3 those that running compiled code found. Written against the uFork documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>.
+Status: draft 1.4 (2026-12-22). Draft 1.2 resolves the gaps that the first compiler found (§9); draft 1.3 those that running compiled code found; draft 1.4 adds what an optimizer may change (§7). Written against the uFork documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>.
 
 This document defines the concrete syntax of Furca in EBNF: how characters form tokens (§3) and how tokens form a module (§4). It explains semantics only where they motivate the syntax; §7 summarises how each construct maps to the uFork intermediate representation (IR). Type checking, the standard library, the package manifest and the binary format are out of scope, apart from the decisions about them that shape the language (§4.10, §8.8, §9). §9 records the design decisions taken so far.
 
@@ -588,6 +588,15 @@ uFork's `ir.md` does not give the stack effect of every instruction. The compile
 | typed parameters, `await` replies, `is` | checks with `typeq` and `eq` that walk lists, tuples and dicts; a mismatch ends in `end abort` |
 | type in an import item | checked by the linker for a constant, not checked for code |
 | `boot`, `test` | the exports `boot` and `test` |
+
+**Optimization.** The table describes the code without optimization, which a compiler writes by default. With `--optimize` (`-O`), the compiler in Furca (`compile/`) rewrites the instruction graph after lowering. It removes jumps and branches whose target is known, computes operators on constants, shortens stack operations that cancel out, merges equal instructions with equal successors, and leaves out what nothing reaches. An optimizer must keep:
+
+- the messages that an actor sends and their order, the actors it creates, and the way each transaction ends, `end commit` or `end abort` with the same reason;
+- failures: an operation that can fail on its operands is not computed at compile time, so a division by zero still aborts when it runs. A result is computed only when it is exact and fits the fixnums of the target (§3.5);
+- the exports, the interface and the symbols of the module, and the layout of messages, states and data, so that optimized and unoptimized modules link together;
+- in a debug build, the source range of every instruction that remains. Only instructions with equal ranges merge there.
+
+The number of instructions that run is not kept, nor what depends on it, such as the time that a program reads from the clock, or the point at which a sponsor's quota runs out.
 
 ## 8. Examples
 

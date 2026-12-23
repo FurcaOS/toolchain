@@ -1,0 +1,42 @@
+// Tests of furca.compile.dwarf: the LEB128 examples of DWARF 5 §7.6
+// (figures 3 and 4), and an abbreviation table.
+import { io_key } from ufork.dev
+import { join, decimal, hex } from furca.link.text
+import { Console } from furca.link.io
+import { Builder, builder, builder_size, chunks } from furca.link.bytes
+import { put_uleb, put_sleb, uleb_size, abbrevs, abbrev, abbrev_section, AttrForm, dw_tag_compile_unit,
+    dw_tag_subprogram, dw_at_name, dw_at_low_pc, dw_form_string, dw_form_addr } from furca.compile.dwarf
+
+fn hex_of(b: Builder) -> String {
+    var parts: [String] = []
+    var left = builder_size(b)
+    for c in chunks(b) {
+        var k = 0
+        while k < 4 && left > 0 {
+            parts = [hex((c >> (k * 8)) & 255, 2), ...parts]
+            k += 1
+            left -= 1
+        }
+    }
+    var ordered: [String] = []
+    for p in parts { ordered = [p, ...ordered] }
+    join(ordered, " ")
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let console = create Console(io)
+    for n in [2, 127, 128, 129, 130, 12857] {
+        await console.print(join(["uleb ", decimal(n), ": ", hex_of(put_uleb(builder(), n)), " (", decimal(uleb_size(n)), ")"], ""))
+    }
+    for n in [2, -2, 127, -127, 128, -128, 129, -129] {
+        await console.print(join(["sleb ", decimal(n), ": ", hex_of(put_sleb(builder(), n))], ""))
+    }
+    let a1 = abbrev(abbrevs(), dw_tag_compile_unit, true, [AttrForm(dw_at_name, dw_form_string)])
+    let a2 = abbrev(a1.a, dw_tag_subprogram, false, [AttrForm(dw_at_name, dw_form_string), AttrForm(dw_at_low_pc, dw_form_addr)])
+    let a3 = abbrev(a2.a, dw_tag_compile_unit, true, [AttrForm(dw_at_name, dw_form_string)])
+    await console.print(join(["codes ", decimal(a1.code), " ", decimal(a2.code), " ", decimal(a3.code)], ""))
+    await console.print(concat_all(["abbrev: ", hex_of(abbrev_section(a3.a))]))
+}
+
+fn concat_all(parts: [String]) -> String = join(parts, "")

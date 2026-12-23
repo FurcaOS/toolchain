@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_550ff05532183024.furca:2:6: error: expected the name of an event, found integer literal
+emit 1
+     ^
+exit status 1

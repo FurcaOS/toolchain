@@ -1,0 +1,2 @@
+fn f() = 1
+const A = if true { 1 } else { 2 }

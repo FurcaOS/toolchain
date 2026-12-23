@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_40843586039712fc.furca:6:14: error: too many arguments: 0 expected
+ send c.bump(1) }
+             ^
+exit status 1

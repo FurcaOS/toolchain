@@ -1,0 +1,96 @@
+// Tests of the interfaces against the Swift compiler: for each corpus
+// module that the Swift compiler compiled (an object in
+// compile/build/corpus/os-debug), the printed `.furca.interface` section
+// must equal the object's, and reading the object must give the same
+// interface back. Runs with `--fs` at the repository root.
+import { io_key, blob_key, fs_key } from ufork.dev
+import { concat, decimal, equal, join, starts_with } from furca.link.text
+import { from_list, to_list } from furca.link.bytes
+import { Console, Files } from furca.link.io
+import { Result } from furca.link.result
+import { read_elf } from furca.link.elf
+import { source_of } from furca.compile.source
+import { engine, report_issues } from furca.compile.diag
+import { parse } from furca.compile.parse_module
+import { canonical_of } from furca.compile.canonical
+import { interface_of, interface_section } from furca.compile.interface_print
+import { read_interface } from furca.compile.interface_read
+import { Stages } from lib.stages
+
+const sht_interface: Fixnum = 16#7000_0002
+
+fn object_path(source: String) -> String {
+    // `x.furca` → compile/build/corpus/os-debug/x.o
+    var r: [Fixnum] = []
+    for c in source { r = [c, ...r] }
+    let stem = match r {
+        ['a', 'c', 'r', 'u', 'f', '.', ...rest] => rest,
+        _ => r,
+    }
+    var s: [Fixnum] = []
+    for c in stem { s = [c, ...s] }
+    join(["compile/build/corpus/os-debug/", s, ".o"], "")
+}
+
+fn same(a: [Fixnum], b: [Fixnum]) -> Bool {
+    var x = a
+    var y = b
+    while true {
+        match (x, y) {
+            ([], []) => { return true },
+            ([c, ...xs], [d, ...ys]) => {
+                if c != d { return false }
+                x = xs
+                y = ys
+            },
+            _ => { return false },
+        }
+    }
+    false
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let stages = create Stages(io, fs, console, create Files(fs, blobs))
+    var total = 0
+    var agreed = 0
+    let cases = await stages.cases()
+    for c in cases {
+        if !starts_with(c.path, "compile/tests/errors/") {
+            let object = await stages.bytes(object_path(c.path))
+            match object {
+                undef => {},
+                obj => {
+                    total += 1
+                    let read = await stages.bytes(c.path)
+                    let bytes = match read { undef => [], b => b }
+                    let src = source_of(c.path, bytes)
+                    let parsed = parse(src, report_issues(engine(), src), 0, false)
+                    let printed = interface_of(parsed.module, canonical_of(src))
+                    let actual = interface_section(printed)
+                    var expected: [Fixnum] = []
+                    match read_elf(from_list(obj)) {
+                        Result.Ok(e) => {
+                            for s in e.sections {
+                                if s.kind == sht_interface && expected == [] { expected = to_list(s.data) }
+                            }
+                        },
+                        _ => {},
+                    }
+                    let back = read_interface(from_list(obj))
+                    if !same(actual, expected) {
+                        await stages.note(concat("FAIL interface section of ", c.path))
+                    } else if !back.ok || !equal(back.interface.text, printed.text) {
+                        await stages.note(join(["FAIL reading the interface of ", c.path, ": ", back.error], ""))
+                    } else {
+                        agreed += 1
+                    }
+                },
+            }
+        }
+    }
+    await stages.note(join([decimal(agreed), " of ", decimal(total), " interfaces agree"], ""))
+}

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_85db03fa098634c9.furca:4:9: error: the bound 'R' of 'T' is not a protocol (rule 17)
+fn f<T: R>(x: T) -> Fixnum = 1
+        ^
+exit status 1

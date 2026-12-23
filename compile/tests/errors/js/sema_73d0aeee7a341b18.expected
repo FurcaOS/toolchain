@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_73d0aeee7a341b18.furca:5:19: error: 'send' without 'to' sends a selector message such as 'cell.read()' (rule 6)
+boot(caps) { send #x }
+                  ^~
+exit status 1

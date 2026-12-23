@@ -1,0 +1,246 @@
+// Grammar §6 rule 2: the value of a `const` is computed when the module is
+// compiled, as the Swift compiler's Checker+Constants.swift.
+import { IntMap, int_lookup } from furca.compile.intmap
+import { U64 } from furca.compile.token
+import { Module, DeclKind, ConstDecl, Param, Literal, UnaryOp, Expr, ExprKind, Argument } from furca.compile.ast
+import { ConstValue } from furca.compile.const_value
+import { Model, SymbolDecl, sym, declared_of, target_of, first_ref, constant_value, set_constant_value, k_constant,
+         k_function, k_case, k_actor, k_imported, k_record } from furca.compile.symbols
+import { K, kerr, ck_model, ck_in_progress } from furca.compile.check
+
+export fn evaluate_constants(k0: K, m: Module) -> K {
+    var k = k0
+    for item in m.items {
+        match item.decl.kind {
+            DeclKind.Const(c) => match declared_of(k.model, item.decl.id) {
+                undef => {},
+                id => { k = constant(k, id, c).k },
+            },
+            _ => {},
+        }
+    }
+    k
+}
+
+record KC(k: K, value: ConstValue?)
+
+fn has_id(ids: [Fixnum], id: Fixnum) -> Bool = match ids {
+    [] => false,
+    [x, ...rest] => x == id || has_id(rest, id),
+}
+
+fn without(ids: [Fixnum], id: Fixnum) -> [Fixnum] = match ids {
+    [] => [],
+    [x, ...rest] => if x == id { rest } else { [x, ...without(rest, id)] },
+}
+
+fn constant(k: K, id: Fixnum, c: ConstDecl) -> KC {
+    match constant_value(k.model, id) { undef => {}, known => { return KC(k, known) } }
+    if has_id(k.in_progress, id) { return KC(k, undef) }
+    let r = evaluate(ck_in_progress(k, [id, ...k.in_progress]), c.value)
+    let k1 = ck_in_progress(r.k, without(r.k.in_progress, id))
+    match r.value {
+        undef => KC(k1, undef),
+        v => KC(ck_model(k1, set_constant_value(k1.model, id, v)), v),
+    }
+}
+
+fn not_constant(k: K, e: Expr) -> KC =
+    KC(kerr(k, "the value of a constant is known when the module is compiled: literals, collections and records of constants, and references to constants, functions and behaviors (rule 2)",
+            e.range), undef)
+
+// The value of a 64-bit magnitude with a sign, clamped as Swift's Int64.
+// A magnitude beyond the fixnums of the compiler has been reported by
+// rule 10 already.
+fn fixnum(magnitude: U64, negative: Bool) -> ConstValue {
+    let half = magnitude.hi * 2147483648
+    if negative { ConstValue.Fix(0 - half - half - magnitude.lo) } else { ConstValue.Fix(half + half + magnitude.lo) }
+}
+
+record KCs(k: K, values: [ConstValue], complete: Bool)
+
+// Evaluates every expression, as Swift's `compactMap`, and tells whether
+// all of them have values.
+fn evaluate_all(k0: K, es: [Expr]) -> KCs {
+    var k = k0
+    var rev: [ConstValue] = []
+    var complete = true
+    for e in es {
+        let r = evaluate(k, e)
+        k = r.k
+        match r.value { undef => { complete = false }, v => { rev = [v, ...rev] } }
+    }
+    var out: [ConstValue] = []
+    for v in rev { out = [v, ...out] }
+    KCs(k, out, complete)
+}
+
+fn evaluate(k: K, e: Expr) -> KC = match e.kind {
+    ExprKind.Literal(l) => KC(k, match l {
+        Literal.Integer(magnitude, negative) => fixnum(magnitude, negative),
+        Literal.Character(c) => ConstValue.Fix(c),
+        Literal.Text(s) => ConstValue.Text(s),
+        Literal.Symbol(name) => ConstValue.Sym(name),
+        Literal.Boolean(v) => ConstValue.Boolean(v),
+        Literal.Nil => ConstValue.Nil,
+        Literal.Undef => ConstValue.Undef,
+    }),
+    ExprKind.Unary(op, operand) => match op {
+        UnaryOp.Negate => {
+            // Unary minus is folded into the constant.
+            match operand.kind {
+                ExprKind.Literal(l) => match l {
+                    Literal.Integer(magnitude, negative) => { return KC(k, fixnum(magnitude, !negative)) },
+                    _ => {},
+                },
+                _ => {},
+            }
+            let r = evaluate(k, operand)
+            match r.value {
+                undef => r,
+                v => match resolved(r.k.model, v) {
+                    ConstValue.Fix(n) => KC(r.k, ConstValue.Fix(0 - n)),
+                    _ => not_constant(r.k, e),
+                },
+            }
+        },
+        _ => not_constant(k, e),
+    },
+    ExprKind.Paren(inner) => evaluate(k, inner),
+    ExprKind.Tuple(es) => {
+        let r = evaluate_all(k, es)
+        KC(r.k, if r.complete { ConstValue.Tuple(r.values) } else { undef })
+    },
+    ExprKind.List(es, rest) => {
+        let r = evaluate_all(k, es)
+        if !r.complete { return KC(r.k, undef) }
+        match rest {
+            undef => KC(r.k, if r.values == [] { ConstValue.Nil } else { ConstValue.List(r.values, undef) }),
+            tail_expr => {
+                let t = evaluate(r.k, tail_expr)
+                match t.value { undef => t, tail => KC(t.k, ConstValue.List(r.values, tail)) }
+            },
+        }
+    },
+    ExprKind.Dict(entries) => {
+        var keys: [Expr] = []
+        var values: [Expr] = []
+        for entry in entries {
+            keys = [entry.key, ...keys]
+            values = [entry.value, ...values]
+        }
+        let rk = evaluate_all(k, reversed_exprs(keys))
+        let rv = evaluate_all(rk.k, reversed_exprs(values))
+        KC(rv.k, if rk.complete && rv.complete { ConstValue.Dict(rk.values, rv.values) } else { undef })
+    },
+    ExprKind.Name(_) => reference(k, e),
+    ExprKind.Member(_, _) => reference(k, e),
+    ExprKind.Call(_, args) => call(k, e, args),
+    ExprKind.Error => KC(k, undef),
+    _ => not_constant(k, e),
+}
+
+fn reversed_exprs(xs: [Expr]) -> [Expr] {
+    var out: [Expr] = []
+    for x in xs { out = [x, ...out] }
+    out
+}
+
+fn reference(k: K, e: Expr) -> KC {
+    let m = k.model
+    let target = match target_of(m, e.id) {
+        undef => match first_ref(m, e.id) { undef => { return KC(k, undef) }, x => x },
+        x => x,
+    }
+    let s = sym(m, target)
+    if s.kind == k_constant {
+        // A constant of this module is folded; one of another module is
+        // linked by reference.
+        var k1 = k
+        if s.origin == undef {
+            match s.decl {
+                SymbolDecl.OfDecl(d) => match d.kind {
+                    DeclKind.Const(c) => { k1 = constant(k1, target, c).k },
+                    _ => {},
+                },
+                _ => {},
+            }
+        }
+        return KC(k1, ConstValue.Reference(target))
+    }
+    if s.kind == k_function || s.kind == k_case || s.kind == k_actor || s.kind == k_imported {
+        return KC(k, ConstValue.Reference(target))
+    }
+    not_constant(k, e)
+}
+
+fn nth_arg(args: [Argument], i: Fixnum) -> Argument? = match args {
+    [] => undef,
+    [a, ...rest] => if i == 0 { a } else { nth_arg(rest, i - 1) },
+}
+
+fn indices(args: [Argument], i: Fixnum) -> [Fixnum?] = match args {
+    [] => [],
+    [_, ...rest] => [i, ...indices(rest, i + 1)],
+}
+
+fn call(k: K, e: Expr, args: [Argument]) -> KC {
+    let m = k.model
+    let target = match target_of(m, e.id) { undef => { return not_constant(k, e) }, x => x }
+    let kind = sym(m, target).kind
+    if kind != k_record && kind != k_case && kind != k_actor { return not_constant(k, e) }
+    let order: [Fixnum?] = match int_lookup(m.argument_order, e.id) { undef => indices(args, 0), x => x }
+    var k1 = k
+    var rev: [ConstValue] = []
+    var slot = 0
+    for arg_index in order {
+        match arg_index {
+            undef => {
+                match default_value(k1.model, target, slot) {
+                    undef => { return KC(k1, undef) },
+                    d => {
+                        let r = evaluate(k1, d)
+                        k1 = r.k
+                        match r.value { undef => { return KC(k1, undef) }, v => { rev = [v, ...rev] } }
+                    },
+                }
+            },
+            i => match nth_arg(args, i) {
+                undef => { return KC(k1, undef) },
+                a => {
+                    let r = evaluate(k1, a.value)
+                    k1 = r.k
+                    match r.value { undef => { return KC(k1, undef) }, v => { rev = [v, ...rev] } }
+                },
+            },
+        }
+        slot = slot + 1
+    }
+    var fields: [ConstValue] = []
+    for v in rev { fields = [v, ...fields] }
+    KC(k1, ConstValue.Record(target, fields))
+}
+
+// The value of a reference to a constant of this module.
+fn resolved(m: Model, v: ConstValue) -> ConstValue = match v {
+    ConstValue.Reference(id) => match constant_value(m, id) { undef => v, known => resolved(m, known) },
+    _ => v,
+}
+
+fn nth_param(ps: [Param], i: Fixnum) -> Param? = match ps {
+    [] => undef,
+    [p, ...rest] => if i == 0 { p } else { nth_param(rest, i - 1) },
+}
+
+fn default_value(m: Model, target: Fixnum, slot: Fixnum) -> Expr? {
+    let params: [Param] = match sym(m, target).decl {
+        SymbolDecl.OfCase(c) => match c.fields { undef => [], f => f },
+        SymbolDecl.OfDecl(d) => match d.kind {
+            DeclKind.Record(r) => match r.fields { undef => [], f => f },
+            DeclKind.Actor(a) => match a.state_params { undef => [], f => f },
+            _ => [],
+        },
+        _ => [],
+    }
+    match nth_param(params, slot) { undef => undef, p => p.default_value }
+}

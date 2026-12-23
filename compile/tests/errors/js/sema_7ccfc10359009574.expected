@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_7ccfc10359009574.furca:2:32: error: cannot use a value of type 'Bool' where 'Fixnum' is expected
+fn g(b: Box<Bool>) -> Fixnum = b.value
+                               ^~~~~~~
+exit status 1

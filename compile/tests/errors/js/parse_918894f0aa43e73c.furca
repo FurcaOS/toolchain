@@ -1,0 +1,1 @@
+protocol P { const x = 1 }

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_96cc2a5d776b2f04.furca:1:10: error: behavior expressions are not supported yet
+fn f() = actor { on _ { } }
+         ^~~~~~~~~~~~~~~~~~
+exit status 1

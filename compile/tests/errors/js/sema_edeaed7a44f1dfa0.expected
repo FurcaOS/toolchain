@@ -1,0 +1,7 @@
+compile/tests/errors/js/sema_edeaed7a44f1dfa0.furca:2:22: error: there is no parameter 'c'
+fn f() -> Fixnum = g(c: 1)
+                     ^
+compile/tests/errors/js/sema_edeaed7a44f1dfa0.furca:2:20: error: missing the argument 'a'
+fn f() -> Fixnum = g(c: 1)
+                   ^~~~~~~
+exit status 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_2711f11f94899767.furca:2:30: error: the match is not exhaustive: the case 'C' is not covered (rule 20)
+fn f(e: E) -> Fixnum = match e { A => 1, B => 2, C(x) if x > 0 => x }
+                             ^
+exit status 1

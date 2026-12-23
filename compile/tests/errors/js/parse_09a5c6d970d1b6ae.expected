@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_09a5c6d970d1b6ae.furca:1:7: error: expected the name of the constant, found integer literal
+const 1 = 2
+      ^
+exit status 1

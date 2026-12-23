@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_c2493225959147f2.furca:1:16: error: cannot use a value of type 'Fixnum' where 'Bool' is expected
+fn f() { while 1 { } }
+               ^
+exit status 1

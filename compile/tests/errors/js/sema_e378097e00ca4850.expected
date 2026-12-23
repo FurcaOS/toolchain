@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_e378097e00ca4850.furca:10:18: error: 'await' is used only in a handler, 'boot' or 'test', not in a function value (§4.7)
+ let f = fn () { await c.get() } }
+                 ^~~~~~~~~~~~~
+exit status 1

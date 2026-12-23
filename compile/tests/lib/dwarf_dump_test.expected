@@ -1,0 +1,66 @@
+DW_TAG_compile_unit
+  DW_AT_stmt_list           0x0
+  DW_AT_loclists_base       0xc
+  DW_AT_rnglists_base       0xc
+  DW_AT_producer            furca 0.1.0
+  DW_AT_language            DW_LANG_UFORK_furca
+  DW_AT_name                examples/hello.furca
+  DW_AT_low_pc              0x0
+  DW_AT_ranges              .text.boot [0x0, 0x220)
+  DW_TAG_subprogram
+    DW_AT_name                boot
+    DW_AT_linkage_name        examples.hello::boot
+    DW_AT_low_pc              .text.boot
+    DW_AT_high_pc             +0x220
+    DW_AT_frame_base          DW_OP_call_frame_cfa
+    DW_AT_calling_convention  DW_CC_UFORK_message
+    DW_AT_decl_file           0
+    DW_AT_decl_line           3
+    DW_AT_decl_column         1
+    DW_TAG_formal_parameter
+      DW_AT_name                caps
+      DW_AT_UFORK_type          [Fixnum: Actor]
+      DW_AT_decl_file           0
+      DW_AT_decl_line           3
+      DW_AT_decl_column         6
+      DW_AT_location            DW_OP_reg2
+    DW_TAG_variable
+      DW_AT_name                debug
+      DW_AT_UFORK_type          Actor
+      DW_AT_decl_file           0
+      DW_AT_decl_line           4
+      DW_AT_decl_column         9
+      DW_AT_location            .text.boot [0xe0, 0x180): DW_OP_fbreg -2; .text.boot [0x180, 0x1a0): DW_OP_fbreg -3; .text.boot [0x1e0, 0x220): DW_OP_fbreg -2
+    DW_TAG_UFORK_fault
+      DW_AT_low_pc              .text.boot+0x1e0
+      DW_AT_UFORK_fault_kind    1
+      DW_AT_name                debug is Actor
+lines of .text.boot
+  q0    3:6     4
+  q1    4:26    4 is_stmt prologue_end
+  q2    4:31    9
+  q3    4:26    15
+  q4    4:9     14
+  q7    5:10    6 is_stmt
+  q8    5:20    5
+  q9    5:5     20
+  q10   3:12    69
+  q13   3:1     80
+  q15   4:5     36
+  end at q17
+frame of .text.boot, 17 quads
+  q0    depth 0
+  q1    depth 1
+  q2    depth 2
+  q3    depth 3
+  q4    depth 2
+  q5    depth 3
+  q7    depth 2
+  q8    depth 3
+  q9    depth 4
+  q10   depth 2
+  q11   depth 3
+  q13   depth 2
+  q14   depth 1
+  q15   depth 2
+  q16   depth 3

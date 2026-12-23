@@ -1,0 +1,103 @@
+// Tests of furca.compile.source and furca.compile.diag against the Swift
+// compiler: for each error case in fixtures/errors/list.txt, the probe of
+// CompileFixtureTests.renderProbe (its source issues, a note over each line
+// but its first code point, a warning at the end of the text), rendered,
+// must equal fixtures/errors/<target>/<name>.render. Runs with `--fs` at
+// compile/build, where run-tests.sh puts a copy of compile/tests/errors in
+// tests/errors.
+import { io_key, blob_key, fs_key } from ufork.dev
+import { concat, decimal, equal, from_utf8, lines } from furca.link.text
+import { to_list } from furca.link.bytes
+import { Console, Files } from furca.link.io
+import { Source, source_of, line_count, line_start, line_end } from furca.compile.source
+import { engine, report_issues, note, warning, rendered } from furca.compile.diag
+
+fn drop(s: String, n: Fixnum) -> String {
+    var r = s
+    var k = n
+    while k > 0 {
+        match r {
+            [_, ...more] => { r = more },
+            [] => { k = 0 },
+        }
+        k -= 1
+    }
+    r
+}
+
+fn without_suffix(s: String, n: Fixnum) -> String {
+    var count = 0
+    for _ in s { count += 1 }
+    var out = ""
+    var i = 0
+    for c in s {
+        if i < count - n { out = [c, ...out] }
+        i += 1
+    }
+    var r = ""
+    for c in out { r = [c, ...r] }
+    r
+}
+
+fn probe(s: Source) -> String {
+    var e = report_issues(engine(), s)
+    var line = 1
+    let n = line_count(s)
+    while line <= n {
+        let start = line_start(s, line)
+        let end = line_end(s, line)
+        let first = if end > start { start + 1 } else { start }
+        e = note(e, concat("probe ", decimal(line)), s, first, end)
+        line += 1
+    }
+    e = warning(e, "end", s, s.count, s.count)
+    rendered(e, [s])
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let files = create Files(fs, blobs)
+
+    let listed = await files.read("fixtures/errors/list.txt")
+    let list = match listed {
+        undef => {
+            await console.print("no fixtures/errors/list.txt: run the Swift fixture test")
+            abort #no_fixtures
+        },
+        x => x,
+    }
+    var total = 0
+    var agreed = 0
+    for name in lines(from_utf8(to_list(list))) {
+        total += 1
+        // compile/tests/errors/T/N.furca: the copy in tests/errors, and
+        // the probe in fixtures/errors/T/N.render.
+        let path = drop(name, 8)
+        let render = concat(concat("fixtures/", drop(without_suffix(name, 6), 14)), ".render")
+        let bytes = await files.read(path)
+        let expected = await files.read(render)
+        match bytes {
+            undef => { await console.print(concat("cannot read ", path)) },
+            b => match expected {
+                undef => { await console.print(concat("cannot read ", render)) },
+                x => {
+                    let actual = probe(source_of(name, to_list(b)))
+                    let wanted = from_utf8(to_list(x))
+                    if equal(actual, wanted) {
+                        agreed += 1
+                    } else {
+                        await console.print(concat("FAIL ", name))
+                        await console.print("expected:")
+                        for l in lines(wanted) { await console.print(l) }
+                        await console.print("actual:")
+                        for l in lines(actual) { await console.print(l) }
+                    }
+                },
+            },
+        }
+    }
+    await console.print(concat(concat(concat(decimal(agreed), " of "), decimal(total)), " probes agree"))
+}

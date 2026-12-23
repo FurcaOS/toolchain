@@ -1,0 +1,7 @@
+compile/tests/errors/js/lex_427108a48b1f264e.furca:1:3: error: bidirectional formatting character U+202E is not allowed in Furca source
+a <U+202E> b
+  ^~~~~~~~
+compile/tests/errors/js/lex_427108a48b1f264e.furca:1:1: error: expected a declaration, found name 'a'
+a <U+202E> b
+^
+exit status 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_b0207d04203d196e.furca:5:10: error: 'List' takes 1 type argument, not 2
+type C = List<Fixnum, Bool>
+         ^~~~~~~~~~~~~~~~~~
+exit status 1

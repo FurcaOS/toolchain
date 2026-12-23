@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_b28017b97c397900.furca:3:1: error: projections are not supported yet
+protocol Q = A { f }
+^~~~~~~~~~~~~~~~~~~~
+exit status 1

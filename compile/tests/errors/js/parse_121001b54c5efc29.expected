@@ -1,0 +1,10 @@
+compile/tests/errors/js/parse_121001b54c5efc29.furca:2:1: error: imports come before the declarations of a module
+import m
+^~~~~~
+compile/tests/errors/js/parse_121001b54c5efc29.furca:2:8: error: the module 'm' was not found: no 'm.o' in compile/build/errors
+import m
+       ^
+compile/tests/errors/js/parse_121001b54c5efc29.furca:2:8: error: cannot find the module 'm' on the import search path
+import m
+       ^
+exit status 1

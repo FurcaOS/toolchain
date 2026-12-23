@@ -1,0 +1,213 @@
+#!/bin/sh
+# Runs the Furca compiler (furca-self-hosted-compiler spec): the compiler
+# image in furca-emu, with the command line of `furca compile`.
+#
+#   compile/furca-compile FILE --target js|rust|fpga|os [--profile debug|release]
+#       [--output DIR] [--emit-ir] [--module NAME] [-I DIR]... [--optimize|-O]
+#       [--no-dwarf] [--compiler IMAGE]
+#
+# --optimize (-O) optimizes the IR. --no-dwarf leaves the DWARF out of
+# debug objects, so that they equal those of `furca compile`; it is for
+# tests. --compiler names the image, by default $FURCA_COMPILER or
+# compile/build/furca-compile.elf, which compile/bootstrap.sh makes.
+#
+# The script writes the compile request on the compiler's standard input
+# (see furca/compile/request.furca) and runs furca-emu with the file-system
+# device at the deepest directory that holds the input, every -I directory
+# and the output directory. It creates the output directory, as `furca
+# compile` does, and removes what it created when the compile fails. Paths
+# with spaces or `#` are refused, because the request is made of words.
+#
+# FURCA_EMU names the emulator, by default the release build in
+# emu/build/release, or the dev build when there is no release build.
+# FURCA_COMPILE_OPTIONS adds furca-emu options, such as --stats;
+# FURCA_COMPILE_QUOTA replaces the quotas and FURCA_COMPILE_RAM_MAX the
+# RAM limit in quads.
+#
+# Exit status: 0 when the compiler wrote its outputs, with any warnings on
+# standard error; 1 when the module has errors, which go to standard error;
+# 2 for a usage error; otherwise the status of furca-emu, after everything
+# it and the compiler printed (an internal error).
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(dirname "$here")
+if [ -z "${FURCA_EMU:-}" ]; then
+    FURCA_EMU=$root/emu/build/release/furca-emu
+    [ -x "$FURCA_EMU" ] || FURCA_EMU=$root/emu/build/dev/furca-emu
+fi
+compiler=${FURCA_COMPILER:-$here/build/furca-compile.elf}
+# The quotas of link/furca-link, which links images of the same size.
+quota=${FURCA_COMPILE_QUOTA:-17179869184,67108864,4398046511104}
+# 64 M quads, 2 GiB at most: with a smaller limit, compiling a module with
+# large tables, such as furca.compile.unicode, keeps the heap near the
+# limit, where the emulator spends most of its time collecting garbage.
+ram_max=${FURCA_COMPILE_RAM_MAX:-67108864}
+
+usage() {
+    [ $# -eq 0 ] || echo "error: $*" >&2
+    echo "usage: furca-compile FILE --target js|rust|fpga|os [--profile debug|release] [--output DIR]" >&2
+    echo "       [--emit-ir] [--module NAME] [-I DIR]... [--optimize|-O] [--no-dwarf] [--compiler IMAGE]" >&2
+    exit 2
+}
+
+# need OPTION COUNT: refuses OPTION when no value follows it.
+need() {
+    [ "$2" -ge 2 ] || usage "missing value for '$1'"
+}
+
+file=
+target=
+profile=debug
+output=.
+emit_ir=no
+module=
+optimize=no
+dwarf=yes
+search_count=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --target) need "$1" $#; target=$2; shift 2 ;;
+        --target=*) target=${1#*=}; shift ;;
+        --profile) need "$1" $#; profile=$2; shift 2 ;;
+        --profile=*) profile=${1#*=}; shift ;;
+        --output) need "$1" $#; output=$2; shift 2 ;;
+        --output=*) output=${1#*=}; shift ;;
+        --module) need "$1" $#; module=$2; shift 2 ;;
+        --module=*) module=${1#*=}; shift ;;
+        --compiler) need "$1" $#; compiler=$2; shift 2 ;;
+        --compiler=*) compiler=${1#*=}; shift ;;
+        -I)
+            need "$1" $#
+            search_count=$((search_count + 1)); eval "search_$search_count=\$2"; shift 2 ;;
+        -I*)
+            search_count=$((search_count + 1)); eval "search_$search_count=\${1#-I}"; shift ;;
+        --emit-ir) emit_ir=yes; shift ;;
+        --optimize | -O) optimize=yes; shift ;;
+        --no-dwarf) dwarf=no; shift ;;
+        --help | -h) usage ;;
+        --) shift; [ $# -eq 1 ] && [ -z "$file" ] || usage; file=$1; shift ;;
+        -?*) usage "unknown option '$1'" ;;
+        *) [ -z "$file" ] || usage "unexpected argument '$1'"; file=$1; shift ;;
+    esac
+done
+[ -n "$file" ] || usage "missing expected argument '<file>'"
+if [ -z "$target" ]; then
+    echo "error: a target is required: --target js|rust|fpga|os" >&2
+    exit 2
+fi
+case "$target" in js | rust | fpga | os) ;; *) usage "the value '$target' is invalid for '--target'" ;; esac
+case "$profile" in debug | release) ;; *) usage "the value '$profile' is invalid for '--profile'" ;; esac
+[ -f "$compiler" ] || { echo "furca-compile: no compiler image $compiler; run compile/bootstrap.sh" >&2; exit 2; }
+[ -x "$FURCA_EMU" ] || { echo "furca-compile: $FURCA_EMU is not built" >&2; exit 2; }
+
+# plain WORD: refuses a path or name that the request cannot hold.
+plain() {
+    case "$1" in
+        *[[:space:]#]* | '') echo "furca-compile: paths and names with spaces or '#' are not supported: '$1'" >&2; exit 2 ;;
+    esac
+}
+
+# absolute PATH: PATH from the physical working directory, with `.` and
+# `..` resolved by name.
+absolute() {
+    case "$1" in
+        /*) p=$1 ;;
+        *) p=$(pwd -P)/$1 ;;
+    esac
+    printf '%s\n' "$p" | awk -F/ '{
+        n = 0
+        for (i = 1; i <= NF; i++) {
+            if ($i == "" || $i == ".") continue
+            if ($i == "..") { if (n > 0) n--; continue }
+            part[++n] = $i
+        }
+        out = ""
+        for (i = 1; i <= n; i++) out = out "/" part[i]
+        print (out == "" ? "/" : out)
+    }'
+}
+
+# common A B: the deepest directory that holds both directories.
+common() {
+    awk -v a="$1" -v b="$2" 'BEGIN {
+        na = split(a, x, "/"); nb = split(b, y, "/")
+        out = ""
+        for (i = 2; i <= na && i <= nb && x[i] == y[i] && x[i] != ""; i++) out = out "/" x[i]
+        print (out == "" ? "/" : out)
+    }'
+}
+
+# below ROOT PATH: PATH relative to ROOT, which holds it; `.` for ROOT.
+below() {
+    if [ "$2" = "$1" ]; then
+        echo .
+    elif [ "$1" = / ]; then
+        echo "${2#/}"
+    else
+        echo "${2#"$1"/}"
+    fi
+}
+
+plain "$file"
+plain "$output"
+[ -z "$module" ] || plain "$module"
+input=$(absolute "$file")
+out_dir=$(absolute "$output")
+fs_root=$(common "$(dirname "$input")" "$out_dir")
+i=1
+while [ $i -le $search_count ]; do
+    eval "dir=\$search_$i"
+    plain "$dir"
+    fs_root=$(common "$fs_root" "$(absolute "$dir")")
+    i=$((i + 1))
+done
+
+# Creates the output directory, noting the directories it made, from the
+# deepest up; a failure is left to the compiler, which reports it when it
+# writes.
+made=
+missing=$out_dir
+while [ ! -d "$missing" ]; do
+    made="$made $missing"
+    missing=$(dirname "$missing")
+done
+mkdir -p "$out_dir" 2>/dev/null || true
+
+request() {
+    echo "file $file"
+    echo "path $(below "$fs_root" "$input")"
+    echo "target $target"
+    echo "profile $profile"
+    [ -z "$module" ] || echo "module $module"
+    i=1
+    while [ $i -le $search_count ]; do
+        eval "dir=\$search_$i"
+        echo "search $dir $(below "$fs_root" "$(absolute "$dir")")"
+        i=$((i + 1))
+    done
+    echo "output $(below "$fs_root" "$out_dir")"
+    [ $emit_ir = no ] || echo "emit-ir"
+    [ $optimize = no ] || echo "optimize"
+    [ $dwarf = yes ] || echo "dwarf off"
+    echo "end"
+}
+
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/furca-compile.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+status=0
+# shellcheck disable=SC2086 # the options are words
+request | "$FURCA_EMU" run "$compiler" --fs "$fs_root" --fail-on-abort --quota "$quota" --ram-max "$ram_max" \
+    ${FURCA_COMPILE_OPTIONS:-} > "$scratch/out" 2> "$scratch/err" || status=$?
+
+if [ $status -ne 0 ]; then
+    # Removes the directories made above, if they stayed empty.
+    for dir in $made; do rmdir "$dir" 2>/dev/null || break; done
+fi
+# The diagnostics, which the compiler prints on its standard output.
+cat "$scratch/out" >&2
+if [ $status -eq 4 ] && [ "$(cat "$scratch/err")" = "abort: #compile_failed" ]; then
+    exit 1
+fi
+cat "$scratch/err" >&2
+exit $status

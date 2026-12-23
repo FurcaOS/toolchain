@@ -1,0 +1,245 @@
+// The lexer, as Lexer.swift: splits a source into tokens (grammar §3),
+// taking the longest token at each position. Whitespace, line breaks and
+// comments are skipped; they only set `Token.nl`. Errors go to the
+// diagnostic engine, and the lexer continues after them.
+import { concat, join } from furca.link.text
+import { Map, empty, insert, lookup } from furca.link.map
+import { Source, code_point_notation, issue_offset } from furca.compile.source
+import { Engine } from furca.compile.diag
+import { is_alphabetic } from furca.compile.unicode
+import { Token, keyword_names, t_lower, t_upper, t_quoted, t_eof, t_invalid, p_underscore,
+         op_plus, op_minus, op_star, op_slash, op_percent, op_ampersand, op_bar, op_caret, op_tilde, op_bang,
+         op_shift_left, op_shift_right, op_shift_right_unsigned, op_and, op_or, op_pipe, op_equal, op_not_equal,
+         op_less, op_less_equal, op_greater, op_greater_equal, op_assign, op_plus_assign, op_minus_assign,
+         op_star_assign, op_slash_assign, op_percent_assign, op_ampersand_assign, op_bar_assign, op_caret_assign,
+         op_shift_left_assign, op_shift_right_assign, op_shift_right_unsigned_assign,
+         p_left_paren, p_right_paren, p_left_bracket, p_right_bracket, p_left_brace, p_right_brace, p_comma,
+         p_semicolon, p_colon, p_dot, p_ellipsis, p_arrow, p_fat_arrow, p_question, p_dollar } from furca.compile.token
+import { State, Scan, Taken, peek, peek1, advance, fail, invalid, is_ident_char, take_while, lex_integer,
+         lex_character, lex_string, lex_symbol } from furca.compile.lex_lit
+
+// The tokens of a source, ending with an `eof` token, and the engine with
+// the lexer's errors.
+export record Lexed(tokens: [Token], diag: Engine)
+
+// What the steps share: the keywords by name, and the offsets of the
+// source's issues, which `report_issues` reports, so that the lexer does
+// not report them again.
+record Context(keywords: Map<Fixnum>, issue_offsets: [Fixnum])
+
+export fn keyword_map() -> Map<Fixnum> {
+    var m: Map<Fixnum> = empty()
+    var code = 100
+    for name in keyword_names() {
+        m = insert(m, name, code)
+        code += 1
+    }
+    m
+}
+
+export fn tokenize(src: Source, diag: Engine) -> Lexed {
+    var offsets: [Fixnum] = []
+    for issue in src.issues { offsets = [issue_offset(issue), ...offsets] }
+    let cx = Context(keyword_map(), offsets)
+    var st = State(src.text, 0, diag, src)
+    var tokens: [Token] = []  // reversed
+    while true {
+        let trivia = skip_trivia(st)
+        st = trivia.st
+        let start = st.pos
+        let c = peek(st)
+        if c == -1 {
+            tokens = [Token(t_eof, start, start, trivia.nl, "", nil), ...tokens]
+            break
+        }
+        let s = next(st, c, cx)
+        st = s.st
+        tokens = [Token(s.tag, start, st.pos, trivia.nl, s.text, s.value), ...tokens]
+    }
+    var ordered: [Token] = []
+    for t in tokens { ordered = [t, ...ordered] }
+    Lexed(ordered, st.diag)
+}
+
+fn next(st: State, c: Fixnum, cx: Context) -> Scan {
+    if (c >= 'a' && c <= 'z') || c == '_' { return lex_lower_identifier(st, cx) }
+    if c >= 'A' && c <= 'Z' {
+        let taken = take_while(st, is_ident_char)
+        return Scan(t_upper, taken.text, nil, taken.st)
+    }
+    if c == '`' { return lex_quoted_identifier(st) }
+    if c >= '0' && c <= '9' { return lex_integer(st) }
+    if c == '\'' { return lex_character(st) }
+    if c == '"' { return lex_string(st) }
+    if c == '#' { return lex_symbol(st, fn (name: String) -> Bool => lookup(cx.keywords, name) != undef) }
+    let op = operator_or_punctuator(st)
+    if op.count > 0 { return Scan(op.tag, "", nil, advance(st, op.count)) }
+    unexpected_character(st, c, cx)
+}
+
+// MARK: Trivia
+
+record Trivia(st: State, nl: Bool)
+
+// Skips whitespace, line breaks and comments; tells whether a line break
+// was among them.
+fn skip_trivia(st0: State) -> Trivia {
+    var st = st0
+    var nl = false
+    while true {
+        let c = peek(st)
+        if c == ' ' || c == '\t' {
+            st = advance(st, 1)
+        } else if c == '\n' || c == '\r' {
+            st = advance(st, 1)
+            nl = true
+        } else if c == '/' && peek1(st) == '/' {
+            st = take_while(st, fn (x: Fixnum) -> Bool => x != '\n' && x != '\r').st
+        } else if c == '/' && peek1(st) == '*' {
+            let block = skip_block_comment(st)
+            st = block.st
+            if block.nl { nl = true }
+        } else {
+            return Trivia(st, nl)
+        }
+    }
+    Trivia(st, nl)
+}
+
+// Skips a block comment and the comments nested in it (grammar §3.2);
+// tells whether it spans a line break.
+fn skip_block_comment(st0: State) -> Trivia {
+    let start = st0.pos
+    var st = st0
+    var depth = 0
+    var nl = false
+    while true {
+        let c = peek(st)
+        if c == -1 { break }
+        let d = peek1(st)
+        if c == '/' && d == '*' {
+            depth += 1
+            st = advance(st, 2)
+        } else if c == '*' && d == '/' {
+            depth -= 1
+            st = advance(st, 2)
+            if depth == 0 { return Trivia(st, nl) }
+        } else {
+            if c == '\n' || c == '\r' { nl = true }
+            st = advance(st, 1)
+        }
+    }
+    Trivia(fail(st, "unterminated block comment", start, start + 2), nl)
+}
+
+// MARK: Identifiers and keywords
+
+fn lex_lower_identifier(st: State, cx: Context) -> Scan {
+    let taken = take_while(st, is_ident_char)
+    let underscore = match taken.text { ['_'] => true, _ => false }
+    if underscore { return Scan(p_underscore, "", nil, taken.st) }
+    match lookup(cx.keywords, taken.text) {
+        undef => Scan(t_lower, taken.text, nil, taken.st),
+        code => Scan(code, "", nil, taken.st),
+    }
+}
+
+// `` `name` `` with printable ASCII other than the backtick (§3.4).
+fn lex_quoted_identifier(st0: State) -> Scan {
+    let start = st0.pos
+    let taken = take_while(advance(st0, 1), fn (c: Fixnum) -> Bool => c >= 16#20 && c <= 16#7E && c != '`')
+    let st = taken.st
+    if peek(st) != '`' {
+        let message = "unterminated quoted identifier; a quoted identifier holds printable ASCII and ends with '`'"
+        return invalid(fail(st, message, start, st.pos))
+    }
+    let after = advance(st, 1)
+    if taken.count == 0 {
+        return invalid(fail(after, "empty quoted identifier", start, after.pos))
+    }
+    Scan(t_quoted, taken.text, nil, after)
+}
+
+// MARK: Operators and punctuators
+
+// The tag and length of the longest operator or punctuator at the state;
+// length 0 when there is none.
+record Op(tag: Fixnum, count: Fixnum)
+
+fn operator_or_punctuator(st: State) -> Op {
+    let (c, d, e, f) = match st.rest {
+        [a, b, x, y, ..._] => (a, b, x, y),
+        [a, b, x] => (a, b, x, -1),
+        [a, b] => (a, b, -1, -1),
+        [a] => (a, -1, -1, -1),
+        [] => (-1, -1, -1, -1),
+    }
+    if c == '+' { return if d == '=' { Op(op_plus_assign, 2) } else { Op(op_plus, 1) } }
+    if c == '-' {
+        if d == '=' { return Op(op_minus_assign, 2) }
+        if d == '>' { return Op(p_arrow, 2) }
+        return Op(op_minus, 1)
+    }
+    if c == '*' { return if d == '=' { Op(op_star_assign, 2) } else { Op(op_star, 1) } }
+    if c == '/' { return if d == '=' { Op(op_slash_assign, 2) } else { Op(op_slash, 1) } }
+    if c == '%' { return if d == '=' { Op(op_percent_assign, 2) } else { Op(op_percent, 1) } }
+    if c == '&' {
+        if d == '&' { return Op(op_and, 2) }
+        if d == '=' { return Op(op_ampersand_assign, 2) }
+        return Op(op_ampersand, 1)
+    }
+    if c == '|' {
+        if d == '|' { return Op(op_or, 2) }
+        if d == '>' { return Op(op_pipe, 2) }
+        if d == '=' { return Op(op_bar_assign, 2) }
+        return Op(op_bar, 1)
+    }
+    if c == '^' { return if d == '=' { Op(op_caret_assign, 2) } else { Op(op_caret, 1) } }
+    if c == '~' { return Op(op_tilde, 1) }
+    if c == '!' { return if d == '=' { Op(op_not_equal, 2) } else { Op(op_bang, 1) } }
+    if c == '<' {
+        if d == '<' { return if e == '=' { Op(op_shift_left_assign, 3) } else { Op(op_shift_left, 2) } }
+        if d == '=' { return Op(op_less_equal, 2) }
+        return Op(op_less, 1)
+    }
+    if c == '>' {
+        if d == '>' {
+            if e == '>' { return if f == '=' { Op(op_shift_right_unsigned_assign, 4) } else { Op(op_shift_right_unsigned, 3) } }
+            if e == '=' { return Op(op_shift_right_assign, 3) }
+            return Op(op_shift_right, 2)
+        }
+        if d == '=' { return Op(op_greater_equal, 2) }
+        return Op(op_greater, 1)
+    }
+    if c == '=' {
+        if d == '=' { return Op(op_equal, 2) }
+        if d == '>' { return Op(p_fat_arrow, 2) }
+        return Op(op_assign, 1)
+    }
+    if c == '(' { return Op(p_left_paren, 1) }
+    if c == ')' { return Op(p_right_paren, 1) }
+    if c == '[' { return Op(p_left_bracket, 1) }
+    if c == ']' { return Op(p_right_bracket, 1) }
+    if c == '{' { return Op(p_left_brace, 1) }
+    if c == '}' { return Op(p_right_brace, 1) }
+    if c == ',' { return Op(p_comma, 1) }
+    if c == ';' { return Op(p_semicolon, 1) }
+    if c == ':' { return Op(p_colon, 1) }
+    if c == '.' { return if d == '.' && e == '.' { Op(p_ellipsis, 3) } else { Op(p_dot, 1) } }
+    if c == '?' { return Op(p_question, 1) }
+    if c == '$' { return Op(p_dollar, 1) }
+    Op(0, 0)
+}
+
+fn unexpected_character(st0: State, c: Fixnum, cx: Context) -> Scan {
+    let start = st0.pos
+    let st = advance(st0, 1)
+    // Forbidden characters and ill-formed UTF-8 are reported as issues of
+    // the source already.
+    for offset in cx.issue_offsets {
+        if offset == start { return invalid(st) }
+    }
+    let shown = if c >= 16#21 && c <= 16#7E { ['\'', c, '\''] } else { code_point_notation(c) }
+    let hint = if is_alphabetic(c) { "; names are ASCII-only" } else { "" }
+    invalid(fail(st, join(["unexpected character ", shown, hint], ""), start, st.pos))
+}

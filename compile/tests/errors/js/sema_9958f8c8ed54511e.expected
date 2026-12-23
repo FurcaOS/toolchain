@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_9958f8c8ed54511e.furca:1:20: error: 'return' needs a value of type 'Fixnum'
+fn f() -> Fixnum { return }
+                   ^~~~~~
+exit status 1

@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_effe5b0a6da1646b.furca:5:29: error: 'create' takes a behavior value, such as 'Counter(0)', not a value of type 'Fixnum'
+boot(caps) { let c = create 5 }
+                            ^
+exit status 1

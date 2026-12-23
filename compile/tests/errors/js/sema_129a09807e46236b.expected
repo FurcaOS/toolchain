@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_129a09807e46236b.furca:1:19: error: a 'for' loop goes over a list or a dict, not a value of type 'Fixnum'
+fn f() { for x in 5 { } }
+                  ^
+exit status 1

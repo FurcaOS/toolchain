@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_7a5427ef1e660025.furca:2:10: error: 'X' is not a type
+const y: X = 2
+         ^
+exit status 1

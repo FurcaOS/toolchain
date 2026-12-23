@@ -68,6 +68,9 @@ let package = Package(
         .testTarget(name: "UForkELFTests", dependencies: ["UForkELF"]),
         .testTarget(name: "FurcaDriverTests", dependencies: ["FurcaDriver", "FurcaTestSupport"]),
         .testTarget(name: "FurcaLinkTests", dependencies: ["FurcaLink", "FurcaDriver", "UForkELF"]),
+        // The oracle of the Furca compiler in compile/: stage fixtures and error expectations.
+        .testTarget(name: "FurcaCompileFixtureTests",
+                    dependencies: ["FurcaDriver", "FurcaIR", "FurcaSema", "FurcaSyntax"]),
     ],
     swiftLanguageModes: [.v6]
 )

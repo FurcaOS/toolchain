@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_b8e3fd490e80f8fc.furca:1:6: error: a type parameter name must be an UpperId, starting with an uppercase letter
+fn f<t>(x: Fixnum) = x
+     ^
+exit status 1

@@ -1,0 +1,2 @@
+export const a: Fixnum = 1
+export const b: Fixnum = 2

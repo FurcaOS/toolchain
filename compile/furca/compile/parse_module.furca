@@ -1,0 +1,214 @@
+// Modules, imports and exports (grammar §4.1), as Parser+Module.swift, and
+// the parser's entry point.
+import { Engine } from furca.compile.diag
+import { Source } from furca.compile.source
+import { Token, t_lower, t_string, kw_as, kw_boot, kw_export, kw_from, kw_import, kw_test, p_left_brace,
+         p_right_brace, p_comma, p_colon, p_dot } from furca.compile.token
+import { tokenize } from furca.compile.lex
+import { insert_semicolons } from furca.compile.semicolons
+import { Range, Ident, TypeExpr, Module, ImportDecl, ImportKind, ImportItem, ModuleRef, PackagePath, TopItem,
+         Decl } from furca.compile.ast
+import { P, ROk, RIdent, start_parse, rev, current, peek_tag, is_at, at_end, advance, next_start, range_from, bump,
+         expect, expect_token, skip_semicolons, ident, parse_identifier, parse_lower_id, report_error, error_here,
+         synchronize } from furca.compile.parse
+import { RTypeOpt, parse_annotation } from furca.compile.parse_type
+import { RDecl, parse_declaration } from furca.compile.parse_decl
+
+// A parsed module and the diagnostics with the lexer's and parser's
+// errors added.
+export record Parsed(module: Module, diag: Engine)
+
+// Parses a source as a module (grammar §4.1); its node ids start at
+// `node_id_base`. With `bodies_optional`, the interface mode of object
+// format §5.7, functions, methods and handlers may omit their bodies.
+export fn parse(src: Source, diag: Engine, node_id_base: Fixnum, bodies_optional: Bool) -> Parsed {
+    let lexed = tokenize(src, diag)
+    let p = start_parse(insert_semicolons(lexed.tokens), src, lexed.diag, node_id_base, bodies_optional)
+    parse_module(p)
+}
+
+record RImport(value: ImportDecl?, p: P)
+record RItems(value: [ImportItem]?, p: P)
+record RItem(value: ImportItem?, p: P)
+record RRef(value: ModuleRef?, p: P)
+record RPath(value: PackagePath?, p: P)
+record RTop(value: TopItem?, p: P)
+
+// `Module ::= ';'* ( ImportDecl ';'* )* ( TopItem ';'* )*`
+fn parse_module(p0: P) -> Parsed {
+    let id = p0.next_id
+    var p = skip_semicolons(bump(p0))
+    var imports: [ImportDecl] = []
+    var items: [TopItem] = []
+    while !at_end(p) {
+        let before = p.index
+        if is_at(p, p_right_brace) {
+            // No block is open at the top of a module.
+            p = advance(error_here(p, "unmatched '}'"))
+        } else if is_at(p, kw_import) {
+            if items != [] { p = error_here(p, "imports come before the declarations of a module") }
+            let i = parse_import(p)
+            p = i.p
+            match i.value {
+                undef => {},
+                decl => { imports = [decl, ...imports] },
+            }
+        } else {
+            let t = parse_top_item(p)
+            p = t.p
+            match t.value {
+                undef => { p = synchronize(p, 0) },
+                item => { items = [item, ...items] },
+            }
+        }
+        p = skip_semicolons(p)
+        // Every round takes at least one token, so that no error can stop
+        // the parse from reaching the end.
+        if p.index == before { p = advance(p) }
+    }
+    Parsed(Module(id, Range(0, p.src.count), rev(imports), rev(items)), p.diag)
+}
+
+// MARK: Imports
+
+// `import std from "…"`, `import { a as b: T } from …` or `import
+// collections.list`. After an error, it skips the rest of the import and
+// gives nothing.
+fn parse_import(p0: P) -> RImport {
+    let start = next_start(p0)
+    let id = p0.next_id
+    var p = advance(bump(p0))  // 'import'
+    if is_at(p, p_left_brace) {
+        let items = parse_import_items(advance(p))
+        p = items.p
+        return match items.value {
+            undef => RImport(undef, synchronize(p, 1)),  // skip the `}` of the list too
+            xs => {
+                let source = expect_token(p, kw_from)
+                if !source.ok { return RImport(undef, synchronize(source.p, 0)) }
+                let r = parse_module_ref(source.p)
+                match r.value {
+                    undef => RImport(undef, synchronize(r.p, 0)),
+                    ref => RImport(ImportDecl(id, range_from(r.p, start), ImportKind.Items(xs, ref)), r.p),
+                }
+            },
+        }
+    }
+    if is_at(p, t_lower) && peek_tag(p, 1) == kw_from {
+        let local = ident(current(p))
+        let r = parse_module_ref(advance(advance(p)))  // the name and 'from'
+        return match r.value {
+            undef => RImport(undef, synchronize(r.p, 0)),
+            ref => RImport(ImportDecl(id, range_from(r.p, start), ImportKind.Whole(local, ref)), r.p),
+        }
+    }
+    let path = parse_package_path(p, "a module name or '{'")
+    match path.value {
+        undef => RImport(undef, synchronize(path.p, 0)),
+        x => RImport(ImportDecl(id, range_from(path.p, start), ImportKind.Package(x)), path.p),
+    }
+}
+
+// `ImportItem ( ',' ImportItem )* ','? '}'`, after the `{`.
+fn parse_import_items(p0: P) -> RItems {
+    var p = p0
+    var items: [ImportItem] = []
+    var more = true
+    while more {
+        if is_at(p, p_right_brace) && items != [] {
+            more = false  // trailing comma
+        } else {
+            let item = parse_import_item(p)
+            p = item.p
+            match item.value {
+                undef => { return RItems(undef, p) },
+                x => { items = [x, ...items] },
+            }
+            more = is_at(p, p_comma)
+            if more { p = advance(p) }
+        }
+    }
+    let close = expect_token(p, p_right_brace)
+    if !close.ok { return RItems(undef, close.p) }
+    RItems(rev(items), close.p)
+}
+
+// `Identifier ( 'as' Identifier )? TypeAnnotation?`
+fn parse_import_item(p0: P) -> RItem {
+    let start = next_start(p0)
+    let id = p0.next_id
+    let name = parse_identifier(bump(p0), "a name to import")
+    var p = name.p
+    match name.value {
+        undef => RItem(undef, p),
+        n => {
+            var alias: Ident? = undef
+            if is_at(p, kw_as) {
+                let local = parse_identifier(advance(p), "a local name after 'as'")
+                p = local.p
+                match local.value {
+                    undef => { return RItem(undef, p) },
+                    x => { alias = x },
+                }
+            }
+            let ty = parse_annotation(p)
+            RItem(ImportItem(id, range_from(ty.p, start), n, alias, ty.value), ty.p)
+        },
+    }
+}
+
+// `StringLiteral | PackagePath`
+fn parse_module_ref(p: P) -> RRef {
+    let t = current(p)
+    if t.tag == t_string {
+        if let s is [Fixnum] = t.value { return RRef(ModuleRef.Url(s, Range(t.start, t.end)), advance(p)) }
+    }
+    let path = parse_package_path(p, "a module: a string or a package path")
+    match path.value {
+        undef => RRef(undef, path.p),
+        x => RRef(ModuleRef.Package(x), path.p),
+    }
+}
+
+// `LowerId ( '.' LowerId )*`
+fn parse_package_path(p0: P, what: String) -> RPath {
+    let start = next_start(p0)
+    let first = parse_lower_id(p0, what)
+    var p = first.p
+    match first.value {
+        undef => RPath(undef, p),
+        x => {
+            var segments = [x]
+            while is_at(p, p_dot) {
+                let segment = parse_lower_id(advance(p), "a module name after '.'")
+                p = segment.p
+                match segment.value {
+                    undef => { return RPath(undef, p) },
+                    s => { segments = [s, ...segments] },
+                }
+            }
+            RPath(PackagePath(range_from(p, start), rev(segments)), p)
+        },
+    }
+}
+
+// MARK: Declarations
+
+// `'export'? Declaration | BootDecl | TestDecl`
+fn parse_top_item(p0: P) -> RTop {
+    var p = p0
+    let exported = is_at(p, kw_export)
+    if exported {
+        let t = current(p)
+        p = advance(p)
+        if is_at(p, kw_boot) || is_at(p, kw_test) {
+            p = report_error(p, "'boot' and 'test' declarations are exported without 'export'; remove it", t.start,
+                             t.end)
+        }
+    }
+    let decl = parse_declaration(p, true)
+    match decl.value {
+        undef => RTop(undef, decl.p),
+        d => RTop(TopItem(exported, d), decl.p),
+    }
+}

@@ -1,0 +1,429 @@
+// Declarations: constants and type aliases (grammar §4.2), records and
+// enums (§4.3), protocols and projections (§4.4), actors and mixins
+// (§4.5), and the entry points `boot` and `test` (§4.6), as the
+// declaration rules of Parser+Module.swift, Parser+Functions.swift,
+// Parser+Protocols.swift, Parser+Actors.swift and Parser+Statements.swift.
+import { join } from furca.link.text
+import { Token, U64, t_lower, t_upper, t_integer, t_string, kw_actor, kw_at, kw_boot, kw_case, kw_const, kw_enum,
+         kw_event, kw_fn, kw_mixin, kw_on, kw_protocol, kw_record, kw_test, kw_type, kw_with, op_assign, op_minus,
+         p_left_paren, p_right_paren, p_left_brace, p_right_brace, p_comma } from furca.compile.token
+import { Range, Ident, TypeExpr, NamedType, TypeParam, Pattern, Block, Decl, DeclKind, ConstDecl, TypeAliasDecl,
+         FnDecl, Param, RecordDecl, EnumDecl, EnumCase, ProtocolDecl, TagBase, ProtocolMember, EventDecl,
+         ProjectionDecl, ActorDecl, MixinDecl, ActorBody, Handler, HandlerHead, BootDecl, TestDecl,
+         TestName } from furca.compile.ast
+import { P, ROk, RIdent, rev, current, is_at, advance, next_start, range_from, bump, expect, expect_token, ident,
+         parse_identifier, parse_lower_id, report_error, error_here, error_expected, synchronize } from furca.compile.parse
+import { RType, RTypeOpt, RNamed, RTypeParams, RNamedList, parse_type, parse_annotation, parse_named_type,
+         parse_type_params_if_present, parse_conformances_if_present, parse_named_types } from furca.compile.parse_type
+import { RExpr, RPat, RBlock, RParams, RFn, RBody, RHead, RFields, parse_expression, parse_pattern, parse_block,
+         parse_param_list, parse_field_list_if_present, parse_fn_decl, parse_actor_body, parse_handler_signature,
+         open_member_list, more_members, after_member, close_member_list } from furca.compile.parse_expr
+
+export record RDecl(value: Decl?, p: P)
+record RKind(value: DeclKind?, p: P)
+record RCases(value: [EnumCase]?, p: P)
+record RProtoMember(value: ProtocolMember?, p: P)
+record RTagBase(value: TagBase?, p: P)
+
+// A declaration; `boot` and `test` only at the top of a module.
+export fn parse_declaration(p0: P, top_level: Bool) -> RDecl {
+    let start = next_start(p0)
+    let id = p0.next_id
+    let p = bump(p0)
+    let tag = current(p).tag
+    let kind = if tag == kw_const { parse_const(p) }
+               else if tag == kw_type { parse_type_alias(p) }
+               else if tag == kw_fn { fn_kind(parse_fn_decl(p, true)) }
+               else if tag == kw_record { parse_record(p) }
+               else if tag == kw_enum { parse_enum(p) }
+               else if tag == kw_protocol { parse_protocol(p) }
+               else if tag == kw_actor { parse_actor(p) }
+               else if tag == kw_mixin { parse_mixin(p) }
+               else if tag == kw_boot && top_level { parse_boot(p) }
+               else if tag == kw_test && top_level { parse_test(p) }
+               else { RKind(undef, error_expected(p, "a declaration")) }
+    match kind.value {
+        undef => RDecl(undef, kind.p),
+        k => RDecl(Decl(id, range_from(kind.p, start), k), kind.p),
+    }
+}
+
+fn fn_kind(f: RFn) -> RKind = match f.value { undef => RKind(undef, f.p), d => RKind(DeclKind.Fn(d), f.p) }
+
+// `'const' ( LowerId | UpperId ) TypeAnnotation? '=' Expression`
+fn parse_const(p0: P) -> RKind {
+    let p = advance(p0)  // 'const'
+    if !is_at(p, t_lower) && !is_at(p, t_upper) { return RKind(undef, error_expected(p, "the name of the constant")) }
+    let name = ident(current(p))
+    let ty = parse_annotation(advance(p))
+    let assign = expect(ty.p, op_assign, "'=' and the value of the constant")
+    if !assign.ok { return RKind(undef, assign.p) }
+    let value = parse_expression(assign.p)
+    RKind(DeclKind.Const(ConstDecl(name, ty.value, value.value)), value.p)
+}
+
+// `'type' UpperId TypeParams? '=' Type`
+fn parse_type_alias(p0: P) -> RKind {
+    let name = parse_identifier(advance(p0), "the name of the type")  // 'type'
+    match name.value {
+        undef => RKind(undef, name.p),
+        n => {
+            let type_params = parse_type_params_if_present(name.p)
+            let assign = expect(type_params.p, op_assign, "'=' and a type")
+            if !assign.ok { return RKind(undef, assign.p) }
+            let ty = parse_type(assign.p)
+            RKind(DeclKind.TypeAlias(TypeAliasDecl(n, type_params.value, ty.value)), ty.p)
+        },
+    }
+}
+
+// MARK: Records and enums
+
+// `'record' UpperId TypeParams? FieldList? Conformance? RecordBody?` with
+// `RecordBody ::= '{' ( FnDecl | ';' )* '}'`.
+fn parse_record(p0: P) -> RKind {
+    let name = parse_identifier(advance(p0), "the name of the record")  // 'record'
+    match name.value {
+        undef => RKind(undef, name.p),
+        n => {
+            let type_params = parse_type_params_if_present(name.p)
+            let fields = parse_field_list_if_present(type_params.p)
+            if !fields.ok { return RKind(undef, fields.p) }
+            let conformances = parse_conformances_if_present(fields.p)
+            var p = conformances.p
+            var methods: [FnDecl] = []
+            if is_at(p, p_left_brace) {
+                let open = open_member_list(p, "'{'")
+                p = open.p
+                if open.ok {
+                    while more_members(p) {
+                        let before = p.index
+                        var ok = false
+                        if is_at(p, kw_fn) {
+                            let f = parse_fn_decl(p, true)
+                            p = f.p
+                            match f.value {
+                                undef => {},
+                                d => {
+                                    methods = [d, ...methods]
+                                    ok = true
+                                },
+                            }
+                        } else {
+                            p = error_expected(p, "a method; a record body holds only functions")
+                        }
+                        p = after_member(p, before, ok)
+                    }
+                    p = close_member_list(p)
+                }
+            }
+            RKind(DeclKind.Record(RecordDecl(n, type_params.value, fields.value, conformances.value, rev(methods))), p)
+        },
+    }
+}
+
+// `'enum' UpperId TypeParams? Conformance? '{' ( EnumMember | ';' )* '}'`
+// with `EnumMember ::= 'case' EnumCase ( ',' EnumCase )* | FnDecl`.
+fn parse_enum(p0: P) -> RKind {
+    let name = parse_identifier(advance(p0), "the name of the enum")  // 'enum'
+    match name.value {
+        undef => RKind(undef, name.p),
+        n => {
+            let type_params = parse_type_params_if_present(name.p)
+            let conformances = parse_conformances_if_present(type_params.p)
+            let open = open_member_list(conformances.p, "'{' and the cases of the enum")
+            var p = open.p
+            if !open.ok { return RKind(undef, p) }
+            var cases: [EnumCase] = []  // reversed
+            var methods: [FnDecl] = []  // reversed
+            while more_members(p) {
+                let before = p.index
+                var ok = false
+                if is_at(p, kw_fn) {
+                    let f = parse_fn_decl(p, true)
+                    p = f.p
+                    match f.value {
+                        undef => {},
+                        d => {
+                            methods = [d, ...methods]
+                            ok = true
+                        },
+                    }
+                } else if is_at(p, kw_case) {
+                    let more = parse_cases(advance(p))
+                    p = more.p
+                    match more.value {
+                        undef => {},
+                        xs => {
+                            for c in xs { cases = [c, ...cases] }
+                            ok = true
+                        },
+                    }
+                } else {
+                    if is_at(p, t_upper) {
+                        p = error_here(p, join(["a case starts with 'case', as in 'case ", current(p).text, "'"], ""))
+                    }
+                    p = error_expected(p, "'case' or a method")
+                }
+                p = after_member(p, before, ok)
+            }
+            p = close_member_list(p)
+            RKind(DeclKind.Enum(EnumDecl(n, type_params.value, conformances.value, rev(cases), rev(methods))), p)
+        },
+    }
+}
+
+// `EnumCase ( ',' EnumCase )*` after `case`, with `EnumCase ::= Identifier
+// FieldList?`.
+fn parse_cases(p0: P) -> RCases {
+    var p = p0
+    var cases: [EnumCase] = []
+    var more = true
+    while more {
+        let start = next_start(p)
+        let id = p.next_id
+        let name = parse_identifier(bump(p), "the name of a case")
+        p = name.p
+        match name.value {
+            undef => { return RCases(undef, p) },
+            n => {
+                let fields = parse_field_list_if_present(p)
+                p = fields.p
+                if !fields.ok { return RCases(undef, p) }
+                cases = [EnumCase(id, range_from(p, start), n, fields.value), ...cases]
+            },
+        }
+        more = is_at(p, p_comma)
+        if more { p = advance(p) }
+    }
+    RCases(rev(cases), p)
+}
+
+// MARK: Protocols and projections
+
+// `'protocol' UpperId TypeParams? TagBase? Conformance? '{' ( ProtocolMember
+// | ';' )* '}'` or the projection `'protocol' UpperId TypeParams? '='
+// NamedType Projection`.
+fn parse_protocol(p0: P) -> RKind {
+    let name = parse_identifier(advance(p0), "the name of the protocol")  // 'protocol'
+    match name.value {
+        undef => RKind(undef, name.p),
+        n => {
+            let type_params = parse_type_params_if_present(name.p)
+            if is_at(type_params.p, op_assign) { return parse_projection(advance(type_params.p), n, type_params.value) }
+            let tag_base = parse_tag_base_if_present(type_params.p)
+            let conformances = parse_conformances_if_present(tag_base.p)
+            let open = open_member_list(conformances.p, "'{' and the members of the protocol")
+            var p = open.p
+            if !open.ok { return RKind(undef, p) }
+            var members: [ProtocolMember] = []
+            while more_members(p) {
+                let before = p.index
+                let m = parse_protocol_member(p)
+                p = m.p
+                var ok = false
+                match m.value {
+                    undef => {},
+                    x => {
+                        members = [x, ...members]
+                        ok = true
+                    },
+                }
+                p = after_member(p, before, ok)
+            }
+            p = close_member_list(p)
+            RKind(DeclKind.Protocol(ProtocolDecl(n, type_params.value, tag_base.value, conformances.value, rev(members))),
+                  p)
+        },
+    }
+}
+
+// `TagBase ::= 'at' '-'? IntegerLiteral`
+fn parse_tag_base_if_present(p0: P) -> RTagBase {
+    if !is_at(p0, kw_at) { return RTagBase(undef, p0) }
+    let start = next_start(p0)
+    var p = advance(p0)  // 'at'
+    let negative = is_at(p, op_minus)
+    if negative { p = advance(p) }
+    let t = current(p)
+    if t.tag != t_integer { return RTagBase(undef, error_expected(p, "the first tag of the protocol, an integer")) }
+    p = advance(p)
+    if let magnitude is U64 = t.value { return RTagBase(TagBase(range_from(p, start), negative, magnitude), p) }
+    RTagBase(undef, p)
+}
+
+// `NamedType '{' LowerId ( ',' LowerId )* ','? '}'` after the `=`.
+fn parse_projection(p0: P, name: Ident, type_params: [TypeParam]) -> RKind {
+    let base = parse_named_type(p0)
+    match base.value {
+        undef => RKind(undef, base.p),
+        b => {
+            let open = expect(base.p, p_left_brace, "'{' and the members of the projection")
+            var p = open.p
+            if !open.ok { return RKind(undef, p) }
+            var members: [Ident] = []
+            var more = true
+            while more {
+                if is_at(p, p_right_brace) && members != [] {
+                    more = false  // a trailing comma
+                } else {
+                    let m = parse_lower_id(p, "the name of a member")
+                    p = m.p
+                    match m.value {
+                        undef => { return RKind(undef, synchronize(p, 1)) },
+                        x => { members = [x, ...members] },
+                    }
+                    more = is_at(p, p_comma)
+                    if more { p = advance(p) }
+                }
+            }
+            let close = expect(p, p_right_brace, "',' or '}'")
+            p = close.p
+            if !close.ok { return RKind(undef, synchronize(p, 1)) }
+            RKind(DeclKind.Projection(ProjectionDecl(name, type_params, b, rev(members))), p)
+        },
+    }
+}
+
+// `FnSignature FnBody? | HandlerSignature Block? | EventDecl`
+fn parse_protocol_member(p0: P) -> RProtoMember {
+    let tag = current(p0).tag
+    if tag == kw_fn {
+        let f = parse_fn_decl(p0, false)
+        return match f.value { undef => RProtoMember(undef, f.p), d => RProtoMember(ProtocolMember.Method(d), f.p) }
+    }
+    if tag == kw_on {
+        let start = next_start(p0)
+        let id = p0.next_id
+        let head = parse_handler_signature(advance(bump(p0)))  // 'on'
+        var p = head.p
+        return match head.value {
+            undef => RProtoMember(undef, p),
+            h => {
+                var body: Block? = undef
+                if is_at(p, p_left_brace) {
+                    let b = parse_block(p, "'{'")
+                    p = b.p
+                    body = b.value
+                }
+                RProtoMember(ProtocolMember.Handler(Handler(id, range_from(p, start), h, undef, body)), p)
+            },
+        }
+    }
+    if tag == kw_event {
+        let start = next_start(p0)
+        let id = p0.next_id
+        let name = parse_identifier(advance(bump(p0)), "the name of the event")  // 'event'
+        return match name.value {
+            undef => RProtoMember(undef, name.p),
+            n => {
+                let open = expect(name.p, p_left_paren, "'(' and the parameters of the event")
+                if !open.ok { return RProtoMember(undef, open.p) }
+                let params = parse_param_list(open.p, false)
+                let close = expect(params.p, p_right_paren, "',' or ')'")
+                if !close.ok { return RProtoMember(undef, close.p) }
+                let p = close.p
+                RProtoMember(ProtocolMember.Event(EventDecl(id, range_from(p, start), n, params.value)), p)
+            },
+        }
+    }
+    RProtoMember(undef, error_expected(p0, "'on', 'fn' or 'event'"))
+}
+
+// MARK: Actors and mixins
+
+// `'actor' UpperId TypeParams? StateParams? Conformance? MixinUse? ActorBody`
+fn parse_actor(p0: P) -> RKind {
+    let name = parse_identifier(advance(p0), "the name of the actor")  // 'actor'
+    match name.value {
+        undef => RKind(undef, name.p),
+        n => {
+            let type_params = parse_type_params_if_present(name.p)
+            var p = type_params.p
+            var state_params: [Param]? = undef
+            if is_at(p, p_left_paren) {
+                let params = parse_param_list(advance(p), true)
+                let close = expect(params.p, p_right_paren, "',' or ')'")
+                p = close.p
+                if !close.ok { return RKind(undef, p) }
+                state_params = params.value
+            }
+            let conformances = parse_conformances_if_present(p)
+            p = conformances.p
+            var mixins: [NamedType] = []
+            if is_at(p, kw_with) {
+                let m = parse_named_types(advance(p), p_comma)
+                p = m.p
+                mixins = m.value
+            }
+            let body = parse_actor_body(p, "'{' and the body of the actor")
+            match body.value {
+                undef => RKind(undef, body.p),
+                b => RKind(DeclKind.Actor(ActorDecl(n, type_params.value, state_params, conformances.value, mixins, b)),
+                           body.p),
+            }
+        },
+    }
+}
+
+// `'mixin' UpperId TypeParams? Conformance? ActorBody`
+fn parse_mixin(p0: P) -> RKind {
+    let name = parse_identifier(advance(p0), "the name of the mixin")  // 'mixin'
+    match name.value {
+        undef => RKind(undef, name.p),
+        n => {
+            let type_params = parse_type_params_if_present(name.p)
+            if is_at(type_params.p, p_left_paren) {
+                return RKind(undef, error_here(type_params.p,
+                                               "a mixin has no state parameters; declare fields with 'let' or 'var'"))
+            }
+            let conformances = parse_conformances_if_present(type_params.p)
+            let body = parse_actor_body(conformances.p, "'{' and the body of the mixin")
+            match body.value {
+                undef => RKind(undef, body.p),
+                b => RKind(DeclKind.Mixin(MixinDecl(n, type_params.value, conformances.value, b)), body.p),
+            }
+        },
+    }
+}
+
+// MARK: Entry points (§4.6)
+
+// `'boot' '(' Pattern ')' Block`
+fn parse_boot(p0: P) -> RKind {
+    let open = expect(advance(p0), p_left_paren, "'(' and the pattern of the capabilities")  // 'boot'
+    if !open.ok { return RKind(undef, open.p) }
+    let pattern = parse_pattern(open.p)
+    let close = expect_token(pattern.p, p_right_paren)
+    if !close.ok { return RKind(undef, close.p) }
+    let body = parse_block(close.p, "'{' and the body of 'boot'")
+    RKind(DeclKind.Boot(BootDecl(pattern.value, body.value)), body.p)
+}
+
+// `'test' ( LowerId | StringLiteral ) ( '(' Pattern ')' )? Block`
+fn parse_test(p0: P) -> RKind {
+    var p = advance(p0)  // 'test'
+    let t = current(p)
+    var name: TestName? = undef
+    if t.tag == t_lower {
+        name = TestName.Ident(ident(t))
+    } else if t.tag == t_string {
+        if let s is [Fixnum] = t.value { name = TestName.Text(s, Range(t.start, t.end)) }
+    } else {
+        return RKind(undef, error_expected(p, "the name of the test, a name or a string"))
+    }
+    p = advance(p)
+    var parameter: Pattern? = undef
+    if is_at(p, p_left_paren) {
+        let pattern = parse_pattern(advance(p))
+        let close = expect_token(pattern.p, p_right_paren)
+        p = close.p
+        if !close.ok { return RKind(undef, p) }
+        parameter = pattern.value
+    }
+    let body = parse_block(p, "'{' and the body of the test")
+    match name {
+        undef => RKind(undef, body.p),
+        n => RKind(DeclKind.Test(TestDecl(n, parameter, body.value)), body.p),
+    }
+}

@@ -1,0 +1,4 @@
+compile/tests/errors/js/type_ac052180c5124ead.furca:1:15: error: expected ')', found end of line
+type T = (A, B
+              ^
+exit status 1

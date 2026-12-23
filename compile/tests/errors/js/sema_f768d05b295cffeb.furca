@@ -1,0 +1,3 @@
+protocol P { fn f() -> Fixnum }
+protocol Q: P { fn g() -> Fixnum }
+record R(x: Fixnum): Q { fn g() -> Fixnum = 1 }

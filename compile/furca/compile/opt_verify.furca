@@ -1,0 +1,119 @@
+// The IR verifier of the optimizer (furca-ir-optimization spec, "Verified
+// result"): every link resolves, the depths agree along every edge, and
+// no instruction without a continuation has gained one. The optimizer
+// runs it after each round; a failure is an internal error.
+import { concat, decimal, join } from furca.link.text
+import { IntMap, int_lookup } from furca.compile.intmap
+import { IRValue, Op, Link, Instruction, IRModule, op_name, stack_effect, has_continuation,
+    definitions_of } from furca.compile.ir
+
+fn exists(m: IRModule, id: Fixnum) -> Bool = id >= 0 && id < m.count && int_lookup(m.instrs, id) != undef
+
+// The first instruction id that `v` names and the module lacks, or -1.
+fn missing_in(m: IRModule, v: IRValue) -> Fixnum = match v {
+    IRValue.Instr(id) => if exists(m, id) { -1 } else { id },
+    IRValue.Site(id) => if exists(m, id) { -1 } else { id },
+    IRValue.Pair(h, t) => {
+        let a = missing_in(m, h)
+        if a >= 0 { a } else { missing_in(m, t) }
+    },
+    IRValue.Dict(k, x, n) => {
+        let a = missing_in(m, k)
+        if a >= 0 { return a }
+        let b = missing_in(m, x)
+        if b >= 0 { b } else { missing_in(m, n) }
+    },
+    IRValue.Quad(t, fields) => {
+        let a = missing_in(m, t)
+        if a >= 0 { return a }
+        for f in fields {
+            let b = missing_in(m, f)
+            if b >= 0 { return b }
+        }
+        -1
+    },
+    _ => -1,
+}
+
+fn op_value(op: Op) -> IRValue? = match op {
+    Op.Typeq(v) => v,
+    Op.Push(v) => v,
+    Op.Eq(v) => v,
+    Op.Assert(v) => v,
+    _ => undef,
+}
+
+fn problem_at(id: Fixnum, i: Instruction, what: String) -> String =
+    join(["instruction ", decimal(id), " (", op_name(i.op), "): ", what], "")
+
+// The problem of one link of instruction `id`: `expected` is the depth
+// that its target must have.
+fn link_problem(m: IRModule, id: Fixnum, i: Instruction, name: String, l: Link, expected: Fixnum) -> String? = match l {
+    Link.Instr(t) => {
+        match int_lookup(m.instrs, t) {
+            undef => problem_at(id, i, join([name, " names the missing instruction ", decimal(t)], "")),
+            target => if target.depth != expected {
+                problem_at(id, i, join([name, " leads to depth ", decimal(target.depth), " instead of ", decimal(expected),
+                    " at instruction ", decimal(t)], ""))
+            } else { undef },
+        }
+    },
+    Link.Value(v) => {
+        let lost = missing_in(m, v)
+        if lost >= 0 { problem_at(id, i, join([name, " names the missing instruction ", decimal(lost)], "")) } else { undef }
+    },
+}
+
+fn instruction_problem(m: IRModule, id: Fixnum, i: Instruction) -> String? {
+    match op_value(i.op) {
+        undef => {},
+        v => {
+            let lost = missing_in(m, v)
+            if lost >= 0 { return problem_at(id, i, concat("its value names the missing instruction ", decimal(lost))) }
+        },
+    }
+    let after = i.depth + stack_effect(i.op)
+    match i.op {
+        Op.If => {
+            let k = i.k
+            let f = i.f
+            if k == undef || f == undef { return problem_at(id, i, "an 'if' without both branches") }
+            match k {
+                undef => {},
+                yes => match link_problem(m, id, i, "k", yes, after) { undef => {}, p => { return p } },
+            }
+            match f {
+                undef => {},
+                no => match link_problem(m, id, i, "f", no, after) { undef => {}, p => { return p } },
+            }
+            return undef
+        },
+        _ => {},
+    }
+    if i.f != undef { return problem_at(id, i, "an 'f' link on an instruction other than 'if'") }
+    if !has_continuation(i.op) {
+        if i.k != undef { return problem_at(id, i, "a continuation on an instruction that has none") }
+        return undef
+    }
+    match i.k {
+        undef => problem_at(id, i, "no continuation"),
+        k => link_problem(m, id, i, "k", k, after),
+    }
+}
+
+// The first problem of the module, or `undef` when it has none.
+export fn verify(m: IRModule) -> String? {
+    var id = 0
+    while id < m.count {
+        match int_lookup(m.instrs, id) {
+            undef => { return concat("no instruction ", decimal(id)) },
+            i => match instruction_problem(m, id, i) { undef => {}, p => { return p } },
+        }
+        id += 1
+    }
+    for d in definitions_of(m) {
+        let lost = missing_in(m, d.value)
+        if lost >= 0 { return join(["the definition ", d.name, " names the missing instruction ", decimal(lost)], "") }
+    }
+    undef
+}

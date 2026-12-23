@@ -1,0 +1,4 @@
+compile/tests/errors/js/sema_64a60678821fc7b7.furca:1:18: error: a value of type 'Fixnum' is never equal to a value of type 'Bool'
+fn f() -> Bool = 1 == true
+                 ^~~~~~~~~
+exit status 1

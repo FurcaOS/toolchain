@@ -1,0 +1,1 @@
+fn f(x: Fixnum?) -> Fixnum = match x { n is Fixnum => n }

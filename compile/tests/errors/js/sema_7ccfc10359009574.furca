@@ -1,0 +1,2 @@
+record Box<T>(value: T)
+fn g(b: Box<Bool>) -> Fixnum = b.value

@@ -1,0 +1,4 @@
+compile/tests/errors/js/parse_f83ac34725f1a3a4.furca:2:5: error: expected the name of the variable, found integer literal
+var 1 = 1
+    ^
+exit status 1
