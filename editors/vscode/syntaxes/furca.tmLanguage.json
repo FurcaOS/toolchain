@@ -1,0 +1,186 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Furca",
+  "scopeName": "source.furca",
+  "patterns": [{ "include": "#code" }],
+  "repository": {
+    "code": {
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#literals" },
+        { "include": "#declarations" },
+        { "include": "#keywords" },
+        { "include": "#names" },
+        { "include": "#operators" }
+      ]
+    },
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.furca",
+          "match": "(//).*$",
+          "captures": { "1": { "name": "punctuation.definition.comment.furca" } }
+        },
+        { "include": "#block-comment" }
+      ]
+    },
+    "block-comment": {
+      "name": "comment.block.furca",
+      "begin": "/\\*",
+      "end": "\\*/",
+      "beginCaptures": { "0": { "name": "punctuation.definition.comment.begin.furca" } },
+      "endCaptures": { "0": { "name": "punctuation.definition.comment.end.furca" } },
+      "patterns": [{ "include": "#block-comment" }]
+    },
+    "literals": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.furca",
+          "begin": "\"",
+          "end": "(\")|($)",
+          "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.furca" } },
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.string.end.furca" },
+            "2": { "name": "invalid.illegal.unterminated.furca" }
+          },
+          "patterns": [{ "include": "#escapes" }]
+        },
+        {
+          "name": "string.quoted.single.furca",
+          "begin": "'",
+          "end": "(')|($)",
+          "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.furca" } },
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.string.end.furca" },
+            "2": { "name": "invalid.illegal.unterminated.furca" }
+          },
+          "patterns": [{ "include": "#escapes" }]
+        },
+        { "name": "variable.other.quoted.furca", "match": "`[ -_a-~]+`" },
+        {
+          "name": "constant.numeric.radix.furca",
+          "match": "\\b(?:[2-9]|[12][0-9]|3[0-6])#[0-9A-Za-z]+(?:_[0-9A-Za-z]+)*\\b"
+        },
+        { "name": "constant.numeric.decimal.furca", "match": "\\b(?:0|[1-9][0-9]*(?:_[0-9]+)*)\\b(?!#)" },
+        {
+          "name": "constant.other.symbol.furca",
+          "match": "(#)[A-Za-z_][A-Za-z0-9_]*",
+          "captures": { "1": { "name": "punctuation.definition.symbol.furca" } }
+        }
+      ]
+    },
+    "escapes": {
+      "patterns": [
+        { "name": "constant.character.escape.furca", "match": "\\\\(?:[btnr0\"'\\\\]|u\\{[0-9A-Fa-f]{1,6}\\})" },
+        { "name": "invalid.illegal.escape.furca", "match": "\\\\." }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(fn)\\s+([a-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.function.furca" },
+            "2": { "name": "entity.name.function.furca" }
+          }
+        },
+        {
+          "match": "\\b(record|enum|protocol|actor|mixin|type)\\s+([A-Z][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.furca" },
+            "2": { "name": "entity.name.type.furca" }
+          }
+        },
+        {
+          "match": "\\b(event)\\s+([a-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.event.furca" },
+            "2": { "name": "entity.name.function.event.furca" }
+          }
+        },
+        {
+          "match": "\\b(on)\\s+(?:([a-z_][A-Za-z0-9_]*)(\\.))?([a-z_][A-Za-z0-9_]*)(?=\\()",
+          "captures": {
+            "1": { "name": "storage.type.handler.furca" },
+            "2": { "name": "variable.other.furca" },
+            "3": { "name": "punctuation.accessor.furca" },
+            "4": { "name": "entity.name.function.handler.furca" }
+          }
+        },
+        {
+          "match": "\\b(const)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.const.furca" },
+            "2": { "name": "variable.other.constant.furca" }
+          }
+        },
+        {
+          "begin": "\\b(case)\\b",
+          "end": "(?=[;}]|$|//)",
+          "beginCaptures": { "1": { "name": "storage.type.case.furca" } },
+          "patterns": [
+            { "include": "#case-fields" },
+            { "name": "variable.other.enummember.furca", "match": "\\b[A-Z][A-Za-z0-9_]*\\b" },
+            { "include": "#block-comment" },
+            { "include": "#operators" }
+          ]
+        }
+      ]
+    },
+    "case-fields": {
+      "begin": "\\(",
+      "end": "\\)",
+      "beginCaptures": { "0": { "name": "punctuation.section.parens.begin.furca" } },
+      "endCaptures": { "0": { "name": "punctuation.section.parens.end.furca" } },
+      "patterns": [{ "include": "#parens" }, { "include": "#code" }]
+    },
+    "parens": {
+      "begin": "\\(",
+      "end": "\\)",
+      "beginCaptures": { "0": { "name": "punctuation.section.parens.begin.furca" } },
+      "endCaptures": { "0": { "name": "punctuation.section.parens.end.furca" } },
+      "patterns": [{ "include": "#parens" }, { "include": "#code" }]
+    },
+    "keywords": {
+      "patterns": [
+        { "name": "keyword.control.import.furca", "match": "\\b(?:import|export|from)\\b" },
+        {
+          "name": "keyword.control.furca",
+          "match": "\\b(?:if|else|match|while|for|in|return|break|continue|abort|assert|await)\\b"
+        },
+        { "name": "keyword.other.actor.furca", "match": "\\b(?:create|send|to|via|become|emit)\\b" },
+        {
+          "name": "storage.type.furca",
+          "match": "\\b(?:fn|record|enum|protocol|actor|mixin|type|event|on|const|let|var|boot|test)\\b"
+        },
+        { "name": "keyword.operator.word.furca", "match": "\\b(?:is|as|at|with)\\b" },
+        { "name": "constant.language.furca", "match": "\\b(?:true|false|nil|undef)\\b" },
+        { "name": "variable.language.self.furca", "match": "\\bself\\b" }
+      ]
+    },
+    "names": {
+      "patterns": [
+        {
+          "name": "support.type.furca",
+          "match": "\\b(?:Any|Bool|Fixnum|Char|String|Symbol|Pair|List|Dict|Actor|Behavior|Requestor|Service|Sponsor|Type|Undef)\\b"
+        },
+        { "name": "entity.name.type.furca", "match": "\\b[A-Z][A-Za-z0-9_]*\\b" },
+        { "name": "variable.language.wildcard.furca", "match": "\\b_\\b" },
+        { "name": "entity.name.function.call.furca", "match": "\\b[a-z_][A-Za-z0-9_]*(?=\\()" },
+        { "name": "variable.parameter.furca", "match": "\\b[a-z_][A-Za-z0-9_]*(?=\\s*:)" },
+        { "name": "variable.other.furca", "match": "\\b[a-z_][A-Za-z0-9_]*\\b" }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        { "name": "keyword.operator.arrow.furca", "match": "->|=>" },
+        { "name": "keyword.operator.spread.furca", "match": "\\.\\.\\." },
+        { "name": "keyword.operator.assignment.furca", "match": ">>>=|>>=|<<=|[-+*/%&|^]=|=(?!=)" },
+        { "name": "keyword.operator.comparison.furca", "match": "==|!=|<=|>=" },
+        { "name": "keyword.operator.furca", "match": "\\|>|&&|\\|\\||<<|>>>|>>|[-+*/%&|^~!<>?$]" },
+        { "name": "punctuation.accessor.furca", "match": "\\." },
+        { "name": "punctuation.separator.furca", "match": "[,;:]" }
+      ]
+    }
+  }
+}

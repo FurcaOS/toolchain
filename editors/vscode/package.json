@@ -1,0 +1,159 @@
+{
+  "name": "furca",
+  "displayName": "Furca",
+  "description": "Syntax highlighting and a language server for the Furca programming language",
+  "version": "0.1.0",
+  "publisher": "furca",
+  "license": "Apache-2.0",
+  "private": true,
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "keywords": [
+    "furca",
+    "ufork",
+    "actors"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "The Furca compiler does not run in an untrusted workspace.",
+      "restrictedConfigurations": [
+        "furca.compiler.path",
+        "furca.compiler.arguments",
+        "furca.compiler.emulator",
+        "furca.compiler.importPaths"
+      ]
+    },
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "Imports resolve only among local files, and the compiler runs only on local files."
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "furca",
+        "aliases": [
+          "Furca",
+          "furca"
+        ],
+        "extensions": [
+          ".furca"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "furca",
+        "scopeName": "source.furca",
+        "path": "./syntaxes/furca.tmLanguage.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "furca.restartServer",
+        "title": "Restart Language Server",
+        "category": "Furca"
+      }
+    ],
+    "configuration": {
+      "title": "Furca",
+      "properties": {
+        "furca.compiler.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "The script that runs the Furca compiler, such as `${workspaceFolder}/compile/furca-compile`. When it is set, saving a file compiles it and shows the compiler's errors and warnings. Empty: the compiler does not run."
+        },
+        "furca.compiler.arguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "machine-overridable",
+          "markdownDescription": "Arguments to put before the file name, such as `[\"compile\"]` when `#furca.compiler.path#` is `seed/furca`."
+        },
+        "furca.compiler.target": {
+          "type": "string",
+          "enum": [
+            "js",
+            "rust",
+            "fpga",
+            "os"
+          ],
+          "enumDescriptions": [
+            "31-bit fixnums",
+            "31-bit fixnums",
+            "15-bit fixnums",
+            "63-bit fixnums"
+          ],
+          "default": "os",
+          "scope": "resource",
+          "description": "The target to compile for. It decides which integer literals fit."
+        },
+        "furca.compiler.importPaths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "machine-overridable",
+          "markdownDescription": "Directories with the compiled objects (`.o`) of imported modules, passed as `-I`. A relative path starts at the workspace folder; `${workspaceFolder}` is replaced."
+        },
+        "furca.compiler.emulator": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "The emulator `furca-emu` that runs the compiler, passed as `FURCA_EMU`. Empty: the compiler script finds it."
+        },
+        "furca.compiler.timeout": {
+          "type": "number",
+          "default": 120,
+          "minimum": 1,
+          "scope": "resource",
+          "description": "Seconds after which a compiler run is stopped."
+        },
+        "furca.trace.server": {
+          "type": "string",
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
+          "default": "off",
+          "scope": "window",
+          "description": "Traces the messages between VS Code and the language server."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "check-types": "tsc --noEmit",
+    "build": "npm run check-types && node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "test": "npm run build && node --test \"test/*.test.ts\"",
+    "vscode:prepublish": "npm run check-types && node esbuild.mjs --production",
+    "package": "vsce package --no-dependencies --out furca.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/vscode": "1.91",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "vscode-languageclient": "^12.0.0",
+    "vscode-languageserver": "^11.0.2",
+    "vscode-languageserver-textdocument": "^1.0.16",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.4.1",
+    "vscode-uri": "^3.2.0"
+  }
+}
