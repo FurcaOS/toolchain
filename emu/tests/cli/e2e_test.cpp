@@ -1,4 +1,5 @@
 // Runs the built furca-emu on images written by the test writer.
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 
 #include <sys/wait.h>

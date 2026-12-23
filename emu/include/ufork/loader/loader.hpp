@@ -45,9 +45,9 @@ struct ImageLayout {
 struct LoadOptions {
     bool grant_all = false;  // the boot message holds every installed device
     // Where `DT_NEEDED` libraries are found, as <name>.so, in order.
-    std::vector<std::filesystem::path> lib_path;
+    std::vector<std::filesystem::path> lib_path{};
     // Tests only: allocate ROM at or above this quad, to pin a base.
-    std::optional<Raw> base_from;
+    std::optional<Raw> base_from{};
 };
 
 // The first quad of the placed tag blocks (addendum §6.2).

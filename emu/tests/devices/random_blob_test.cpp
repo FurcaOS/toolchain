@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <sstream>
 
 #include "support/quad_builder.hpp"
