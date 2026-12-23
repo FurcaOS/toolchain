@@ -1,0 +1,9 @@
+compile/tests/errors/js/parse_f473ea1705126c2c.furca:1:2: note: probe 1
+import { a b } from x
+ ^~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/parse_f473ea1705126c2c.furca:2:2: note: probe 2
+fn q() = 2
+ ^~~~~~~~~
+compile/tests/errors/js/parse_f473ea1705126c2c.furca:2:11: warning: end
+fn q() = 2
+          ^

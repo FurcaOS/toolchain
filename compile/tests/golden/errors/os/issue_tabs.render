@@ -1,0 +1,15 @@
+compile/tests/errors/os/issue_tabs.furca:1:2: note: probe 1
+fn f() -> Fixnum {
+ ^~~~~~~~~~~~~~~~~
+compile/tests/errors/os/issue_tabs.furca:2:2: note: probe 2
+		return y	+ z
+	^~~~~~~~~~~~~
+compile/tests/errors/os/issue_tabs.furca:3:2: note: probe 3
+}
+ ^
+compile/tests/errors/os/issue_tabs.furca:4:1: note: probe 4
+
+^
+compile/tests/errors/os/issue_tabs.furca:4:1: warning: end
+
+^

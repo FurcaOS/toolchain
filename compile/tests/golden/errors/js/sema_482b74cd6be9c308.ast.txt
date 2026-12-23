@@ -1,0 +1,88 @@
+Module 0..<187
+  items:
+    - TopItem
+      decl: Decl.protocol 0..<38
+        name: Shape @9..<14
+        members:
+          - method
+            FnDecl 17..<36
+              name: area @20..<24
+              returnType: TypeExpr.named 30..<36
+                NamedType 30..<36
+                  name: Fixnum @30..<36
+    - TopItem
+      decl: Decl.record 39..<98
+        name: Sq @46..<48
+        fields:
+          - Param 49..<58
+            binding: plain
+            name: s @49..<50
+            type: TypeExpr.named 52..<58
+              NamedType 52..<58
+                name: Fixnum @52..<58
+        conformances:
+          - NamedType 61..<66
+            name: Shape @61..<66
+        methods:
+          - FnDecl 69..<96
+            name: area @72..<76
+            returnType: TypeExpr.named 82..<88
+              NamedType 82..<88
+                name: Fixnum @82..<88
+            body: expr
+              Expr.binary 91..<96
+                '*'
+                Expr.name 91..<92 s
+                Expr.name 95..<96 s
+    - TopItem
+      decl: Decl.record 99..<118
+        name: R @106..<107
+        fields:
+          - Param 108..<117
+            binding: plain
+            name: w @108..<109
+            type: TypeExpr.named 111..<117
+              NamedType 111..<117
+                name: Fixnum @111..<117
+    - TopItem
+      decl: Decl.fn 119..<160
+        FnDecl 119..<160
+          name: f @122..<123
+          typeParams:
+            - TypeParam 124..<132
+              name: T @124..<125
+              bounds:
+                - NamedType 127..<132
+                  name: Shape @127..<132
+          params:
+            - Param 134..<138
+              binding: plain
+              name: x @134..<135
+              type: TypeExpr.named 137..<138
+                NamedType 137..<138
+                  name: T @137..<138
+          returnType: TypeExpr.named 143..<149
+            NamedType 143..<149
+              name: Fixnum @143..<149
+          body: expr
+            Expr.call 152..<160
+              Expr.member 152..<158
+                Expr.name 152..<153 x
+                area @154..<158
+    - TopItem
+      decl: Decl.fn 161..<187
+        FnDecl 161..<187
+          name: g @164..<165
+          returnType: TypeExpr.named 171..<177
+            NamedType 171..<177
+              name: Fixnum @171..<177
+          body: expr
+            Expr.call 180..<187
+              Expr.name 180..<181 f
+              args:
+                - Argument 182..<186
+                  value: Expr.call 182..<186
+                    Expr.name 182..<183 R
+                    args:
+                      - Argument 184..<185
+                        value: Expr.literal 184..<185 2

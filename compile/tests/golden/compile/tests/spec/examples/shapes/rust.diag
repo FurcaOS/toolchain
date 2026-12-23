@@ -1,0 +1,2 @@
+compile/tests/spec/examples/shapes.furca: error: the IR refers to 'HasArea.area', which it does not define
+exit status 1

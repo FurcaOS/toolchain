@@ -1,0 +1,16 @@
+Module 0..<20
+  items:
+    - TopItem
+      decl: Decl.fn 0..<20
+        FnDecl 0..<20
+          name: f @3..<4
+          body: block
+            Block 7..<20
+              statements:
+                - Stmt.assign 9..<14
+                  target: x @9..<10
+                  op: '='
+                  value: Expr.name 13..<14 y
+compile/tests/errors/js/parse_4bb429145b9a36d2.furca:2:7: error: assignments do not chain; an assignment is a statement, not a value
+x = y = 1
+      ^

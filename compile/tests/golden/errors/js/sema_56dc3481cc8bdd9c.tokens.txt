@@ -1,0 +1,6 @@
+0..<5 keyword actor
+6..<13 lower counter
+14..<15 punct {
+16..<17 punct }
+17..<17 punct ; inserted
+17..<17 eof

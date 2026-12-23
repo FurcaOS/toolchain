@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_9482e419678172f6.furca:1:2: note: probe 1
+}}}
+ ^~
+compile/tests/errors/js/parse_9482e419678172f6.furca:1:4: warning: end
+}}}
+   ^

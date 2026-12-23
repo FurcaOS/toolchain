@@ -1,0 +1,14 @@
+0..<2 keyword fn
+3..<4 lower f
+4..<5 punct (
+5..<6 punct )
+7..<8 punct {
+9..<12 keyword let
+13..<14 lower x
+15..<17 keyword is
+18..<24 upper Fixnum
+25..<26 op =
+27..<31 keyword true
+32..<33 punct }
+33..<33 punct ; inserted
+33..<33 eof

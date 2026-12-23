@@ -1,0 +1,50 @@
+Module 0..<93
+  items:
+    - TopItem
+      decl: Decl.fn 0..<93
+        FnDecl 0..<93
+          name: f @3..<4
+          params:
+            - Param 5..<14
+              binding: plain
+              name: x @5..<6
+              type: TypeExpr.named 8..<14
+                NamedType 8..<14
+                  name: Fixnum @8..<14
+            - Param 16..<25
+              binding: plain
+              name: y @16..<17
+              type: TypeExpr.named 19..<25
+                NamedType 19..<25
+                  name: Fixnum @19..<25
+          body: block
+            Block 27..<93
+              statements:
+                - Stmt.let 30..<61
+                  Pattern.binding 34..<35 g
+                  value: Expr.lambda 38..<61
+                    params:
+                      - Param 42..<51
+                        binding: plain
+                        name: z @42..<43
+                        type: TypeExpr.named 45..<51
+                          NamedType 45..<51
+                            name: Fixnum @45..<51
+                    body: expr
+                      Expr.binary 56..<61
+                        '+'
+                        Expr.name 56..<57 x
+                        Expr.name 60..<61 z
+                - Stmt.let 63..<91
+                  Pattern.binding 67..<68 b
+                  value: Expr.behavior 71..<91
+                    ActorBody 77..<91
+                      members:
+                        - handler
+                          Handler 79..<89
+                            head: pattern
+                              Pattern.wildcard 82..<83
+                            body: Block 84..<89
+                              statements:
+                                - Stmt.expr 86..<87
+                                  Expr.name 86..<87 y

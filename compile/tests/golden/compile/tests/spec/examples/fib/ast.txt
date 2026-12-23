@@ -1,0 +1,132 @@
+Module 0..<754
+  items:
+    - TopItem
+      isExported: true
+      decl: Decl.actor 207..<456
+        name: Fib @213..<216
+        body: ActorBody 217..<456
+          members:
+            - handler
+              Handler 223..<454
+                head: pattern
+                  Pattern.tuple 226..<254
+                    - Pattern.typed 227..<240
+                      Pattern.binding 227..<231 cust
+                      TypeExpr.named 235..<240
+                        NamedType 235..<240
+                          name: Actor @235..<240
+                    - Pattern.typed 242..<253
+                      Pattern.binding 242..<243 n
+                      TypeExpr.named 247..<253
+                        NamedType 247..<253
+                          name: Fixnum @247..<253
+                body: Block 255..<454
+                  statements:
+                    - Stmt.expr 265..<331
+                      Expr.if 265..<331
+                        expr
+                          Expr.binary 268..<273
+                            '<'
+                            Expr.name 268..<269 n
+                            Expr.literal 272..<273 2
+                        then: Block 274..<331
+                          statements:
+                            - Stmt.send 288..<302
+                              message: Expr.name 293..<294 n
+                              to: Expr.name 298..<302 cust
+                            - Stmt.return 315..<321
+                    - Stmt.let 340..<368
+                      Pattern.binding 344..<345 k
+                      value: Expr.unary 348..<368
+                        'create'
+                        Expr.call 355..<368
+                          Expr.name 355..<362 FibJoin
+                          args:
+                            - Argument 363..<367
+                              value: Expr.name 363..<367 cust
+                    - Stmt.send 377..<408
+                      message: Expr.tuple 382..<392
+                        - Expr.name 383..<384 k
+                        - Expr.binary 386..<391
+                          '-'
+                          Expr.name 386..<387 n
+                          Expr.literal 390..<391 1
+                      to: Expr.unary 396..<408
+                        'create'
+                        Expr.call 403..<408
+                          Expr.name 403..<406 Fib
+                    - Stmt.send 417..<448
+                      message: Expr.tuple 422..<432
+                        - Expr.name 423..<424 k
+                        - Expr.binary 426..<431
+                          '-'
+                          Expr.name 426..<427 n
+                          Expr.literal 430..<431 2
+                      to: Expr.unary 436..<448
+                        'create'
+                        Expr.call 443..<448
+                          Expr.name 443..<446 Fib
+    - TopItem
+      decl: Decl.actor 509..<597
+        name: FibJoin @515..<522
+        stateParams:
+          - Param 523..<534
+            binding: plain
+            name: cust @523..<527
+            type: TypeExpr.named 529..<534
+              NamedType 529..<534
+                name: Actor @529..<534
+        body: ActorBody 536..<597
+          members:
+            - handler
+              Handler 542..<595
+                head: pattern
+                  Pattern.typed 545..<556
+                    Pattern.binding 545..<546 m
+                    TypeExpr.named 550..<556
+                      NamedType 550..<556
+                        name: Fixnum @550..<556
+                body: Block 557..<595
+                  statements:
+                    - Stmt.become 567..<589
+                      Expr.call 574..<589
+                        Expr.name 574..<580 FibSum
+                        args:
+                          - Argument 581..<585
+                            value: Expr.name 581..<585 cust
+                          - Argument 587..<588
+                            value: Expr.name 587..<588 m
+    - TopItem
+      decl: Decl.actor 659..<753
+        name: FibSum @665..<671
+        stateParams:
+          - Param 672..<683
+            binding: plain
+            name: cust @672..<676
+            type: TypeExpr.named 678..<683
+              NamedType 678..<683
+                name: Actor @678..<683
+          - Param 685..<694
+            binding: plain
+            name: m @685..<686
+            type: TypeExpr.named 688..<694
+              NamedType 688..<694
+                name: Fixnum @688..<694
+        body: ActorBody 696..<753
+          members:
+            - handler
+              Handler 702..<751
+                head: pattern
+                  Pattern.typed 705..<716
+                    Pattern.binding 705..<706 n
+                    TypeExpr.named 710..<716
+                      NamedType 710..<716
+                        name: Fixnum @710..<716
+                body: Block 717..<751
+                  statements:
+                    - Stmt.send 727..<745
+                      message: Expr.binary 732..<737
+                        '+'
+                        Expr.name 732..<733 m
+                        Expr.name 736..<737 n
+                      to: Expr.name 741..<745 cust

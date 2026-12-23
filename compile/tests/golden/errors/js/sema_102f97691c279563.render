@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_102f97691c279563.furca:1:2: note: probe 1
+fn f(x: Fixnum?) -> Fixnum = if x == undef { x } else { 0 }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_102f97691c279563.furca:1:60: warning: end
+fn f(x: Fixnum?) -> Fixnum = if x == undef { x } else { 0 }
+                                                           ^

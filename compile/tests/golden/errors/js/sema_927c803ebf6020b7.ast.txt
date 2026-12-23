@@ -1,0 +1,18 @@
+Module 0..<40
+  items:
+    - TopItem
+      decl: Decl.actor 0..<25
+        name: A @6..<7
+        body: ActorBody 8..<25
+          members:
+            - handler
+              Handler 10..<23
+                head: selector name: ping @13..<17
+                body: Block 20..<23
+    - TopItem
+      decl: Decl.actor 26..<40
+        name: B @32..<33
+        conformances:
+          - NamedType 35..<36
+            name: A @35..<36
+        body: ActorBody 37..<40

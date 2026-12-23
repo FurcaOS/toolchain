@@ -1,0 +1,269 @@
+45..<53 keyword protocol nl
+54..<61 upper HasArea
+62..<63 punct {
+68..<70 keyword fn nl
+71..<75 lower area
+75..<76 punct (
+76..<77 punct )
+78..<80 punct ->
+81..<87 upper Fixnum
+88..<89 punct } nl
+89..<89 punct ; inserted
+91..<97 keyword record nl
+98..<103 upper Point
+103..<104 punct (
+104..<105 lower x
+105..<106 punct :
+107..<113 upper Fixnum
+113..<114 punct ,
+115..<116 lower y
+116..<117 punct :
+118..<124 upper Fixnum
+124..<125 punct )
+126..<127 punct {
+132..<134 keyword fn nl
+135..<139 lower plus
+139..<140 punct (
+140..<145 lower other
+145..<146 punct :
+147..<152 upper Point
+152..<153 punct )
+154..<156 punct ->
+157..<162 upper Point
+163..<164 op =
+165..<170 upper Point
+170..<171 punct (
+171..<172 lower x
+173..<174 op +
+175..<180 lower other
+180..<181 punct .
+181..<182 lower x
+182..<183 punct ,
+184..<185 lower y
+186..<187 op +
+188..<193 lower other
+193..<194 punct .
+194..<195 lower y
+195..<196 punct )
+197..<198 punct } nl
+198..<198 punct ; inserted
+200..<204 keyword enum nl
+205..<210 upper Shape
+210..<211 punct :
+212..<219 upper HasArea
+220..<221 punct {
+226..<230 keyword case nl
+231..<237 upper Circle
+237..<238 punct (
+238..<244 lower center
+244..<245 punct :
+246..<251 upper Point
+251..<252 punct ,
+253..<259 lower radius
+259..<260 punct :
+261..<267 upper Fixnum
+267..<268 punct )
+268..<268 punct ; inserted
+273..<277 keyword case nl
+278..<282 upper Rect
+282..<283 punct (
+283..<289 lower corner
+289..<290 punct :
+291..<296 upper Point
+296..<297 punct ,
+298..<303 lower width
+303..<304 punct :
+305..<311 upper Fixnum
+311..<312 punct ,
+313..<319 lower height
+319..<320 punct :
+321..<327 upper Fixnum
+327..<328 punct )
+328..<328 punct ; inserted
+333..<337 keyword case nl
+338..<343 upper Empty
+343..<343 punct ; inserted
+401..<403 keyword fn nl
+404..<408 lower area
+408..<409 punct (
+409..<410 punct )
+411..<413 punct ->
+414..<420 upper Fixnum
+421..<422 punct {
+431..<436 keyword match nl
+437..<441 keyword self
+442..<443 punct {
+456..<462 upper Circle nl
+462..<463 punct (
+463..<464 punct _
+464..<465 punct ,
+466..<467 lower r
+467..<468 punct )
+469..<471 punct =>
+472..<473 integer 3
+474..<475 op *
+476..<477 lower r
+478..<479 op *
+480..<481 lower r
+481..<482 punct ,
+495..<499 upper Rect nl
+499..<500 punct (
+500..<501 punct _
+501..<502 punct ,
+503..<504 lower w
+504..<505 punct ,
+506..<507 lower h
+507..<508 punct )
+509..<511 punct =>
+512..<513 lower w
+514..<515 op *
+516..<517 lower h
+517..<518 punct ,
+531..<536 upper Empty nl
+537..<539 punct =>
+540..<541 integer 0
+541..<542 punct ,
+551..<552 punct } nl
+557..<558 punct } nl
+559..<560 punct } nl
+560..<560 punct ; inserted
+612..<614 keyword fn nl
+615..<618 lower map
+618..<619 op <
+619..<620 upper A
+620..<621 punct ,
+622..<623 upper B
+623..<624 op >
+624..<625 punct (
+625..<627 lower xs
+627..<628 punct :
+629..<633 upper List
+633..<634 op <
+634..<635 upper A
+635..<636 op >
+636..<637 punct ,
+638..<639 lower f
+639..<640 punct :
+641..<643 keyword fn
+643..<644 punct (
+644..<645 upper A
+645..<646 punct )
+647..<649 punct ->
+650..<651 upper B
+651..<652 punct )
+653..<655 punct ->
+656..<660 upper List
+660..<661 op <
+661..<662 upper B
+662..<663 op >
+664..<665 op =
+666..<671 keyword match
+672..<674 lower xs
+675..<676 punct {
+681..<682 punct [ nl
+682..<683 punct ]
+684..<686 punct =>
+687..<688 punct [
+688..<689 punct ]
+689..<690 punct ,
+695..<696 punct [ nl
+696..<697 lower x
+697..<698 punct ,
+699..<702 punct ...
+702..<706 lower rest
+706..<707 punct ]
+708..<710 punct =>
+711..<712 punct [
+712..<713 lower f
+713..<714 punct (
+714..<715 lower x
+715..<716 punct )
+716..<717 punct ,
+718..<721 punct ...
+721..<724 lower map
+724..<725 punct (
+725..<729 lower rest
+729..<730 punct ,
+731..<732 lower f
+732..<733 punct )
+733..<734 punct ]
+734..<735 punct ,
+736..<737 punct } nl
+737..<737 punct ; inserted
+739..<741 keyword fn nl
+742..<745 lower sum
+745..<746 punct (
+746..<748 lower xs
+748..<749 punct :
+750..<754 upper List
+754..<755 op <
+755..<761 upper Fixnum
+761..<762 op >
+762..<763 punct )
+764..<766 punct ->
+767..<773 upper Fixnum
+774..<775 op =
+776..<781 keyword match
+782..<784 lower xs
+785..<786 punct {
+791..<792 punct [ nl
+792..<793 punct ]
+794..<796 punct =>
+797..<798 integer 0
+798..<799 punct ,
+804..<805 punct [ nl
+805..<806 lower x
+806..<807 punct ,
+808..<811 punct ...
+811..<815 lower rest
+815..<816 punct ]
+817..<819 punct =>
+820..<821 lower x
+822..<823 op +
+824..<827 lower sum
+827..<828 punct (
+828..<832 lower rest
+832..<833 punct )
+833..<834 punct ,
+835..<836 punct } nl
+836..<836 punct ; inserted
+984..<990 keyword export nl
+991..<993 keyword fn
+994..<1004 lower total_area
+1004..<1005 op <
+1005..<1006 upper T
+1006..<1007 punct :
+1008..<1015 upper HasArea
+1015..<1016 op >
+1016..<1017 punct (
+1017..<1022 lower items
+1022..<1023 punct :
+1024..<1028 upper List
+1028..<1029 op <
+1029..<1030 upper T
+1030..<1031 op >
+1031..<1032 punct )
+1033..<1035 punct ->
+1036..<1042 upper Fixnum
+1043..<1044 op =
+1049..<1054 lower items nl
+1063..<1065 op |> nl
+1066..<1069 lower map
+1069..<1070 punct (
+1070..<1072 keyword fn
+1073..<1074 punct (
+1074..<1075 lower s
+1075..<1076 punct )
+1077..<1079 punct =>
+1080..<1081 lower s
+1081..<1082 punct .
+1082..<1086 lower area
+1086..<1087 punct (
+1087..<1088 punct )
+1088..<1089 punct )
+1098..<1100 op |> nl
+1101..<1104 lower sum
+1104..<1105 punct (
+1105..<1106 punct )
+1106..<1106 punct ; inserted
+1107..<1107 eof nl

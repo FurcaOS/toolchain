@@ -1,0 +1,365 @@
+74..<80 keyword import nl
+81..<82 punct {
+83..<92 lower debug_key
+93..<94 punct }
+95..<99 keyword from
+100..<105 lower ufork
+105..<106 punct .
+106..<109 lower dev
+109..<109 punct ; inserted
+151..<156 keyword actor nl
+157..<161 upper Cell
+161..<162 punct (
+162..<165 keyword var
+166..<171 lower value
+171..<172 punct :
+173..<179 upper Fixnum
+179..<180 punct )
+181..<182 punct {
+187..<189 keyword on nl
+190..<194 lower read
+194..<195 punct (
+195..<196 punct )
+197..<199 punct ->
+200..<206 upper Fixnum
+207..<208 punct {
+209..<214 lower value
+215..<216 punct }
+216..<216 punct ; inserted
+221..<223 keyword on nl
+224..<229 lower write
+229..<230 punct (
+230..<231 lower v
+231..<232 punct :
+233..<239 upper Fixnum
+239..<240 punct )
+241..<243 punct ->
+244..<250 upper Fixnum
+251..<252 punct {
+261..<266 lower value nl
+267..<268 op =
+269..<270 lower v
+270..<270 punct ; inserted
+279..<280 lower v nl
+285..<286 punct } nl
+287..<288 punct } nl
+288..<288 punct ; inserted
+394..<399 keyword actor nl
+400..<406 upper Halver
+407..<408 punct {
+413..<415 keyword on nl
+416..<417 punct (
+417..<418 punct _
+418..<419 punct ,
+420..<428 lower callback
+429..<431 keyword is
+432..<437 upper Actor
+437..<438 punct ,
+439..<440 lower n
+441..<443 keyword is
+444..<450 upper Fixnum
+450..<451 punct )
+452..<453 punct {
+462..<464 keyword if nl
+465..<466 lower n
+467..<468 op %
+469..<470 integer 2
+471..<473 op ==
+474..<475 integer 0
+476..<477 punct {
+490..<494 keyword send nl
+495..<496 punct (
+496..<500 keyword true
+500..<501 punct ,
+502..<503 lower n
+504..<505 op /
+506..<507 integer 2
+507..<508 punct )
+509..<511 keyword to
+512..<520 lower callback
+529..<530 punct } nl
+531..<535 keyword else
+536..<537 punct {
+550..<554 keyword send nl
+555..<556 punct (
+556..<561 keyword false
+561..<562 punct ,
+563..<567 symbol odd
+567..<568 punct )
+569..<571 keyword to
+572..<580 lower callback
+589..<590 punct } nl
+595..<596 punct } nl
+597..<598 punct } nl
+598..<598 punct ; inserted
+728..<733 keyword actor nl
+734..<740 upper Summer
+740..<741 punct (
+741..<745 lower cell
+745..<746 punct :
+747..<751 upper Cell
+751..<752 punct ,
+753..<756 keyword var
+757..<762 lower total
+762..<763 punct :
+764..<770 upper Fixnum
+770..<771 punct )
+772..<773 punct {
+778..<780 keyword on nl
+781..<784 lower add
+784..<785 punct (
+785..<786 punct )
+787..<789 punct ->
+790..<796 upper Fixnum
+797..<798 punct {
+807..<812 lower total nl
+813..<815 op +=
+816..<817 integer 1
+817..<817 punct ; inserted
+826..<829 keyword let nl
+830..<831 lower v
+832..<833 op =
+834..<839 keyword await
+840..<844 lower cell
+844..<845 punct .
+845..<849 lower read
+849..<850 punct (
+850..<851 punct )
+851..<851 punct ; inserted
+860..<865 lower total nl
+866..<867 op +
+868..<869 lower v
+874..<875 punct } nl
+875..<875 punct ; inserted
+880..<882 keyword on nl
+883..<886 lower get
+886..<887 punct (
+887..<888 punct )
+889..<891 punct ->
+892..<898 upper Fixnum
+899..<900 punct {
+901..<906 lower total
+907..<908 punct }
+908..<908 punct ; inserted
+966..<968 keyword on nl
+969..<974 lower check
+974..<975 punct (
+975..<980 lower other
+980..<981 punct :
+982..<987 upper Actor
+987..<988 punct )
+989..<991 punct ->
+992..<996 upper Bool
+997..<998 punct {
+1007..<1010 keyword let nl
+1011..<1012 lower v
+1013..<1014 op =
+1015..<1020 keyword await
+1021..<1025 lower cell
+1025..<1026 punct .
+1026..<1030 lower read
+1030..<1031 punct (
+1031..<1032 punct )
+1032..<1032 punct ; inserted
+1041..<1045 keyword self nl
+1046..<1048 op ==
+1049..<1054 lower other
+1059..<1060 punct } nl
+1061..<1062 punct } nl
+1062..<1062 punct ; inserted
+1064..<1068 keyword boot nl
+1068..<1069 punct (
+1069..<1073 lower caps
+1073..<1074 punct )
+1075..<1076 punct {
+1081..<1084 keyword let nl
+1085..<1090 lower debug
+1091..<1093 keyword is
+1094..<1099 upper Actor
+1100..<1101 op =
+1102..<1106 lower caps
+1106..<1107 punct [
+1107..<1116 lower debug_key
+1116..<1117 punct ]
+1117..<1117 punct ; inserted
+1122..<1125 keyword let nl
+1126..<1130 lower cell
+1131..<1132 op =
+1133..<1139 keyword create
+1140..<1144 upper Cell
+1144..<1145 punct (
+1145..<1147 integer 40
+1147..<1148 punct )
+1148..<1148 punct ; inserted
+1153..<1156 keyword let nl
+1157..<1158 lower w
+1159..<1160 op =
+1161..<1166 keyword await
+1167..<1171 lower cell
+1171..<1172 punct .
+1172..<1177 lower write
+1177..<1178 punct (
+1178..<1180 integer 41
+1180..<1181 punct )
+1181..<1181 punct ; inserted
+1186..<1189 keyword let nl
+1190..<1191 lower s
+1192..<1193 op =
+1194..<1200 keyword create
+1201..<1207 upper Summer
+1207..<1208 punct (
+1208..<1212 lower cell
+1212..<1213 punct ,
+1214..<1215 integer 1
+1215..<1216 punct )
+1216..<1216 punct ; inserted
+1221..<1224 keyword let nl
+1225..<1226 lower a
+1227..<1228 op =
+1229..<1234 keyword await
+1235..<1236 lower s
+1236..<1237 punct .
+1237..<1240 lower add
+1240..<1241 punct (
+1241..<1242 punct )
+1242..<1242 punct ; inserted
+1247..<1250 keyword let nl
+1251..<1252 lower t
+1253..<1254 op =
+1255..<1260 keyword await
+1261..<1262 lower s
+1262..<1263 punct .
+1263..<1266 lower get
+1266..<1267 punct (
+1267..<1268 punct )
+1268..<1268 punct ; inserted
+1273..<1276 keyword let nl
+1277..<1281 lower same
+1282..<1283 op =
+1284..<1289 keyword await
+1290..<1291 lower s
+1291..<1292 punct .
+1292..<1297 lower check
+1297..<1298 punct (
+1298..<1299 lower s
+1299..<1300 punct )
+1300..<1300 punct ; inserted
+1305..<1309 keyword send nl
+1310..<1311 punct (
+1311..<1312 lower w
+1312..<1313 punct ,
+1314..<1315 lower a
+1315..<1316 punct ,
+1317..<1318 lower t
+1318..<1319 punct ,
+1320..<1324 lower same
+1324..<1325 punct )
+1326..<1328 keyword to
+1329..<1334 lower debug
+1334..<1334 punct ; inserted
+1340..<1343 keyword var nl
+1344..<1345 lower i
+1346..<1347 op =
+1348..<1349 integer 0
+1349..<1349 punct ; inserted
+1354..<1357 keyword var nl
+1358..<1361 lower sum
+1362..<1363 op =
+1364..<1365 integer 0
+1365..<1365 punct ; inserted
+1370..<1375 keyword while nl
+1376..<1377 lower i
+1378..<1379 op <
+1380..<1381 integer 3
+1382..<1383 punct {
+1392..<1395 keyword let nl
+1396..<1397 lower v
+1398..<1399 op =
+1400..<1405 keyword await
+1406..<1410 lower cell
+1410..<1411 punct .
+1411..<1415 lower read
+1415..<1416 punct (
+1416..<1417 punct )
+1417..<1417 punct ; inserted
+1426..<1429 lower sum nl
+1430..<1432 op +=
+1433..<1434 lower v
+1434..<1434 punct ; inserted
+1443..<1444 lower i nl
+1445..<1447 op +=
+1448..<1449 integer 1
+1454..<1455 punct } nl
+1455..<1455 punct ; inserted
+1460..<1464 keyword send nl
+1465..<1466 punct (
+1466..<1471 symbol loop
+1471..<1472 punct ,
+1473..<1476 lower sum
+1476..<1477 punct )
+1478..<1480 keyword to
+1481..<1486 lower debug
+1486..<1486 punct ; inserted
+1492..<1495 keyword let nl
+1496..<1497 lower h
+1498..<1500 keyword is
+1501..<1510 upper Requestor
+1510..<1511 op <
+1511..<1517 upper Fixnum
+1517..<1518 punct ,
+1519..<1525 upper Fixnum
+1525..<1526 op >
+1527..<1528 op =
+1529..<1535 keyword create
+1536..<1542 upper Halver
+1542..<1543 punct (
+1543..<1544 punct )
+1544..<1544 punct ; inserted
+1549..<1552 keyword let nl
+1553..<1557 lower half
+1558..<1559 op =
+1560..<1565 keyword await
+1566..<1567 lower h
+1567..<1568 punct (
+1568..<1570 integer 84
+1570..<1571 punct )
+1571..<1571 punct ; inserted
+1576..<1580 keyword send nl
+1581..<1582 punct (
+1582..<1587 symbol half
+1587..<1588 punct ,
+1589..<1593 lower half
+1593..<1594 punct )
+1595..<1597 keyword to
+1598..<1603 lower debug
+1603..<1603 punct ; inserted
+1608..<1611 keyword let nl
+1612..<1615 lower odd
+1616..<1617 op =
+1618..<1623 keyword await
+1624..<1625 lower h
+1625..<1626 punct (
+1626..<1627 integer 7
+1627..<1628 punct )
+1629..<1633 keyword else
+1634..<1635 lower e
+1636..<1637 punct {
+1646..<1650 keyword send nl
+1651..<1652 punct (
+1652..<1659 symbol failed
+1659..<1660 punct ,
+1661..<1662 lower e
+1662..<1663 punct )
+1664..<1666 keyword to
+1667..<1672 lower debug
+1672..<1672 punct ; inserted
+1681..<1687 keyword return nl
+1692..<1693 punct } nl
+1693..<1693 punct ; inserted
+1698..<1702 keyword send nl
+1703..<1715 symbol unreachable
+1716..<1718 keyword to
+1719..<1724 lower debug
+1725..<1726 punct } nl
+1726..<1726 punct ; inserted
+1727..<1727 eof nl

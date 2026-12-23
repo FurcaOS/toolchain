@@ -1,0 +1,6 @@
+compile/tests/errors/js/lex_45691e18181d4281.furca:1:2: note: probe 1
+10_
+ ^~
+compile/tests/errors/js/lex_45691e18181d4281.furca:1:4: warning: end
+10_
+   ^

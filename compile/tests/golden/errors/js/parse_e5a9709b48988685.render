@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_e5a9709b48988685.furca:1:2: note: probe 1
+record P { const x = 1 }
+ ^~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/parse_e5a9709b48988685.furca:1:25: warning: end
+record P { const x = 1 }
+                        ^

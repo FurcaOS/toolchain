@@ -1,0 +1,28 @@
+Module 0..<86
+  imports:
+    - ImportDecl.items 0..<34
+      - ImportItem 9..<10
+        name: x @9..<10
+      from: package
+        PackagePath 18..<34
+          segments:
+            - examples @18..<26
+            - nothing @27..<34
+    - ImportDecl.items 35..<58
+      - ImportItem 44..<45
+        name: y @44..<45
+      from: package
+        PackagePath 53..<58
+          segments:
+            - a @53..<54
+            - b @55..<56
+            - c @57..<58
+  items:
+    - TopItem
+      isExported: true
+      decl: Decl.const 66..<85
+        name: z @72..<73
+        type: TypeExpr.named 75..<81
+          NamedType 75..<81
+            name: Fixnum @75..<81
+        value: Expr.literal 84..<85 1

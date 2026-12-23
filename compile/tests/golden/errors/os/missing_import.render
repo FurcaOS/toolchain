@@ -1,0 +1,15 @@
+compile/tests/errors/os/missing_import.furca:1:2: note: probe 1
+import { x } from examples.nothing
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/os/missing_import.furca:2:2: note: probe 2
+import { y } from a.b.c
+ ^~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/os/missing_import.furca:3:2: note: probe 3
+export const z: Fixnum = 1
+ ^~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/os/missing_import.furca:4:1: note: probe 4
+
+^
+compile/tests/errors/os/missing_import.furca:4:1: warning: end
+
+^

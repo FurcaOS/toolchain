@@ -1,0 +1,4 @@
+Module 0..<5
+compile/tests/errors/js/lex_0138f15886c2ed5e.furca:1:1: error: '#true' is not a symbol; write 'true'
+#true
+^~~~~

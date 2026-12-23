@@ -1,0 +1,66 @@
+Module 0..<564
+  items:
+    - TopItem
+      isExported: true
+      decl: Decl.const 295..<322
+        name: debug_key @301..<310
+        type: TypeExpr.named 312..<318
+          NamedType 312..<318
+            name: Fixnum @312..<318
+        value: Expr.literal 321..<322 0
+    - TopItem
+      isExported: true
+      decl: Decl.const 330..<357
+        name: clock_key @336..<345
+        type: TypeExpr.named 347..<353
+          NamedType 347..<353
+            name: Fixnum @347..<353
+        value: Expr.literal 356..<357 1
+    - TopItem
+      isExported: true
+      decl: Decl.const 365..<392
+        name: timer_key @371..<380
+        type: TypeExpr.named 382..<388
+          NamedType 382..<388
+            name: Fixnum @382..<388
+        value: Expr.literal 391..<392 2
+    - TopItem
+      isExported: true
+      decl: Decl.const 400..<424
+        name: io_key @406..<412
+        type: TypeExpr.named 414..<420
+          NamedType 414..<420
+            name: Fixnum @414..<420
+        value: Expr.literal 423..<424 3
+    - TopItem
+      isExported: true
+      decl: Decl.const 432..<458
+        name: blob_key @438..<446
+        type: TypeExpr.named 448..<454
+          NamedType 448..<454
+            name: Fixnum @448..<454
+        value: Expr.literal 457..<458 4
+    - TopItem
+      isExported: true
+      decl: Decl.const 466..<494
+        name: random_key @472..<482
+        type: TypeExpr.named 484..<490
+          NamedType 484..<490
+            name: Fixnum @484..<490
+        value: Expr.literal 493..<494 5
+    - TopItem
+      isExported: true
+      decl: Decl.const 502..<529
+        name: host_key @508..<516
+        type: TypeExpr.named 518..<524
+          NamedType 518..<524
+            name: Fixnum @518..<524
+        value: Expr.literal 527..<529 11
+    - TopItem
+      isExported: true
+      decl: Decl.const 537..<563
+        name: fs_key @543..<549
+        type: TypeExpr.named 551..<557
+          NamedType 551..<557
+            name: Fixnum @551..<557
+        value: Expr.literal 560..<563 103

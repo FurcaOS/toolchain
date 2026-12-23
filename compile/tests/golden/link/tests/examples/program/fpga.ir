@@ -1,0 +1,90 @@
+import dev = "ufork.dev"
+import fib = "examples.fib"
+export define boot = @i0
+i0 [0] msg 0 → i1
+i1 [1] actor self → i2
+i2 [2] pick 2 → i3
+i3 [3] push dev.debug_key → i4
+i4 [4] dict get → i5
+i5 [3] pick 1 → i6
+i6 [4] typeq #actor_t → i7
+i7 [4] if → i10, i8
+i8 [3] push (atom(pattern), site(i8)) → i9
+i9 [4] end abort
+i10 [3] pick 3 → i11
+i11 [4] push dev.clock_key → i12
+i12 [5] dict get → i13
+i13 [4] pick 1 → i14
+i14 [5] typeq #actor_t → i15
+i15 [5] if → i18, i16
+i16 [4] push (atom(pattern), site(i16)) → i17
+i17 [5] end abort
+i18 [4] push #nil → i19
+i19 [5] push fib.Fib → i20
+i20 [6] pair 1 → i21
+i21 [5] part 1 → i22
+i22 [6] actor create → i23
+i23 [5] dup 5 → i24
+i24 [10] pair 4 → i25
+i25 [6] push @i31 → i26
+i26 [7] actor create → i27
+i27 [6] pick 1 → i28
+i28 [7] pick 4 → i29
+i29 [8] actor send → i30
+i30 [6] end commit
+i31 [0] state 0 → i32
+i32 [1] part 4 → i33
+i33 [5] msg 0 → i34
+i34 [6] dup 1 → i35
+i35 [7] typeq #fixnum_t → i36
+i36 [7] if → i39, i37
+i37 [6] push (atom(type_check), site(i37)) → i38
+i38 [7] end abort
+i39 [6] dup 6 → i40
+i40 [12] pair 5 → i41
+i41 [7] push @i50 → i42
+i42 [8] actor create → i43
+i43 [7] pick 1 → i44
+i44 [8] push 20 → i45
+i45 [9] roll 2 → i46
+i46 [9] pair 1 → i47
+i47 [8] pick 4 → i48
+i48 [9] actor send → i49
+i49 [7] end commit
+i50 [0] state 0 → i51
+i51 [1] part 5 → i52
+i52 [6] msg 0 → i53
+i53 [7] pick 1 → i54
+i54 [8] typeq #fixnum_t → i55
+i55 [8] if → i58, i56
+i56 [7] push (atom(pattern), site(i56)) → i57
+i57 [8] end abort
+i58 [7] dup 7 → i59
+i59 [14] pair 6 → i60
+i60 [8] push @i66 → i61
+i61 [9] actor create → i62
+i62 [8] pick 1 → i63
+i63 [9] pick 6 → i64
+i64 [10] actor send → i65
+i65 [8] end commit
+i66 [0] state 0 → i67
+i67 [1] part 6 → i68
+i68 [7] msg 0 → i69
+i69 [8] dup 1 → i70
+i70 [9] typeq #fixnum_t → i71
+i71 [9] if → i74, i72
+i72 [8] push (atom(type_check), site(i72)) → i73
+i73 [9] end abort
+i74 [8] pick 2 → i75
+i75 [9] pick 2 → i76
+i76 [10] pick 5 → i77
+i77 [11] alu sub → i78
+i78 [10] roll 2 → i79
+i79 [10] pair 1 → i80
+i80 [9] pick 7 → i81
+i81 [10] actor send → i82
+i82 [8] push #? → i83
+i83 [9] roll -7 → i84
+i84 [9] drop 6 → i85
+i85 [3] drop 1 → i86
+i86 [2] end commit

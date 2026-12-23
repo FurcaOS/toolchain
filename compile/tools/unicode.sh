@@ -4,11 +4,9 @@
 #
 #   compile/tools/unicode.sh [OUTPUT]
 #
-# OUTPUT replaces compile/furca/compile/unicode.furca. The compiler must
-# agree with the Swift compiler, which takes the properties from its
-# standard library, so UNICODE_VERSION, by default 17.0.0, must be the
-# version of Unicode of that library, and tools/unicode-apple.txt adds what
-# Swift on macOS has beyond Unicode.
+# OUTPUT replaces compile/furca/compile/unicode.furca. UNICODE_VERSION is
+# the version of Unicode, by default 17.0.0. tools/unicode-apple.txt adds
+# characters that count as alphabetic beyond it.
 #
 # The data files of the Unicode Character Database are read from
 # compile/build/ucd/VERSION, and downloaded from unicode.org when they are

@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_5362e996f9b926a6.furca:1:2: note: probe 1
+fn f() { var X = 1; X }
+ ^~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_5362e996f9b926a6.furca:1:24: warning: end
+fn f() { var X = 1; X }
+                       ^

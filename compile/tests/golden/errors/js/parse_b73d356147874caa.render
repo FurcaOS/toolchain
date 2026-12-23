@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_b73d356147874caa.furca:1:2: note: probe 1
+fn f(var x) = x
+ ^~~~~~~~~~~~~~
+compile/tests/errors/js/parse_b73d356147874caa.furca:1:16: warning: end
+fn f(var x) = x
+               ^

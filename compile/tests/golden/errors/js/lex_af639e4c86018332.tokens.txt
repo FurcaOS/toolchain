@@ -1,0 +1,5 @@
+0..<1 invalid
+1..<1 eof
+compile/tests/errors/js/lex_af639e4c86018332.furca:1:1: error: expected a name after '#'
+#
+^

@@ -1,0 +1,12 @@
+Module 0..<24
+  items:
+    - TopItem
+      decl: Decl.record 0..<23
+        name: point @7..<12
+        fields:
+          - Param 13..<22
+            binding: plain
+            name: x @13..<14
+            type: TypeExpr.named 16..<22
+              NamedType 16..<22
+                name: Fixnum @16..<22

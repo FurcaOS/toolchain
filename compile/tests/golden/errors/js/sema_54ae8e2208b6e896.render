@@ -1,0 +1,9 @@
+compile/tests/errors/js/sema_54ae8e2208b6e896.furca:1:2: note: probe 1
+fn id<T>(x: T) -> T = x
+ ^~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_54ae8e2208b6e896.furca:2:2: note: probe 2
+fn g() -> Bool = id(1)
+ ^~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_54ae8e2208b6e896.furca:2:23: warning: end
+fn g() -> Bool = id(1)
+                      ^

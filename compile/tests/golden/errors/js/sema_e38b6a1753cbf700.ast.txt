@@ -1,0 +1,13 @@
+Module 0..<30
+  items:
+    - TopItem
+      decl: Decl.mixin 0..<11
+        name: M @6..<7
+        body: ActorBody 8..<11
+    - TopItem
+      decl: Decl.actor 12..<30
+        name: A @18..<19
+        mixins:
+          - NamedType 25..<26
+            name: M @25..<26
+        body: ActorBody 27..<30

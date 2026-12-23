@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_09eb115008f04916.furca:1:2: note: probe 1
+enum E { case red }
+ ^~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_09eb115008f04916.furca:1:20: warning: end
+enum E { case red }
+                   ^

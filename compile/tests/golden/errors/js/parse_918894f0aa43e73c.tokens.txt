@@ -1,0 +1,10 @@
+0..<8 keyword protocol
+9..<10 upper P
+11..<12 punct {
+13..<18 keyword const
+19..<20 lower x
+21..<22 op =
+23..<24 integer 1
+25..<26 punct }
+26..<26 punct ; inserted
+26..<26 eof

@@ -1,0 +1,8 @@
+0..<1 lower a
+2..<3 invalid
+4..<5 lower b
+5..<5 punct ; inserted
+5..<5 eof
+compile/tests/errors/js/lex_434db507dedebe52.furca:1:3: error: unexpected character '@'
+a @ b
+  ^

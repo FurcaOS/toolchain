@@ -1,0 +1,13 @@
+Module 0..<25
+  items:
+    - TopItem
+      decl: Decl.fn 0..<25
+        FnDecl 0..<25
+          name: f @3..<4
+          body: block
+            Block 7..<25
+              statements:
+                - Stmt.for 9..<23
+                  Pattern.binding 13..<14 x
+                  in: Expr.literal 18..<19 5
+                  Block 20..<23

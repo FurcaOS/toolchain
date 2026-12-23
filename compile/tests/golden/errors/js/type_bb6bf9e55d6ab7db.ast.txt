@@ -1,0 +1,12 @@
+Module 0..<13
+  items:
+    - TopItem
+      decl: Decl.typeAlias 0..<11
+        name: T @5..<6
+        type: TypeExpr.optional 9..<11
+          TypeExpr.named 9..<10
+            NamedType 9..<10
+              name: A @9..<10
+compile/tests/errors/js/type_bb6bf9e55d6ab7db.furca:1:12: error: expected a declaration, found '?'
+type T = A??
+           ^

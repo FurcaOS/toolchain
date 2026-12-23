@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_bacc5afc351a346d.furca:1:2: note: probe 1
+protocol cell { }
+ ^~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_bacc5afc351a346d.furca:1:18: warning: end
+protocol cell { }
+                 ^

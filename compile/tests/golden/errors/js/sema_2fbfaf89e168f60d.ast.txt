@@ -1,0 +1,16 @@
+Module 0..<33
+  items:
+    - TopItem
+      decl: Decl.fn 0..<33
+        FnDecl 0..<33
+          name: f @3..<4
+          body: block
+            Block 7..<33
+              statements:
+                - Stmt.let 9..<31
+                  Pattern.typed 13..<24
+                    Pattern.binding 13..<14 x
+                    TypeExpr.named 18..<24
+                      NamedType 18..<24
+                        name: Fixnum @18..<24
+                  value: Expr.literal 27..<31 true

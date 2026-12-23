@@ -1,0 +1,6 @@
+compile/tests/errors/fpga/sema_05e5342c19729866.furca:1:2: note: probe 1
+const LIMIT = 20000
+ ^~~~~~~~~~~~~~~~~~
+compile/tests/errors/fpga/sema_05e5342c19729866.furca:1:20: warning: end
+const LIMIT = 20000
+                   ^

@@ -1,0 +1,40 @@
+0..<2 keyword fn
+3..<4 lower f
+4..<5 punct (
+5..<6 lower x
+6..<7 punct :
+8..<14 upper Fixnum
+14..<15 punct ,
+16..<17 lower y
+17..<18 punct :
+19..<25 upper Fixnum
+25..<26 punct )
+27..<28 punct {
+30..<33 keyword let nl
+34..<35 lower g
+36..<37 op =
+38..<40 keyword fn
+41..<42 punct (
+42..<43 lower z
+43..<44 punct :
+45..<51 upper Fixnum
+51..<52 punct )
+53..<55 punct =>
+56..<57 lower x
+58..<59 op +
+60..<61 lower z
+61..<61 punct ; inserted
+63..<66 keyword let nl
+67..<68 lower b
+69..<70 op =
+71..<76 keyword actor
+77..<78 punct {
+79..<81 keyword on
+82..<83 punct _
+84..<85 punct {
+86..<87 lower y
+88..<89 punct }
+90..<91 punct }
+92..<93 punct } nl
+93..<93 punct ; inserted
+93..<93 eof

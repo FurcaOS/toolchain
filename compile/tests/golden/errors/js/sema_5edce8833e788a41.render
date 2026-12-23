@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_5edce8833e788a41.furca:1:2: note: probe 1
+actor S: Service<Fixnum, Fixnum> { on call(args: Fixnum) -> Fixnum { args } }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_5edce8833e788a41.furca:1:78: warning: end
+actor S: Service<Fixnum, Fixnum> { on call(args: Fixnum) -> Fixnum { args } }
+                                                                             ^

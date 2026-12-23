@@ -1,0 +1,4 @@
+Module 0..<2
+compile/tests/errors/js/lex_07c90907b491af17.furca:1:1: error: '#?' is not Furca; write 'undef'
+#?
+^~

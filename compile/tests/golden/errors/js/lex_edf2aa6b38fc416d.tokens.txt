@@ -1,0 +1,5 @@
+0..<20 invalid
+20..<20 eof
+compile/tests/errors/js/lex_edf2aa6b38fc416d.furca:1:1: error: integer literal is too large
+18446744073709551616
+^~~~~~~~~~~~~~~~~~~~

@@ -1,0 +1,9 @@
+compile/tests/errors/js/type_5561e1699e31f6d1.furca:1:2: note: probe 1
+type T = List<A
+ ^~~~~~~~~~~~~~
+compile/tests/errors/js/type_5561e1699e31f6d1.furca:2:1: note: probe 2
+
+^
+compile/tests/errors/js/type_5561e1699e31f6d1.furca:2:1: warning: end
+
+^

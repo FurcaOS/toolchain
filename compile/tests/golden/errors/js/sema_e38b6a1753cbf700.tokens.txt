@@ -1,0 +1,13 @@
+0..<5 keyword mixin
+6..<7 upper M
+8..<9 punct {
+10..<11 punct }
+11..<11 punct ; inserted
+12..<17 keyword actor nl
+18..<19 upper A
+20..<24 keyword with
+25..<26 upper M
+27..<28 punct {
+29..<30 punct }
+30..<30 punct ; inserted
+30..<30 eof

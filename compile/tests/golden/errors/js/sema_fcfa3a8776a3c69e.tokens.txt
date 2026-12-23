@@ -1,0 +1,25 @@
+0..<5 keyword actor
+6..<7 upper R
+7..<8 punct :
+9..<18 upper Requestor
+18..<19 op <
+19..<25 upper Fixnum
+25..<26 punct ,
+27..<33 upper Fixnum
+33..<34 op >
+35..<36 punct {
+37..<39 keyword on
+40..<47 lower request
+47..<48 punct (
+48..<53 lower input
+53..<54 punct :
+55..<61 upper Fixnum
+61..<62 punct )
+63..<65 punct ->
+66..<72 upper Fixnum
+73..<74 punct {
+75..<80 lower input
+81..<82 punct }
+83..<84 punct }
+84..<84 punct ; inserted
+84..<84 eof

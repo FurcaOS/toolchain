@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_962ea92a30aa08e5.furca:1:2: note: probe 1
+const ok = a < b < c
+ ^~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/parse_962ea92a30aa08e5.furca:1:21: warning: end
+const ok = a < b < c
+                    ^

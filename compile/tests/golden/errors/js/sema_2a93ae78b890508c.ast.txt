@@ -1,0 +1,25 @@
+Module 0..<45
+  items:
+    - TopItem
+      decl: Decl.fn 0..<45
+        FnDecl 0..<45
+          name: f @3..<4
+          params:
+            - Param 5..<14
+              binding: plain
+              name: p @5..<6
+              type: TypeExpr.named 8..<14
+                NamedType 8..<14
+                  name: Fixnum @8..<14
+          returnType: TypeExpr.named 19..<25
+            NamedType 19..<25
+              name: Fixnum @19..<25
+          body: block
+            Block 26..<45
+              statements:
+                - Stmt.assign 28..<33
+                  target: p @28..<29
+                  op: '='
+                  value: Expr.literal 32..<33 2
+                - Stmt.return 35..<43
+                  Expr.name 42..<43 p

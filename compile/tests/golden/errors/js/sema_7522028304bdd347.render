@@ -1,0 +1,9 @@
+compile/tests/errors/js/sema_7522028304bdd347.furca:1:2: note: probe 1
+record P(x: Fixnum, y: Fixnum)
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_7522028304bdd347.furca:2:2: note: probe 2
+fn f(p: P) -> Fixnum = match p { P(x) => x }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_7522028304bdd347.furca:2:45: warning: end
+fn f(p: P) -> Fixnum = match p { P(x) => x }
+                                            ^

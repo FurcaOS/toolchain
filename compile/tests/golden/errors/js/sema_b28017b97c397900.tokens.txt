@@ -1,0 +1,29 @@
+0..<8 keyword protocol
+9..<10 upper P
+11..<12 punct {
+13..<15 keyword on
+16..<17 lower f
+17..<18 punct (
+18..<19 punct )
+20..<21 punct }
+21..<21 punct ; inserted
+22..<27 keyword actor nl
+28..<29 upper A
+30..<31 punct {
+32..<34 keyword on
+35..<36 lower f
+36..<37 punct (
+37..<38 punct )
+39..<40 punct {
+41..<42 punct }
+43..<44 punct }
+44..<44 punct ; inserted
+45..<53 keyword protocol nl
+54..<55 upper Q
+56..<57 op =
+58..<59 upper A
+60..<61 punct {
+62..<63 lower f
+64..<65 punct }
+65..<65 punct ; inserted
+65..<65 eof

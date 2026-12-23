@@ -1,0 +1,9 @@
+compile/tests/errors/js/parse_e5a7b95be0fb7dd6.furca:1:2: note: probe 1
+record P(x: ) { fn m() = 1 }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/parse_e5a7b95be0fb7dd6.furca:2:2: note: probe 2
+fn q() = 2
+ ^~~~~~~~~
+compile/tests/errors/js/parse_e5a7b95be0fb7dd6.furca:2:11: warning: end
+fn q() = 2
+          ^

@@ -1,0 +1,5 @@
+0..<6 invalid
+6..<6 eof
+compile/tests/errors/js/lex_03c0133e5631b4c8.furca:1:2: error: \u{…} takes 1 to 6 hexadecimal digits
+"\u{}"
+ ^~~~

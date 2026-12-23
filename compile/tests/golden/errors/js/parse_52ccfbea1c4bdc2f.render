@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_52ccfbea1c4bdc2f.furca:1:2: note: probe 1
+enum E X
+ ^~~~~~~
+compile/tests/errors/js/parse_52ccfbea1c4bdc2f.furca:1:9: warning: end
+enum E X
+        ^

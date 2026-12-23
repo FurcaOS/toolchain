@@ -1,0 +1,34 @@
+Module 0..<97
+  items:
+    - TopItem
+      decl: Decl.protocol 0..<30
+        name: Ticker @9..<15
+        members:
+          - handler
+            Handler 18..<28
+              head: selector name: close @21..<26
+    - TopItem
+      decl: Decl.actor 31..<96
+        name: Blinker @37..<44
+        stateParams:
+          - Param 45..<58
+            binding: plain
+            name: timer @45..<50
+            type: TypeExpr.named 52..<58
+              NamedType 52..<58
+                name: Ticker @52..<58
+        body: ActorBody 60..<96
+          members:
+            - handler
+              Handler 66..<94
+                head: event
+                  source: timer @69..<74
+                  name: tick @75..<79
+                  params:
+                    - Param 80..<89
+                      binding: plain
+                      name: n @80..<81
+                      type: TypeExpr.named 83..<89
+                        NamedType 83..<89
+                          name: Fixnum @83..<89
+                body: Block 91..<94

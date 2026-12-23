@@ -1,0 +1,4 @@
+Module 0..<22
+compile/tests/errors/js/parse_2464a3e3b37cb408.furca:1:15: error: expected a local name after 'as', found '}'
+import { a as } from m
+              ^

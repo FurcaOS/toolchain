@@ -1,0 +1,6 @@
+0..<5 keyword const
+6..<11 upper LIMIT
+12..<13 op =
+14..<19 integer 20000
+19..<19 punct ; inserted
+19..<19 eof

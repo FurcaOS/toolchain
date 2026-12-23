@@ -1,0 +1,75 @@
+Module 0..<491
+  imports:
+    - ImportDecl.items 187..<222
+      - ImportItem 196..<205
+        name: debug_key @196..<205
+      from: package
+        PackagePath 213..<222
+          segments:
+            - ufork @213..<218
+            - dev @219..<222
+    - ImportDecl.items 223..<270
+      - ImportItem 232..<236
+        name: Cell @232..<236
+      - ImportItem 238..<249
+        name: StorageCell @238..<249
+      from: package
+        PackagePath 257..<270
+          segments:
+            - examples @257..<265
+            - cell @266..<270
+  items:
+    - TopItem
+      decl: Decl.boot 272..<490
+        parameter: Pattern.binding 277..<281 caps
+        body: Block 283..<490
+          statements:
+            - Stmt.let 289..<325
+              Pattern.typed 293..<307
+                Pattern.binding 293..<298 debug
+                TypeExpr.named 302..<307
+                  NamedType 302..<307
+                    name: Actor @302..<307
+              value: Expr.index 310..<325
+                Expr.name 310..<314 caps
+                Expr.name 315..<324 debug_key
+            - Stmt.let 330..<369
+              Pattern.binding 334..<338 cell
+              type: TypeExpr.named 340..<344
+                NamedType 340..<344
+                  name: Cell @340..<344
+              value: Expr.unary 347..<369
+                'create'
+                Expr.call 354..<369
+                  Expr.name 354..<365 StorageCell
+                  args:
+                    - Argument 366..<368
+                      value: Expr.literal 366..<368 41
+            - Stmt.let 374..<404
+              Pattern.binding 378..<381 old
+              value: Expr.await 384..<404
+                Expr.call 390..<404
+                  Expr.member 390..<400
+                    Expr.name 390..<394 cell
+                    write @395..<400
+                  args:
+                    - Argument 401..<403
+                      value: Expr.literal 401..<403 42
+            - Stmt.let 409..<436
+              Pattern.binding 413..<416 now
+              value: Expr.await 419..<436
+                Expr.call 425..<436
+                  Expr.member 425..<434
+                    Expr.name 425..<429 cell
+                    read @430..<434
+            - Stmt.send 441..<488
+              message: Expr.tuple 446..<479
+                - Expr.name 447..<450 old
+                - Expr.name 452..<455 now
+                - Expr.member 457..<466
+                  Expr.name 457..<461 Cell
+                  read @462..<466
+                - Expr.member 468..<478
+                  Expr.name 468..<472 Cell
+                  write @473..<478
+              to: Expr.name 483..<488 debug

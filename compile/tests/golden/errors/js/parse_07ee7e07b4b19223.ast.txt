@@ -1,0 +1,4 @@
+Module 0..<2
+compile/tests/errors/js/parse_07ee7e07b4b19223.furca:1:1: error: expected a declaration, found integer literal
+42
+^~

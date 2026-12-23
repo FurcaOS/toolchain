@@ -1,0 +1,10 @@
+Module 0..<18
+  items:
+    - TopItem
+      isExported: true
+      decl: Decl.boot 7..<18
+        parameter: Pattern.binding 12..<13 c
+        body: Block 15..<18
+compile/tests/errors/js/parse_ad7668839c792ffd.furca:1:1: error: 'boot' and 'test' declarations are exported without 'export'; remove it
+export boot(c) { }
+^~~~~~

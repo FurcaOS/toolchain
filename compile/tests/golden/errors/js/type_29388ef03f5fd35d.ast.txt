@@ -1,0 +1,9 @@
+Module 0..<11
+  items:
+    - TopItem
+      decl: Decl.typeAlias 0..<8
+        name: T @5..<6
+        type: TypeExpr.error 9..<9
+compile/tests/errors/js/type_29388ef03f5fd35d.furca:1:10: error: expected a type, found integer literal
+type T = 1
+         ^

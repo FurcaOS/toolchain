@@ -1,0 +1,521 @@
+Module 0..<3252
+  items:
+    - TopItem
+      decl: Decl.protocol 77..<174
+        name: Ticker @86..<92
+        members:
+          - handler
+            Handler 99..<127
+              head: selector
+                name: set_period @102..<112
+                params:
+                  - Param 113..<126
+                    binding: plain
+                    name: ticks @113..<118
+                    type: TypeExpr.named 120..<126
+                      NamedType 120..<126
+                        name: Fixnum @120..<126
+          - handler
+            Handler 132..<142
+              head: selector name: close @135..<140
+          - event
+            EventDecl 147..<172
+              name: tick @153..<157
+              params:
+                - Param 158..<171
+                  binding: plain
+                  name: count @158..<163
+                  type: TypeExpr.named 165..<171
+                    NamedType 165..<171
+                      name: Fixnum @165..<171
+    - TopItem
+      decl: Decl.protocol 176..<214
+        name: Led @185..<188
+        members:
+          - handler
+            Handler 195..<212
+              head: selector
+                name: set @198..<201
+                params:
+                  - Param 202..<211
+                    binding: plain
+                    name: lit @202..<205
+                    type: TypeExpr.named 207..<211
+                      NamedType 207..<211
+                        name: Bool @207..<211
+    - TopItem
+      isExported: true
+      decl: Decl.actor 431..<1147
+        name: TimerTicker @437..<448
+        stateParams:
+          - Param 449..<461
+            binding: plain
+            name: timer @449..<454
+            type: TypeExpr.named 456..<461
+              NamedType 456..<461
+                name: Actor @456..<461
+        conformances:
+          - NamedType 464..<470
+            name: Ticker @464..<470
+        body: ActorBody 471..<1147
+          members:
+            - field
+              FieldDecl 477..<491
+                isVar: true
+                name: period @481..<487
+                value: Expr.literal 490..<491 0
+            - field
+              FieldDecl 496..<509
+                isVar: true
+                name: count @500..<505
+                value: Expr.literal 508..<509 0
+            - field
+              FieldDecl 514..<531
+                isVar: true
+                name: armed @518..<523
+                value: Expr.literal 526..<531 false
+            - handler
+              Handler 537..<711
+                head: selector
+                  name: set_period @540..<550
+                  params:
+                    - Param 551..<564
+                      binding: plain
+                      name: ticks @551..<556
+                      type: TypeExpr.named 558..<564
+                        NamedType 558..<564
+                          name: Fixnum @558..<564
+                body: Block 566..<711
+                  statements:
+                    - Stmt.assign 576..<590
+                      target: period @576..<582
+                      op: '='
+                      value: Expr.name 585..<590 ticks
+                    - Stmt.expr 599..<705
+                      Expr.if 599..<705
+                        expr
+                          Expr.binary 602..<621
+                            '&&'
+                            Expr.unary 602..<608
+                              '!'
+                              Expr.name 603..<608 armed
+                            Expr.binary 612..<621
+                              '>'
+                              Expr.name 612..<617 ticks
+                              Expr.literal 620..<621 0
+                        then: Block 622..<705
+                          statements:
+                            - Stmt.assign 636..<648
+                              target: armed @636..<641
+                              op: '='
+                              value: Expr.literal 644..<648 true
+                            - Stmt.send 661..<695
+                              message: Expr.tuple 666..<686
+                                - Expr.name 667..<672 ticks
+                                - Expr.self 674..<678
+                                - Expr.literal 680..<685 #wake
+                              to: Expr.name 690..<695 timer
+            - handler
+              Handler 768..<932
+                head: pattern
+                  Pattern.literal 771..<776 #wake
+                body: Block 777..<932
+                  statements:
+                    - Stmt.assign 787..<797
+                      target: count @787..<792
+                      op: '+='
+                      value: Expr.literal 796..<797 1
+                    - Stmt.emit 806..<822
+                      tick @811..<815
+                      args:
+                        - Argument 816..<821
+                          value: Expr.name 816..<821 count
+                    - Stmt.assign 831..<849
+                      target: armed @831..<836
+                      op: '='
+                      value: Expr.binary 839..<849
+                        '>'
+                        Expr.name 839..<845 period
+                        Expr.literal 848..<849 0
+                    - Stmt.expr 858..<926
+                      Expr.if 858..<926
+                        expr
+                          Expr.name 861..<866 armed
+                        then: Block 867..<926
+                          statements:
+                            - Stmt.send 881..<916
+                              message: Expr.tuple 886..<907
+                                - Expr.name 887..<893 period
+                                - Expr.self 895..<899
+                                - Expr.literal 901..<906 #wake
+                              to: Expr.name 911..<916 timer
+            - handler
+              Handler 1080..<1145
+                head: selector name: close @1083..<1088
+                body: Block 1091..<1145
+                  statements:
+                    - Stmt.assign 1101..<1111
+                      target: period @1101..<1107
+                      op: '='
+                      value: Expr.literal 1110..<1111 0
+                    - Stmt.emit 1120..<1139
+                      ended @1125..<1130
+                      args:
+                        - Argument 1131..<1138
+                          value: Expr.literal 1131..<1138 #closed
+    - TopItem
+      decl: Decl.mixin 1197..<1293
+        name: Counting @1203..<1211
+        body: ActorBody 1212..<1293
+          members:
+            - field
+              FieldDecl 1218..<1233
+                isVar: true
+                name: handled @1222..<1229
+                value: Expr.literal 1232..<1233 0
+            - handler
+              Handler 1239..<1291
+                head: selector
+                  name: handled_count @1242..<1255
+                  returnType: TypeExpr.named 1261..<1267
+                    NamedType 1261..<1267
+                      name: Fixnum @1261..<1267
+                body: Block 1268..<1291
+                  statements:
+                    - Stmt.expr 1278..<1285
+                      Expr.name 1278..<1285 handled
+    - TopItem
+      isExported: true
+      decl: Decl.actor 1380..<1822
+        name: Blinker @1386..<1393
+        stateParams:
+          - Param 1394..<1407
+            binding: plain
+            name: timer @1394..<1399
+            type: TypeExpr.named 1401..<1407
+              NamedType 1401..<1407
+                name: Ticker @1401..<1407
+          - Param 1409..<1417
+            binding: plain
+            name: led @1409..<1412
+            type: TypeExpr.named 1414..<1417
+              NamedType 1414..<1417
+                name: Led @1414..<1417
+        mixins:
+          - NamedType 1424..<1432
+            name: Counting @1424..<1432
+        body: ActorBody 1433..<1822
+          members:
+            - field
+              FieldDecl 1439..<1454
+                isVar: true
+                name: lit @1443..<1446
+                value: Expr.literal 1449..<1454 false
+            - handler
+              Handler 1460..<1562
+                head: event
+                  source: timer @1463..<1468
+                  name: tick @1469..<1473
+                  params:
+                    - Param 1474..<1487
+                      binding: plain
+                      name: count @1474..<1479
+                      type: TypeExpr.named 1481..<1487
+                        NamedType 1481..<1487
+                          name: Fixnum @1481..<1487
+                body: Block 1489..<1562
+                  statements:
+                    - Stmt.assign 1499..<1509
+                      target: lit @1499..<1502
+                      op: '='
+                      value: Expr.unary 1505..<1509
+                        '!'
+                        Expr.name 1506..<1509 lit
+                    - Stmt.assign 1518..<1530
+                      target: handled @1518..<1525
+                      op: '+='
+                      value: Expr.literal 1529..<1530 1
+                    - Stmt.send 1539..<1556
+                      message: Expr.call 1544..<1556
+                        Expr.member 1544..<1551
+                          Expr.name 1544..<1547 led
+                          set @1548..<1551
+                        args:
+                          - Argument 1552..<1555
+                            value: Expr.name 1552..<1555 lit
+            - handler
+              Handler 1688..<1752
+                head: event
+                  source: timer @1691..<1696
+                  name: refused @1697..<1704
+                  params:
+                    - Param 1705..<1716
+                      binding: plain
+                      name: reason @1705..<1711
+                      type: TypeExpr.named 1713..<1716
+                        NamedType 1713..<1716
+                          name: Any @1713..<1716
+                body: Block 1718..<1752
+                  statements:
+                    - Stmt.send 1728..<1746
+                      message: Expr.call 1733..<1746
+                        Expr.member 1733..<1740
+                          Expr.name 1733..<1736 led
+                          set @1737..<1740
+                        args:
+                          - Argument 1741..<1745
+                            value: Expr.literal 1741..<1745 true
+            - handler
+              Handler 1758..<1820
+                head: event
+                  source: timer @1761..<1766
+                  name: ended @1767..<1772
+                  params:
+                    - Param 1773..<1784
+                      binding: plain
+                      name: reason @1773..<1779
+                      type: TypeExpr.named 1781..<1784
+                        NamedType 1781..<1784
+                          name: Any @1781..<1784
+                body: Block 1786..<1820
+                  statements:
+                    - Stmt.send 1796..<1814
+                      message: Expr.call 1801..<1814
+                        Expr.member 1801..<1808
+                          Expr.name 1801..<1804 led
+                          set @1805..<1808
+                        args:
+                          - Argument 1809..<1813
+                            value: Expr.literal 1809..<1813 true
+    - TopItem
+      isExported: true
+      decl: Decl.actor 2125..<2366
+        name: RunningBlinker @2131..<2145
+        stateParams:
+          - Param 2146..<2159
+            binding: plain
+            name: timer @2146..<2151
+            type: TypeExpr.named 2153..<2159
+              NamedType 2153..<2159
+                name: Ticker @2153..<2159
+          - Param 2161..<2169
+            binding: plain
+            name: led @2161..<2164
+            type: TypeExpr.named 2166..<2169
+              NamedType 2166..<2169
+                name: Led @2166..<2169
+        body: ActorBody 2171..<2366
+          members:
+            - field
+              FieldDecl 2177..<2192
+                isVar: true
+                name: lit @2181..<2184
+                value: Expr.literal 2187..<2192 false
+            - handler
+              Handler 2198..<2279
+                head: event
+                  source: timer @2201..<2206
+                  name: tick @2207..<2211
+                  params:
+                    - Param 2212..<2225
+                      binding: plain
+                      name: count @2212..<2217
+                      type: TypeExpr.named 2219..<2225
+                        NamedType 2219..<2225
+                          name: Fixnum @2219..<2225
+                body: Block 2227..<2279
+                  statements:
+                    - Stmt.assign 2237..<2247
+                      target: lit @2237..<2240
+                      op: '='
+                      value: Expr.unary 2243..<2247
+                        '!'
+                        Expr.name 2244..<2247 lit
+                    - Stmt.send 2256..<2273
+                      message: Expr.call 2261..<2273
+                        Expr.member 2261..<2268
+                          Expr.name 2261..<2264 led
+                          set @2265..<2268
+                        args:
+                          - Argument 2269..<2272
+                            value: Expr.name 2269..<2272 lit
+            - handler
+              Handler 2285..<2344
+                head: selector name: pause @2288..<2293
+                body: Block 2296..<2344
+                  statements:
+                    - Stmt.become 2306..<2338
+                      Expr.call 2313..<2338
+                        Expr.name 2313..<2326 PausedBlinker
+                        args:
+                          - Argument 2327..<2332
+                            value: Expr.name 2327..<2332 timer
+                          - Argument 2334..<2337
+                            value: Expr.name 2334..<2337 led
+            - handler
+              Handler 2350..<2364
+                head: selector name: resume @2353..<2359
+                body: Block 2362..<2364
+    - TopItem
+      isExported: true
+      decl: Decl.actor 2375..<2524
+        name: PausedBlinker @2381..<2394
+        stateParams:
+          - Param 2395..<2408
+            binding: plain
+            name: timer @2395..<2400
+            type: TypeExpr.named 2402..<2408
+              NamedType 2402..<2408
+                name: Ticker @2402..<2408
+          - Param 2410..<2418
+            binding: plain
+            name: led @2410..<2413
+            type: TypeExpr.named 2415..<2418
+              NamedType 2415..<2418
+                name: Led @2415..<2418
+        conformances:
+          - NamedType 2421..<2435
+            name: RunningBlinker @2421..<2435
+        body: ActorBody 2436..<2524
+          members:
+            - handler
+              Handler 2442..<2455
+                head: selector name: pause @2445..<2450
+                body: Block 2453..<2455
+            - handler
+              Handler 2461..<2522
+                head: selector name: resume @2464..<2470
+                body: Block 2473..<2522
+                  statements:
+                    - Stmt.become 2483..<2516
+                      Expr.call 2490..<2516
+                        Expr.name 2490..<2504 RunningBlinker
+                        args:
+                          - Argument 2505..<2510
+                            value: Expr.name 2505..<2510 timer
+                          - Argument 2512..<2515
+                            value: Expr.name 2512..<2515 led
+    - TopItem
+      decl: Decl.projection 2664..<2723
+        name: BlinkerControls @2673..<2688
+        base: NamedType 2691..<2705
+          name: RunningBlinker @2691..<2705
+        members:
+          - pause @2708..<2713
+          - resume @2715..<2721
+    - TopItem
+      isExported: true
+      decl: Decl.actor 2732..<2903
+        name: ControlFacet @2738..<2750
+        stateParams:
+          - Param 2751..<2774
+            binding: plain
+            name: blinker @2751..<2758
+            type: TypeExpr.named 2760..<2774
+              NamedType 2760..<2774
+                name: RunningBlinker @2760..<2774
+        conformances:
+          - NamedType 2777..<2792
+            name: BlinkerControls @2777..<2792
+        body: ActorBody 2793..<2903
+          members:
+            - handler
+              Handler 2799..<2846
+                head: selector name: pause @2802..<2807
+                body: Block 2810..<2846
+                  statements:
+                    - Stmt.send 2820..<2840
+                      message: Expr.call 2825..<2840
+                        Expr.member 2825..<2838
+                          Expr.name 2825..<2832 blinker
+                          pause @2833..<2838
+            - handler
+              Handler 2852..<2901
+                head: selector name: resume @2855..<2861
+                body: Block 2864..<2901
+                  statements:
+                    - Stmt.send 2874..<2895
+                      message: Expr.call 2879..<2895
+                        Expr.member 2879..<2893
+                          Expr.name 2879..<2886 blinker
+                          resume @2887..<2893
+    - TopItem
+      decl: Decl.record 2905..<2944
+        name: Row @2912..<2915
+        fields:
+          - Param 2916..<2928
+            binding: plain
+            name: name @2916..<2920
+            type: TypeExpr.named 2922..<2928
+              NamedType 2922..<2928
+                name: String @2922..<2928
+          - Param 2930..<2943
+            binding: plain
+            name: price @2930..<2935
+            type: TypeExpr.named 2937..<2943
+              NamedType 2937..<2943
+                name: Fixnum @2937..<2943
+    - TopItem
+      isExported: true
+      decl: Decl.actor 3029..<3251
+        name: PriceLookup @3035..<3046
+        stateParams:
+          - Param 3047..<3076
+            binding: plain
+            name: table @3047..<3052
+            type: TypeExpr.named 3054..<3076
+              NamedType 3054..<3076
+                name: Requestor @3054..<3063
+                args:
+                  - TypeExpr.named 3064..<3070
+                    NamedType 3064..<3070
+                      name: Symbol @3064..<3070
+                  - TypeExpr.named 3072..<3075
+                    NamedType 3072..<3075
+                      name: Row @3072..<3075
+        conformances:
+          - NamedType 3079..<3104
+            name: Requestor @3079..<3088
+            args:
+              - TypeExpr.named 3089..<3095
+                NamedType 3089..<3095
+                  name: Symbol @3089..<3095
+              - TypeExpr.named 3097..<3103
+                NamedType 3097..<3103
+                  name: Fixnum @3097..<3103
+        body: ActorBody 3105..<3251
+          members:
+            - handler
+              Handler 3111..<3249
+                head: selector
+                  name: request @3114..<3121
+                  params:
+                    - Param 3122..<3134
+                      binding: plain
+                      name: item @3122..<3126
+                      type: TypeExpr.named 3128..<3134
+                        NamedType 3128..<3134
+                          name: Symbol @3128..<3134
+                  returnType: TypeExpr.named 3139..<3145
+                    NamedType 3139..<3145
+                      name: Fixnum @3139..<3145
+                body: Block 3146..<3249
+                  statements:
+                    - Stmt.let 3156..<3225
+                      Pattern.binding 3160..<3163 row
+                      value: Expr.await 3166..<3225
+                        Expr.call 3172..<3183
+                          Expr.name 3172..<3177 table
+                          args:
+                            - Argument 3178..<3182
+                              value: Expr.name 3178..<3182 item
+                        else: AwaitElse
+                          binding: err @3189..<3192
+                          block: Block 3193..<3225
+                            statements:
+                              - Stmt.return 3207..<3215
+                                Expr.literal 3214..<3215 0
+                    - Stmt.expr 3234..<3243
+                      Expr.member 3234..<3243
+                        Expr.name 3234..<3237 row
+                        price @3238..<3243

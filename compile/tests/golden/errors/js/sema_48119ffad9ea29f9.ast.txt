@@ -1,0 +1,17 @@
+Module 0..<35
+  items:
+    - TopItem
+      decl: Decl.actor 0..<35
+        name: A @6..<7
+        body: ActorBody 8..<35
+          members:
+            - handler
+              Handler 10..<33
+                head: selector name: f @13..<14
+                body: Block 17..<33
+                  statements:
+                    - Stmt.emit 19..<31
+                      tick @24..<28
+                      args:
+                        - Argument 29..<30
+                          value: Expr.literal 29..<30 1

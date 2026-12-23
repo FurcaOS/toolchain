@@ -1,0 +1,19 @@
+Module 0..<24
+  items:
+    - TopItem
+      decl: Decl.fn 0..<24
+        FnDecl 0..<24
+          name: f @3..<4
+          body: block
+            Block 7..<24
+              statements:
+                - Stmt.expr 9..<22
+                  Expr.binary 9..<22
+                    '+'
+                    Expr.literal 9..<10 1
+                    Expr.await 13..<22
+                      Expr.call 19..<22
+                        Expr.name 19..<20 g
+compile/tests/errors/js/parse_1cedc400d69b7040.furca:2:5: error: 'await' begins a 'let', 'var' or expression statement, and nothing else
+1 + await g()
+    ^~~~~

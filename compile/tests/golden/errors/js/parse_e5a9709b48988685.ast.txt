@@ -1,0 +1,8 @@
+Module 0..<24
+  items:
+    - TopItem
+      decl: Decl.record 0..<24
+        name: P @7..<8
+compile/tests/errors/js/parse_e5a9709b48988685.furca:1:12: error: expected a method; a record body holds only functions, found keyword 'const'
+record P { const x = 1 }
+           ^~~~~

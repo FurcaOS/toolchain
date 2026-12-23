@@ -1,0 +1,4 @@
+Module 0..<14
+compile/tests/errors/js/parse_a4dddbdc5d3823ba.furca:1:8: error: a mixin has no state parameters; declare fields with 'let' or 'var'
+mixin M(x) { }
+       ^

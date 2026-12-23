@@ -1,0 +1,18 @@
+compile/tests/errors/js/sema_592a9e1e3a787f8e.furca:1:2: note: probe 1
+protocol Ticker { on close() }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_592a9e1e3a787f8e.furca:2:2: note: probe 2
+actor Blinker(timer: Ticker) {
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_592a9e1e3a787f8e.furca:3:2: note: probe 3
+    on timer.tick(n: Fixnum) { }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_592a9e1e3a787f8e.furca:4:2: note: probe 4
+}
+ ^
+compile/tests/errors/js/sema_592a9e1e3a787f8e.furca:5:1: note: probe 5
+
+^
+compile/tests/errors/js/sema_592a9e1e3a787f8e.furca:5:1: warning: end
+
+^

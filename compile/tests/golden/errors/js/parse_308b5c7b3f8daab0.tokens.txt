@@ -1,0 +1,6 @@
+0..<4 keyword boot
+5..<9 lower caps
+10..<11 punct {
+12..<13 punct }
+13..<13 punct ; inserted
+13..<13 eof

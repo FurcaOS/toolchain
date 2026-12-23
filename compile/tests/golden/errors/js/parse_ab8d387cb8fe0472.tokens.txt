@@ -1,0 +1,14 @@
+0..<8 keyword protocol
+9..<10 upper P
+11..<12 op =
+13..<14 upper Q
+15..<16 punct {
+17..<21 upper Read
+22..<23 punct }
+23..<23 punct ; inserted
+24..<29 keyword const nl
+30..<31 lower x
+32..<33 op =
+34..<35 integer 1
+35..<35 punct ; inserted
+35..<35 eof

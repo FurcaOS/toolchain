@@ -1,0 +1,45 @@
+Module 0..<78
+  items:
+    - TopItem
+      decl: Decl.fn 0..<55
+        FnDecl 0..<55
+          name: a @3..<4
+          body: block
+            Block 7..<55
+              statements:
+                - Stmt.let 11..<18
+                  Pattern.error 15..<15
+                  value: Expr.literal 17..<18 1
+                - Stmt.let 21..<30
+                  Pattern.binding 25..<26 y
+                  value: Expr.literal 29..<30 2
+                - Stmt.expr 33..<49
+                  Expr.if 33..<49
+                    expr
+                      Expr.name 36..<37 y
+                    then: Block 38..<49
+                      statements:
+                        - Stmt.let 40..<47
+                          Pattern.error 44..<44
+                          value: Expr.literal 46..<47 3
+                - Stmt.expr 52..<53
+                  Expr.name 52..<53 y
+    - TopItem
+      decl: Decl.const 56..<65
+        name: k @62..<63
+        value: Expr.error 66..<66
+    - TopItem
+      decl: Decl.fn 68..<78
+        FnDecl 68..<78
+          name: c @71..<72
+          body: expr
+            Expr.literal 77..<78 1
+compile/tests/errors/js/parse_64ab13c37dc068e3.furca:2:7: error: expected a pattern, found '='
+  let = 1
+      ^
+compile/tests/errors/js/parse_64ab13c37dc068e3.furca:4:14: error: expected a pattern, found '='
+  if y { let = 3 }
+             ^
+compile/tests/errors/js/parse_64ab13c37dc068e3.furca:7:11: error: expected an expression, found ')'
+const k = )
+          ^

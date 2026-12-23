@@ -7,13 +7,13 @@ The linker turns the objects that the Furca compiler writes into files that uFor
 
 It keeps only the sections that the root reaches, so code that nothing calls is left out.
 
-In a debug build it also joins the DWARF of the objects ([object format](../docs/dev/object-format.md) §8) and relocates it. Only the compiler in Furca, `compile/`, writes DWARF. The addresses of code that was left out become all ones, which debuggers skip.
+In a debug build it also joins the DWARF of the objects ([object format](../docs/dev/object-format.md) §8) and relocates it. The addresses of code that was left out become all ones, which debuggers skip.
 
-The linker is written in Furca, so it is itself a uFork program. It runs in `furca-emu`, reads its request on standard input, and reads and writes files through the file-system device. A second linker, stage 0, is written in Swift: `furca link` in `compiler/`. It links static 64-bit images only. It links the Furca linker the first time, and it is the oracle for its tests.
+The linker is written in Furca, so it is itself a uFork program. It runs in `furca-emu`, reads its request on standard input, and reads and writes files through the file-system device. An earlier image of it and of the compiler, stage 0, is kept in [`seed/`](../seed/README.md); it builds the linker and its tests.
 
 ## Building
 
-You need the compiler (`compiler/`, `swift build`) and the release build of `furca-emu` (`emu/`, `cmake --preset release && cmake --build --preset release`). The dev build of the emulator also works, but it runs the linker about 70 times slower.
+You need the release build of `furca-emu` (`emu/`, `cmake --preset release && cmake --build --preset release`). The dev build of the emulator also works, but it runs the linker about 70 times slower.
 
 ```sh
 link/bootstrap.sh            # debug build; --release for a release build
@@ -21,11 +21,11 @@ link/bootstrap.sh            # debug build; --release for a release build
 
 `bootstrap.sh` builds the linker in three steps:
 
-1. It compiles the modules in `furca/link/` into `build/bootstrap`.
+1. Stage 0 compiles the modules in `furca/link/` into `build/bootstrap`.
 2. Stage 0 links them into stage 1.
 3. Stage 1, running in `furca-emu`, links the same objects again into stage 2.
 
-The two images must be identical, byte for byte. When they are, stage 2 becomes `build/furca-link.elf`, the image that `furca-link` runs by default. When they differ, the script prints the first offset that differs and the section it falls in. A debug bootstrap takes about four minutes.
+The two images must be identical, byte for byte. When a change to the linker alters the images it writes, stage 1, which the older stage 0 wrote, differs; then stage 2 links stage 3, and those two must be identical. The last stage becomes `build/furca-link.elf`, the image that `furca-link` runs by default. When the last two differ, the script prints the first offset that differs and the section it falls in. A debug bootstrap takes about four minutes.
 
 ## Running
 
@@ -117,21 +117,17 @@ link/run-tests.sh [--slow] [NAME...]
 
 `tests/tests.txt` lists the steps, and the comment at the top of `run-tests.sh` explains them. The tests check five things:
 
-- **Library tests** (`tests/lib/*_test.furca`): Furca programs that print what a module computes, compared with `.expected` files. Most of these files are written from stage 0's results.
-- **Images**: the Furca linker must write the same bytes as stage 0 for every static test input.
+- **Library tests** (`tests/lib/*_test.furca`): Furca programs that print what a module computes, compared with `.expected` files.
+- **Images**: the Furca linker must write the same bytes as stage 0 for the example programs, and the images in `tests/fixtures/images`.
 - **Shared objects**: they must match the golden program of addendum §12, for 64-bit and 32-bit words.
 - **Running shared objects**: programs and libraries are run in the operating-system mode of `furca-emu`.
 - **Refusals**: requests that the linker must refuse, such as a stale interface, a module in two libraries, or a shared object for `fpga`.
 
 The linker's DWARF is tested with the compiler that writes it, in `compile/tests/dwarf_link.sh`.
 
-The objects in `tests/fixtures` and stage 0's expected outputs come from the compiler's `LinkFixtureTests`:
+The objects in `tests/fixtures` are kept as they are; the README there says where they come from.
 
-```sh
-cd compiler && FURCA_WRITE_LINK_FIXTURES=1 swift test --filter LinkFixtureTests
-```
-
-Without the variable, the test checks that the files are up to date.
+After a change that is meant to alter the images, the comparison with stage 0 fails until the seed is updated ([`seed/README.md`](../seed/README.md)).
 
 ## Sources
 

@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_27ff86af20694e01.furca:1:2: note: probe 1
+type pair = Fixnum
+ ^~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_27ff86af20694e01.furca:1:19: warning: end
+type pair = Fixnum
+                  ^

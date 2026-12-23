@@ -1,0 +1,9 @@
+0..<6 keyword export
+7..<11 keyword boot
+11..<12 punct (
+12..<13 lower c
+13..<14 punct )
+15..<16 punct {
+17..<18 punct }
+18..<18 punct ; inserted
+18..<18 eof

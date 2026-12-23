@@ -1,0 +1,23 @@
+Module 0..<48
+  items:
+    - TopItem
+      decl: Decl.fn 0..<37
+        FnDecl 0..<37
+          name: a @3..<4
+          body: block
+            Block 7..<37
+              statements:
+                - Stmt.let 11..<24
+                  Pattern.binding 15..<16 x
+                  value: Expr.error 19..<24
+                - Stmt.return 27..<35
+                  Expr.name 34..<35 x
+    - TopItem
+      decl: Decl.fn 38..<48
+        FnDecl 38..<48
+          name: b @41..<42
+          body: expr
+            Expr.literal 47..<48 2
+compile/tests/errors/js/parse_48246773441c77bb.furca:2:16: error: expected ',' or ']', found end of line
+  let x = [1, 2
+               ^

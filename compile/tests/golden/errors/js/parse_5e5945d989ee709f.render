@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_5e5945d989ee709f.furca:1:2: note: probe 1
+protocol P = Q { }
+ ^~~~~~~~~~~~~~~~~
+compile/tests/errors/js/parse_5e5945d989ee709f.furca:1:19: warning: end
+protocol P = Q { }
+                  ^

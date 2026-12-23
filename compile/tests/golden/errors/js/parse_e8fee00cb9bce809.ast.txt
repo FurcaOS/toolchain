@@ -1,0 +1,8 @@
+Module 0..<12
+  items:
+    - TopItem
+      decl: Decl.enum 0..<12
+        name: E @5..<6
+compile/tests/errors/js/parse_e8fee00cb9bce809.furca:1:10: error: a case starts with 'case', as in 'case X'
+enum E { X }
+         ^

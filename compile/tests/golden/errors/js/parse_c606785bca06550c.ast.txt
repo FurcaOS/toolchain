@@ -1,0 +1,4 @@
+Module 0..<10
+compile/tests/errors/js/parse_c606785bca06550c.furca:1:8: error: expected a module name or '{', found string literal
+import "x"
+       ^~~

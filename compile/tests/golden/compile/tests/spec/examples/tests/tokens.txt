@@ -1,0 +1,60 @@
+0..<6 keyword import
+7..<8 punct {
+9..<18 lower debug_key
+18..<19 punct :
+20..<26 upper Fixnum
+27..<28 punct }
+29..<33 keyword from
+34..<65 string 68 74 74 70 73 3A 2F 2F 75 66 6F 72 6B 2E 6F 72 67 2F 6C 69 62 2F 64 65 76 2E 61 73 6D
+65..<65 punct ; inserted
+66..<72 keyword import nl
+73..<74 punct {
+75..<78 upper Fib
+79..<80 punct }
+81..<85 keyword from
+86..<94 lower examples
+94..<95 punct .
+95..<98 lower fib
+98..<98 punct ; inserted
+100..<104 keyword test nl
+105..<120 string 66 69 62 28 31 30 29 20 69 73 20 35 35
+121..<122 punct {
+127..<130 keyword let nl
+131..<134 lower fib
+135..<136 op =
+137..<143 keyword create
+144..<147 upper Fib
+147..<148 punct (
+148..<149 punct )
+149..<149 punct ; inserted
+154..<157 keyword let nl
+158..<159 lower n
+160..<161 op =
+162..<167 keyword await
+168..<171 lower fib
+171..<172 punct (
+172..<174 integer 10
+174..<175 punct )
+175..<175 punct ; inserted
+180..<186 keyword assert nl
+187..<188 lower n
+189..<191 op ==
+192..<194 integer 55
+195..<196 punct } nl
+196..<196 punct ; inserted
+198..<202 keyword test nl
+203..<223 lower debug_device_present
+223..<224 punct (
+224..<228 lower caps
+228..<229 punct )
+230..<231 punct {
+236..<242 keyword assert nl
+243..<247 lower caps
+247..<248 punct [
+248..<257 lower debug_key
+257..<258 punct ]
+259..<261 keyword is
+262..<267 upper Actor
+268..<269 punct } nl
+269..<269 punct ; inserted
+270..<270 eof nl

@@ -1,0 +1,46 @@
+0..<5 keyword actor
+6..<13 upper Counter
+13..<14 punct (
+14..<17 keyword var
+18..<23 lower count
+23..<24 punct :
+25..<31 upper Fixnum
+31..<32 punct )
+33..<34 punct {
+39..<41 keyword on nl
+42..<46 lower bump
+46..<47 punct (
+47..<48 punct )
+49..<50 punct {
+51..<56 lower count
+57..<59 op +=
+60..<61 integer 1
+62..<63 punct }
+63..<63 punct ; inserted
+68..<70 keyword on nl
+71..<74 lower get
+74..<75 punct (
+75..<76 punct )
+77..<79 punct ->
+80..<86 upper Fixnum
+87..<88 punct {
+89..<94 lower count
+95..<96 punct }
+97..<98 punct } nl
+98..<98 punct ; inserted
+99..<103 keyword boot nl
+103..<104 punct (
+104..<108 lower caps
+108..<109 punct )
+110..<111 punct {
+112..<115 keyword let
+116..<117 lower c
+118..<119 op =
+120..<126 keyword create
+127..<134 upper Counter
+134..<135 punct (
+135..<139 keyword true
+139..<140 punct )
+141..<142 punct }
+142..<142 punct ; inserted
+142..<142 eof

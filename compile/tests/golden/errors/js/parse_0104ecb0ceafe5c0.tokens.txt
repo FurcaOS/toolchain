@@ -1,0 +1,8 @@
+0..<8 keyword protocol
+9..<10 upper P
+11..<13 keyword at
+14..<15 lower x
+16..<17 punct {
+18..<19 punct }
+19..<19 punct ; inserted
+19..<19 eof

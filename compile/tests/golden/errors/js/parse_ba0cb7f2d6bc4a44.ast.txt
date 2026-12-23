@@ -1,0 +1,9 @@
+Module 0..<32
+  items:
+    - TopItem
+      decl: Decl.const 20..<31
+        name: a @26..<27
+        value: Expr.literal 30..<31 1
+compile/tests/errors/js/parse_ba0cb7f2d6bc4a44.furca:1:10: error: expected a name to import, found integer literal
+import { 1 } from m
+         ^

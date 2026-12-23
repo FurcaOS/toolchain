@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_ebfc079d6781c1a9.furca:1:2: note: probe 1
+fn f(xs: List<Fixnum>) -> Fixnum = match xs { [] => 0, [x] => x }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_ebfc079d6781c1a9.furca:1:66: warning: end
+fn f(xs: List<Fixnum>) -> Fixnum = match xs { [] => 0, [x] => x }
+                                                                 ^

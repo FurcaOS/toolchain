@@ -1,0 +1,98 @@
+Module 0..<331
+  items:
+    - TopItem
+      decl: Decl.typeAlias 0..<15
+        name: TAny @5..<9
+        type: TypeExpr.named 12..<15
+          NamedType 12..<15
+            name: Any @12..<15
+    - TopItem
+      decl: Decl.typeAlias 16..<33
+        name: TBool @21..<26
+        type: TypeExpr.named 29..<33
+          NamedType 29..<33
+            name: Bool @29..<33
+    - TopItem
+      decl: Decl.typeAlias 34..<55
+        name: TFixnum @39..<46
+        type: TypeExpr.named 49..<55
+          NamedType 49..<55
+            name: Fixnum @49..<55
+    - TopItem
+      decl: Decl.typeAlias 56..<73
+        name: TChar @61..<66
+        type: TypeExpr.named 69..<73
+          NamedType 69..<73
+            name: Char @69..<73
+    - TopItem
+      decl: Decl.typeAlias 74..<95
+        name: TString @79..<86
+        type: TypeExpr.named 89..<95
+          NamedType 89..<95
+            name: String @89..<95
+    - TopItem
+      decl: Decl.typeAlias 96..<117
+        name: TSymbol @101..<108
+        type: TypeExpr.named 111..<117
+          NamedType 111..<117
+            name: Symbol @111..<117
+    - TopItem
+      decl: Decl.typeAlias 118..<135
+        name: TPair @123..<128
+        type: TypeExpr.named 131..<135
+          NamedType 131..<135
+            name: Pair @131..<135
+    - TopItem
+      decl: Decl.typeAlias 136..<153
+        name: TList @141..<146
+        type: TypeExpr.named 149..<153
+          NamedType 149..<153
+            name: List @149..<153
+    - TopItem
+      decl: Decl.typeAlias 154..<171
+        name: TDict @159..<164
+        type: TypeExpr.named 167..<171
+          NamedType 167..<171
+            name: Dict @167..<171
+    - TopItem
+      decl: Decl.typeAlias 172..<191
+        name: TActor @177..<183
+        type: TypeExpr.named 186..<191
+          NamedType 186..<191
+            name: Actor @186..<191
+    - TopItem
+      decl: Decl.typeAlias 192..<217
+        name: TBehavior @197..<206
+        type: TypeExpr.named 209..<217
+          NamedType 209..<217
+            name: Behavior @209..<217
+    - TopItem
+      decl: Decl.typeAlias 218..<245
+        name: TRequestor @223..<233
+        type: TypeExpr.named 236..<245
+          NamedType 236..<245
+            name: Requestor @236..<245
+    - TopItem
+      decl: Decl.typeAlias 246..<269
+        name: TService @251..<259
+        type: TypeExpr.named 262..<269
+          NamedType 262..<269
+            name: Service @262..<269
+    - TopItem
+      decl: Decl.typeAlias 270..<293
+        name: TSponsor @275..<283
+        type: TypeExpr.named 286..<293
+          NamedType 286..<293
+            name: Sponsor @286..<293
+    - TopItem
+      decl: Decl.typeAlias 294..<311
+        name: TType @299..<304
+        type: TypeExpr.named 307..<311
+          NamedType 307..<311
+            name: Type @307..<311
+    - TopItem
+      decl: Decl.typeAlias 312..<331
+        name: TUndef @317..<323
+        type: TypeExpr.named 326..<331
+          NamedType 326..<331
+            name: Undef @326..<331

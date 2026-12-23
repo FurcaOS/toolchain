@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_9e67cfd9aacefa34.furca:1:2: note: probe 1
+protocol P { event tick(n: Fixnum) }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_9e67cfd9aacefa34.furca:1:37: warning: end
+protocol P { event tick(n: Fixnum) }
+                                    ^

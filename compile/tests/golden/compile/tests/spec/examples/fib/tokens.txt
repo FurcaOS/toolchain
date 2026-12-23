@@ -1,0 +1,117 @@
+200..<206 keyword export nl
+207..<212 keyword actor
+213..<216 upper Fib
+217..<218 punct {
+223..<225 keyword on nl
+226..<227 punct (
+227..<231 lower cust
+232..<234 keyword is
+235..<240 upper Actor
+240..<241 punct ,
+242..<243 lower n
+244..<246 keyword is
+247..<253 upper Fixnum
+253..<254 punct )
+255..<256 punct {
+265..<267 keyword if nl
+268..<269 lower n
+270..<271 op <
+272..<273 integer 2
+274..<275 punct {
+288..<292 keyword send nl
+293..<294 lower n
+295..<297 keyword to
+298..<302 lower cust
+302..<302 punct ; inserted
+315..<321 keyword return nl
+330..<331 punct } nl
+331..<331 punct ; inserted
+340..<343 keyword let nl
+344..<345 lower k
+346..<347 op =
+348..<354 keyword create
+355..<362 upper FibJoin
+362..<363 punct (
+363..<367 lower cust
+367..<368 punct )
+368..<368 punct ; inserted
+377..<381 keyword send nl
+382..<383 punct (
+383..<384 lower k
+384..<385 punct ,
+386..<387 lower n
+388..<389 op -
+390..<391 integer 1
+391..<392 punct )
+393..<395 keyword to
+396..<402 keyword create
+403..<406 upper Fib
+406..<407 punct (
+407..<408 punct )
+408..<408 punct ; inserted
+417..<421 keyword send nl
+422..<423 punct (
+423..<424 lower k
+424..<425 punct ,
+426..<427 lower n
+428..<429 op -
+430..<431 integer 2
+431..<432 punct )
+433..<435 keyword to
+436..<442 keyword create
+443..<446 upper Fib
+446..<447 punct (
+447..<448 punct )
+453..<454 punct } nl
+455..<456 punct } nl
+456..<456 punct ; inserted
+509..<514 keyword actor nl
+515..<522 upper FibJoin
+522..<523 punct (
+523..<527 lower cust
+527..<528 punct :
+529..<534 upper Actor
+534..<535 punct )
+536..<537 punct {
+542..<544 keyword on nl
+545..<546 lower m
+547..<549 keyword is
+550..<556 upper Fixnum
+557..<558 punct {
+567..<573 keyword become nl
+574..<580 upper FibSum
+580..<581 punct (
+581..<585 lower cust
+585..<586 punct ,
+587..<588 lower m
+588..<589 punct )
+594..<595 punct } nl
+596..<597 punct } nl
+597..<597 punct ; inserted
+659..<664 keyword actor nl
+665..<671 upper FibSum
+671..<672 punct (
+672..<676 lower cust
+676..<677 punct :
+678..<683 upper Actor
+683..<684 punct ,
+685..<686 lower m
+686..<687 punct :
+688..<694 upper Fixnum
+694..<695 punct )
+696..<697 punct {
+702..<704 keyword on nl
+705..<706 lower n
+707..<709 keyword is
+710..<716 upper Fixnum
+717..<718 punct {
+727..<731 keyword send nl
+732..<733 lower m
+734..<735 op +
+736..<737 lower n
+738..<740 keyword to
+741..<745 lower cust
+750..<751 punct } nl
+752..<753 punct } nl
+753..<753 punct ; inserted
+754..<754 eof nl

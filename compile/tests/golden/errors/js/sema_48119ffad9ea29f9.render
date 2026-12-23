@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_48119ffad9ea29f9.furca:1:2: note: probe 1
+actor A { on f() { emit tick(1) } }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_48119ffad9ea29f9.furca:1:36: warning: end
+actor A { on f() { emit tick(1) } }
+                                   ^

@@ -1,0 +1,12 @@
+compile/tests/errors/os/issue_empty_line_caret.furca:1:2: note: probe 1
+fn f() {
+ ^~~~~~~
+compile/tests/errors/os/issue_empty_line_caret.furca:2:1: note: probe 2
+
+^
+compile/tests/errors/os/issue_empty_line_caret.furca:3:1: note: probe 3
+
+^
+compile/tests/errors/os/issue_empty_line_caret.furca:3:1: warning: end
+
+^

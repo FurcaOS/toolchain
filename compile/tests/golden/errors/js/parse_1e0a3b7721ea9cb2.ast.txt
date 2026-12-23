@@ -1,0 +1,9 @@
+Module 0..<13
+  items:
+    - TopItem
+      decl: Decl.typeAlias 0..<13
+        name: A @5..<6
+        type: TypeExpr.error 9..<13
+compile/tests/errors/js/parse_1e0a3b7721ea9cb2.furca:1:14: error: expected a type name after '.', found end of file
+type A = std.
+             ^

@@ -1,0 +1,41 @@
+Module 0..<237
+  imports:
+    - ImportDecl.items 74..<109
+      - ImportItem 83..<92
+        name: debug_key @83..<92
+      from: package
+        PackagePath 100..<109
+          segments:
+            - ufork @100..<105
+            - dev @106..<109
+    - ImportDecl.items 110..<142
+      - ImportItem 119..<122
+        name: Fib @119..<122
+      from: package
+        PackagePath 130..<142
+          segments:
+            - examples @130..<138
+            - fib @139..<142
+  items:
+    - TopItem
+      decl: Decl.boot 144..<236
+        parameter: Pattern.binding 149..<153 caps
+        body: Block 155..<236
+          statements:
+            - Stmt.let 161..<197
+              Pattern.typed 165..<179
+                Pattern.binding 165..<170 debug
+                TypeExpr.named 174..<179
+                  NamedType 174..<179
+                    name: Actor @174..<179
+              value: Expr.index 182..<197
+                Expr.name 182..<186 caps
+                Expr.name 187..<196 debug_key
+            - Stmt.send 202..<234
+              message: Expr.tuple 207..<218
+                - Expr.name 208..<213 debug
+                - Expr.literal 215..<217 10
+              to: Expr.unary 222..<234
+                'create'
+                Expr.call 229..<234
+                  Expr.name 229..<232 Fib

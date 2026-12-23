@@ -1,0 +1,12 @@
+compile/tests/errors/js/parse_260d0a296b111209.furca:1:2: note: probe 1
+fn f() {
+ ^~~~~~~
+compile/tests/errors/js/parse_260d0a296b111209.furca:2:2: note: probe 2
+let x = await f() else e
+ ^~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/parse_260d0a296b111209.furca:3:2: note: probe 3
+}
+ ^
+compile/tests/errors/js/parse_260d0a296b111209.furca:3:2: warning: end
+}
+ ^

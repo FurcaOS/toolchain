@@ -1,0 +1,47 @@
+74..<80 keyword import nl
+81..<82 punct {
+83..<92 lower debug_key
+93..<94 punct }
+95..<99 keyword from
+100..<105 lower ufork
+105..<106 punct .
+106..<109 lower dev
+109..<109 punct ; inserted
+110..<116 keyword import nl
+117..<118 punct {
+119..<122 upper Fib
+123..<124 punct }
+125..<129 keyword from
+130..<138 lower examples
+138..<139 punct .
+139..<142 lower fib
+142..<142 punct ; inserted
+144..<148 keyword boot nl
+148..<149 punct (
+149..<153 lower caps
+153..<154 punct )
+155..<156 punct {
+161..<164 keyword let nl
+165..<170 lower debug
+171..<173 keyword is
+174..<179 upper Actor
+180..<181 op =
+182..<186 lower caps
+186..<187 punct [
+187..<196 lower debug_key
+196..<197 punct ]
+197..<197 punct ; inserted
+202..<206 keyword send nl
+207..<208 punct (
+208..<213 lower debug
+213..<214 punct ,
+215..<217 integer 10
+217..<218 punct )
+219..<221 keyword to
+222..<228 keyword create
+229..<232 upper Fib
+232..<233 punct (
+233..<234 punct )
+235..<236 punct } nl
+236..<236 punct ; inserted
+237..<237 eof nl

@@ -1,0 +1,25 @@
+0..<5 keyword actor
+6..<7 upper S
+7..<8 punct :
+9..<16 upper Service
+16..<17 op <
+17..<23 upper Fixnum
+23..<24 punct ,
+25..<31 upper Fixnum
+31..<32 op >
+33..<34 punct {
+35..<37 keyword on
+38..<42 lower call
+42..<43 punct (
+43..<47 lower args
+47..<48 punct :
+49..<55 upper Fixnum
+55..<56 punct )
+57..<59 punct ->
+60..<66 upper Fixnum
+67..<68 punct {
+69..<73 lower args
+74..<75 punct }
+76..<77 punct }
+77..<77 punct ; inserted
+77..<77 eof

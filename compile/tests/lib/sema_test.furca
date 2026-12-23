@@ -1,7 +1,7 @@
-// Tests of semantic analysis against the Swift compiler: for each source
+// Tests of semantic analysis against the golden dumps: for each source
 // of compile/build/fixtures/sources.txt, what `furca compile` prints up to
-// semantic analysis must equal the Swift compiler's: the `os.diag` fixture
-// of a corpus module, compiled with the search path of the fixture test,
+// semantic analysis must equal the expected output: the `os.diag` fixture
+// of a corpus module, compiled with the search path of tests/write_corpus.sh,
 // or the `.expected` file of an error case, compiled for its target with
 // `-I compile/build/errors`. Runs with `--fs` at the repository root.
 import { io_key, blob_key, fs_key } from ufork.dev
@@ -17,7 +17,7 @@ import { parse } from furca.compile.parse_module
 import { analyze } from furca.compile.sema
 import { Stages } from lib.stages
 
-const roots: [String] = ["link", "link/tests", "compiler/Tests/Fixtures", "compile"]
+const roots: [String] = ["link", "link/tests", "compile/tests/spec", "compile"]
 const errors_prefix: String = "compile/tests/errors/"
 
 // The root of a corpus module: the longest root that its path starts with.

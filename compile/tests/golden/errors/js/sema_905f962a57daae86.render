@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_905f962a57daae86.furca:1:2: note: probe 1
+fn f() { if 1 { } }
+ ^~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_905f962a57daae86.furca:1:20: warning: end
+fn f() { if 1 { } }
+                   ^

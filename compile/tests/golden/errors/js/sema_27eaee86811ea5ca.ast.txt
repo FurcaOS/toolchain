@@ -1,0 +1,9 @@
+Module 0..<20
+  items:
+    - TopItem
+      decl: Decl.const 0..<20
+        name: x @6..<7
+        type: TypeExpr.named 9..<16
+          NamedType 9..<16
+            name: Fixnumm @9..<16
+        value: Expr.literal 19..<20 1

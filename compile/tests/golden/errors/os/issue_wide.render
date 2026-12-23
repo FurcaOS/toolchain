@@ -1,0 +1,18 @@
+compile/tests/errors/os/issue_wide.furca:1:2: note: probe 1
+fn f() -> String {
+ ^~~~~~~~~~~~~~~~~
+compile/tests/errors/os/issue_wide.furca:2:2: note: probe 2
+    let s = "é😀中" + q
+ ^~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/os/issue_wide.furca:3:2: note: probe 3
+    s
+ ^~~~
+compile/tests/errors/os/issue_wide.furca:4:2: note: probe 4
+}
+ ^
+compile/tests/errors/os/issue_wide.furca:5:1: note: probe 5
+
+^
+compile/tests/errors/os/issue_wide.furca:5:1: warning: end
+
+^

@@ -1,0 +1,17 @@
+Module 0..<38
+  items:
+    - TopItem
+      decl: Decl.fn 0..<37
+        FnDecl 0..<37
+          name: next @3..<7
+          returnType: TypeExpr.named 13..<19
+            NamedType 13..<19
+              name: Fixnum @13..<19
+          body: block
+            Block 20..<37
+              statements:
+                - Stmt.expr 26..<35
+                  Expr.binary 26..<35
+                    '+'
+                    Expr.name 26..<31 count
+                    Expr.literal 34..<35 1

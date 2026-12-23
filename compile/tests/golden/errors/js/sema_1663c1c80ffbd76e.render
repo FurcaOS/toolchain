@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_1663c1c80ffbd76e.furca:1:2: note: probe 1
+fn f(x: Any) -> Fixnum = match x { n is Fixnum => n }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_1663c1c80ffbd76e.furca:1:54: warning: end
+fn f(x: Any) -> Fixnum = match x { n is Fixnum => n }
+                                                     ^

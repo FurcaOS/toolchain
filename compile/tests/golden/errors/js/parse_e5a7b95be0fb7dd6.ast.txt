@@ -1,0 +1,24 @@
+Module 0..<39
+  items:
+    - TopItem
+      decl: Decl.record 0..<28
+        name: P @7..<8
+        fields:
+          - Param 9..<11
+            binding: plain
+            name: x @9..<10
+            type: TypeExpr.error 12..<12
+        methods:
+          - FnDecl 16..<26
+            name: m @19..<20
+            body: expr
+              Expr.literal 25..<26 1
+    - TopItem
+      decl: Decl.fn 29..<39
+        FnDecl 29..<39
+          name: q @32..<33
+          body: expr
+            Expr.literal 38..<39 2
+compile/tests/errors/js/parse_e5a7b95be0fb7dd6.furca:1:13: error: expected a type, found ')'
+record P(x: ) { fn m() = 1 }
+            ^

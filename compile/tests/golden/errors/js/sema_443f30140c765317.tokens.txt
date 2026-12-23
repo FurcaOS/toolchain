@@ -1,0 +1,19 @@
+0..<2 keyword fn
+3..<4 lower f
+4..<5 punct (
+5..<6 lower a
+6..<7 punct :
+8..<13 upper Actor
+13..<14 punct ,
+15..<16 lower x
+16..<17 punct :
+18..<24 upper Fixnum
+24..<25 punct )
+26..<27 punct {
+32..<36 keyword send nl
+37..<38 lower x
+39..<41 keyword to
+42..<43 lower a
+44..<45 punct } nl
+45..<45 punct ; inserted
+45..<45 eof

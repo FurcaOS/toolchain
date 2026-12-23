@@ -1,0 +1,16 @@
+Module 0..<62
+  items:
+    - TopItem
+      isExported: true
+      decl: Decl.const 14..<33
+        name: a @20..<21
+        type: TypeExpr.named 23..<29
+          NamedType 23..<29
+            name: Fixnum @23..<29
+        value: Expr.name 32..<33 x
+compile/tests/errors/os/issue_bidi.furca:1:5: error: bidirectional formatting character U+202E is not allowed in Furca source
+// a<U+202E>b
+    ^~~~~~~~
+compile/tests/errors/os/issue_bidi.furca:3:1: error: bidirectional formatting character U+2066 is not allowed in Furca source
+<U+2066>export const b: Fixnum = 1
+^~~~~~~~

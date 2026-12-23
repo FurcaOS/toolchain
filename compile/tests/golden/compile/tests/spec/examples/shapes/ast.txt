@@ -1,0 +1,299 @@
+Module 0..<1107
+  items:
+    - TopItem
+      decl: Decl.protocol 45..<89
+        name: HasArea @54..<61
+        members:
+          - method
+            FnDecl 68..<87
+              name: area @71..<75
+              returnType: TypeExpr.named 81..<87
+                NamedType 81..<87
+                  name: Fixnum @81..<87
+    - TopItem
+      decl: Decl.record 91..<198
+        name: Point @98..<103
+        fields:
+          - Param 104..<113
+            binding: plain
+            name: x @104..<105
+            type: TypeExpr.named 107..<113
+              NamedType 107..<113
+                name: Fixnum @107..<113
+          - Param 115..<124
+            binding: plain
+            name: y @115..<116
+            type: TypeExpr.named 118..<124
+              NamedType 118..<124
+                name: Fixnum @118..<124
+        methods:
+          - FnDecl 132..<196
+            name: plus @135..<139
+            params:
+              - Param 140..<152
+                binding: plain
+                name: other @140..<145
+                type: TypeExpr.named 147..<152
+                  NamedType 147..<152
+                    name: Point @147..<152
+            returnType: TypeExpr.named 157..<162
+              NamedType 157..<162
+                name: Point @157..<162
+            body: expr
+              Expr.call 165..<196
+                Expr.name 165..<170 Point
+                args:
+                  - Argument 171..<182
+                    value: Expr.binary 171..<182
+                      '+'
+                      Expr.name 171..<172 x
+                      Expr.member 175..<182
+                        Expr.name 175..<180 other
+                        x @181..<182
+                  - Argument 184..<195
+                    value: Expr.binary 184..<195
+                      '+'
+                      Expr.name 184..<185 y
+                      Expr.member 188..<195
+                        Expr.name 188..<193 other
+                        y @194..<195
+    - TopItem
+      decl: Decl.enum 200..<560
+        name: Shape @205..<210
+        conformances:
+          - NamedType 212..<219
+            name: HasArea @212..<219
+        cases:
+          - EnumCase 231..<268
+            name: Circle @231..<237
+            fields:
+              - Param 238..<251
+                binding: plain
+                name: center @238..<244
+                type: TypeExpr.named 246..<251
+                  NamedType 246..<251
+                    name: Point @246..<251
+              - Param 253..<267
+                binding: plain
+                name: radius @253..<259
+                type: TypeExpr.named 261..<267
+                  NamedType 261..<267
+                    name: Fixnum @261..<267
+          - EnumCase 278..<328
+            name: Rect @278..<282
+            fields:
+              - Param 283..<296
+                binding: plain
+                name: corner @283..<289
+                type: TypeExpr.named 291..<296
+                  NamedType 291..<296
+                    name: Point @291..<296
+              - Param 298..<311
+                binding: plain
+                name: width @298..<303
+                type: TypeExpr.named 305..<311
+                  NamedType 305..<311
+                    name: Fixnum @305..<311
+              - Param 313..<327
+                binding: plain
+                name: height @313..<319
+                type: TypeExpr.named 321..<327
+                  NamedType 321..<327
+                    name: Fixnum @321..<327
+          - EnumCase 338..<343
+            name: Empty @338..<343
+        methods:
+          - FnDecl 401..<558
+            name: area @404..<408
+            returnType: TypeExpr.named 414..<420
+              NamedType 414..<420
+                name: Fixnum @414..<420
+            body: block
+              Block 421..<558
+                statements:
+                  - Stmt.expr 431..<552
+                    Expr.match 431..<552
+                      Expr.self 437..<441
+                      arms:
+                        - MatchArm 456..<481
+                          pattern: Pattern.constructor 456..<468
+                            path:
+                              - Circle @456..<462
+                            args:
+                              - PatternArg 463..<464
+                                pattern: Pattern.wildcard 463..<464
+                              - PatternArg 466..<467
+                                pattern: Pattern.binding 466..<467 r
+                          body: Expr.binary 472..<481
+                            '*'
+                            Expr.binary 472..<477
+                              '*'
+                              Expr.literal 472..<473 3
+                              Expr.name 476..<477 r
+                            Expr.name 480..<481 r
+                        - MatchArm 495..<517
+                          pattern: Pattern.constructor 495..<508
+                            path:
+                              - Rect @495..<499
+                            args:
+                              - PatternArg 500..<501
+                                pattern: Pattern.wildcard 500..<501
+                              - PatternArg 503..<504
+                                pattern: Pattern.binding 503..<504 w
+                              - PatternArg 506..<507
+                                pattern: Pattern.binding 506..<507 h
+                          body: Expr.binary 512..<517
+                            '*'
+                            Expr.name 512..<513 w
+                            Expr.name 516..<517 h
+                        - MatchArm 531..<541
+                          pattern: Pattern.constructor 531..<536
+                            path:
+                              - Empty @531..<536
+                          body: Expr.literal 540..<541 0
+    - TopItem
+      decl: Decl.fn 612..<737
+        FnDecl 612..<737
+          name: map @615..<618
+          typeParams:
+            - TypeParam 619..<620
+              name: A @619..<620
+            - TypeParam 622..<623
+              name: B @622..<623
+          params:
+            - Param 625..<636
+              binding: plain
+              name: xs @625..<627
+              type: TypeExpr.named 629..<636
+                NamedType 629..<636
+                  name: List @629..<633
+                  args:
+                    - TypeExpr.named 634..<635
+                      NamedType 634..<635
+                        name: A @634..<635
+            - Param 638..<651
+              binding: plain
+              name: f @638..<639
+              type: TypeExpr.function 641..<651
+                params:
+                  - TypeExpr.named 644..<645
+                    NamedType 644..<645
+                      name: A @644..<645
+                result: TypeExpr.named 650..<651
+                  NamedType 650..<651
+                    name: B @650..<651
+          returnType: TypeExpr.named 656..<663
+            NamedType 656..<663
+              name: List @656..<660
+              args:
+                - TypeExpr.named 661..<662
+                  NamedType 661..<662
+                    name: B @661..<662
+          body: expr
+            Expr.match 666..<737
+              Expr.name 672..<674 xs
+              arms:
+                - MatchArm 681..<689
+                  pattern: Pattern.list 681..<683
+                  body: Expr.list 687..<689
+                - MatchArm 695..<734
+                  pattern: Pattern.list 695..<707
+                    - Pattern.binding 696..<697 x
+                    rest: Pattern.binding 702..<706 rest
+                  body: Expr.list 711..<734
+                    - Expr.call 712..<716
+                      Expr.name 712..<713 f
+                      args:
+                        - Argument 714..<715
+                          value: Expr.name 714..<715 x
+                    rest: Expr.call 721..<733
+                      Expr.name 721..<724 map
+                      args:
+                        - Argument 725..<729
+                          value: Expr.name 725..<729 rest
+                        - Argument 731..<732
+                          value: Expr.name 731..<732 f
+    - TopItem
+      decl: Decl.fn 739..<836
+        FnDecl 739..<836
+          name: sum @742..<745
+          params:
+            - Param 746..<762
+              binding: plain
+              name: xs @746..<748
+              type: TypeExpr.named 750..<762
+                NamedType 750..<762
+                  name: List @750..<754
+                  args:
+                    - TypeExpr.named 755..<761
+                      NamedType 755..<761
+                        name: Fixnum @755..<761
+          returnType: TypeExpr.named 767..<773
+            NamedType 767..<773
+              name: Fixnum @767..<773
+          body: expr
+            Expr.match 776..<836
+              Expr.name 782..<784 xs
+              arms:
+                - MatchArm 791..<798
+                  pattern: Pattern.list 791..<793
+                  body: Expr.literal 797..<798 0
+                - MatchArm 804..<833
+                  pattern: Pattern.list 804..<816
+                    - Pattern.binding 805..<806 x
+                    rest: Pattern.binding 811..<815 rest
+                  body: Expr.binary 820..<833
+                    '+'
+                    Expr.name 820..<821 x
+                    Expr.call 824..<833
+                      Expr.name 824..<827 sum
+                      args:
+                        - Argument 828..<832
+                          value: Expr.name 828..<832 rest
+    - TopItem
+      isExported: true
+      decl: Decl.fn 991..<1106
+        FnDecl 991..<1106
+          name: total_area @994..<1004
+          typeParams:
+            - TypeParam 1005..<1015
+              name: T @1005..<1006
+              bounds:
+                - NamedType 1008..<1015
+                  name: HasArea @1008..<1015
+          params:
+            - Param 1017..<1031
+              binding: plain
+              name: items @1017..<1022
+              type: TypeExpr.named 1024..<1031
+                NamedType 1024..<1031
+                  name: List @1024..<1028
+                  args:
+                    - TypeExpr.named 1029..<1030
+                      NamedType 1029..<1030
+                        name: T @1029..<1030
+          returnType: TypeExpr.named 1036..<1042
+            NamedType 1036..<1042
+              name: Fixnum @1036..<1042
+          body: expr
+            Expr.binary 1049..<1106
+              '|>'
+              Expr.binary 1049..<1089
+                '|>'
+                Expr.name 1049..<1054 items
+                Expr.call 1066..<1089
+                  Expr.name 1066..<1069 map
+                  args:
+                    - Argument 1070..<1088
+                      value: Expr.lambda 1070..<1088
+                        params:
+                          - Param 1074..<1075
+                            binding: plain
+                            name: s @1074..<1075
+                        body: expr
+                          Expr.call 1080..<1088
+                            Expr.member 1080..<1086
+                              Expr.name 1080..<1081 s
+                              area @1082..<1086
+              Expr.call 1101..<1106
+                Expr.name 1101..<1104 sum

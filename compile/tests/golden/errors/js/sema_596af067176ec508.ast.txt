@@ -1,0 +1,130 @@
+Module 0..<329
+  items:
+    - TopItem
+      decl: Decl.actor 0..<159
+        name: Counter @6..<13
+        stateParams:
+          - Param 14..<31
+            binding: var
+            name: count @18..<23
+            type: TypeExpr.named 25..<31
+              NamedType 25..<31
+                name: Fixnum @25..<31
+        body: ActorBody 33..<159
+          members:
+            - handler
+              Handler 39..<63
+                head: selector name: bump @42..<46
+                body: Block 49..<63
+                  statements:
+                    - Stmt.assign 51..<61
+                      target: count @51..<56
+                      op: '+='
+                      value: Expr.literal 60..<61 1
+            - handler
+              Handler 68..<96
+                head: selector
+                  name: get @71..<74
+                  returnType: TypeExpr.named 80..<86
+                    NamedType 80..<86
+                      name: Fixnum @80..<86
+                body: Block 87..<96
+                  statements:
+                    - Stmt.expr 89..<94
+                      Expr.name 89..<94 count
+            - handler
+              Handler 101..<157
+                head: selector
+                  name: add @104..<107
+                  params:
+                    - Param 108..<117
+                      binding: plain
+                      name: n @108..<109
+                      type: TypeExpr.named 111..<117
+                        NamedType 111..<117
+                          name: Fixnum @111..<117
+                    - Param 119..<128
+                      binding: plain
+                      name: m @119..<120
+                      type: TypeExpr.named 122..<128
+                        NamedType 122..<128
+                          name: Fixnum @122..<128
+                  returnType: TypeExpr.named 133..<139
+                    NamedType 133..<139
+                      name: Fixnum @133..<139
+                body: Block 140..<157
+                  statements:
+                    - Stmt.expr 142..<155
+                      Expr.binary 142..<155
+                        '+'
+                        Expr.binary 142..<151
+                          '+'
+                          Expr.name 142..<147 count
+                          Expr.name 150..<151 n
+                        Expr.name 154..<155 m
+    - TopItem
+      decl: Decl.typeAlias 160..<195
+        name: Clock @165..<170
+        type: TypeExpr.named 173..<195
+          NamedType 173..<195
+            name: Service @173..<180
+            args:
+              - TypeExpr.named 181..<186
+                NamedType 181..<186
+                  name: Undef @181..<186
+              - TypeExpr.named 188..<194
+                NamedType 188..<194
+                  name: Fixnum @188..<194
+    - TopItem
+      decl: Decl.typeAlias 196..<233
+        name: Square @201..<207
+        type: TypeExpr.named 210..<233
+          NamedType 210..<233
+            name: Service @210..<217
+            args:
+              - TypeExpr.named 218..<224
+                NamedType 218..<224
+                  name: Fixnum @218..<224
+              - TypeExpr.named 226..<232
+                NamedType 226..<232
+                  name: Fixnum @226..<232
+    - TopItem
+      decl: Decl.typeAlias 234..<270
+        name: Fetch @239..<244
+        type: TypeExpr.named 247..<270
+          NamedType 247..<270
+            name: Requestor @247..<256
+            args:
+              - TypeExpr.named 257..<263
+                NamedType 257..<263
+                  name: Fixnum @257..<263
+              - TypeExpr.named 265..<269
+                NamedType 265..<269
+                  name: Bool @265..<269
+    - TopItem
+      decl: Decl.actor 271..<329
+        name: A @277..<278
+        stateParams:
+          - Param 279..<289
+            binding: plain
+            name: c @279..<280
+            type: TypeExpr.named 282..<289
+              NamedType 282..<289
+                name: Counter @282..<289
+        body: ActorBody 291..<329
+          members:
+            - method
+              FnDecl 293..<327
+                name: f @296..<297
+                returnType: TypeExpr.named 303..<309
+                  NamedType 303..<309
+                    name: Fixnum @303..<309
+                body: block
+                  Block 310..<327
+                    statements:
+                      - Stmt.expr 312..<325
+                        Expr.await 312..<325
+                          Expr.call 318..<325
+                            Expr.member 318..<323
+                              Expr.name 318..<319 c
+                              get @320..<323

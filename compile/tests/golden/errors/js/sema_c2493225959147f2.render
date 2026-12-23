@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_c2493225959147f2.furca:1:2: note: probe 1
+fn f() { while 1 { } }
+ ^~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_c2493225959147f2.furca:1:23: warning: end
+fn f() { while 1 { } }
+                      ^

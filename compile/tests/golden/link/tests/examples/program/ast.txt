@@ -1,0 +1,93 @@
+Module 0..<693
+  imports:
+    - ImportDecl.items 0..<46
+      - ImportItem 9..<18
+        name: debug_key @9..<18
+      - ImportItem 20..<29
+        name: clock_key @20..<29
+      from: package
+        PackagePath 37..<46
+          segments:
+            - ufork @37..<42
+            - dev @43..<46
+    - ImportDecl.items 47..<79
+      - ImportItem 56..<59
+        name: Fib @56..<59
+      from: package
+        PackagePath 67..<79
+          segments:
+            - examples @67..<75
+            - fib @76..<79
+  items:
+    - TopItem
+      decl: Decl.typeAlias 150..<185
+        name: Clock @155..<160
+        type: TypeExpr.named 163..<185
+          NamedType 163..<185
+            name: Service @163..<170
+            args:
+              - TypeExpr.named 171..<176
+                NamedType 171..<176
+                  name: Undef @171..<176
+              - TypeExpr.named 178..<184
+                NamedType 178..<184
+                  name: Fixnum @178..<184
+    - TopItem
+      decl: Decl.boot 414..<692
+        parameter: Pattern.binding 419..<423 caps
+        body: Block 425..<692
+          statements:
+            - Stmt.let 431..<467
+              Pattern.typed 435..<449
+                Pattern.binding 435..<440 debug
+                TypeExpr.named 444..<449
+                  NamedType 444..<449
+                    name: Actor @444..<449
+              value: Expr.index 452..<467
+                Expr.name 452..<456 caps
+                Expr.name 457..<466 debug_key
+            - Stmt.let 472..<508
+              Pattern.typed 476..<490
+                Pattern.binding 476..<481 clock
+                TypeExpr.named 485..<490
+                  NamedType 485..<490
+                    name: Clock @485..<490
+              value: Expr.index 493..<508
+                Expr.name 493..<497 caps
+                Expr.name 498..<507 clock_key
+            - Stmt.let 513..<535
+              Pattern.binding 517..<520 fib
+              value: Expr.unary 523..<535
+                'create'
+                Expr.call 530..<535
+                  Expr.name 530..<533 Fib
+            - Stmt.let 541..<568
+              Pattern.binding 545..<552 started
+              value: Expr.await 555..<568
+                Expr.call 561..<568
+                  Expr.name 561..<566 clock
+            - Stmt.let 573..<609
+              Pattern.typed 577..<593
+                Pattern.binding 577..<583 result
+                TypeExpr.named 587..<593
+                  NamedType 587..<593
+                    name: Fixnum @587..<593
+              value: Expr.await 596..<609
+                Expr.call 602..<609
+                  Expr.name 602..<605 fib
+                  args:
+                    - Argument 606..<608
+                      value: Expr.literal 606..<608 20
+            - Stmt.let 614..<642
+              Pattern.binding 618..<626 finished
+              value: Expr.await 629..<642
+                Expr.call 635..<642
+                  Expr.name 635..<640 clock
+            - Stmt.send 648..<690
+              message: Expr.tuple 653..<681
+                - Expr.name 654..<660 result
+                - Expr.binary 662..<680
+                  '-'
+                  Expr.name 662..<670 finished
+                  Expr.name 673..<680 started
+              to: Expr.name 685..<690 debug

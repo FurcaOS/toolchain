@@ -1,0 +1,519 @@
+184..<190 keyword import nl
+191..<192 punct {
+193..<202 lower debug_key
+203..<204 punct }
+205..<209 keyword from
+210..<215 lower ufork
+215..<216 punct .
+216..<219 lower dev
+219..<219 punct ; inserted
+221..<226 keyword actor nl
+227..<231 upper Echo
+232..<233 punct {
+238..<240 keyword on nl
+241..<245 lower echo
+245..<246 punct (
+246..<247 lower x
+247..<248 punct :
+249..<255 upper Fixnum
+255..<256 punct )
+257..<259 punct ->
+260..<266 upper Fixnum
+267..<268 punct {
+269..<270 lower x
+271..<272 punct }
+273..<274 punct } nl
+274..<274 punct ; inserted
+276..<278 keyword fn nl
+279..<283 lower wide
+283..<284 punct (
+284..<286 lower a0
+286..<287 punct :
+288..<294 upper Fixnum
+294..<295 punct ,
+296..<298 lower a1
+298..<299 punct :
+300..<306 upper Fixnum
+306..<307 punct ,
+308..<310 lower a2
+310..<311 punct :
+312..<318 upper Fixnum
+318..<319 punct ,
+320..<322 lower a3
+322..<323 punct :
+324..<330 upper Fixnum
+330..<331 punct ,
+332..<334 lower a4
+334..<335 punct :
+336..<342 upper Fixnum
+342..<343 punct ,
+344..<346 lower a5
+346..<347 punct :
+348..<354 upper Fixnum
+354..<355 punct ,
+356..<358 lower a6
+358..<359 punct :
+360..<366 upper Fixnum
+366..<367 punct ,
+368..<370 lower a7
+370..<371 punct :
+372..<378 upper Fixnum
+378..<379 punct ,
+380..<382 lower a8
+382..<383 punct :
+384..<390 upper Fixnum
+390..<391 punct ,
+392..<394 lower a9
+394..<395 punct :
+396..<402 upper Fixnum
+402..<403 punct ,
+404..<407 lower a10
+407..<408 punct :
+409..<415 upper Fixnum
+415..<416 punct ,
+417..<420 lower a11
+420..<421 punct :
+422..<428 upper Fixnum
+428..<429 punct ,
+430..<433 lower a12
+433..<434 punct :
+435..<441 upper Fixnum
+441..<442 punct ,
+443..<446 lower a13
+446..<447 punct :
+448..<454 upper Fixnum
+454..<455 punct ,
+456..<459 lower a14
+459..<460 punct :
+461..<467 upper Fixnum
+467..<468 punct ,
+469..<472 lower a15
+472..<473 punct :
+474..<480 upper Fixnum
+480..<481 punct ,
+482..<485 lower a16
+485..<486 punct :
+487..<493 upper Fixnum
+493..<494 punct ,
+495..<498 lower a17
+498..<499 punct :
+500..<506 upper Fixnum
+506..<507 punct ,
+508..<511 lower a18
+511..<512 punct :
+513..<519 upper Fixnum
+519..<520 punct ,
+521..<524 lower a19
+524..<525 punct :
+526..<532 upper Fixnum
+532..<533 punct ,
+534..<537 lower a20
+537..<538 punct :
+539..<545 upper Fixnum
+545..<546 punct ,
+547..<550 lower a21
+550..<551 punct :
+552..<558 upper Fixnum
+558..<559 punct ,
+560..<563 lower a22
+563..<564 punct :
+565..<571 upper Fixnum
+571..<572 punct ,
+573..<576 lower a23
+576..<577 punct :
+578..<584 upper Fixnum
+584..<585 punct ,
+586..<589 lower a24
+589..<590 punct :
+591..<597 upper Fixnum
+597..<598 punct ,
+599..<602 lower a25
+602..<603 punct :
+604..<610 upper Fixnum
+610..<611 punct ,
+612..<615 lower a26
+615..<616 punct :
+617..<623 upper Fixnum
+623..<624 punct ,
+625..<628 lower a27
+628..<629 punct :
+630..<636 upper Fixnum
+636..<637 punct ,
+638..<641 lower a28
+641..<642 punct :
+643..<649 upper Fixnum
+649..<650 punct ,
+651..<654 lower a29
+654..<655 punct :
+656..<662 upper Fixnum
+662..<663 punct ,
+664..<667 lower a30
+667..<668 punct :
+669..<675 upper Fixnum
+675..<676 punct ,
+677..<680 lower a31
+680..<681 punct :
+682..<688 upper Fixnum
+688..<689 punct ,
+690..<693 lower a32
+693..<694 punct :
+695..<701 upper Fixnum
+701..<702 punct ,
+703..<706 lower a33
+706..<707 punct :
+708..<714 upper Fixnum
+714..<715 punct ,
+716..<719 lower a34
+719..<720 punct :
+721..<727 upper Fixnum
+727..<728 punct ,
+729..<732 lower a35
+732..<733 punct :
+734..<740 upper Fixnum
+740..<741 punct ,
+742..<745 lower a36
+745..<746 punct :
+747..<753 upper Fixnum
+753..<754 punct ,
+755..<758 lower a37
+758..<759 punct :
+760..<766 upper Fixnum
+766..<767 punct ,
+768..<771 lower a38
+771..<772 punct :
+773..<779 upper Fixnum
+779..<780 punct ,
+781..<784 lower a39
+784..<785 punct :
+786..<792 upper Fixnum
+792..<793 punct )
+794..<796 punct ->
+797..<803 upper Fixnum
+804..<805 punct {
+810..<813 keyword var nl
+814..<817 lower sum
+818..<819 op =
+820..<821 integer 0
+821..<821 punct ; inserted
+826..<829 lower sum nl
+830..<831 op =
+832..<834 lower a0
+835..<836 op +
+837..<840 lower a39
+841..<842 op *
+843..<846 integer 100
+846..<846 punct ; inserted
+851..<854 lower sum nl
+855..<856 op +
+857..<860 lower a20
+861..<862 op *
+863..<868 integer 10000
+869..<870 punct } nl
+870..<870 punct ; inserted
+872..<876 keyword boot nl
+876..<877 punct (
+877..<881 lower caps
+881..<882 punct )
+883..<884 punct {
+889..<892 keyword let nl
+893..<898 lower debug
+899..<901 keyword is
+902..<907 upper Actor
+908..<909 op =
+910..<914 lower caps
+914..<915 punct [
+915..<924 lower debug_key
+924..<925 punct ]
+925..<925 punct ; inserted
+930..<933 keyword let nl
+934..<938 lower echo
+939..<940 op =
+941..<947 keyword create
+948..<952 upper Echo
+952..<953 punct (
+953..<954 punct )
+954..<954 punct ; inserted
+959..<962 keyword let nl
+963..<965 lower v0
+966..<967 op =
+968..<969 integer 0
+969..<969 punct ; inserted
+974..<977 keyword let nl
+978..<980 lower v1
+981..<982 op =
+983..<984 integer 1
+984..<984 punct ; inserted
+989..<992 keyword let nl
+993..<995 lower v2
+996..<997 op =
+998..<999 integer 2
+999..<999 punct ; inserted
+1004..<1007 keyword let nl
+1008..<1010 lower v3
+1011..<1012 op =
+1013..<1014 integer 3
+1014..<1014 punct ; inserted
+1019..<1022 keyword let nl
+1023..<1025 lower v4
+1026..<1027 op =
+1028..<1029 integer 4
+1029..<1029 punct ; inserted
+1034..<1037 keyword let nl
+1038..<1040 lower v5
+1041..<1042 op =
+1043..<1044 integer 5
+1044..<1044 punct ; inserted
+1049..<1052 keyword let nl
+1053..<1055 lower v6
+1056..<1057 op =
+1058..<1059 integer 6
+1059..<1059 punct ; inserted
+1064..<1067 keyword let nl
+1068..<1070 lower v7
+1071..<1072 op =
+1073..<1074 integer 7
+1074..<1074 punct ; inserted
+1079..<1082 keyword let nl
+1083..<1085 lower v8
+1086..<1087 op =
+1088..<1089 integer 8
+1089..<1089 punct ; inserted
+1094..<1097 keyword let nl
+1098..<1100 lower v9
+1101..<1102 op =
+1103..<1104 integer 9
+1104..<1104 punct ; inserted
+1109..<1112 keyword let nl
+1113..<1116 lower v10
+1117..<1118 op =
+1119..<1121 integer 10
+1121..<1121 punct ; inserted
+1126..<1129 keyword let nl
+1130..<1133 lower v11
+1134..<1135 op =
+1136..<1138 integer 11
+1138..<1138 punct ; inserted
+1143..<1146 keyword let nl
+1147..<1150 lower v12
+1151..<1152 op =
+1153..<1155 integer 12
+1155..<1155 punct ; inserted
+1160..<1163 keyword let nl
+1164..<1167 lower v13
+1168..<1169 op =
+1170..<1172 integer 13
+1172..<1172 punct ; inserted
+1177..<1180 keyword let nl
+1181..<1184 lower v14
+1185..<1186 op =
+1187..<1189 integer 14
+1189..<1189 punct ; inserted
+1194..<1197 keyword let nl
+1198..<1201 lower v15
+1202..<1203 op =
+1204..<1206 integer 15
+1206..<1206 punct ; inserted
+1211..<1214 keyword let nl
+1215..<1218 lower v16
+1219..<1220 op =
+1221..<1223 integer 16
+1223..<1223 punct ; inserted
+1228..<1231 keyword let nl
+1232..<1235 lower v17
+1236..<1237 op =
+1238..<1240 integer 17
+1240..<1240 punct ; inserted
+1245..<1248 keyword let nl
+1249..<1252 lower v18
+1253..<1254 op =
+1255..<1257 integer 18
+1257..<1257 punct ; inserted
+1262..<1265 keyword let nl
+1266..<1269 lower v19
+1270..<1271 op =
+1272..<1274 integer 19
+1274..<1274 punct ; inserted
+1279..<1282 keyword let nl
+1283..<1286 lower v20
+1287..<1288 op =
+1289..<1291 integer 20
+1291..<1291 punct ; inserted
+1296..<1299 keyword let nl
+1300..<1303 lower v21
+1304..<1305 op =
+1306..<1308 integer 21
+1308..<1308 punct ; inserted
+1313..<1316 keyword let nl
+1317..<1320 lower v22
+1321..<1322 op =
+1323..<1325 integer 22
+1325..<1325 punct ; inserted
+1330..<1333 keyword let nl
+1334..<1337 lower v23
+1338..<1339 op =
+1340..<1342 integer 23
+1342..<1342 punct ; inserted
+1347..<1350 keyword let nl
+1351..<1354 lower v24
+1355..<1356 op =
+1357..<1359 integer 24
+1359..<1359 punct ; inserted
+1364..<1367 keyword let nl
+1368..<1371 lower v25
+1372..<1373 op =
+1374..<1376 integer 25
+1376..<1376 punct ; inserted
+1381..<1384 keyword let nl
+1385..<1388 lower v26
+1389..<1390 op =
+1391..<1393 integer 26
+1393..<1393 punct ; inserted
+1398..<1401 keyword let nl
+1402..<1405 lower v27
+1406..<1407 op =
+1408..<1410 integer 27
+1410..<1410 punct ; inserted
+1415..<1418 keyword let nl
+1419..<1422 lower v28
+1423..<1424 op =
+1425..<1427 integer 28
+1427..<1427 punct ; inserted
+1432..<1435 keyword let nl
+1436..<1439 lower v29
+1440..<1441 op =
+1442..<1444 integer 29
+1444..<1444 punct ; inserted
+1449..<1452 keyword let nl
+1453..<1456 lower v30
+1457..<1458 op =
+1459..<1461 integer 30
+1461..<1461 punct ; inserted
+1466..<1469 keyword let nl
+1470..<1473 lower v31
+1474..<1475 op =
+1476..<1478 integer 31
+1478..<1478 punct ; inserted
+1483..<1486 keyword let nl
+1487..<1490 lower v32
+1491..<1492 op =
+1493..<1495 integer 32
+1495..<1495 punct ; inserted
+1500..<1503 keyword let nl
+1504..<1507 lower v33
+1508..<1509 op =
+1510..<1512 integer 33
+1512..<1512 punct ; inserted
+1517..<1520 keyword let nl
+1521..<1522 lower w
+1523..<1524 op =
+1525..<1529 lower wide
+1529..<1530 punct (
+1530..<1531 integer 0
+1531..<1532 punct ,
+1533..<1534 integer 1
+1534..<1535 punct ,
+1536..<1537 integer 2
+1537..<1538 punct ,
+1539..<1540 integer 3
+1540..<1541 punct ,
+1542..<1543 integer 4
+1543..<1544 punct ,
+1545..<1546 integer 5
+1546..<1547 punct ,
+1548..<1549 integer 6
+1549..<1550 punct ,
+1551..<1552 integer 7
+1552..<1553 punct ,
+1554..<1555 integer 8
+1555..<1556 punct ,
+1557..<1558 integer 9
+1558..<1559 punct ,
+1560..<1562 integer 10
+1562..<1563 punct ,
+1564..<1566 integer 11
+1566..<1567 punct ,
+1568..<1570 integer 12
+1570..<1571 punct ,
+1572..<1574 integer 13
+1574..<1575 punct ,
+1576..<1578 integer 14
+1578..<1579 punct ,
+1580..<1582 integer 15
+1582..<1583 punct ,
+1584..<1586 integer 16
+1586..<1587 punct ,
+1588..<1590 integer 17
+1590..<1591 punct ,
+1592..<1594 integer 18
+1594..<1595 punct ,
+1596..<1598 integer 19
+1598..<1599 punct ,
+1600..<1602 integer 20
+1602..<1603 punct ,
+1604..<1606 integer 21
+1606..<1607 punct ,
+1608..<1610 integer 22
+1610..<1611 punct ,
+1612..<1614 integer 23
+1614..<1615 punct ,
+1616..<1618 integer 24
+1618..<1619 punct ,
+1620..<1622 integer 25
+1622..<1623 punct ,
+1624..<1626 integer 26
+1626..<1627 punct ,
+1628..<1630 integer 27
+1630..<1631 punct ,
+1632..<1634 integer 28
+1634..<1635 punct ,
+1636..<1638 integer 29
+1638..<1639 punct ,
+1640..<1642 integer 30
+1642..<1643 punct ,
+1644..<1646 integer 31
+1646..<1647 punct ,
+1648..<1650 integer 32
+1650..<1651 punct ,
+1652..<1654 integer 33
+1654..<1655 punct ,
+1656..<1658 integer 34
+1658..<1659 punct ,
+1660..<1662 integer 35
+1662..<1663 punct ,
+1664..<1666 integer 36
+1666..<1667 punct ,
+1668..<1670 integer 37
+1670..<1671 punct ,
+1672..<1674 integer 38
+1674..<1675 punct ,
+1676..<1678 integer 39
+1678..<1679 punct )
+1679..<1679 punct ; inserted
+1684..<1687 keyword let nl
+1688..<1689 lower e
+1690..<1691 op =
+1692..<1697 keyword await
+1698..<1702 lower echo
+1702..<1703 punct .
+1703..<1707 lower echo
+1707..<1708 punct (
+1708..<1710 lower v0
+1711..<1712 op +
+1713..<1716 lower v33
+1716..<1717 punct )
+1717..<1717 punct ; inserted
+1722..<1726 keyword send nl
+1727..<1728 punct (
+1728..<1729 lower w
+1729..<1730 punct ,
+1731..<1732 lower e
+1732..<1733 punct ,
+1734..<1736 lower v1
+1736..<1737 punct ,
+1738..<1741 lower v32
+1741..<1742 punct )
+1743..<1745 keyword to
+1746..<1751 lower debug
+1752..<1753 punct } nl
+1753..<1753 punct ; inserted
+1754..<1754 eof nl

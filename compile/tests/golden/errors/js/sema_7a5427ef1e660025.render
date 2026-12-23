@@ -1,0 +1,9 @@
+compile/tests/errors/js/sema_7a5427ef1e660025.furca:1:2: note: probe 1
+const X = 1
+ ^~~~~~~~~~
+compile/tests/errors/js/sema_7a5427ef1e660025.furca:2:2: note: probe 2
+const y: X = 2
+ ^~~~~~~~~~~~~
+compile/tests/errors/js/sema_7a5427ef1e660025.furca:2:15: warning: end
+const y: X = 2
+              ^

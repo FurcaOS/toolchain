@@ -1,0 +1,11 @@
+0..<2 keyword fn
+3..<9 upper Square
+9..<10 punct (
+10..<11 lower n
+11..<12 punct :
+13..<19 upper Fixnum
+19..<20 punct )
+21..<22 op =
+23..<24 lower n
+24..<24 punct ; inserted
+24..<24 eof

@@ -1,0 +1,480 @@
+import dev = "ufork.dev"
+tags Cell#tags: read, write
+tags Summer#tags: add, get, check
+define Cell = @i0
+define Halver = @i35
+define Summer = @i86
+export define boot = @i208
+i0 [0] msg 1 → i1
+i1 [1] eq tag(Cell#tags+0) → i2
+i2 [1] if → i3, i8
+i3 [0] msg 2 → i4
+i4 [1] state 1 → i5
+i5 [2] pick 2 → i6
+i6 [3] actor send → i7
+i7 [1] end commit
+i8 [0] msg 1 → i9
+i9 [1] eq tag(Cell#tags+1) → i10
+i10 [1] if → i11, i33
+i11 [0] msg 2 → i12
+i12 [1] msg -2 → i13
+i13 [2] dup 1 → i14
+i14 [3] typeq #fixnum_t → i15
+i15 [3] if → i18, i16
+i16 [2] push (atom(type_check), site(i16)) → i17
+i17 [3] end abort
+i18 [2] state 0 → i19
+i19 [3] part 1 → i20
+i20 [4] pick 3 → i21
+i21 [5] roll 2 → i22
+i22 [5] drop 1 → i23
+i23 [4] pick 3 → i24
+i24 [5] pick 5 → i25
+i25 [6] actor send → i26
+i26 [4] pick 1 → i27
+i27 [5] push #nil → i28
+i28 [6] roll 2 → i29
+i29 [6] pair 1 → i30
+i30 [5] push Cell → i31
+i31 [6] actor become → i32
+i32 [4] end commit
+i33 [0] push (atom(no_handler), site(i33)) → i34
+i34 [1] end abort
+i35 [0] msg 0 → i36
+i36 [1] pick 1 → i37
+i37 [2] typeq #pair_t → i38
+i38 [2] if → i40, i39
+i39 [1] drop 1 → i84
+i40 [1] pick 1 → i41
+i41 [2] nth -1 → i42
+i42 [2] typeq #pair_t → i43
+i43 [2] if → i45, i44
+i44 [1] drop 1 → i84
+i45 [1] pick 1 → i46
+i46 [2] nth 2 → i47
+i47 [2] pick 1 → i48
+i48 [3] typeq #actor_t → i49
+i49 [3] if → i51, i50
+i50 [2] drop 2 → i84
+i51 [2] pick 2 → i52
+i52 [3] nth -2 → i53
+i53 [3] pick 1 → i54
+i54 [4] typeq #fixnum_t → i55
+i55 [4] if → i57, i56
+i56 [3] drop 3 → i84
+i57 [3] pick 1 → i58
+i58 [4] push 2 → i59
+i59 [5] alu div → i60
+i60 [5] drop 1 → i61
+i61 [4] push 0 → i62
+i62 [5] cmp eq → i63
+i63 [4] if → i64, i75
+i64 [3] push #t → i65
+i65 [4] pick 2 → i66
+i66 [5] push 2 → i67
+i67 [6] alu div → i68
+i68 [6] roll 2 → i69
+i69 [6] drop 1 → i70
+i70 [5] roll 2 → i71
+i71 [5] pair 1 → i72
+i72 [4] pick 3 → i73
+i73 [5] actor send → i74
+i74 [3] push #? → i82
+i75 [3] push #f → i76
+i76 [4] push atom(odd) → i77
+i77 [5] roll 2 → i78
+i78 [5] pair 1 → i79
+i79 [4] pick 3 → i80
+i80 [5] actor send → i81
+i81 [3] push #? → i82
+i82 [4] drop 1 → i83
+i83 [3] end commit
+i84 [0] push (atom(no_handler), site(i84)) → i85
+i85 [1] end abort
+i86 [0] msg 1 → i87
+i87 [1] eq tag(Summer#tags+0) → i88
+i88 [1] if → i89, i155
+i89 [0] msg 2 → i90
+i90 [1] actor self → i91
+i91 [2] state 0 → i92
+i92 [3] part 2 → i93
+i93 [5] pick 2 → i94
+i94 [6] push 1 → i95
+i95 [7] alu add → i96
+i96 [6] roll 3 → i97
+i97 [6] drop 1 → i98
+i98 [5] roll -2 → i99
+i99 [5] dup 5 → i100
+i100 [10] pair 4 → i101
+i101 [6] push @i126 → i102
+i102 [7] actor create → i103
+i103 [6] push tag(Cell#tags+0) → i104
+i104 [7] pick 2 → i105
+i105 [8] push #nil → i106
+i106 [9] roll 2 → i107
+i107 [9] pair 1 → i108
+i108 [8] roll 2 → i109
+i109 [8] pair 1 → i110
+i110 [7] pick 3 → i111
+i111 [8] actor send → i112
+i112 [6] actor self → i113
+i113 [7] pick 6 → i114
+i114 [8] cmp eq → i115
+i115 [7] if → i116, i125
+i116 [6] pick 2 → i117
+i117 [7] pick 4 → i118
+i118 [8] push #nil → i119
+i119 [9] roll 2 → i120
+i120 [9] pair 1 → i121
+i121 [8] roll 2 → i122
+i122 [8] pair 1 → i123
+i123 [7] push Summer → i124
+i124 [8] actor become → i125
+i125 [6] end commit
+i126 [0] state 0 → i127
+i127 [1] part 4 → i128
+i128 [5] msg 0 → i129
+i129 [6] dup 1 → i130
+i130 [7] typeq #fixnum_t → i131
+i131 [7] if → i134, i132
+i132 [6] push (atom(type_check), site(i132)) → i133
+i133 [7] end abort
+i134 [6] pick 3 → i135
+i135 [7] pick 2 → i136
+i136 [8] alu add → i137
+i137 [7] roll -2 → i138
+i138 [7] drop 1 → i139
+i139 [6] pick 6 → i140
+i140 [7] actor send → i141
+i141 [5] actor self → i142
+i142 [6] pick 5 → i143
+i143 [7] cmp eq → i144
+i144 [6] if → i145, i154
+i145 [5] pick 1 → i146
+i146 [6] pick 3 → i147
+i147 [7] push #nil → i148
+i148 [8] roll 2 → i149
+i149 [8] pair 1 → i150
+i150 [7] roll 2 → i151
+i151 [7] pair 1 → i152
+i152 [6] push Summer → i153
+i153 [7] actor become → i154
+i154 [5] end commit
+i155 [0] msg 1 → i156
+i156 [1] eq tag(Summer#tags+1) → i157
+i157 [1] if → i158, i163
+i158 [0] msg 2 → i159
+i159 [1] state 2 → i160
+i160 [2] pick 2 → i161
+i161 [3] actor send → i162
+i162 [1] end commit
+i163 [0] msg 1 → i164
+i164 [1] eq tag(Summer#tags+2) → i165
+i165 [1] if → i166, i206
+i166 [0] msg 2 → i167
+i167 [1] msg -2 → i168
+i168 [2] dup 1 → i169
+i169 [3] typeq #actor_t → i170
+i170 [3] if → i173, i171
+i171 [2] push (atom(type_check), site(i171)) → i172
+i172 [3] end abort
+i173 [2] actor self → i174
+i174 [3] state 0 → i175
+i175 [4] part 2 → i176
+i176 [6] dup 6 → i177
+i177 [12] pair 5 → i178
+i178 [7] push @i190 → i179
+i179 [8] actor create → i180
+i180 [7] push tag(Cell#tags+0) → i181
+i181 [8] pick 2 → i182
+i182 [9] push #nil → i183
+i183 [10] roll 2 → i184
+i184 [10] pair 1 → i185
+i185 [9] roll 2 → i186
+i186 [9] pair 1 → i187
+i187 [8] pick 3 → i188
+i188 [9] actor send → i189
+i189 [7] end commit
+i190 [0] state 0 → i191
+i191 [1] part 5 → i192
+i192 [6] msg 0 → i193
+i193 [7] dup 1 → i194
+i194 [8] typeq #fixnum_t → i195
+i195 [8] if → i198, i196
+i196 [7] push (atom(type_check), site(i196)) → i197
+i197 [8] end abort
+i198 [7] pick 5 → i199
+i199 [8] pick 7 → i200
+i200 [9] cmp eq → i201
+i201 [8] roll -2 → i202
+i202 [8] drop 1 → i203
+i203 [7] pick 7 → i204
+i204 [8] actor send → i205
+i205 [6] end commit
+i206 [0] push (atom(no_handler), site(i206)) → i207
+i207 [1] end abort
+i208 [0] msg 0 → i209
+i209 [1] actor self → i210
+i210 [2] pick 2 → i211
+i211 [3] push dev.debug_key → i212
+i212 [4] dict get → i213
+i213 [3] pick 1 → i214
+i214 [4] typeq #actor_t → i215
+i215 [4] if → i218, i216
+i216 [3] push (atom(pattern), site(i216)) → i217
+i217 [4] end abort
+i218 [3] push 40 → i219
+i219 [4] push #nil → i220
+i220 [5] roll 2 → i221
+i221 [5] pair 1 → i222
+i222 [4] push Cell → i223
+i223 [5] pair 1 → i224
+i224 [4] part 1 → i225
+i225 [5] actor create → i226
+i226 [4] dup 4 → i227
+i227 [8] pair 3 → i228
+i228 [5] push @i240 → i229
+i229 [6] actor create → i230
+i230 [5] push tag(Cell#tags+1) → i231
+i231 [6] pick 2 → i232
+i232 [7] push 41 → i233
+i233 [8] roll 2 → i234
+i234 [8] pair 1 → i235
+i235 [7] roll 2 → i236
+i236 [7] pair 1 → i237
+i237 [6] pick 3 → i238
+i238 [7] actor send → i239
+i239 [5] end commit
+i240 [0] state 0 → i241
+i241 [1] part 3 → i242
+i242 [4] msg 0 → i243
+i243 [5] dup 1 → i244
+i244 [6] typeq #fixnum_t → i245
+i245 [6] if → i248, i246
+i246 [5] push (atom(type_check), site(i246)) → i247
+i247 [6] end abort
+i248 [5] pick 2 → i249
+i249 [6] push 1 → i250
+i250 [7] push #nil → i251
+i251 [8] roll 2 → i252
+i252 [8] pair 1 → i253
+i253 [7] roll 2 → i254
+i254 [7] pair 1 → i255
+i255 [6] push Summer → i256
+i256 [7] pair 1 → i257
+i257 [6] part 1 → i258
+i258 [7] actor create → i259
+i259 [6] dup 6 → i260
+i260 [12] pair 5 → i261
+i261 [7] push @i273 → i262
+i262 [8] actor create → i263
+i263 [7] push tag(Summer#tags+0) → i264
+i264 [8] pick 2 → i265
+i265 [9] push #nil → i266
+i266 [10] roll 2 → i267
+i267 [10] pair 1 → i268
+i268 [9] roll 2 → i269
+i269 [9] pair 1 → i270
+i270 [8] pick 3 → i271
+i271 [9] actor send → i272
+i272 [7] end commit
+i273 [0] state 0 → i274
+i274 [1] part 5 → i275
+i275 [6] msg 0 → i276
+i276 [7] dup 1 → i277
+i277 [8] typeq #fixnum_t → i278
+i278 [8] if → i281, i279
+i279 [7] push (atom(type_check), site(i279)) → i280
+i280 [8] end abort
+i281 [7] dup 7 → i282
+i282 [14] pair 6 → i283
+i283 [8] push @i295 → i284
+i284 [9] actor create → i285
+i285 [8] push tag(Summer#tags+1) → i286
+i286 [9] pick 2 → i287
+i287 [10] push #nil → i288
+i288 [11] roll 2 → i289
+i289 [11] pair 1 → i290
+i290 [10] roll 2 → i291
+i291 [10] pair 1 → i292
+i292 [9] pick 4 → i293
+i293 [10] actor send → i294
+i294 [8] end commit
+i295 [0] state 0 → i296
+i296 [1] part 6 → i297
+i297 [7] msg 0 → i298
+i298 [8] dup 1 → i299
+i299 [9] typeq #fixnum_t → i300
+i300 [9] if → i303, i301
+i301 [8] push (atom(type_check), site(i301)) → i302
+i302 [9] end abort
+i303 [8] dup 8 → i304
+i304 [16] pair 7 → i305
+i305 [9] push @i317 → i306
+i306 [10] actor create → i307
+i307 [9] push tag(Summer#tags+2) → i308
+i308 [10] pick 2 → i309
+i309 [11] pick 6 → i310
+i310 [12] roll 2 → i311
+i311 [12] pair 1 → i312
+i312 [11] roll 2 → i313
+i313 [11] pair 1 → i314
+i314 [10] pick 5 → i315
+i315 [11] actor send → i316
+i316 [9] end commit
+i317 [0] state 0 → i318
+i318 [1] part 7 → i319
+i319 [8] msg 0 → i320
+i320 [9] dup 1 → i321
+i321 [10] dup 1 → i322
+i322 [11] eq #t → i323
+i323 [11] if → i324, i326
+i324 [10] drop 1 → i325
+i325 [9] push #t → i327
+i326 [10] eq #f → i327
+i327 [10] if → i330, i328
+i328 [9] push (atom(type_check), site(i328)) → i329
+i329 [10] end abort
+i330 [9] pick 5 → i331
+i331 [10] pick 4 → i332
+i332 [11] pick 4 → i333
+i333 [12] pick 4 → i334
+i334 [13] roll 2 → i335
+i335 [13] pair 1 → i336
+i336 [12] roll 2 → i337
+i337 [12] pair 1 → i338
+i338 [11] roll 2 → i339
+i339 [11] pair 1 → i340
+i340 [10] pick 8 → i341
+i341 [11] actor send → i342
+i342 [9] push 0 → i343
+i343 [10] push 0 → i344
+i344 [11] pick 2 → i345
+i345 [12] push 3 → i346
+i346 [13] cmp lt → i347
+i347 [12] if → i348, i383
+i348 [11] dup 11 → i349
+i349 [22] pair 10 → i350
+i350 [12] push @i362 → i351
+i351 [13] actor create → i352
+i352 [12] push tag(Cell#tags+0) → i353
+i353 [13] pick 2 → i354
+i354 [14] push #nil → i355
+i355 [15] roll 2 → i356
+i356 [15] pair 1 → i357
+i357 [14] roll 2 → i358
+i358 [14] pair 1 → i359
+i359 [13] pick 10 → i360
+i360 [14] actor send → i361
+i361 [12] end commit
+i362 [0] state 0 → i363
+i363 [1] part 10 → i364
+i364 [11] msg 0 → i365
+i365 [12] dup 1 → i366
+i366 [13] typeq #fixnum_t → i367
+i367 [13] if → i370, i368
+i368 [12] push (atom(type_check), site(i368)) → i369
+i369 [13] end abort
+i370 [12] pick 2 → i371
+i371 [13] pick 2 → i372
+i372 [14] alu add → i373
+i373 [13] roll 3 → i374
+i374 [13] drop 1 → i375
+i375 [12] roll -2 → i376
+i376 [12] pick 3 → i377
+i377 [13] push 1 → i378
+i378 [14] alu add → i379
+i379 [13] roll 4 → i380
+i380 [13] drop 1 → i381
+i381 [12] roll -3 → i382
+i382 [12] drop 1 → i344
+i383 [11] push atom(loop) → i384
+i384 [12] pick 2 → i385
+i385 [13] roll 2 → i386
+i386 [13] pair 1 → i387
+i387 [12] pick 10 → i388
+i388 [13] actor send → i389
+i389 [11] push #nil → i390
+i390 [12] push Halver → i391
+i391 [13] pair 1 → i392
+i392 [12] part 1 → i393
+i393 [13] actor create → i394
+i394 [12] pick 1 → i395
+i395 [13] typeq #actor_t → i396
+i396 [13] if → i399, i397
+i397 [12] push (atom(pattern), site(i397)) → i398
+i398 [13] end abort
+i399 [12] dup 12 → i400
+i400 [24] pair 11 → i401
+i401 [13] push @i413 → i402
+i402 [14] actor create → i403
+i403 [13] push #? → i404
+i404 [14] pick 2 → i405
+i405 [15] push 84 → i406
+i406 [16] roll 2 → i407
+i407 [16] pair 1 → i408
+i408 [15] roll 2 → i409
+i409 [15] pair 1 → i410
+i410 [14] pick 3 → i411
+i411 [15] actor send → i412
+i412 [13] end commit
+i413 [0] state 0 → i414
+i414 [1] part 11 → i415
+i415 [12] msg 1 → i416
+i416 [13] if → i419, i417
+i417 [12] msg -1 → i418
+i418 [13] end abort
+i419 [12] msg -1 → i420
+i420 [13] dup 1 → i421
+i421 [14] typeq #fixnum_t → i422
+i422 [14] if → i425, i423
+i423 [13] push (atom(type_check), site(i423)) → i424
+i424 [14] end abort
+i425 [13] push atom(half) → i426
+i426 [14] pick 2 → i427
+i427 [15] roll 2 → i428
+i428 [15] pair 1 → i429
+i429 [14] pick 12 → i430
+i430 [15] actor send → i431
+i431 [13] dup 13 → i432
+i432 [26] pair 12 → i433
+i433 [14] push @i445 → i434
+i434 [15] actor create → i435
+i435 [14] push #? → i436
+i436 [15] pick 2 → i437
+i437 [16] push 7 → i438
+i438 [17] roll 2 → i439
+i439 [17] pair 1 → i440
+i440 [16] roll 2 → i441
+i441 [16] pair 1 → i442
+i442 [15] pick 4 → i443
+i443 [16] actor send → i444
+i444 [14] end commit
+i445 [0] state 0 → i446
+i446 [1] part 12 → i447
+i447 [13] msg 1 → i448
+i448 [14] if → i459, i449
+i449 [13] msg -1 → i450
+i450 [14] push atom(failed) → i451
+i451 [15] pick 2 → i452
+i452 [16] roll 2 → i453
+i453 [16] pair 1 → i454
+i454 [15] pick 13 → i455
+i455 [16] actor send → i456
+i456 [14] push #? → i457
+i457 [15] drop 1 → i458
+i458 [14] end commit
+i459 [13] msg -1 → i460
+i460 [14] dup 1 → i461
+i461 [15] typeq #fixnum_t → i462
+i462 [15] if → i465, i463
+i463 [14] push (atom(type_check), site(i463)) → i464
+i464 [15] end abort
+i465 [14] push atom(unreachable) → i466
+i466 [15] pick 13 → i467
+i467 [16] actor send → i468
+i468 [14] push #? → i469
+i469 [15] roll -13 → i470
+i470 [15] drop 12 → i471
+i471 [3] drop 1 → i472
+i472 [2] end commit

@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_64a60678821fc7b7.furca:1:2: note: probe 1
+fn f() -> Bool = 1 == true
+ ^~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_64a60678821fc7b7.furca:1:27: warning: end
+fn f() -> Bool = 1 == true
+                          ^

@@ -1,0 +1,13 @@
+0..<8 keyword protocol
+9..<10 upper P
+11..<12 punct {
+13..<18 keyword event
+19..<23 lower tick
+23..<24 punct (
+24..<25 lower n
+25..<26 punct :
+27..<33 upper Fixnum
+33..<34 punct )
+35..<36 punct }
+36..<36 punct ; inserted
+36..<36 eof

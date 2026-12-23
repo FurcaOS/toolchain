@@ -1,0 +1,6 @@
+Module 0..<19
+  items:
+    - TopItem
+      decl: Decl.const 0..<19
+        name: LIMIT @6..<11
+        value: Expr.literal 14..<19 20000

@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_fcfa3a8776a3c69e.furca:1:2: note: probe 1
+actor R: Requestor<Fixnum, Fixnum> { on request(input: Fixnum) -> Fixnum { input } }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_fcfa3a8776a3c69e.furca:1:85: warning: end
+actor R: Requestor<Fixnum, Fixnum> { on request(input: Fixnum) -> Fixnum { input } }
+                                                                                    ^

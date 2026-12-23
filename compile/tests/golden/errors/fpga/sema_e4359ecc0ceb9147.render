@@ -1,0 +1,6 @@
+compile/tests/errors/fpga/sema_e4359ecc0ceb9147.furca:1:2: note: probe 1
+fn f() -> Fixnum = -16385
+ ^~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/fpga/sema_e4359ecc0ceb9147.furca:1:26: warning: end
+fn f() -> Fixnum = -16385
+                         ^

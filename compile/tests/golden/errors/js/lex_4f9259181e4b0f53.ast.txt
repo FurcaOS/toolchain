@@ -1,0 +1,4 @@
+Module 0..<3
+compile/tests/errors/js/lex_4f9259181e4b0f53.furca:1:1: error: leading zeros are not allowed in an integer literal
+0_1
+^~~

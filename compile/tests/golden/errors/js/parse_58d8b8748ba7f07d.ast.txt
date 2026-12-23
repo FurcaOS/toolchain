@@ -1,0 +1,15 @@
+Module 0..<16
+  items:
+    - TopItem
+      decl: Decl.typeAlias 0..<15
+        name: A @5..<6
+        type: TypeExpr.named 9..<15
+          NamedType 9..<15
+            name: List @9..<13
+            args:
+              - TypeExpr.named 14..<15
+                NamedType 14..<15
+                  name: B @14..<15
+compile/tests/errors/js/parse_58d8b8748ba7f07d.furca:1:16: error: expected '>', found end of line
+type A = List<B
+               ^

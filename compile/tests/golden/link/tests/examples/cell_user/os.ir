@@ -1,0 +1,82 @@
+import dev = "ufork.dev"
+import cell = "examples.cell"
+export define boot = @i0
+i0 [0] msg 0 → i1
+i1 [1] actor self → i2
+i2 [2] pick 2 → i3
+i3 [3] push dev.debug_key → i4
+i4 [4] dict get → i5
+i5 [3] pick 1 → i6
+i6 [4] typeq #actor_t → i7
+i7 [4] if → i10, i8
+i8 [3] push (atom(pattern), site(i8)) → i9
+i9 [4] end abort
+i10 [3] push 41 → i11
+i11 [4] push #nil → i12
+i12 [5] roll 2 → i13
+i13 [5] pair 1 → i14
+i14 [4] push cell.StorageCell → i15
+i15 [5] pair 1 → i16
+i16 [4] part 1 → i17
+i17 [5] actor create → i18
+i18 [4] dup 4 → i19
+i19 [8] pair 3 → i20
+i20 [5] push @i32 → i21
+i21 [6] actor create → i22
+i22 [5] push tag(cell.Cell#tags+1) → i23
+i23 [6] pick 2 → i24
+i24 [7] push 42 → i25
+i25 [8] roll 2 → i26
+i26 [8] pair 1 → i27
+i27 [7] roll 2 → i28
+i28 [7] pair 1 → i29
+i29 [6] pick 3 → i30
+i30 [7] actor send → i31
+i31 [5] end commit
+i32 [0] state 0 → i33
+i33 [1] part 3 → i34
+i34 [4] msg 0 → i35
+i35 [5] dup 1 → i36
+i36 [6] typeq #fixnum_t → i37
+i37 [6] if → i40, i38
+i38 [5] push (atom(type_check), site(i38)) → i39
+i39 [6] end abort
+i40 [5] dup 5 → i41
+i41 [10] pair 4 → i42
+i42 [6] push @i54 → i43
+i43 [7] actor create → i44
+i44 [6] push tag(cell.Cell#tags+0) → i45
+i45 [7] pick 2 → i46
+i46 [8] push #nil → i47
+i47 [9] roll 2 → i48
+i48 [9] pair 1 → i49
+i49 [8] roll 2 → i50
+i50 [8] pair 1 → i51
+i51 [7] pick 4 → i52
+i52 [8] actor send → i53
+i53 [6] end commit
+i54 [0] state 0 → i55
+i55 [1] part 4 → i56
+i56 [5] msg 0 → i57
+i57 [6] dup 1 → i58
+i58 [7] typeq #fixnum_t → i59
+i59 [7] if → i62, i60
+i60 [6] push (atom(type_check), site(i60)) → i61
+i61 [7] end abort
+i62 [6] pick 2 → i63
+i63 [7] pick 2 → i64
+i64 [8] push tag(cell.Cell#tags+0) → i65
+i65 [9] push tag(cell.Cell#tags+1) → i66
+i66 [10] roll 2 → i67
+i67 [10] pair 1 → i68
+i68 [9] roll 2 → i69
+i69 [9] pair 1 → i70
+i70 [8] roll 2 → i71
+i71 [8] pair 1 → i72
+i72 [7] pick 5 → i73
+i73 [8] actor send → i74
+i74 [6] push #? → i75
+i75 [7] roll -5 → i76
+i76 [7] drop 4 → i77
+i77 [3] drop 1 → i78
+i78 [2] end commit

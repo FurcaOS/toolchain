@@ -1,0 +1,37 @@
+0..<2 keyword fn
+3..<4 lower f
+4..<5 punct (
+5..<6 lower x
+6..<7 punct :
+8..<14 upper Fixnum
+14..<15 punct )
+16..<18 punct ->
+19..<25 upper Fixnum
+26..<27 op =
+28..<29 integer 1
+29..<29 punct ; inserted
+30..<32 keyword fn nl
+33..<34 lower f
+34..<35 punct (
+35..<36 lower x
+36..<37 punct :
+38..<42 upper Bool
+42..<43 punct )
+44..<46 punct ->
+47..<53 upper Fixnum
+54..<55 op =
+56..<57 integer 2
+57..<57 punct ; inserted
+58..<60 keyword fn nl
+61..<62 lower g
+62..<63 punct (
+63..<64 punct )
+65..<67 punct ->
+68..<74 upper Fixnum
+75..<76 op =
+77..<78 lower f
+78..<79 punct (
+79..<81 symbol a
+81..<82 punct )
+82..<82 punct ; inserted
+82..<82 eof

@@ -1,0 +1,103 @@
+0..<6 keyword import
+7..<8 punct {
+9..<18 lower debug_key
+18..<19 punct ,
+20..<29 lower clock_key
+30..<31 punct }
+32..<36 keyword from
+37..<42 lower ufork
+42..<43 punct .
+43..<46 lower dev
+46..<46 punct ; inserted
+47..<53 keyword import nl
+54..<55 punct {
+56..<59 upper Fib
+60..<61 punct }
+62..<66 keyword from
+67..<75 lower examples
+75..<76 punct .
+76..<79 lower fib
+79..<79 punct ; inserted
+150..<154 keyword type nl
+155..<160 upper Clock
+161..<162 op =
+163..<170 upper Service
+170..<171 op <
+171..<176 upper Undef
+176..<177 punct ,
+178..<184 upper Fixnum
+184..<185 op >
+185..<185 punct ; inserted
+414..<418 keyword boot nl
+418..<419 punct (
+419..<423 lower caps
+423..<424 punct )
+425..<426 punct {
+431..<434 keyword let nl
+435..<440 lower debug
+441..<443 keyword is
+444..<449 upper Actor
+450..<451 op =
+452..<456 lower caps
+456..<457 punct [
+457..<466 lower debug_key
+466..<467 punct ]
+467..<467 punct ; inserted
+472..<475 keyword let nl
+476..<481 lower clock
+482..<484 keyword is
+485..<490 upper Clock
+491..<492 op =
+493..<497 lower caps
+497..<498 punct [
+498..<507 lower clock_key
+507..<508 punct ]
+508..<508 punct ; inserted
+513..<516 keyword let nl
+517..<520 lower fib
+521..<522 op =
+523..<529 keyword create
+530..<533 upper Fib
+533..<534 punct (
+534..<535 punct )
+535..<535 punct ; inserted
+541..<544 keyword let nl
+545..<552 lower started
+553..<554 op =
+555..<560 keyword await
+561..<566 lower clock
+566..<567 punct (
+567..<568 punct )
+568..<568 punct ; inserted
+573..<576 keyword let nl
+577..<583 lower result
+584..<586 keyword is
+587..<593 upper Fixnum
+594..<595 op =
+596..<601 keyword await
+602..<605 lower fib
+605..<606 punct (
+606..<608 integer 20
+608..<609 punct )
+609..<609 punct ; inserted
+614..<617 keyword let nl
+618..<626 lower finished
+627..<628 op =
+629..<634 keyword await
+635..<640 lower clock
+640..<641 punct (
+641..<642 punct )
+642..<642 punct ; inserted
+648..<652 keyword send nl
+653..<654 punct (
+654..<660 lower result
+660..<661 punct ,
+662..<670 lower finished
+671..<672 op -
+673..<680 lower started
+680..<681 punct )
+682..<684 keyword to
+685..<690 lower debug
+691..<692 punct } nl
+692..<692 punct ; inserted
+693..<693 eof nl

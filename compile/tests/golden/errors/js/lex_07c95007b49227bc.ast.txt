@@ -1,0 +1,4 @@
+Module 0..<2
+compile/tests/errors/js/lex_07c95007b49227bc.furca:1:1: error: '#f' is not a symbol; write 'false'
+#f
+^~

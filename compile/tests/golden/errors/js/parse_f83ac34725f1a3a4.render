@@ -1,0 +1,12 @@
+compile/tests/errors/js/parse_f83ac34725f1a3a4.furca:1:2: note: probe 1
+fn f() {
+ ^~~~~~~
+compile/tests/errors/js/parse_f83ac34725f1a3a4.furca:2:2: note: probe 2
+var 1 = 1
+ ^~~~~~~~
+compile/tests/errors/js/parse_f83ac34725f1a3a4.furca:3:2: note: probe 3
+}
+ ^
+compile/tests/errors/js/parse_f83ac34725f1a3a4.furca:3:2: warning: end
+}
+ ^

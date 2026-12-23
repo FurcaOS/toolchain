@@ -1,29 +1,26 @@
-# Builds and tests the Furca compiler (compiler/) on macOS and Linux.
-# Forgejo and Gitea Actions read this directory too.
+# Builds furca-emu, then checks the Furca compiler (compile/), starting from
+# the compiler and linker images in seed/: the linker's bootstrap, which
+# makes the linker image that the compiler's bootstrap links with,
+# compile/run-tests.sh, and compile/bootstrap.sh with --optimize-check. It
+# keeps the stage images. The linker's bootstrap runs here too because
+# compile/ shares modules with link/. Forgejo and Gitea Actions read this
+# directory too.
 name: compiler
 
 on:
   push:
     paths:
-      - "compiler/**"
-      # LinkFixtureTests checks the linker's fixtures and the outputs that
-      # stage 0 gives for them, and compiles link/ufork/dev.furca.
-      - "link/tests/**"
-      - "link/ufork/**"
-      # FurcaCompileFixtureTests checks the committed error expectations of
-      # the Furca compiler and reads its corpus list.
-      - "compile/tests/**"
+      - "compile/**"
+      - "link/**"
+      - "seed/**"
+      - "emu/**"
       - ".github/workflows/compiler.yml"
   pull_request:
     paths:
-      - "compiler/**"
-      # LinkFixtureTests checks the linker's fixtures and the outputs that
-      # stage 0 gives for them, and compiles link/ufork/dev.furca.
-      - "link/tests/**"
-      - "link/ufork/**"
-      # FurcaCompileFixtureTests checks the committed error expectations of
-      # the Furca compiler and reads its corpus list.
-      - "compile/tests/**"
+      - "compile/**"
+      - "link/**"
+      - "seed/**"
+      - "emu/**"
       - ".github/workflows/compiler.yml"
   workflow_dispatch:
 
@@ -31,32 +28,48 @@ concurrency:
   group: compiler-${{ github.ref }}
   cancel-in-progress: true
 
-defaults:
-  run:
-    working-directory: compiler
-
 jobs:
-  linux:
-    name: Linux (Swift ${{ matrix.swift }})
-    runs-on: ubuntu-latest
-    container: swift:${{ matrix.swift }}
+  compiler:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    # The tests and the bootstrap run the compiler in the emulator for
+    # hours.
+    timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:
-        # 6.0 is the tools version of Package.swift; latest catches new
-        # warnings and errors early.
-        swift: ["6.0", "latest"]
+        include:
+          - { name: macOS, runner: macos-latest }
+          # Ubuntu 24.04 has GCC 13, above the GCC 12 that furca-emu needs.
+          - { name: Linux, runner: ubuntu-24.04 }
     steps:
       - uses: actions/checkout@v5
-      - run: swift --version
-      - run: swift build --build-tests
-      - run: swift test --skip-build
-
-  macos:
-    name: macOS
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v5
-      - run: swift --version
-      - run: swift build --build-tests
-      - run: swift test --skip-build
+      - name: Install CMake, Ninja and LLVM (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install ninja llvm
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+      - name: Install CMake, Ninja, GCC and LLVM (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ llvm
+      # The release build: the dev build runs Furca programs about 70 times
+      # slower.
+      - name: Build furca-emu
+        working-directory: emu
+        run: cmake --preset release && cmake --build --preset release
+      - name: Bootstrap the linker
+        run: link/bootstrap.sh
+      - name: Test the Furca compiler
+        run: compile/run-tests.sh
+      - name: Bootstrap the Furca compiler
+        run: compile/bootstrap.sh --optimize-check
+      - name: Keep the stage images
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: furca-compile-${{ matrix.name }}
+          path: |
+            compile/build/bootstrap/stage1.elf
+            compile/build/bootstrap/stage1-opt.elf
+            compile/build/bootstrap/stage2.elf
+          if-no-files-found: ignore

@@ -1,0 +1,12 @@
+0..<2 keyword fn
+3..<4 lower f
+4..<5 punct (
+5..<6 punct )
+7..<9 punct ->
+10..<14 upper Bool
+15..<16 op =
+17..<18 integer 1
+19..<21 op ==
+22..<26 keyword true
+26..<26 punct ; inserted
+26..<26 eof

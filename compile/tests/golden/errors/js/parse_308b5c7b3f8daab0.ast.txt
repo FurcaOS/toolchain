@@ -1,0 +1,4 @@
+Module 0..<13
+compile/tests/errors/js/parse_308b5c7b3f8daab0.furca:1:6: error: expected '(' and the pattern of the capabilities, found name 'caps'
+boot caps { }
+     ^~~~

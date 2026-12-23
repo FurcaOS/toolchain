@@ -1,0 +1,27 @@
+import dev = "ufork.dev"
+import fib = "examples.fib"
+export define boot = @i0
+i0 [0] msg 0 → i1
+i1 [1] pick 1 → i2
+i2 [2] push dev.debug_key → i3
+i3 [3] dict get → i4
+i4 [2] pick 1 → i5
+i5 [3] typeq #actor_t → i6
+i6 [3] if → i9, i7
+i7 [2] push (atom(pattern), site(i7)) → i8
+i8 [3] end abort
+i9 [2] pick 1 → i10
+i10 [3] push 10 → i11
+i11 [4] roll 2 → i12
+i12 [4] pair 1 → i13
+i13 [3] push #nil → i14
+i14 [4] push fib.Fib → i15
+i15 [5] pair 1 → i16
+i16 [4] part 1 → i17
+i17 [5] actor create → i18
+i18 [4] actor send → i19
+i19 [2] push #? → i20
+i20 [3] roll -2 → i21
+i21 [3] drop 1 → i22
+i22 [2] drop 1 → i23
+i23 [1] end commit

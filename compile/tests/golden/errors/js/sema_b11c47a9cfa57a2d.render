@@ -1,0 +1,9 @@
+compile/tests/errors/js/sema_b11c47a9cfa57a2d.furca:1:2: note: probe 1
+enum E { case A, B }
+ ^~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_b11c47a9cfa57a2d.furca:2:2: note: probe 2
+fn f(e: E) -> Fixnum = match e { A => 1 }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_b11c47a9cfa57a2d.furca:2:42: warning: end
+fn f(e: E) -> Fixnum = match e { A => 1 }
+                                         ^

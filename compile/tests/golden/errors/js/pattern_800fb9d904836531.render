@@ -1,0 +1,15 @@
+compile/tests/errors/js/pattern_800fb9d904836531.furca:1:2: note: probe 1
+fn f(x: Any) {
+ ^~~~~~~~~~~~~
+compile/tests/errors/js/pattern_800fb9d904836531.furca:2:2: note: probe 2
+    match x { x.y => {} }
+ ^~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/pattern_800fb9d904836531.furca:3:2: note: probe 3
+}
+ ^
+compile/tests/errors/js/pattern_800fb9d904836531.furca:4:1: note: probe 4
+
+^
+compile/tests/errors/js/pattern_800fb9d904836531.furca:4:1: warning: end
+
+^

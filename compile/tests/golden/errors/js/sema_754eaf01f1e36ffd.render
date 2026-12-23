@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_754eaf01f1e36ffd.furca:1:2: note: probe 1
+fn f(n: Fixnum) = if n == 0 { 0 } else { f(n - 1) }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_754eaf01f1e36ffd.furca:1:52: warning: end
+fn f(n: Fixnum) = if n == 0 { 0 } else { f(n - 1) }
+                                                   ^

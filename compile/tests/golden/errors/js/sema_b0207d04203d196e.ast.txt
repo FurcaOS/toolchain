@@ -1,0 +1,69 @@
+Module 0..<160
+  items:
+    - TopItem
+      decl: Decl.record 0..<23
+        name: Shape @7..<12
+        fields:
+          - Param 13..<22
+            binding: plain
+            name: x @13..<14
+            type: TypeExpr.named 16..<22
+              NamedType 16..<22
+                name: Fixnum @16..<22
+    - TopItem
+      decl: Decl.typeAlias 24..<53
+        name: Pairs @29..<34
+        typeParams:
+          - TypeParam 35..<36
+            name: K @35..<36
+        type: TypeExpr.list 40..<53
+          TypeExpr.tuple 41..<52
+            - TypeExpr.named 42..<43
+              NamedType 42..<43
+                name: K @42..<43
+            - TypeExpr.named 45..<51
+              NamedType 45..<51
+                name: Fixnum @45..<51
+    - TopItem
+      decl: Decl.typeAlias 54..<74
+        name: A @59..<60
+        type: TypeExpr.named 63..<74
+          NamedType 63..<74
+            name: Pairs @63..<68
+            args:
+              - TypeExpr.named 69..<73
+                NamedType 69..<73
+                  name: Bool @69..<73
+    - TopItem
+      decl: Decl.typeAlias 75..<88
+        name: B @80..<81
+        type: TypeExpr.named 84..<88
+          NamedType 84..<88
+            name: Char @84..<88
+    - TopItem
+      decl: Decl.typeAlias 89..<116
+        name: C @94..<95
+        type: TypeExpr.named 98..<116
+          NamedType 98..<116
+            name: List @98..<102
+            args:
+              - TypeExpr.named 103..<109
+                NamedType 103..<109
+                  name: Fixnum @103..<109
+              - TypeExpr.named 111..<115
+                NamedType 111..<115
+                  name: Bool @111..<115
+    - TopItem
+      decl: Decl.typeAlias 117..<134
+        name: D @122..<123
+        type: TypeExpr.named 126..<134
+          NamedType 126..<134
+            name: Behavior @126..<134
+    - TopItem
+      decl: Decl.typeAlias 135..<160
+        name: E @140..<141
+        type: TypeExpr.optional 144..<160
+          TypeExpr.function 145..<158
+            result: TypeExpr.named 153..<158
+              NamedType 153..<158
+                name: Shape @153..<158

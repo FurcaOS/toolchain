@@ -1,0 +1,13 @@
+Module 0..<19
+  items:
+    - TopItem
+      decl: Decl.fn 0..<19
+        FnDecl 0..<19
+          name: f @3..<4
+          returnType: TypeExpr.named 10..<14
+            NamedType 10..<14
+              name: Bool @10..<14
+          body: expr
+            Expr.unary 17..<19
+              '!'
+              Expr.literal 18..<19 1

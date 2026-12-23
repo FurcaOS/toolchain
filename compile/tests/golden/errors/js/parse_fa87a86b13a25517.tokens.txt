@@ -1,0 +1,7 @@
+0..<8 keyword protocol
+9..<10 upper P
+11..<12 op =
+13..<14 upper Q
+15..<19 lower read
+19..<19 punct ; inserted
+19..<19 eof

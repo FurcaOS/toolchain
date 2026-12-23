@@ -1,0 +1,9 @@
+0..<2 keyword fn
+3..<4 lower f
+4..<5 punct (
+5..<6 punct )
+7..<8 punct {
+9..<14 keyword break
+15..<16 punct }
+16..<16 punct ; inserted
+16..<16 eof

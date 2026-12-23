@@ -1,0 +1,30 @@
+Module 0..<66
+  items:
+    - TopItem
+      isExported: true
+      decl: Decl.const 7..<26
+        name: a @13..<14
+        type: TypeExpr.named 16..<22
+          NamedType 16..<22
+            name: Fixnum @16..<22
+        value: Expr.literal 25..<26 1
+    - TopItem
+      isExported: true
+      decl: Decl.const 41..<58
+        name: b @47..<48
+        type: TypeExpr.named 50..<56
+          NamedType 50..<56
+            name: Fixnum @50..<56
+        value: Expr.error 59..<59
+compile/tests/errors/os/issue_invalid_utf8.furca:2:5: error: invalid UTF-8 at byte offset 31 (2 bytes)
+// a�b
+    ^
+compile/tests/errors/os/issue_invalid_utf8.furca:3:26: error: invalid UTF-8 at byte offset 60
+export const b: Fixnum = � 2
+                         ^
+compile/tests/errors/os/issue_invalid_utf8.furca:4:1: error: invalid UTF-8 at byte offset 64
+�(
+^
+compile/tests/errors/os/issue_invalid_utf8.furca:4:2: error: expected a declaration, found '('
+�(
+ ^

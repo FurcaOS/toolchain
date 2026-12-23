@@ -1,0 +1,6 @@
+0..<4 keyword type
+5..<9 lower pair
+10..<11 op =
+12..<18 upper Fixnum
+18..<18 punct ; inserted
+18..<18 eof

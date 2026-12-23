@@ -1,4 +1,4 @@
-// Tests of the lexer and semicolon insertion against the Swift compiler:
+// Tests of the lexer and semicolon insertion against the golden dumps:
 // for each source of compile/build/fixtures/sources.txt, the token dump
 // and the lexer's diagnostics must equal its `tokens.txt` fixture. Runs
 // with `--fs` at the repository root.

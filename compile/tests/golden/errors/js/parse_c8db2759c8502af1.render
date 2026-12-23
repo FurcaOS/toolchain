@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_c8db2759c8502af1.furca:1:2: note: probe 1
+fn 1() = 1
+ ^~~~~~~~~
+compile/tests/errors/js/parse_c8db2759c8502af1.furca:1:11: warning: end
+fn 1() = 1
+          ^

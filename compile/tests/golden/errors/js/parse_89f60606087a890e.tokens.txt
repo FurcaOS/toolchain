@@ -1,0 +1,10 @@
+0..<5 keyword const
+6..<7 lower x
+8..<9 integer 1
+9..<9 punct ; inserted
+10..<15 keyword const nl
+16..<17 lower y
+18..<19 op =
+20..<21 integer 2
+21..<21 punct ; inserted
+22..<22 eof nl

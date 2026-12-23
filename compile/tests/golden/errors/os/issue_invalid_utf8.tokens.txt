@@ -1,0 +1,29 @@
+0..<6 keyword export
+7..<12 keyword const
+13..<14 lower a
+14..<15 punct :
+16..<22 upper Fixnum
+23..<24 op =
+25..<26 integer 1
+26..<26 punct ; inserted
+34..<40 keyword export nl
+41..<46 keyword const
+47..<48 lower b
+48..<49 punct :
+50..<56 upper Fixnum
+57..<58 op =
+59..<60 invalid
+61..<62 integer 2
+62..<62 punct ; inserted
+63..<64 invalid nl
+64..<65 punct (
+66..<66 eof nl
+compile/tests/errors/os/issue_invalid_utf8.furca:2:5: error: invalid UTF-8 at byte offset 31 (2 bytes)
+// a�b
+    ^
+compile/tests/errors/os/issue_invalid_utf8.furca:3:26: error: invalid UTF-8 at byte offset 60
+export const b: Fixnum = � 2
+                         ^
+compile/tests/errors/os/issue_invalid_utf8.furca:4:1: error: invalid UTF-8 at byte offset 64
+�(
+^

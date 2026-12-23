@@ -1,0 +1,4 @@
+Module 0..<19
+compile/tests/errors/js/parse_fa87a86b13a25517.furca:1:16: error: expected '{' and the members of the projection, found name 'read'
+protocol P = Q read
+               ^~~~

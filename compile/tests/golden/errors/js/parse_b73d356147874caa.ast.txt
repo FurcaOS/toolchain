@@ -1,0 +1,15 @@
+Module 0..<15
+  items:
+    - TopItem
+      decl: Decl.fn 0..<15
+        FnDecl 0..<15
+          name: f @3..<4
+          params:
+            - Param 5..<10
+              binding: var
+              name: x @9..<10
+          body: expr
+            Expr.name 14..<15 x
+compile/tests/errors/js/parse_b73d356147874caa.furca:1:6: error: only the state parameters of an actor are marked 'var' or 'let'
+fn f(var x) = x
+     ^~~

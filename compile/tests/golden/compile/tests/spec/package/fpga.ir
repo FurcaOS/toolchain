@@ -1,0 +1,100 @@
+import build = "std.build"
+import dev = "https://ufork.org/lib/dev.asm"
+define drivers = quad(build.Dependency, [100, 114, 105, 118, 101, 114, 115], [104, 116, 116, 112, 115, 58, 47, 47, 101, 120, 97, 109, 112, 108, 101, 46, 111, 114, 103, 47, 102, 117, 114, 99, 97, 47, 100, 114, 105, 118, 101, 114, 115], [118, 48, 46, 52, 46, 49])
+define tracer = quad(build.Dependency, [116, 114, 97, 99, 101], [104, 116, 116, 112, 115, 58, 47, 47, 101, 120, 97, 109, 112, 108, 101, 46, 111, 114, 103, 47, 102, 117, 114, 99, 97, 47, 116, 114, 97, 99, 101], [118, 49, 46, 48, 46, 48])
+export define package = @i0
+i0 [2] pick 2 → i1
+i1 [3] quad -4 → i2
+i2 [6] drop 1 → i3
+i3 [5] roll 2 → i4
+i4 [5] roll -3 → i5
+i5 [5] drop 2 → i6
+i6 [3] pick 1 → i7
+i7 [4] eq build.Profile.Debug → i8
+i8 [4] if → i9, i21
+i9 [3] push dev.clock_key → i10
+i10 [4] push dev.timer_key → i11
+i11 [5] push dev.debug_key → i12
+i12 [6] push #nil → i13
+i13 [7] roll 2 → i14
+i14 [7] pair 1 → i15
+i15 [6] roll 2 → i16
+i16 [6] pair 1 → i17
+i17 [5] roll 2 → i18
+i18 [5] pair 1 → i19
+i19 [4] roll -2 → i20
+i20 [4] drop 1 → i35
+i21 [3] pick 1 → i22
+i22 [4] eq build.Profile.Release → i23
+i23 [4] if → i24, i33
+i24 [3] push dev.clock_key → i25
+i25 [4] push dev.timer_key → i26
+i26 [5] push #nil → i27
+i27 [6] roll 2 → i28
+i28 [6] pair 1 → i29
+i29 [5] roll 2 → i30
+i30 [5] pair 1 → i31
+i31 [4] roll -2 → i32
+i32 [4] drop 1 → i35
+i33 [3] push (atom(pattern), site(i33)) → i34
+i34 [4] end abort
+i35 [3] push [98, 108, 105, 110, 107, 101, 114] → i36
+i36 [4] push [118, 49, 46, 50, 46, 48] → i37
+i37 [5] push drivers → i38
+i38 [6] push #nil → i39
+i39 [7] roll 2 → i40
+i40 [7] pair 1 → i41
+i41 [6] push [98, 108, 105, 110, 107, 101, 114] → i42
+i42 [7] push [98, 108, 105, 110, 107, 101, 114, 46, 109, 97, 105, 110] → i43
+i43 [8] roll 2 → i44
+i44 [8] push build.Product.Program.type → i45
+i45 [9] quad 3 → i46
+i46 [7] push #nil → i47
+i47 [8] roll 2 → i48
+i48 [8] pair 1 → i49
+i49 [7] push atom(trace) → i50
+i50 [8] push tracer → i51
+i51 [9] push #nil → i52
+i52 [10] roll 2 → i53
+i53 [10] pair 1 → i54
+i54 [9] roll 2 → i55
+i55 [9] push build.Feature → i56
+i56 [10] quad 3 → i57
+i57 [8] push #nil → i58
+i58 [9] roll 2 → i59
+i59 [9] pair 1 → i60
+i60 [8] pick 6 → i61
+i61 [9] push [66, 108, 105, 110, 107, 115, 32, 97, 110, 32, 76, 69, 68, 32, 111, 110, 32, 101, 118, 101, 114, 121, 32, 116, 105, 99, 107] → i62
+i62 [10] push #nil → i63
+i63 [11] push [77, 73, 84] → i64
+i64 [12] push #nil → i65
+i65 [13] push #nil → i66
+i66 [14] roll 2 → i67
+i67 [14] pair 1 → i68
+i68 [13] roll 2 → i69
+i69 [13] pair 1 → i70
+i70 [12] roll 2 → i71
+i71 [12] roll 3 → i72
+i72 [12] push build.Metadata → i73
+i73 [13] quad 4 → i74
+i74 [10] push #nil → i75
+i75 [11] roll 2 → i76
+i76 [11] pair 1 → i77
+i77 [10] roll 2 → i78
+i78 [10] pair 1 → i79
+i79 [9] roll 2 → i80
+i80 [9] pair 1 → i81
+i81 [8] roll 2 → i82
+i82 [8] pair 1 → i83
+i83 [7] roll 2 → i84
+i84 [7] pair 1 → i85
+i85 [6] roll 2 → i86
+i86 [6] roll 3 → i87
+i87 [6] push build.Package → i88
+i88 [7] quad 4 → i89
+i89 [4] roll -2 → i90
+i90 [4] drop 1 → i91
+i91 [3] roll -3 → i92
+i92 [3] roll -2 → i93
+i93 [3] drop 1 → i94
+i94 [2] jump

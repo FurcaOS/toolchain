@@ -1,0 +1,72 @@
+Module 0..<110
+  items:
+    - TopItem
+      decl: Decl.fn 0..<56
+        FnDecl 0..<56
+          name: map @3..<6
+          typeParams:
+            - TypeParam 7..<8
+              name: A @7..<8
+            - TypeParam 10..<11
+              name: B @10..<11
+          params:
+            - Param 13..<24
+              binding: plain
+              name: xs @13..<15
+              type: TypeExpr.named 17..<24
+                NamedType 17..<24
+                  name: List @17..<21
+                  args:
+                    - TypeExpr.named 22..<23
+                      NamedType 22..<23
+                        name: A @22..<23
+            - Param 26..<39
+              binding: plain
+              name: f @26..<27
+              type: TypeExpr.function 29..<39
+                params:
+                  - TypeExpr.named 32..<33
+                    NamedType 32..<33
+                      name: A @32..<33
+                result: TypeExpr.named 38..<39
+                  NamedType 38..<39
+                    name: B @38..<39
+          returnType: TypeExpr.named 44..<51
+            NamedType 44..<51
+              name: List @44..<48
+              args:
+                - TypeExpr.named 49..<50
+                  NamedType 49..<50
+                    name: B @49..<50
+          body: expr
+            Expr.list 54..<56
+    - TopItem
+      decl: Decl.fn 57..<110
+        FnDecl 57..<110
+          name: g @60..<61
+          returnType: TypeExpr.named 67..<79
+            NamedType 67..<79
+              name: List @67..<71
+              args:
+                - TypeExpr.named 72..<78
+                  NamedType 72..<78
+                    name: Fixnum @72..<78
+          body: expr
+            Expr.call 82..<110
+              Expr.name 82..<85 map
+              args:
+                - Argument 86..<92
+                  value: Expr.list 86..<92
+                    - Expr.literal 87..<88 1
+                    - Expr.literal 90..<91 2
+                - Argument 94..<109
+                  value: Expr.lambda 94..<109
+                    params:
+                      - Param 98..<99
+                        binding: plain
+                        name: x @98..<99
+                    body: expr
+                      Expr.binary 104..<109
+                        '>'
+                        Expr.name 104..<105 x
+                        Expr.literal 108..<109 1

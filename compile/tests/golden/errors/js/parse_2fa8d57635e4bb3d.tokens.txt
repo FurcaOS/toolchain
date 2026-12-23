@@ -1,0 +1,29 @@
+0..<5 keyword actor
+6..<7 upper A
+8..<9 punct {
+12..<14 keyword on nl
+15..<16 lower f
+16..<17 punct (
+17..<18 punct )
+19..<20 punct {
+21..<25 keyword send
+26..<28 keyword to
+29..<30 punct }
+30..<30 punct ; inserted
+33..<35 keyword on nl
+36..<37 lower g
+37..<38 punct (
+38..<39 punct )
+40..<41 punct {
+42..<43 integer 1
+44..<45 punct }
+46..<47 punct } nl
+47..<47 punct ; inserted
+48..<50 keyword fn nl
+51..<52 lower h
+52..<53 punct (
+53..<54 punct )
+55..<56 op =
+57..<58 integer 1
+58..<58 punct ; inserted
+58..<58 eof

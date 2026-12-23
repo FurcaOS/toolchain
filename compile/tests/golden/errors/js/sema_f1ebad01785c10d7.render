@@ -1,0 +1,33 @@
+compile/tests/errors/js/sema_f1ebad01785c10d7.furca:1:2: note: probe 1
+actor Counter(var count: Fixnum) {
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_f1ebad01785c10d7.furca:2:2: note: probe 2
+    on bump() { count += 1 }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_f1ebad01785c10d7.furca:3:2: note: probe 3
+    on get() -> Fixnum { count }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_f1ebad01785c10d7.furca:4:2: note: probe 4
+    on add(n: Fixnum, m: Fixnum) -> Fixnum { count + n + m }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_f1ebad01785c10d7.furca:5:2: note: probe 5
+}
+ ^
+compile/tests/errors/js/sema_f1ebad01785c10d7.furca:6:2: note: probe 6
+type Clock = Service<Undef, Fixnum>
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_f1ebad01785c10d7.furca:7:2: note: probe 7
+type Square = Service<Fixnum, Fixnum>
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_f1ebad01785c10d7.furca:8:2: note: probe 8
+type Fetch = Requestor<Fixnum, Bool>
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_f1ebad01785c10d7.furca:9:2: note: probe 9
+boot(caps) { let s is Square = caps[1]
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_f1ebad01785c10d7.furca:10:2: note: probe 10
+ let n = await s() }
+ ^~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_f1ebad01785c10d7.furca:10:21: warning: end
+ let n = await s() }
+                    ^

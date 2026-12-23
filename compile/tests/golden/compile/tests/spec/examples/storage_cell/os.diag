@@ -1,0 +1,4 @@
+compile/tests/spec/examples/storage_cell.furca:32:1: error: projections are not supported yet
+protocol CellReader = Cell { read }
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+exit status 1

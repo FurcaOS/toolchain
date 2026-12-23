@@ -1,0 +1,13 @@
+Module 0..<25
+  items:
+    - TopItem
+      decl: Decl.fn 0..<25
+        FnDecl 0..<25
+          name: f @3..<4
+          returnType: TypeExpr.named 10..<16
+            NamedType 10..<16
+              name: Fixnum @10..<16
+          body: expr
+            Expr.unary 19..<25
+              '-'
+              Expr.literal 20..<25 16385

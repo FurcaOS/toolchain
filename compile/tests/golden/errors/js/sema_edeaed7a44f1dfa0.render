@@ -1,0 +1,9 @@
+compile/tests/errors/js/sema_edeaed7a44f1dfa0.furca:1:2: note: probe 1
+fn g(a: Fixnum, b: Bool = true) -> Fixnum = a
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_edeaed7a44f1dfa0.furca:2:2: note: probe 2
+fn f() -> Fixnum = g(c: 1)
+ ^~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_edeaed7a44f1dfa0.furca:2:27: warning: end
+fn f() -> Fixnum = g(c: 1)
+                          ^

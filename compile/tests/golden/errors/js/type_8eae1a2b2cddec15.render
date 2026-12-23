@@ -1,0 +1,9 @@
+compile/tests/errors/js/type_8eae1a2b2cddec15.furca:1:2: note: probe 1
+type T = fn A
+ ^~~~~~~~~~~~
+compile/tests/errors/js/type_8eae1a2b2cddec15.furca:2:1: note: probe 2
+
+^
+compile/tests/errors/js/type_8eae1a2b2cddec15.furca:2:1: warning: end
+
+^

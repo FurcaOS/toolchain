@@ -1,0 +1,4 @@
+Module 0..<3
+compile/tests/errors/js/lex_4561da181816b047.furca:1:1: error: expected digits after '16#'
+16#
+^~~

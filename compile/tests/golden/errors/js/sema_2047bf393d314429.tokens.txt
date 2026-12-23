@@ -1,0 +1,19 @@
+0..<2 keyword fn
+3..<4 lower f
+4..<5 punct (
+5..<6 punct )
+7..<8 op =
+9..<13 keyword true
+13..<13 punct ; inserted
+14..<16 keyword fn nl
+17..<18 lower g
+18..<19 punct (
+19..<20 punct )
+21..<23 punct ->
+24..<30 upper Fixnum
+31..<32 op =
+33..<34 lower f
+34..<35 punct (
+35..<36 punct )
+36..<36 punct ; inserted
+36..<36 eof

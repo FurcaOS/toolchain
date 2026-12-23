@@ -48,7 +48,7 @@ The line table SHALL follow base §8.3:
 
 #### Scenario: Rows agree with the IR JSON
 - **WHEN** a corpus module is compiled in the debug profile
-- **THEN** for every instruction, the line, column and extent of its row equal the `debug` range that the Swift compiler's IR JSON gives the same instruction
+- **THEN** for every instruction, the line, column and extent of its row equal the `debug` range that the IR JSON gives the same instruction
 
 #### Scenario: No absolute path
 - **WHEN** a module is compiled from an absolute input path

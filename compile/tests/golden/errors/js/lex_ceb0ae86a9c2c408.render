@@ -1,0 +1,6 @@
+compile/tests/errors/js/lex_ceb0ae86a9c2c408.furca:1:2: note: probe 1
+#undef
+ ^~~~~
+compile/tests/errors/js/lex_ceb0ae86a9c2c408.furca:1:7: warning: end
+#undef
+      ^

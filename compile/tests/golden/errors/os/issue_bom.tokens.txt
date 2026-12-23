@@ -1,0 +1,21 @@
+0..<1 invalid
+1..<7 keyword export
+8..<13 keyword const
+14..<15 lower a
+15..<16 punct :
+17..<23 upper Fixnum
+24..<25 op =
+26..<27 integer 1
+27..<27 punct ; inserted
+28..<34 keyword export nl
+35..<40 keyword const
+41..<42 lower b
+42..<43 punct :
+44..<50 upper Fixnum
+51..<52 op =
+53..<54 lower c
+54..<54 punct ; inserted
+55..<55 eof nl
+compile/tests/errors/os/issue_bom.furca:1:1: error: unexpected character U+FEFF
+﻿export const a: Fixnum = 1
+^

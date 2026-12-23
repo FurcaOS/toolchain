@@ -1,0 +1,9 @@
+0..<5 keyword mixin
+6..<7 upper M
+7..<8 punct (
+8..<9 lower x
+9..<10 punct )
+11..<12 punct {
+13..<14 punct }
+14..<14 punct ; inserted
+14..<14 eof

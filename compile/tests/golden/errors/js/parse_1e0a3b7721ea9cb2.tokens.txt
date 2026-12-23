@@ -1,0 +1,6 @@
+0..<4 keyword type
+5..<6 upper A
+7..<8 op =
+9..<12 lower std
+12..<13 punct .
+13..<13 eof

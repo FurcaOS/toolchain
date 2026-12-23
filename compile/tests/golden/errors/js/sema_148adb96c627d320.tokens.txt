@@ -1,0 +1,100 @@
+0..<5 keyword actor
+6..<13 upper Counter
+13..<14 punct (
+14..<17 keyword var
+18..<23 lower count
+23..<24 punct :
+25..<31 upper Fixnum
+31..<32 punct )
+33..<34 punct {
+39..<41 keyword on nl
+42..<46 lower bump
+46..<47 punct (
+47..<48 punct )
+49..<50 punct {
+51..<56 lower count
+57..<59 op +=
+60..<61 integer 1
+62..<63 punct }
+63..<63 punct ; inserted
+68..<70 keyword on nl
+71..<74 lower get
+74..<75 punct (
+75..<76 punct )
+77..<79 punct ->
+80..<86 upper Fixnum
+87..<88 punct {
+89..<94 lower count
+95..<96 punct }
+96..<96 punct ; inserted
+101..<103 keyword on nl
+104..<107 lower add
+107..<108 punct (
+108..<109 lower n
+109..<110 punct :
+111..<117 upper Fixnum
+117..<118 punct ,
+119..<120 lower m
+120..<121 punct :
+122..<128 upper Fixnum
+128..<129 punct )
+130..<132 punct ->
+133..<139 upper Fixnum
+140..<141 punct {
+142..<147 lower count
+148..<149 op +
+150..<151 lower n
+152..<153 op +
+154..<155 lower m
+156..<157 punct }
+158..<159 punct } nl
+159..<159 punct ; inserted
+160..<164 keyword type nl
+165..<170 upper Clock
+171..<172 op =
+173..<180 upper Service
+180..<181 op <
+181..<186 upper Undef
+186..<187 punct ,
+188..<194 upper Fixnum
+194..<195 op >
+195..<195 punct ; inserted
+196..<200 keyword type nl
+201..<207 upper Square
+208..<209 op =
+210..<217 upper Service
+217..<218 op <
+218..<224 upper Fixnum
+224..<225 punct ,
+226..<232 upper Fixnum
+232..<233 op >
+233..<233 punct ; inserted
+234..<238 keyword type nl
+239..<244 upper Fetch
+245..<246 op =
+247..<256 upper Requestor
+256..<257 op <
+257..<263 upper Fixnum
+263..<264 punct ,
+265..<269 upper Bool
+269..<270 op >
+270..<270 punct ; inserted
+271..<275 keyword boot nl
+275..<276 punct (
+276..<280 lower caps
+280..<281 punct )
+282..<283 punct {
+284..<287 keyword let
+288..<289 lower c
+290..<291 op =
+292..<298 keyword create
+299..<306 upper Counter
+306..<307 punct (
+307..<308 integer 0
+308..<309 punct )
+309..<309 punct ; inserted
+311..<316 keyword await nl
+317..<318 lower c
+319..<320 punct }
+320..<320 punct ; inserted
+320..<320 eof

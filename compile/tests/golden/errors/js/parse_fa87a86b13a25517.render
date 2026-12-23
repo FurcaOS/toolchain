@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_fa87a86b13a25517.furca:1:2: note: probe 1
+protocol P = Q read
+ ^~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/parse_fa87a86b13a25517.furca:1:20: warning: end
+protocol P = Q read
+                   ^

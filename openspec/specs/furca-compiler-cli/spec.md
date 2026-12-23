@@ -2,15 +2,15 @@
 
 ## Purpose
 
-The `furca` command: inputs, options for target and profile, output files, import search, diagnostics and exit status.
+The command line of the Furca compiler, `compile/furca-compile`: inputs, options for target and profile, output files, import search, diagnostics and exit status.
 
 ## Requirements
 
 ### Requirement: Compile command
-The `furca` tool SHALL provide `furca compile <file.furca>`, which compiles one module and writes its object, `<name>.o`, into the output directory.
+`compile/furca-compile <file.furca>` SHALL compile one module and write its object, `<name>.o`, into the output directory.
 
 #### Scenario: Successful compile
-- **WHEN** the user runs `furca compile examples/hello.furca --target os`
+- **WHEN** the user runs `compile/furca-compile examples/hello.furca --target os`
 - **THEN** the tool writes `hello.o` and exits with status 0
 
 #### Scenario: Compile error
@@ -41,14 +41,3 @@ The tool SHALL print diagnostics as `<file>:<line>:<column>: error|warning: <mes
 #### Scenario: Error format
 - **WHEN** an undeclared name `cout` is used at line 3, column 9
 - **THEN** standard error shows `hello.furca:3:9: error: undeclared name 'cout'`, the line, and a caret under `cout`
-
-### Requirement: Link command
-The `furca` tool SHALL provide `furca link`, the stage-0 linker. It SHALL read a link request in the format of the Furca linker from the file given as its argument, or from standard input for `-`, and write the image that the request names. It SHALL exit with status 0 on success, 1 for a link error, and 2 for a request it cannot handle.
-
-#### Scenario: Link an image
-- **WHEN** the user runs `furca link request.txt` with a request for a static `os` image
-- **THEN** the tool writes the image and exits with status 0
-
-#### Scenario: Undefined symbol
-- **WHEN** a symbol is undefined
-- **THEN** the tool reports it, writes nothing, and exits with status 1

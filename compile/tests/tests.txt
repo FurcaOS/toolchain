@@ -3,13 +3,13 @@
 library furca.compile.request
 compile lib.request_test
 run lib.request_test 3
-# Source text and diagnostics against the Swift renderer.
+# Source text and diagnostics against the committed probes.
 library furca.compile.source
 library furca.compile.unicode
 library furca.compile.diag
 compile lib.render_test
 run lib.render_test 3 4 103 -- --fs .. --quota 268435456,1048576,4294967296
-# The lexer against the Swift compiler's token dumps.
+# The lexer against the committed token dumps.
 library furca.compile.token
 library furca.compile.lex_lit
 library furca.compile.lex
@@ -18,7 +18,7 @@ compile lib.token_dump
 compile lib.stages
 compile lib.lex_test
 stage lib.lex_test 3 4 103
-# The parser against the Swift compiler's AST dumps.
+# The parser against the committed AST dumps.
 library furca.compile.ast
 library furca.compile.ast_dump
 library furca.compile.parse
@@ -28,7 +28,7 @@ library furca.compile.parse_decl
 library furca.compile.parse_module
 compile lib.parse_test
 stage lib.parse_test 3 4 103
-# Interfaces against the .furca.interface sections of the Swift objects.
+# Interfaces against the .furca.interface sections of stage 0's objects.
 library furca.compile.intmap
 library furca.compile.canonical
 library furca.compile.interface_print
@@ -36,7 +36,7 @@ library furca.compile.interface_read
 library furca.compile.imports
 compile lib.interface_test
 stage lib.interface_test 3 4 103
-# Semantic analysis against the Swift compiler's diagnostics.
+# Semantic analysis against the committed diagnostics.
 library furca.compile.types
 library furca.compile.const_value
 library furca.compile.symbols

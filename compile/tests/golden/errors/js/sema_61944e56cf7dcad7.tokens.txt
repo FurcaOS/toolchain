@@ -1,0 +1,19 @@
+0..<6 keyword record
+7..<8 upper R
+8..<9 punct (
+9..<10 lower x
+10..<11 punct :
+12..<18 upper Fixnum
+18..<19 punct )
+19..<19 punct ; inserted
+20..<26 keyword record nl
+27..<28 upper S
+28..<29 punct (
+29..<30 lower y
+30..<31 punct :
+32..<38 upper Fixnum
+38..<39 punct )
+39..<40 punct :
+41..<42 upper R
+42..<42 punct ; inserted
+42..<42 eof

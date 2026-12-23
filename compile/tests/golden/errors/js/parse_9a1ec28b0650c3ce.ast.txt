@@ -1,0 +1,9 @@
+Module 0..<33
+  items:
+    - TopItem
+      decl: Decl.const 21..<32
+        name: a @27..<28
+        value: Expr.literal 31..<32 1
+compile/tests/errors/js/parse_9a1ec28b0650c3ce.furca:1:4: error: expected the name of the function, found integer literal
+fn 1() { g(1); h() }
+   ^

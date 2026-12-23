@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_27eaee86811ea5ca.furca:1:2: note: probe 1
+const x: Fixnumm = 1
+ ^~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_27eaee86811ea5ca.furca:1:21: warning: end
+const x: Fixnumm = 1
+                    ^

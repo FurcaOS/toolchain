@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_3ab33715dab524f0.furca:1:2: note: probe 1
+fn f() -> List<Fixnum> = [1, true]
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_3ab33715dab524f0.furca:1:35: warning: end
+fn f() -> List<Fixnum> = [1, true]
+                                  ^

@@ -1,0 +1,18 @@
+compile/tests/errors/js/sema_4d800bec7fcc3efc.furca:1:2: note: probe 1
+actor Counter(var count: Fixnum) {
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_4d800bec7fcc3efc.furca:2:2: note: probe 2
+    on bump() { count += 1 }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_4d800bec7fcc3efc.furca:3:2: note: probe 3
+    on get() -> Fixnum { count }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_4d800bec7fcc3efc.furca:4:2: note: probe 4
+}
+ ^
+compile/tests/errors/js/sema_4d800bec7fcc3efc.furca:5:2: note: probe 5
+record R(x: Fixnum) { fn f(a: Actor) { send #x to a } }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_4d800bec7fcc3efc.furca:5:56: warning: end
+record R(x: Fixnum) { fn f(a: Actor) { send #x to a } }
+                                                       ^

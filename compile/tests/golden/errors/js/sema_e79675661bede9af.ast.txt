@@ -1,0 +1,53 @@
+Module 0..<133
+  items:
+    - TopItem
+      decl: Decl.actor 0..<98
+        name: Counter @6..<13
+        stateParams:
+          - Param 14..<31
+            binding: var
+            name: count @18..<23
+            type: TypeExpr.named 25..<31
+              NamedType 25..<31
+                name: Fixnum @25..<31
+        body: ActorBody 33..<98
+          members:
+            - handler
+              Handler 39..<63
+                head: selector name: bump @42..<46
+                body: Block 49..<63
+                  statements:
+                    - Stmt.assign 51..<61
+                      target: count @51..<56
+                      op: '+='
+                      value: Expr.literal 60..<61 1
+            - handler
+              Handler 68..<96
+                head: selector
+                  name: get @71..<74
+                  returnType: TypeExpr.named 80..<86
+                    NamedType 80..<86
+                      name: Fixnum @80..<86
+                body: Block 87..<96
+                  statements:
+                    - Stmt.expr 89..<94
+                      Expr.name 89..<94 count
+    - TopItem
+      decl: Decl.fn 99..<133
+        FnDecl 99..<133
+          name: f @102..<103
+          params:
+            - Param 104..<114
+              binding: plain
+              name: a @104..<105
+              type: TypeExpr.named 107..<114
+                NamedType 107..<114
+                  name: Counter @107..<114
+          body: block
+            Block 116..<133
+              statements:
+                - Stmt.send 118..<131
+                  message: Expr.call 123..<131
+                    Expr.member 123..<129
+                      Expr.name 123..<124 a
+                      bump @125..<129

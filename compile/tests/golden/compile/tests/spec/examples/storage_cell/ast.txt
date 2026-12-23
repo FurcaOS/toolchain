@@ -1,0 +1,205 @@
+Module 0..<1541
+  items:
+    - TopItem
+      decl: Decl.protocol 172..<287
+        name: Cell @181..<185
+        tagBase: TagBase 186..<191
+          negative: true
+          magnitude: 1
+        members:
+          - handler
+            Handler 198..<231
+              head: selector
+                name: cas @201..<204
+                params:
+                  - Param 205..<213
+                    binding: plain
+                    name: old @205..<208
+                    type: TypeExpr.named 210..<213
+                      NamedType 210..<213
+                        name: Any @210..<213
+                  - Param 215..<223
+                    binding: plain
+                    name: new @215..<218
+                    type: TypeExpr.named 220..<223
+                      NamedType 220..<223
+                        name: Any @220..<223
+                returnType: TypeExpr.named 228..<231
+                  NamedType 228..<231
+                    name: Any @228..<231
+          - handler
+            Handler 236..<252
+              head: selector
+                name: read @239..<243
+                returnType: TypeExpr.named 249..<252
+                  NamedType 249..<252
+                    name: Any @249..<252
+          - handler
+            Handler 257..<285
+              head: selector
+                name: write @260..<265
+                params:
+                  - Param 266..<276
+                    binding: plain
+                    name: value @266..<271
+                    type: TypeExpr.named 273..<276
+                      NamedType 273..<276
+                        name: Any @273..<276
+                returnType: TypeExpr.named 281..<285
+                  NamedType 281..<285
+                    name: Cell @281..<285
+    - TopItem
+      isExported: true
+      decl: Decl.actor 296..<744
+        name: StorageCell @302..<313
+        stateParams:
+          - Param 314..<328
+            binding: var
+            name: value @318..<323
+            type: TypeExpr.named 325..<328
+              NamedType 325..<328
+                name: Any @325..<328
+        conformances:
+          - NamedType 331..<335
+            name: Cell @331..<335
+        body: ActorBody 336..<744
+          members:
+            - handler
+              Handler 342..<380
+                head: selector
+                  name: read @345..<349
+                  returnType: TypeExpr.named 355..<358
+                    NamedType 355..<358
+                      name: Any @355..<358
+                body: Block 359..<380
+                  statements:
+                    - Stmt.expr 369..<374
+                      Expr.name 369..<374 value
+            - handler
+              Handler 452..<531
+                head: selector
+                  name: write @455..<460
+                  params:
+                    - Param 461..<475
+                      binding: plain
+                      name: new_value @461..<470
+                      type: TypeExpr.named 472..<475
+                        NamedType 472..<475
+                          name: Any @472..<475
+                  returnType: TypeExpr.named 480..<484
+                    NamedType 480..<484
+                      name: Cell @480..<484
+                body: Block 485..<531
+                  statements:
+                    - Stmt.assign 495..<512
+                      target: value @495..<500
+                      op: '='
+                      value: Expr.name 503..<512 new_value
+                    - Stmt.expr 521..<525
+                      Expr.self 521..<525
+            - handler
+              Handler 595..<742
+                head: selector
+                  name: cas @598..<601
+                  params:
+                    - Param 602..<610
+                      binding: plain
+                      name: old @602..<605
+                      type: TypeExpr.named 607..<610
+                        NamedType 607..<610
+                          name: Any @607..<610
+                    - Param 612..<620
+                      binding: plain
+                      name: new @612..<615
+                      type: TypeExpr.named 617..<620
+                        NamedType 617..<620
+                          name: Any @617..<620
+                  returnType: TypeExpr.named 625..<628
+                    NamedType 625..<628
+                      name: Any @625..<628
+                body: Block 629..<742
+                  statements:
+                    - Stmt.let 639..<659
+                      Pattern.binding 643..<651 previous
+                      value: Expr.name 654..<659 value
+                    - Stmt.expr 668..<719
+                      Expr.if 668..<719
+                        expr
+                          Expr.binary 671..<683
+                            '=='
+                            Expr.name 671..<674 old
+                            Expr.name 678..<683 value
+                        then: Block 684..<719
+                          statements:
+                            - Stmt.assign 698..<709
+                              target: value @698..<703
+                              op: '='
+                              value: Expr.name 706..<709 new
+                    - Stmt.expr 728..<736
+                      Expr.name 728..<736 previous
+    - TopItem
+      decl: Decl.projection 817..<852
+        name: CellReader @826..<836
+        base: NamedType 839..<843
+          name: Cell @839..<843
+        members:
+          - read @846..<850
+    - TopItem
+      isExported: true
+      decl: Decl.actor 1000..<1098
+        name: ReadFacet @1006..<1015
+        stateParams:
+          - Param 1016..<1026
+            binding: plain
+            name: cell @1016..<1020
+            type: TypeExpr.named 1022..<1026
+              NamedType 1022..<1026
+                name: Cell @1022..<1026
+        conformances:
+          - NamedType 1029..<1039
+            name: CellReader @1029..<1039
+        body: ActorBody 1040..<1098
+          members:
+            - handler
+              Handler 1046..<1096
+                head: selector
+                  name: read @1049..<1053
+                  returnType: TypeExpr.named 1059..<1062
+                    NamedType 1059..<1062
+                      name: Any @1059..<1062
+                body: Block 1063..<1096
+                  statements:
+                    - Stmt.expr 1073..<1090
+                      Expr.await 1073..<1090
+                        Expr.call 1079..<1090
+                          Expr.member 1079..<1088
+                            Expr.name 1079..<1083 cell
+                            read @1084..<1088
+    - TopItem
+      isExported: true
+      decl: Decl.actor 1435..<1540
+        name: RawReadFacet @1441..<1453
+        stateParams:
+          - Param 1454..<1464
+            binding: plain
+            name: cell @1454..<1458
+            type: TypeExpr.named 1460..<1464
+              NamedType 1460..<1464
+                name: Cell @1460..<1464
+        body: ActorBody 1466..<1540
+          members:
+            - handler
+              Handler 1472..<1538
+                head: pattern
+                  Pattern.as 1475..<1501
+                    Pattern.tuple 1475..<1490
+                      - Pattern.tagPath 1476..<1486
+                        - Cell @1477..<1481
+                        - read @1482..<1486
+                      - Pattern.wildcard 1488..<1489
+                    request @1494..<1501
+                body: Block 1502..<1538
+                  statements:
+                    - Stmt.send 1512..<1532
+                      message: Expr.name 1517..<1524 request
+                      to: Expr.name 1528..<1532 cell

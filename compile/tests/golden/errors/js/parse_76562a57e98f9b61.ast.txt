@@ -1,0 +1,22 @@
+Module 0..<28
+  items:
+    - TopItem
+      decl: Decl.fn 0..<28
+        FnDecl 0..<28
+          name: a @3..<4
+          body: block
+            Block 7..<28
+              statements:
+                - Stmt.expr 9..<17
+                  Expr.if 9..<17
+                    expr
+                      Expr.name 12..<13 x
+                    then: Block 14..<17
+                - Stmt.fn 18..<28
+                  FnDecl 18..<28
+                    name: b @21..<22
+                    body: expr
+                      Expr.literal 27..<28 2
+compile/tests/errors/js/parse_76562a57e98f9b61.furca:2:11: error: expected '}', found end of file
+fn b() = 2
+          ^

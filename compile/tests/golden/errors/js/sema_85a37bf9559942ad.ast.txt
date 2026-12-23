@@ -1,0 +1,24 @@
+Module 0..<48
+  items:
+    - TopItem
+      decl: Decl.actor 0..<25
+        name: A @6..<7
+        body: ActorBody 8..<25
+          members:
+            - handler
+              Handler 10..<23
+                head: selector name: ping @13..<17
+                body: Block 20..<23
+    - TopItem
+      decl: Decl.record 26..<48
+        name: R @33..<34
+        fields:
+          - Param 35..<44
+            binding: plain
+            name: x @35..<36
+            type: TypeExpr.named 38..<44
+              NamedType 38..<44
+                name: Fixnum @38..<44
+        conformances:
+          - NamedType 47..<48
+            name: A @47..<48

@@ -1,0 +1,6 @@
+0..<5 keyword mixin
+6..<7 integer 1
+8..<9 punct {
+10..<11 punct }
+11..<11 punct ; inserted
+11..<11 eof

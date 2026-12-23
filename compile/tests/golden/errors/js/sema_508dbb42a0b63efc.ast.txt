@@ -1,0 +1,12 @@
+Module 0..<31
+  items:
+    - TopItem
+      decl: Decl.boot 0..<31
+        parameter: Pattern.binding 5..<9 caps
+        body: Block 11..<31
+          statements:
+            - Stmt.let 13..<29
+              Pattern.binding 17..<18 d
+              value: Expr.index 21..<29
+                Expr.name 21..<25 caps
+                Expr.literal 26..<28 #a

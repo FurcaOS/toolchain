@@ -1,0 +1,20 @@
+Module 0..<35
+  items:
+    - TopItem
+      decl: Decl.fn 0..<35
+        FnDecl 0..<35
+          name: f @3..<4
+          body: block
+            Block 7..<35
+              statements:
+                - Stmt.let 9..<33
+                  Pattern.binding 13..<14 x
+                  value: Expr.await 17..<33
+                    Expr.call 23..<26
+                      Expr.name 23..<24 f
+                    else: AwaitElse
+                      binding: e @32..<33
+                      block: Block 34..<34
+compile/tests/errors/js/parse_260d0a296b111209.furca:3:1: error: expected '{' and the block that handles the failure, found '}'
+}
+^

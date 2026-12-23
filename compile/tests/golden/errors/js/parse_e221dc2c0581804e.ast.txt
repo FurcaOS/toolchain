@@ -1,0 +1,16 @@
+Module 0..<18
+  items:
+    - TopItem
+      decl: Decl.fn 0..<18
+        FnDecl 0..<18
+          name: f @3..<4
+          body: block
+            Block 7..<18
+              statements:
+                - Stmt.while 9..<16
+                  expr
+                    Expr.name 15..<16 c
+                  Block 17..<17
+compile/tests/errors/js/parse_e221dc2c0581804e.furca:3:1: error: expected '{' and the body of the loop, found '}'
+}
+^

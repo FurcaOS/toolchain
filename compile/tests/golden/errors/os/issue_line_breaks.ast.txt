@@ -1,0 +1,26 @@
+Module 0..<82
+  items:
+    - TopItem
+      isExported: true
+      decl: Decl.const 7..<26
+        name: a @13..<14
+        type: TypeExpr.named 16..<22
+          NamedType 16..<22
+            name: Fixnum @16..<22
+        value: Expr.literal 25..<26 1
+    - TopItem
+      isExported: true
+      decl: Decl.const 35..<54
+        name: b @41..<42
+        type: TypeExpr.named 44..<50
+          NamedType 44..<50
+            name: Fixnum @44..<50
+        value: Expr.name 53..<54 x
+    - TopItem
+      isExported: true
+      decl: Decl.const 62..<81
+        name: c @68..<69
+        type: TypeExpr.named 71..<77
+          NamedType 71..<77
+            name: Fixnum @71..<77
+        value: Expr.name 80..<81 y

@@ -1,0 +1,78 @@
+Module 0..<439
+  imports:
+    - ImportDecl.items 126..<161
+      - ImportItem 135..<144
+        name: debug_key @135..<144
+      from: package
+        PackagePath 152..<161
+          segments:
+            - ufork @152..<157
+            - dev @158..<161
+  items:
+    - TopItem
+      decl: Decl.actor 163..<264
+        name: Refuser @169..<176
+        body: ActorBody 177..<264
+          members:
+            - handler
+              Handler 183..<262
+                head: pattern
+                  Pattern.tuple 186..<211
+                    - Pattern.wildcard 187..<188
+                    - Pattern.typed 190..<207
+                      Pattern.binding 190..<198 callback
+                      TypeExpr.named 202..<207
+                        NamedType 202..<207
+                          name: Actor @202..<207
+                    - Pattern.wildcard 209..<210
+                body: Block 212..<262
+                  statements:
+                    - Stmt.send 222..<256
+                      message: Expr.tuple 227..<244
+                        - Expr.literal 228..<233 false
+                        - Expr.literal 235..<243 #refused
+                      to: Expr.name 248..<256 callback
+    - TopItem
+      decl: Decl.boot 266..<438
+        parameter: Pattern.binding 271..<275 caps
+        body: Block 277..<438
+          statements:
+            - Stmt.let 283..<319
+              Pattern.typed 287..<301
+                Pattern.binding 287..<292 debug
+                TypeExpr.named 296..<301
+                  NamedType 296..<301
+                    name: Actor @296..<301
+              value: Expr.index 304..<319
+                Expr.name 304..<308 caps
+                Expr.name 309..<318 debug_key
+            - Stmt.let 324..<377
+              Pattern.typed 328..<358
+                Pattern.binding 328..<329 r
+                TypeExpr.named 333..<358
+                  NamedType 333..<358
+                    name: Requestor @333..<342
+                    args:
+                      - TypeExpr.named 343..<349
+                        NamedType 343..<349
+                          name: Fixnum @343..<349
+                      - TypeExpr.named 351..<357
+                        NamedType 351..<357
+                          name: Fixnum @351..<357
+              value: Expr.unary 361..<377
+                'create'
+                Expr.call 368..<377
+                  Expr.name 368..<375 Refuser
+            - Stmt.let 382..<400
+              Pattern.binding 386..<387 n
+              value: Expr.await 390..<400
+                Expr.call 396..<400
+                  Expr.name 396..<397 r
+                  args:
+                    - Argument 398..<399
+                      value: Expr.literal 398..<399 1
+            - Stmt.send 405..<436
+              message: Expr.tuple 410..<427
+                - Expr.literal 411..<423 #unreachable
+                - Expr.name 425..<426 n
+              to: Expr.name 431..<436 debug

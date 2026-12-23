@@ -1,0 +1,69 @@
+#!/bin/sh
+# Stage 0: the Furca compiler and linker that build and check the ones in
+# compile/ and link/. They are the images of an earlier build, committed
+# in seed/ and run in furca-emu.
+#
+#   seed/furca compile FILE --target js|rust|fpga|os [OPTION...]
+#   seed/furca link REQUEST
+#
+# `compile` takes the options of compile/furca-compile and leaves the DWARF
+# out of debug objects. `link` takes a request as link/furca-link does, but
+# its paths may be absolute; the others are relative to the working
+# directory. Paths have no spaces.
+#
+# FURCA_SEED_COMPILER and FURCA_SEED_LINKER name other images. FURCA_EMU
+# names the emulator, as for furca-compile. The exit status is that of
+# furca-compile or furca-link.
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(dirname "$here")
+
+usage() {
+    echo "usage: furca compile FILE --target js|rust|fpga|os [OPTION...]" >&2
+    echo "       furca link REQUEST" >&2
+    exit 64
+}
+
+# image NAME: the path of seed/NAME.elf.gz unpacked into seed/build. Two
+# processes may unpack it at the same time.
+image() {
+    packed=$here/$1.elf.gz
+    unpacked=$here/build/$1.elf
+    if [ ! -f "$unpacked" ] || [ "$packed" -nt "$unpacked" ]; then
+        mkdir -p "$here/build"
+        gzip -dc "$packed" > "$unpacked.$$"
+        mv "$unpacked.$$" "$unpacked"
+    fi
+    echo "$unpacked"
+}
+
+[ $# -ge 1 ] || usage
+command=$1
+shift
+case "$command" in
+    compile)
+        compiler=${FURCA_SEED_COMPILER:-$(image furca-compile)}
+        exec "$root/compile/furca-compile" --compiler "$compiler" --no-dwarf "$@"
+        ;;
+    link)
+        [ $# -eq 1 ] && [ -f "$1" ] || usage
+        linker=${FURCA_SEED_LINKER:-$(image furca-link)}
+        # The file-system device starts at /, and takes no absolute paths.
+        # An image the size of the compiler needs more than the defaults of
+        # link/furca-link.
+        awk -v dir="$(pwd -P)" '
+            $1 == "output" || $1 == "search" || $1 == "library" || $1 == "map" {
+                path = $2
+                if (path !~ /^\//) path = (path == "." ? dir : dir "/" path)
+                sub(/^\//, "", path)
+                print $1, path
+                next
+            }
+            { print }' "$1" |
+            FURCA_LINK_QUOTA=${FURCA_LINK_QUOTA:-274877906944,268435456,17592186044416} \
+                FURCA_LINK_OPTIONS="--ram-max 67108864 ${FURCA_LINK_OPTIONS:-}" \
+                "$root/link/furca-link" --linker "$linker" --fs / -
+        ;;
+    *) usage ;;
+esac

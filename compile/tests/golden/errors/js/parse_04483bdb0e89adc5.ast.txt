@@ -1,0 +1,4 @@
+Module 0..<23
+compile/tests/errors/js/parse_04483bdb0e89adc5.furca:1:10: error: expected a name to import, found integer literal
+import { 1 + 2 } from m
+         ^

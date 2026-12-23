@@ -1,0 +1,19 @@
+Module 0..<51
+  items:
+    - TopItem
+      decl: Decl.actor 0..<25
+        name: A @6..<7
+        body: ActorBody 8..<25
+          members:
+            - handler
+              Handler 10..<23
+                head: selector name: ping @13..<17
+                body: Block 20..<23
+    - TopItem
+      decl: Decl.boot 26..<51
+        parameter: Pattern.binding 31..<35 caps
+        body: Block 37..<51
+          statements:
+            - Stmt.become 39..<49
+              Expr.call 46..<49
+                Expr.name 46..<47 A

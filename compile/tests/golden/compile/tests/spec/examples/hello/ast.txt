@@ -1,0 +1,27 @@
+Module 0..<148
+  imports:
+    - ImportDecl.items 0..<65
+      - ImportItem 9..<26
+        name: debug_key @9..<18
+        type: TypeExpr.named 20..<26
+          NamedType 20..<26
+            name: Fixnum @20..<26
+      from: string "https://ufork.org/lib/dev.asm" 34..<65
+  items:
+    - TopItem
+      decl: Decl.boot 67..<147
+        parameter: Pattern.binding 72..<76 caps
+        body: Block 78..<147
+          statements:
+            - Stmt.let 84..<120
+              Pattern.typed 88..<102
+                Pattern.binding 88..<93 debug
+                TypeExpr.named 97..<102
+                  NamedType 97..<102
+                    name: Actor @97..<102
+              value: Expr.index 105..<120
+                Expr.name 105..<109 caps
+                Expr.name 110..<119 debug_key
+            - Stmt.send 125..<145
+              message: Expr.literal 130..<136 #hello
+              to: Expr.name 140..<145 debug

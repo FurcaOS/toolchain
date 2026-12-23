@@ -1,0 +1,6 @@
+0..<3 lower caf
+3..<4 invalid
+4..<4 eof
+compile/tests/errors/js/lex_48e8823acfa40d89.furca:1:4: error: unexpected character U+00E9; names are ASCII-only
+café
+   ^

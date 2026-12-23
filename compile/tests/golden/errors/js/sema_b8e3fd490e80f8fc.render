@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_b8e3fd490e80f8fc.furca:1:2: note: probe 1
+fn f<t>(x: Fixnum) = x
+ ^~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_b8e3fd490e80f8fc.furca:1:23: warning: end
+fn f<t>(x: Fixnum) = x
+                      ^

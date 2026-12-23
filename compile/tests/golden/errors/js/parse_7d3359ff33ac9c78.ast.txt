@@ -1,0 +1,13 @@
+Module 0..<26
+  items:
+    - TopItem
+      decl: Decl.const 0..<11
+        name: a @6..<7
+        value: Expr.literal 10..<11 1
+    - TopItem
+      decl: Decl.const 14..<25
+        name: b @20..<21
+        value: Expr.literal 24..<25 2
+compile/tests/errors/js/parse_7d3359ff33ac9c78.furca:1:13: error: unmatched '}'
+const a = 1 }
+            ^

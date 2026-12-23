@@ -1,0 +1,79 @@
+Module 0..<174
+  items:
+    - TopItem
+      decl: Decl.protocol 0..<38
+        name: Shape @9..<14
+        members:
+          - method
+            FnDecl 17..<36
+              name: area @20..<24
+              returnType: TypeExpr.named 30..<36
+                NamedType 30..<36
+                  name: Fixnum @30..<36
+    - TopItem
+      decl: Decl.record 39..<98
+        name: Sq @46..<48
+        fields:
+          - Param 49..<58
+            binding: plain
+            name: s @49..<50
+            type: TypeExpr.named 52..<58
+              NamedType 52..<58
+                name: Fixnum @52..<58
+        conformances:
+          - NamedType 61..<66
+            name: Shape @61..<66
+        methods:
+          - FnDecl 69..<96
+            name: area @72..<76
+            returnType: TypeExpr.named 82..<88
+              NamedType 82..<88
+                name: Fixnum @82..<88
+            body: expr
+              Expr.binary 91..<96
+                '*'
+                Expr.name 91..<92 s
+                Expr.name 95..<96 s
+    - TopItem
+      decl: Decl.record 99..<118
+        name: R @106..<107
+        fields:
+          - Param 108..<117
+            binding: plain
+            name: w @108..<109
+            type: TypeExpr.named 111..<117
+              NamedType 111..<117
+                name: Fixnum @111..<117
+    - TopItem
+      decl: Decl.record 119..<149
+        name: Box @126..<129
+        typeParams:
+          - TypeParam 130..<138
+            name: T @130..<131
+            bounds:
+              - NamedType 133..<138
+                name: Shape @133..<138
+        fields:
+          - Param 140..<148
+            binding: plain
+            name: value @140..<145
+            type: TypeExpr.named 147..<148
+              NamedType 147..<148
+                name: T @147..<148
+    - TopItem
+      decl: Decl.fn 150..<174
+        FnDecl 150..<174
+          name: g @153..<154
+          params:
+            - Param 155..<169
+              binding: plain
+              name: b @155..<156
+              type: TypeExpr.named 158..<169
+                NamedType 158..<169
+                  name: Box @158..<161
+                  args:
+                    - TypeExpr.named 162..<168
+                      NamedType 162..<168
+                        name: Fixnum @162..<168
+          body: expr
+            Expr.literal 173..<174 1

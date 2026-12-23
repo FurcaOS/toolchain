@@ -1,0 +1,4 @@
+Module 0..<5
+compile/tests/errors/js/parse_0b6629b7c33126b9.furca:1:6: error: expected ',' or ')', found end of file
+fn f(
+     ^

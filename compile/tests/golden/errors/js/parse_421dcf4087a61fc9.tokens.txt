@@ -1,0 +1,23 @@
+0..<5 keyword actor
+6..<7 upper A
+8..<9 punct {
+12..<14 keyword on nl
+15..<16 lower f
+16..<17 punct (
+18..<19 punct {
+20..<21 punct }
+21..<21 punct ; inserted
+24..<26 keyword on nl
+27..<28 lower g
+28..<29 punct (
+29..<30 punct )
+31..<32 punct {
+33..<34 punct }
+35..<36 punct } nl
+36..<36 punct ; inserted
+37..<42 keyword const nl
+43..<44 lower c
+45..<46 op =
+47..<48 integer 1
+48..<48 punct ; inserted
+48..<48 eof

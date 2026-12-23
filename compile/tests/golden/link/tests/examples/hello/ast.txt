@@ -1,0 +1,28 @@
+Module 0..<118
+  imports:
+    - ImportDecl.items 0..<35
+      - ImportItem 9..<18
+        name: debug_key @9..<18
+      from: package
+        PackagePath 26..<35
+          segments:
+            - ufork @26..<31
+            - dev @32..<35
+  items:
+    - TopItem
+      decl: Decl.boot 37..<117
+        parameter: Pattern.binding 42..<46 caps
+        body: Block 48..<117
+          statements:
+            - Stmt.let 54..<90
+              Pattern.typed 58..<72
+                Pattern.binding 58..<63 debug
+                TypeExpr.named 67..<72
+                  NamedType 67..<72
+                    name: Actor @67..<72
+              value: Expr.index 75..<90
+                Expr.name 75..<79 caps
+                Expr.name 80..<89 debug_key
+            - Stmt.send 95..<115
+              message: Expr.literal 100..<106 #hello
+              to: Expr.name 110..<115 debug

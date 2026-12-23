@@ -1,0 +1,14 @@
+Module 0..<23
+  items:
+    - TopItem
+      decl: Decl.fn 0..<23
+        FnDecl 0..<23
+          name: f @3..<4
+          body: block
+            Block 7..<23
+              statements:
+                - Stmt.var 9..<18
+                  X @13..<14
+                  value: Expr.literal 17..<18 1
+                - Stmt.expr 20..<21
+                  Expr.name 20..<21 X

@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_bd35fb9be19cec81.furca:1:2: note: probe 1
+fn Square(n: Fixnum) = n
+ ^~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_bd35fb9be19cec81.furca:1:25: warning: end
+fn Square(n: Fixnum) = n
+                        ^

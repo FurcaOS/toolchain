@@ -1,0 +1,9 @@
+compile/tests/errors/js/sema_5592f517591a87e5.furca:1:2: note: probe 1
+fn double(n: Fixnum) -> Fixnum = 2 * n
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_5592f517591a87e5.furca:2:2: note: probe 2
+fn f(x: Any) -> Fixnum = double(x)
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_5592f517591a87e5.furca:2:35: warning: end
+fn f(x: Any) -> Fixnum = double(x)
+                                  ^

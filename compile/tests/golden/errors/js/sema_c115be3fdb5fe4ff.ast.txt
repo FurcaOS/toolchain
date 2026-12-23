@@ -1,0 +1,36 @@
+Module 0..<91
+  items:
+    - TopItem
+      decl: Decl.actor 0..<25
+        name: A @6..<7
+        body: ActorBody 8..<25
+          members:
+            - handler
+              Handler 10..<23
+                head: selector name: ping @13..<17
+                body: Block 20..<23
+    - TopItem
+      decl: Decl.actor 26..<51
+        name: B @32..<33
+        body: ActorBody 34..<51
+          members:
+            - handler
+              Handler 36..<49
+                head: selector name: pong @39..<43
+                body: Block 46..<49
+    - TopItem
+      decl: Decl.actor 52..<91
+        name: C @58..<59
+        conformances:
+          - NamedType 61..<62
+            name: A @61..<62
+        body: ActorBody 63..<91
+          members:
+            - handler
+              Handler 65..<89
+                head: selector name: ping @68..<72
+                body: Block 75..<89
+                  statements:
+                    - Stmt.become 77..<87
+                      Expr.call 84..<87
+                        Expr.name 84..<85 B

@@ -19,7 +19,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 root=$(dirname "$here")
 image=$1
 build=$2
-FURCA=${FURCA:-$root/compiler/.build/debug/furca}
+FURCA=${FURCA:-$root/seed/furca}
 if [ -z "${FURCA_EMU:-}" ]; then
     FURCA_EMU=$root/emu/build/release/furca-emu
     [ -x "$FURCA_EMU" ] || FURCA_EMU=$root/emu/build/dev/furca-emu

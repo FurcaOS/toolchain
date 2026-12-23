@@ -1,11 +1,11 @@
 #!/bin/sh
-# The end-to-end matrix of the Furca compiler (furca-self-hosted-compiler
-# spec, "Agreement with the Swift compiler"): compiles every module of
+# The end-to-end matrix of the Furca compiler (compiler-bootstrap spec,
+# "Agreement on a corpus"): compiles every module of
 # compile/tests/corpus.txt for its targets in both profiles with --emit-ir,
-# once with `furca compile` and once with compile/furca-compile, and
-# compares what each printed on standard error, its exit status, the object
-# and the IR JSON. Each compiler finds the imports among its own outputs,
-# so the Furca compiler's objects are the ones it imports. Debug objects
+# once with stage 0, `furca compile`, and once with compile/furca-compile,
+# and compares what each printed on standard error, its exit status, the
+# object and the IR JSON. Each compiler finds the imports among its own
+# outputs, so the compiler's objects are the ones it imports. Debug objects
 # are compared with --no-dwarf. Then it compiles every error case of
 # compile/tests/errors with compile/furca-compile and compares what it
 # prints with the case's .expected.
@@ -16,7 +16,8 @@
 # trees of the eight target and profile pairs at the same time. Prints a
 # line per difference and a summary; exits 1 when anything differs.
 # MATRIX_CORPUS names another corpus list, MATRIX_ERRORS the targets whose
-# error cases to compile (empty for none).
+# error cases to compile (empty for none). FURCA names stage 0, by default
+# seed/furca, and FURCA_SEED_COMPILER the compiler image that it runs.
 set -eu
 
 [ $# -eq 2 ] || { echo "usage: matrix.sh IMAGE BUILD" >&2; exit 2; }
@@ -24,7 +25,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 root=$(dirname "$here")
 image=$1
 build=$2
-FURCA=${FURCA:-$root/compiler/.build/debug/furca}
+FURCA=${FURCA:-$root/seed/furca}
 wrapper=$here/furca-compile
 rm -rf "$build"
 mkdir -p "$build"
@@ -50,7 +51,7 @@ tree() {
         case " $targets " in *" $t "*) ;; *) continue ;; esac
         path=$(echo "$module" | tr . /)
         file=$dir/$path.furca
-        for side in swift self; do
+        for side in seed self; do
             out=$build/$side/$pair/$dir/$(dirname "$path")
             mkdir -p "$out"
             search=
@@ -60,7 +61,7 @@ tree() {
             done
             status=0
             # shellcheck disable=SC2086 # the options are words
-            if [ $side = swift ]; then
+            if [ $side = seed ]; then
                 (cd "$root" && "$FURCA" compile "$file" --target "$t" --profile "$p" --module "$module" \
                     --output "$out" --emit-ir $search) > "$out/${path##*/}.$side.err" 2>&1 || status=$?
             else
@@ -71,15 +72,15 @@ tree() {
             echo "exit status $status" >> "$out/${path##*/}.$side.err"
         done
         count=$((count + 1))
-        a=$build/swift/$pair/$dir/$path
+        a=$build/seed/$pair/$dir/$path
         b=$build/self/$pair/$dir/$path
         # The two trees differ in name only; messages that name a search
         # directory name it with the tree's.
-        sed "s#$build/swift/#$build/TREE/#g" "$a.swift.err" > "$a.swift.text"
+        sed "s#$build/seed/#$build/TREE/#g" "$a.seed.err" > "$a.seed.text"
         sed "s#$build/self/#$build/TREE/#g" "$b.self.err" > "$b.self.text"
-        cmp -s "$a.swift.text" "$b.self.text" || {
+        cmp -s "$a.seed.text" "$b.self.text" || {
             echo "DIFF $pair $file: standard error"
-            diff "$a.swift.text" "$b.self.text" | head -10
+            diff "$a.seed.text" "$b.self.text" | head -10
         } >> "$log"
         for ext in o ir.json; do
             if [ -f "$a.$ext" ] || [ -f "$b.$ext" ]; then

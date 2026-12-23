@@ -1,21 +1,20 @@
 #!/bin/sh
 # Runs the Furca compiler (furca-self-hosted-compiler spec): the compiler
-# image in furca-emu, with the command line of `furca compile`.
+# image in furca-emu.
 #
 #   compile/furca-compile FILE --target js|rust|fpga|os [--profile debug|release]
 #       [--output DIR] [--emit-ir] [--module NAME] [-I DIR]... [--optimize|-O]
 #       [--no-dwarf] [--compiler IMAGE]
 #
 # --optimize (-O) optimizes the IR. --no-dwarf leaves the DWARF out of
-# debug objects, so that they equal those of `furca compile`; it is for
+# debug objects, so that they equal those of stage 0; it is for
 # tests. --compiler names the image, by default $FURCA_COMPILER or
 # compile/build/furca-compile.elf, which compile/bootstrap.sh makes.
 #
 # The script writes the compile request on the compiler's standard input
 # (see furca/compile/request.furca) and runs furca-emu with the file-system
 # device at the deepest directory that holds the input, every -I directory
-# and the output directory. It creates the output directory, as `furca
-# compile` does, and removes what it created when the compile fails. Paths
+# and the output directory. It creates the output directory, and removes what it created when the compile fails. Paths
 # with spaces or `#` are refused, because the request is made of words.
 #
 # FURCA_EMU names the emulator, by default the release build in

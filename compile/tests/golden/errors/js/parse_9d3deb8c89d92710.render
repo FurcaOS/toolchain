@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_9d3deb8c89d92710.furca:1:2: note: probe 1
+test 1 { }
+ ^~~~~~~~~
+compile/tests/errors/js/parse_9d3deb8c89d92710.furca:1:11: warning: end
+test 1 { }
+          ^

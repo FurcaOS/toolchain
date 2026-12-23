@@ -1,0 +1,15 @@
+Module 0..<24
+  items:
+    - TopItem
+      decl: Decl.fn 0..<24
+        FnDecl 0..<24
+          name: Square @3..<9
+          params:
+            - Param 10..<19
+              binding: plain
+              name: n @10..<11
+              type: TypeExpr.named 13..<19
+                NamedType 13..<19
+                  name: Fixnum @13..<19
+          body: expr
+            Expr.name 23..<24 n

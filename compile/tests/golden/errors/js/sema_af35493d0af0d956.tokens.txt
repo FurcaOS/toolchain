@@ -1,0 +1,22 @@
+0..<2 keyword fn
+3..<4 lower f
+4..<5 punct (
+5..<6 lower d
+6..<7 punct :
+8..<12 upper Dict
+12..<13 op <
+13..<19 upper Symbol
+19..<20 punct ,
+21..<27 upper Fixnum
+27..<28 op >
+28..<29 punct )
+30..<32 punct ->
+33..<39 upper Fixnum
+39..<40 punct ?
+41..<42 op =
+43..<44 lower d
+44..<45 punct [
+45..<46 integer 1
+46..<47 punct ]
+47..<47 punct ; inserted
+47..<47 eof

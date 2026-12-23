@@ -1,16 +1,16 @@
 #!/bin/sh
-# Compiles the Furca compiler's modules and test programs with the stage-0
-# compiler (`furca compile`), links the test programs with `furca link`,
-# runs them in furca-emu and compares what they print with their .expected
-# files; runs compile/furca-compile on cases and compares what it prints.
+# Compiles the Furca compiler's modules and test programs and links them
+# with stage 0, the compiler and linker images in seed/, runs them in
+# furca-emu and compares what they print with their .expected files; runs
+# compile/furca-compile on cases and compares what it prints.
 #
 #   compile/run-tests.sh [--slow] [NAME...]
 #
 # tests/tests.txt lists the steps, one per line; with --slow the steps of
 # tests/slow.txt follow them:
-#   library MODULE         compile <path>.furca of compile/, in the order
-#                          listed
-#   compile MODULE         compile tests/<path>.furca, in the order listed
+#   library MODULE         compile <path>.furca of compile/
+#   compile MODULE         compile tests/<path>.furca; a module comes after
+#                          those that it imports
 #   link MODULE [KEY...]   link MODULE with the devices KEY... into
 #                          build/tests/<path>.elf, for a later step
 #   run MODULE [KEY...] [-- OPTION...]
@@ -44,32 +44,36 @@
 #   script NAME            run tests/NAME.sh with that image and the
 #                          directory build/tests/NAME; it passes when the
 #                          script exits with status 0: tests/matrix.sh
-#                          compares the compiler with `furca compile` over
-#                          the corpus and the error cases, tests/opt_runs.sh
+#                          compares the compiler with stage 0 over the
+#                          corpus and checks the error cases, tests/opt_runs.sh
 #                          runs the examples unoptimized and optimized,
 #                          tests/dwarf_link.sh links them with DWARF
 # With names, only the runs and checks of those modules or cases happen.
-# The modules of link/ that the compiler shares (ufork.dev and the library
-# modules of furca.link) are compiled first.
+# The modules, with those of link/ that they import, are compiled and the
+# images linked first, several at once (seed/compile-all, seed/link-all);
+# with names, only those that the named steps need.
 #
-# First the Swift compiler's fixtures are written into compile/build
-# (FurcaCompileFixtureTests with FURCA_WRITE_COMPILE_FIXTURES=1), unless
-# FURCA_COMPILE_FIXTURES=keep; tests read them with `--fs ..`, and find a
-# copy of compile/tests/errors in tests/errors.
+# Before that, tests/write_corpus.sh writes what the stage tests read into
+# compile/build, unless FURCA_COMPILE_FIXTURES=keep; tests read it with
+# `--fs ..`, and find a copy of compile/tests/errors in tests/errors.
+#
+# With FURCA_UPDATE_GOLDEN=1, a stage step writes the dumps that it prints
+# into tests/golden and tests/errors instead of comparing them: for a
+# change to the compiler that is meant to change them.
 #
 # SHARDS is the number of processes of a `stage` step, by default half the
 # processors, at most 6: each may use 1 GiB.
 #
-# FURCA and FURCA_EMU name the tools; by default the debug build of the
-# compiler in compiler/.build, and the release build of furca-emu in
-# emu/build/release, or the dev build when there is no release build.
+# FURCA and FURCA_EMU name the tools; by default stage 0, seed/furca, and
+# the release build of furca-emu in emu/build/release, or the dev build when
+# there is no release build.
 # Exit status 0 when every run matches.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
 link_dir=$root/link
-FURCA=${FURCA:-$root/compiler/.build/debug/furca}
+export FURCA="${FURCA:-$root/seed/furca}"
 if [ -z "${FURCA_EMU:-}" ]; then
     FURCA_EMU=$root/emu/build/release/furca-emu
     [ -x "$FURCA_EMU" ] || FURCA_EMU=$root/emu/build/dev/furca-emu
@@ -92,46 +96,55 @@ for tool in "$FURCA" "$FURCA_EMU"; do
 done
 
 if [ "${FURCA_COMPILE_FIXTURES:-}" != keep ]; then
-    echo "run-tests: writing the Swift compiler's fixtures"
-    (cd "$root/compiler" && FURCA_WRITE_COMPILE_FIXTURES=1 swift test --filter FurcaCompileFixtureTests \
-        > "$build/fixtures.log" 2>&1) || { cat "$build/fixtures.log" >&2; exit 2; }
+    echo "run-tests: stage 0 compiles the corpus of the stage tests"
+    "$here/tests/write_corpus.sh"
 fi
-[ -f "$here/build/fixtures/list.txt" ] || { echo "run-tests: no fixtures in compile/build" >&2; exit 2; }
+[ -f "$here/build/fixtures/sources.txt" ] || { echo "run-tests: no fixtures in compile/build" >&2; exit 2; }
 cp -R "$here/tests/errors" "$build/errors"
 
-# compile ROOT MODULE: compiles ROOT/<path>.furca into build/<path>.o.
-compile() {
-    path=$(echo "$2" | tr . /)
-    dir=$build/$(dirname "$path")
-    (cd "$1" && "$FURCA" compile "$path.furca" --target os --module "$2" --output "$dir" -I "$build") || {
-        echo "run-tests: compiling $2 failed" >&2
-        exit 1
-    }
+# wanted NAME: whether the names on the command line, if any, include NAME.
+wanted() {
+    [ $# -gt 1 ] || return 0
+    name=$1
+    shift
+    for n in "$@"; do [ "$n" = "$name" ] && return 0; done
+    return 1
 }
 
-# The modules of link/ that the compiler imports, in dependency order.
-shared="ufork.dev furca.link.text furca.link.map furca.link.bytes furca.link.sha256 furca.link.io
-    furca.link.result furca.link.elf furca.link.objects furca.link.array"
-for module in $shared; do
-    compile "$link_dir" "$module"
-done
-
-# link MODULE KEY...: links MODULE into build/<path>.elf with the stage-0
-# linker; status 1 when linking fails.
-link() {
-    module=$1
-    shift
+# The images: those of `link` steps, which `check` and `script` steps use,
+# and those of the wanted `run` and `stage` steps. `needed` names their
+# modules and, without names, those of every `compile` step.
+: > "$build/requests.txt"
+needed=
+while read -r step module words; do
+    case "$step" in
+        run | stage) wanted "$module" "$@" || continue ;;
+        link) ;;
+        compile)
+            [ $# -gt 0 ] || needed="$needed $module"
+            continue
+            ;;
+        *) continue ;;
+    esac
+    needed="$needed $module"
     path=$(echo "$module" | tr . /)
+    mkdir -p "$build/$(dirname "$path")"
     {
         echo "output $build/$path.elf"
         echo "kind image"
         echo "target os"
         echo "root $module"
         echo "search $build"
-        echo "devices $*"
+        echo "devices ${words%%--*}"
     } > "$build/$path.request"
-    "$FURCA" link "$build/$path.request"
-}
+    echo "$build/$path.request" >> "$build/requests.txt"
+done < "$steps"
+{
+    awk -v dir="$link_dir" '$1 == "link" { print dir, $2 }' "$here/tests/corpus.txt"
+    awk -v here="$here" '$1 == "library" { print here, $2 } $1 == "compile" { print here "/tests", $2 }' "$steps"
+} | ONLY=$needed "$root/seed/compile-all" "$build"
+# shellcheck disable=SC2046 # the paths are words
+"$root/seed/link-all" $(cat "$build/requests.txt") || exit 1
 
 # The image of the compiler, which a `link furca.compile.main` step makes.
 compiler_image=$build/furca/compile/main.elf
@@ -188,6 +201,21 @@ stage_shards() (
             "$FURCA_EMU" run "$build/$1.elf" --deterministic --fail-on-abort --ram-max 33554432 --fs "$root" \
                 --quota 1099511627776,17179869184,70368744177664 < "$shards/$k.in" > "$shards/$k.out" 2>&1 || status=$?
             [ $status -eq 0 ] || echo "%%! shard $k: exit status $status" >> "$shards/$k.out"
+            # Each dump but its last newline, which `dump` adds.
+            [ "${FURCA_UPDATE_GOLDEN:-}" != 1 ] || LC_ALL=C awk -v root="$root/compile/tests" '
+                function done() { if (file != "") close(file); file = ""; held = 0 }
+                /^%%! / { next }
+                /^%%[%x] / {
+                    done()
+                    if ($1 == "%%%" && $2 ~ /^compile\/(build\/fixtures|tests\/errors)\//) {
+                        file = $2
+                        sub(/^compile\/tests/, root, file)
+                        sub(/^compile\/build\/fixtures/, root "/golden", file)
+                        printf "" > file
+                    }
+                    next
+                }
+                file != "" { if (held) print line > file; line = $0; held = 1 }' "$shards/$k.out"
             # The same stream with the fixtures in place of the dumps.
             LC_ALL=C grep -a -v '^%%! ' "$shards/$k.out" > "$shards/$k.actual" || true
             LC_ALL=C grep -a '^%%[%x] ' "$shards/$k.out" | while read -r mark fixture; do
@@ -218,15 +246,6 @@ stage_shards() (
         { print }
         END { print a + 0 " of " b + 0 " " what; exit counts != n }'
 )
-
-# wanted NAME: whether the names on the command line, if any, include NAME.
-wanted() {
-    [ $# -gt 1 ] || return 0
-    name=$1
-    shift
-    for n in "$@"; do [ "$n" = "$name" ] && return 0; done
-    return 1
-}
 
 # check_case NAME: runs compile/furca-compile with the arguments of
 # tests/check/NAME.args, and the environment variables of
@@ -259,33 +278,11 @@ failed=0
 while read -r step module words; do
     case "$step" in
         '' | '#'*) continue ;;
-        library) compile "$here" "$module" ;;
-        compile) compile "$here/tests" "$module" ;;
-        link)
-            # shellcheck disable=SC2086 # the keys are words
-            link "$module" $words || { echo "run-tests: linking $module failed" >&2; exit 1; }
-            ;;
+        library | compile | link) ;;
         run)
             wanted "$module" "$@" || continue
-            keys=
-            options=
-            after=no
-            for word in $words; do
-                if [ $after = yes ]; then
-                    options="$options $word"
-                elif [ "$word" = -- ]; then
-                    after=yes
-                else
-                    keys="$keys $word"
-                fi
-            done
+            case "$words" in *--*) options=${words#*-- } ;; *) options= ;; esac
             path=$(echo "$module" | tr . /)
-            # shellcheck disable=SC2086 # the keys are words
-            if ! link "$module" $keys; then
-                echo "FAIL $module: linking failed"
-                failed=$((failed + 1))
-                continue
-            fi
             input=/dev/null
             [ -f "$here/tests/$path.input" ] && input=$here/tests/$path.input
             # shellcheck disable=SC2086 # the options are words
@@ -297,13 +294,7 @@ while read -r step module words; do
         stage)
             wanted "$module" "$@" || continue
             path=$(echo "$module" | tr . /)
-            # shellcheck disable=SC2086 # the keys are words
-            if link "$module" $words; then
-                check "$module" "$path" "$here/tests/$path.expected" stage_shards "$path"
-            else
-                echo "FAIL $module: linking failed"
-                failed=$((failed + 1))
-            fi
+            check "$module" "$path" "$here/tests/$path.expected" stage_shards "$path"
             ;;
         check)
             wanted "$module" "$@" || continue

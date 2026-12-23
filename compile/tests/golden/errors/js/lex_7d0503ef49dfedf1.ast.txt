@@ -1,0 +1,4 @@
+Module 0..<6
+compile/tests/errors/js/lex_7d0503ef49dfedf1.furca:1:1: error: unterminated string literal; it must end on the same line, and \n writes a line break
+"abc
+^

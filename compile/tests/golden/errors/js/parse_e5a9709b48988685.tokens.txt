@@ -1,0 +1,10 @@
+0..<6 keyword record
+7..<8 upper P
+9..<10 punct {
+11..<16 keyword const
+17..<18 lower x
+19..<20 op =
+21..<22 integer 1
+23..<24 punct }
+24..<24 punct ; inserted
+24..<24 eof

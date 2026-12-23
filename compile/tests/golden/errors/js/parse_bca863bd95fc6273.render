@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_bca863bd95fc6273.furca:1:2: note: probe 1
+const x = @
+ ^~~~~~~~~~
+compile/tests/errors/js/parse_bca863bd95fc6273.furca:1:12: warning: end
+const x = @
+           ^

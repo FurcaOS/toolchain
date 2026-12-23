@@ -1,0 +1,4 @@
+Module 0..<12
+compile/tests/errors/js/lex_936d84b7009f5cee.furca:1:2: error: U+110000 is not a Unicode scalar value
+"\u{110000}"
+ ^~~~~~~~~~

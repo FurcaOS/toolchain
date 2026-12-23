@@ -1,0 +1,9 @@
+compile/tests/errors/js/sema_ece7b4be383e17c5.furca:1:2: note: probe 1
+enum M<V> { case E, N(v: V) }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_ece7b4be383e17c5.furca:2:2: note: probe 2
+fn e() -> M<Fixnum> = M.N(true)
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_ece7b4be383e17c5.furca:2:32: warning: end
+fn e() -> M<Fixnum> = M.N(true)
+                               ^

@@ -1,0 +1,5 @@
+0..<4 keyword enum
+5..<6 upper E
+7..<8 upper X
+8..<8 punct ; inserted
+8..<8 eof

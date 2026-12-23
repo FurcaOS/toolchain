@@ -1,0 +1,10 @@
+Module 0..<32
+  imports:
+    - ImportDecl.items 0..<32
+      - ImportItem 9..<12
+        name: Fib @9..<12
+      from: package
+        PackagePath 20..<32
+          segments:
+            - examples @20..<28
+            - fib @29..<32

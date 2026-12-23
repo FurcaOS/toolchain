@@ -1,0 +1,9 @@
+compile/tests/errors/js/sema_e38b6a1753cbf700.furca:1:2: note: probe 1
+mixin M { }
+ ^~~~~~~~~~
+compile/tests/errors/js/sema_e38b6a1753cbf700.furca:2:2: note: probe 2
+actor A with M { }
+ ^~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_e38b6a1753cbf700.furca:2:19: warning: end
+actor A with M { }
+                  ^

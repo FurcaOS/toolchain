@@ -1,0 +1,27 @@
+0..<2 keyword fn
+3..<4 lower f
+4..<5 punct (
+5..<7 lower xs
+7..<8 punct :
+9..<13 upper List
+13..<14 op <
+14..<20 upper Fixnum
+20..<21 op >
+21..<22 punct )
+23..<25 punct ->
+26..<32 upper Fixnum
+33..<34 op =
+35..<40 keyword match
+41..<43 lower xs
+44..<45 punct {
+46..<47 punct [
+47..<48 lower x
+48..<49 punct ,
+50..<53 punct ...
+53..<57 lower rest
+57..<58 punct ]
+59..<61 punct =>
+62..<63 lower x
+64..<65 punct }
+65..<65 punct ; inserted
+65..<65 eof

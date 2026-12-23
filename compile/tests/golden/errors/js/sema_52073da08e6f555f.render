@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_52073da08e6f555f.furca:1:2: note: probe 1
+mixin M { }
+ ^~~~~~~~~~
+compile/tests/errors/js/sema_52073da08e6f555f.furca:1:12: warning: end
+mixin M { }
+           ^

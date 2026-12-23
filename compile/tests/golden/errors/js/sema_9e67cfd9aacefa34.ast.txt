@@ -1,0 +1,16 @@
+Module 0..<36
+  items:
+    - TopItem
+      decl: Decl.protocol 0..<36
+        name: P @9..<10
+        members:
+          - event
+            EventDecl 13..<34
+              name: tick @19..<23
+              params:
+                - Param 24..<33
+                  binding: plain
+                  name: n @24..<25
+                  type: TypeExpr.named 27..<33
+                    NamedType 27..<33
+                      name: Fixnum @27..<33

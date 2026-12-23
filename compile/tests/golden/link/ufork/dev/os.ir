@@ -1,0 +1,8 @@
+export define debug_key = 0
+export define clock_key = 1
+export define timer_key = 2
+export define io_key = 3
+export define blob_key = 4
+export define random_key = 5
+export define host_key = 11
+export define fs_key = 103

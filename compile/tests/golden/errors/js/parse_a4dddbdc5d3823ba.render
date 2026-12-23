@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_a4dddbdc5d3823ba.furca:1:2: note: probe 1
+mixin M(x) { }
+ ^~~~~~~~~~~~~
+compile/tests/errors/js/parse_a4dddbdc5d3823ba.furca:1:15: warning: end
+mixin M(x) { }
+              ^

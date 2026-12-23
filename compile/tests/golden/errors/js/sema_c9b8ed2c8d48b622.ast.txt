@@ -1,0 +1,16 @@
+Module 0..<31
+  items:
+    - TopItem
+      decl: Decl.record 0..<19
+        name: R @7..<8
+        fields:
+          - Param 9..<18
+            binding: plain
+            name: a @9..<10
+            type: TypeExpr.named 12..<18
+              NamedType 12..<18
+                name: Fixnum @12..<18
+    - TopItem
+      decl: Decl.actor 20..<31
+        name: R @26..<27
+        body: ActorBody 28..<31

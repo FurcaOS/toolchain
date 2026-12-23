@@ -1,0 +1,9 @@
+compile/tests/errors/js/sema_b86052f8d8d64e04.furca:1:2: note: probe 1
+fn map<A, B>(xs: List<A>, f: fn(A) -> B) -> List<B> = []
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_b86052f8d8d64e04.furca:2:2: note: probe 2
+fn g() -> List<Fixnum> = map([1, 2], fn (x) => x > 1)
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_b86052f8d8d64e04.furca:2:54: warning: end
+fn g() -> List<Fixnum> = map([1, 2], fn (x) => x > 1)
+                                                     ^

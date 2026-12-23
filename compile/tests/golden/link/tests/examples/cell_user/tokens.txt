@@ -1,0 +1,86 @@
+187..<193 keyword import nl
+194..<195 punct {
+196..<205 lower debug_key
+206..<207 punct }
+208..<212 keyword from
+213..<218 lower ufork
+218..<219 punct .
+219..<222 lower dev
+222..<222 punct ; inserted
+223..<229 keyword import nl
+230..<231 punct {
+232..<236 upper Cell
+236..<237 punct ,
+238..<249 upper StorageCell
+250..<251 punct }
+252..<256 keyword from
+257..<265 lower examples
+265..<266 punct .
+266..<270 lower cell
+270..<270 punct ; inserted
+272..<276 keyword boot nl
+276..<277 punct (
+277..<281 lower caps
+281..<282 punct )
+283..<284 punct {
+289..<292 keyword let nl
+293..<298 lower debug
+299..<301 keyword is
+302..<307 upper Actor
+308..<309 op =
+310..<314 lower caps
+314..<315 punct [
+315..<324 lower debug_key
+324..<325 punct ]
+325..<325 punct ; inserted
+330..<333 keyword let nl
+334..<338 lower cell
+338..<339 punct :
+340..<344 upper Cell
+345..<346 op =
+347..<353 keyword create
+354..<365 upper StorageCell
+365..<366 punct (
+366..<368 integer 41
+368..<369 punct )
+369..<369 punct ; inserted
+374..<377 keyword let nl
+378..<381 lower old
+382..<383 op =
+384..<389 keyword await
+390..<394 lower cell
+394..<395 punct .
+395..<400 lower write
+400..<401 punct (
+401..<403 integer 42
+403..<404 punct )
+404..<404 punct ; inserted
+409..<412 keyword let nl
+413..<416 lower now
+417..<418 op =
+419..<424 keyword await
+425..<429 lower cell
+429..<430 punct .
+430..<434 lower read
+434..<435 punct (
+435..<436 punct )
+436..<436 punct ; inserted
+441..<445 keyword send nl
+446..<447 punct (
+447..<450 lower old
+450..<451 punct ,
+452..<455 lower now
+455..<456 punct ,
+457..<461 upper Cell
+461..<462 punct .
+462..<466 lower read
+466..<467 punct ,
+468..<472 upper Cell
+472..<473 punct .
+473..<478 lower write
+478..<479 punct )
+480..<482 keyword to
+483..<488 lower debug
+489..<490 punct } nl
+490..<490 punct ; inserted
+491..<491 eof nl

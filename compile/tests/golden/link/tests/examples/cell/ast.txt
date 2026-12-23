@@ -1,0 +1,134 @@
+Module 0..<698
+  items:
+    - TopItem
+      isExported: true
+      decl: Decl.protocol 220..<299
+        name: Cell @229..<233
+        members:
+          - handler
+            Handler 240..<259
+              head: selector
+                name: read @243..<247
+                returnType: TypeExpr.named 253..<259
+                  NamedType 253..<259
+                    name: Fixnum @253..<259
+          - handler
+            Handler 264..<297
+              head: selector
+                name: write @267..<272
+                params:
+                  - Param 273..<286
+                    binding: plain
+                    name: value @273..<278
+                    type: TypeExpr.named 280..<286
+                      NamedType 280..<286
+                        name: Fixnum @280..<286
+                returnType: TypeExpr.named 291..<297
+                  NamedType 291..<297
+                    name: Fixnum @291..<297
+    - TopItem
+      isExported: true
+      decl: Decl.actor 308..<563
+        name: StorageCell @314..<325
+        stateParams:
+          - Param 326..<343
+            binding: var
+            name: value @330..<335
+            type: TypeExpr.named 337..<343
+              NamedType 337..<343
+                name: Fixnum @337..<343
+        conformances:
+          - NamedType 346..<350
+            name: Cell @346..<350
+        body: ActorBody 351..<563
+          members:
+            - handler
+              Handler 357..<398
+                head: selector
+                  name: read @360..<364
+                  returnType: TypeExpr.named 370..<376
+                    NamedType 370..<376
+                      name: Fixnum @370..<376
+                body: Block 377..<398
+                  statements:
+                    - Stmt.expr 387..<392
+                      Expr.name 387..<392 value
+            - handler
+              Handler 444..<561
+                head: selector
+                  name: write @447..<452
+                  params:
+                    - Param 453..<470
+                      binding: plain
+                      name: new_value @453..<462
+                      type: TypeExpr.named 464..<470
+                        NamedType 464..<470
+                          name: Fixnum @464..<470
+                  returnType: TypeExpr.named 475..<481
+                    NamedType 475..<481
+                      name: Fixnum @475..<481
+                body: Block 482..<561
+                  statements:
+                    - Stmt.let 492..<512
+                      Pattern.binding 496..<504 previous
+                      value: Expr.name 507..<512 value
+                    - Stmt.assign 521..<538
+                      target: value @521..<526
+                      op: '='
+                      value: Expr.name 529..<538 new_value
+                    - Stmt.expr 547..<555
+                      Expr.name 547..<555 previous
+    - TopItem
+      isExported: true
+      decl: Decl.fn 572..<660
+        FnDecl 572..<660
+          name: swap @575..<579
+          params:
+            - Param 580..<602
+              binding: plain
+              name: pair @580..<584
+              type: TypeExpr.tuple 586..<602
+                - TypeExpr.named 587..<593
+                  NamedType 587..<593
+                    name: Fixnum @587..<593
+                - TypeExpr.named 595..<601
+                  NamedType 595..<601
+                    name: Fixnum @595..<601
+          returnType: TypeExpr.tuple 607..<623
+            - TypeExpr.named 608..<614
+              NamedType 608..<614
+                name: Fixnum @608..<614
+            - TypeExpr.named 616..<622
+              NamedType 616..<622
+                name: Fixnum @616..<622
+          body: block
+            Block 624..<660
+              statements:
+                - Stmt.let 630..<647
+                  Pattern.tuple 634..<640
+                    - Pattern.binding 635..<636 a
+                    - Pattern.binding 638..<639 b
+                  value: Expr.name 643..<647 pair
+                - Stmt.expr 652..<658
+                  Expr.tuple 652..<658
+                    - Expr.name 653..<654 b
+                    - Expr.name 656..<657 a
+    - TopItem
+      decl: Decl.fn 662..<697
+        FnDecl 662..<697
+          name: check @665..<670
+          params:
+            - Param 671..<680
+              binding: plain
+              name: n @671..<672
+              type: TypeExpr.named 674..<680
+                NamedType 674..<680
+                  name: Fixnum @674..<680
+          returnType: TypeExpr.named 685..<689
+            NamedType 685..<689
+              name: Bool @685..<689
+          body: expr
+            Expr.binary 692..<697
+              '>'
+              Expr.name 692..<693 n
+              Expr.literal 696..<697 0

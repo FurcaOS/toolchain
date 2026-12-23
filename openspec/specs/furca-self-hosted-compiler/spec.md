@@ -2,7 +2,7 @@
 
 ## Purpose
 
-The Furca compiler written in Furca: a uFork program that compiles Furca modules and behaves as the Swift compiler does.
+The Furca compiler written in Furca: a uFork program that compiles Furca modules, and the wrapper that runs it.
 
 ## Requirements
 
@@ -14,7 +14,7 @@ The Furca compiler SHALL be written in Furca, in `compile/`, as modules `furca.c
 - **THEN** the compiler runs in `furca-emu` and writes `hello.o`
 
 ### Requirement: Command line
-`compile/furca-compile` SHALL accept the arguments of `furca compile`:
+`compile/furca-compile` SHALL accept:
 - the source file;
 - `--target js|rust|fpga|os`;
 - `--profile debug|release`, by default `debug`;
@@ -34,7 +34,7 @@ A usage error SHALL exit with status 2. A missing target SHALL print `error: a t
 - **THEN** it prints the missing-target message on standard error and exits with status 2
 
 #### Scenario: Unknown option
-- **WHEN** an option that neither `furca compile` nor this list defines is given
+- **WHEN** an option that this list does not define is given
 - **THEN** the wrapper exits with status 2 without running the compiler
 
 ### Requirement: Inputs and outputs
@@ -44,7 +44,7 @@ The compiler SHALL:
 - write `<name>.o`, and with `--emit-ir` also `<name>.ir.json`, into the output directory;
 - write nothing after an error.
 
-The wrapper SHALL create the output directory when it is missing, as `furca compile` does.
+The wrapper SHALL create the output directory when it is missing.
 
 #### Scenario: Relative paths outside the working directory
 - **WHEN** the input is `../src/a.furca` and the output directory is `out`
@@ -52,30 +52,18 @@ The wrapper SHALL create the output directory when it is missing, as `furca comp
 
 #### Scenario: Missing import
 - **WHEN** a module imports `examples.cell` and no `examples/cell.o` is on the search path
-- **THEN** the compiler reports the missing module with the searched directories, exactly as `furca compile` does, and writes nothing
+- **THEN** the compiler reports the missing module with the searched directories, and writes nothing
 
-### Requirement: Same behaviour as the Swift compiler
-For every source file and every set of options that both accept, the Furca compiler SHALL produce what `furca compile` produces:
-- the same bytes on standard error;
-- the same exit status;
-- the same IR JSON with `--emit-ir`;
-- the same object bytes, for release builds as they are, and for debug builds with `--no-dwarf`.
-
-Two messages are compared only up to their colon, because the Swift compiler fills them from Foundation:
-- `cannot write the output: ...`;
-- the error of the object writer.
-
-#### Scenario: Error diagnostics
-- **WHEN** a module with several errors is compiled by both compilers
-- **THEN** both print the same diagnostics, in the same order, each with the same line, column, source line and caret, and both exit with status 1
+### Requirement: DWARF only on request of the profile
+The IR JSON and the objects SHALL not depend on whether DWARF is written: a debug object SHALL equal the one of `--no-dwarf` but for the DWARF sections.
 
 #### Scenario: Objects
-- **WHEN** a module of the agreement corpus is compiled by both compilers for the same target and profile, debug builds with `--no-dwarf`
-- **THEN** the two objects are byte-identical
+- **WHEN** a module of the agreement corpus is compiled for debugging with and without `--no-dwarf`
+- **THEN** the two objects are the same but for the DWARF
 
-#### Scenario: IR JSON
-- **WHEN** both compilers compile the same module with `--emit-ir`
-- **THEN** the two IR JSON files are byte-identical
+#### Scenario: Error diagnostics
+- **WHEN** a module with several errors is compiled
+- **THEN** the compiler prints them in the order of the source passes, each with its line, column, source line and caret, and exits with status 1
 
 ### Requirement: Exit statuses
 The compiler SHALL report errors by printing the rendered diagnostics on its standard output and ending with an abort whose reason is the atom `#compile_failed`. The wrapper SHALL:

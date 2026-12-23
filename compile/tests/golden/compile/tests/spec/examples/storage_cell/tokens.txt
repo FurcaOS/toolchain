@@ -1,0 +1,174 @@
+172..<180 keyword protocol nl
+181..<185 upper Cell
+186..<188 keyword at
+189..<190 op -
+190..<191 integer 1
+192..<193 punct {
+198..<200 keyword on nl
+201..<204 lower cas
+204..<205 punct (
+205..<208 lower old
+208..<209 punct :
+210..<213 upper Any
+213..<214 punct ,
+215..<218 lower new
+218..<219 punct :
+220..<223 upper Any
+223..<224 punct )
+225..<227 punct ->
+228..<231 upper Any
+231..<231 punct ; inserted
+236..<238 keyword on nl
+239..<243 lower read
+243..<244 punct (
+244..<245 punct )
+246..<248 punct ->
+249..<252 upper Any
+252..<252 punct ; inserted
+257..<259 keyword on nl
+260..<265 lower write
+265..<266 punct (
+266..<271 lower value
+271..<272 punct :
+273..<276 upper Any
+276..<277 punct )
+278..<280 punct ->
+281..<285 upper Cell
+286..<287 punct } nl
+287..<287 punct ; inserted
+289..<295 keyword export nl
+296..<301 keyword actor
+302..<313 upper StorageCell
+313..<314 punct (
+314..<317 keyword var
+318..<323 lower value
+323..<324 punct :
+325..<328 upper Any
+328..<329 punct )
+329..<330 punct :
+331..<335 upper Cell
+336..<337 punct {
+342..<344 keyword on nl
+345..<349 lower read
+349..<350 punct (
+350..<351 punct )
+352..<354 punct ->
+355..<358 upper Any
+359..<360 punct {
+369..<374 lower value nl
+379..<380 punct } nl
+380..<380 punct ; inserted
+452..<454 keyword on nl
+455..<460 lower write
+460..<461 punct (
+461..<470 lower new_value
+470..<471 punct :
+472..<475 upper Any
+475..<476 punct )
+477..<479 punct ->
+480..<484 upper Cell
+485..<486 punct {
+495..<500 lower value nl
+501..<502 op =
+503..<512 lower new_value
+512..<512 punct ; inserted
+521..<525 keyword self nl
+530..<531 punct } nl
+531..<531 punct ; inserted
+595..<597 keyword on nl
+598..<601 lower cas
+601..<602 punct (
+602..<605 lower old
+605..<606 punct :
+607..<610 upper Any
+610..<611 punct ,
+612..<615 lower new
+615..<616 punct :
+617..<620 upper Any
+620..<621 punct )
+622..<624 punct ->
+625..<628 upper Any
+629..<630 punct {
+639..<642 keyword let nl
+643..<651 lower previous
+652..<653 op =
+654..<659 lower value
+659..<659 punct ; inserted
+668..<670 keyword if nl
+671..<674 lower old
+675..<677 op ==
+678..<683 lower value
+684..<685 punct {
+698..<703 lower value nl
+704..<705 op =
+706..<709 lower new
+718..<719 punct } nl
+719..<719 punct ; inserted
+728..<736 lower previous nl
+741..<742 punct } nl
+743..<744 punct } nl
+744..<744 punct ; inserted
+817..<825 keyword protocol nl
+826..<836 upper CellReader
+837..<838 op =
+839..<843 upper Cell
+844..<845 punct {
+846..<850 lower read
+851..<852 punct }
+852..<852 punct ; inserted
+993..<999 keyword export nl
+1000..<1005 keyword actor
+1006..<1015 upper ReadFacet
+1015..<1016 punct (
+1016..<1020 lower cell
+1020..<1021 punct :
+1022..<1026 upper Cell
+1026..<1027 punct )
+1027..<1028 punct :
+1029..<1039 upper CellReader
+1040..<1041 punct {
+1046..<1048 keyword on nl
+1049..<1053 lower read
+1053..<1054 punct (
+1054..<1055 punct )
+1056..<1058 punct ->
+1059..<1062 upper Any
+1063..<1064 punct {
+1073..<1078 keyword await nl
+1079..<1083 lower cell
+1083..<1084 punct .
+1084..<1088 lower read
+1088..<1089 punct (
+1089..<1090 punct )
+1095..<1096 punct } nl
+1097..<1098 punct } nl
+1098..<1098 punct ; inserted
+1428..<1434 keyword export nl
+1435..<1440 keyword actor
+1441..<1453 upper RawReadFacet
+1453..<1454 punct (
+1454..<1458 lower cell
+1458..<1459 punct :
+1460..<1464 upper Cell
+1464..<1465 punct )
+1466..<1467 punct {
+1472..<1474 keyword on nl
+1475..<1476 punct (
+1476..<1477 punct $
+1477..<1481 upper Cell
+1481..<1482 punct .
+1482..<1486 lower read
+1486..<1487 punct ,
+1488..<1489 punct _
+1489..<1490 punct )
+1491..<1493 keyword as
+1494..<1501 lower request
+1502..<1503 punct {
+1512..<1516 keyword send nl
+1517..<1524 lower request
+1525..<1527 keyword to
+1528..<1532 lower cell
+1537..<1538 punct } nl
+1539..<1540 punct } nl
+1540..<1540 punct ; inserted
+1541..<1541 eof nl

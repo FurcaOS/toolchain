@@ -1,0 +1,13 @@
+Module 0..<22
+  items:
+    - TopItem
+      decl: Decl.fn 0..<22
+        FnDecl 0..<22
+          name: f @3..<4
+          body: block
+            Block 7..<22
+              statements:
+                - Stmt.while 9..<20
+                  expr
+                    Expr.literal 15..<16 1
+                  Block 17..<20

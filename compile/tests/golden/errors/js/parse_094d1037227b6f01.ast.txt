@@ -1,0 +1,9 @@
+Module 0..<21
+  items:
+    - TopItem
+      decl: Decl.actor 0..<21
+        name: A @6..<7
+        body: ActorBody 8..<21
+compile/tests/errors/js/parse_094d1037227b6f01.furca:1:15: error: expected the name of the field, found integer literal
+actor A { let 1 = 1 }
+              ^

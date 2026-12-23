@@ -1,21 +1,25 @@
 #!/bin/sh
-# Builds the Furca compiler and checks it against the Swift compiler
+# Builds the Furca compiler and checks it against itself
 # (compiler-bootstrap spec):
-#   1. stage 0, `furca compile`, compiles the modules of link/ that the
-#      compiler imports and the compiler's own modules into objects A;
+#   1. stage 0, the compiler image in seed/, compiles the modules of link/
+#      that the compiler imports and the compiler's own modules into
+#      objects A, without DWARF;
 #   2. the Furca linker, link/furca-link, links them into stage 1;
 #   3. stage 1, through compile/furca-compile, compiles the same modules
-#      with the same options, debug objects with --no-dwarf, into objects
-#      B, each module importing the objects of B;
-#   4. every object of B must equal its object of A byte for byte; on a
-#      difference the script prints the first module, offset and section
-#      that differ, and exits with status 1;
+#      with the same options into objects B, each module importing the
+#      objects of B;
+#   4. every object of B must equal its object of A byte for byte. When a
+#      change to the compiler changes what it writes, A, written by the
+#      compiler in seed/, differs; then the script links B into stage 1
+#      again, which compiles the modules again and must write B. If it does
+#      not, the script prints the first module, offset and section that
+#      differ, and exits with status 1;
 #   5. stage 1 compiles the modules again with DWARF into objects C, and
 #      the Furca linker links them into stage 2, which LLVM's tools must
 #      read (tests/verify_dwarf.sh) and which becomes
 #      compile/build/furca-compile.elf, the image that compile/furca-compile
 #      runs by default. A release build has no DWARF to read.
-# Both stages compile a copy of the sources taken at the start.
+# Every stage compiles a copy of the sources taken at the start.
 #
 #   compile/bootstrap.sh [--release] [--optimize-check]
 #
@@ -23,8 +27,8 @@
 # then checks the optimizer on the compiler itself
 # (furca-ir-optimization spec): stage 1 compiles the modules with
 # --optimize, the Furca linker links them into stage1-opt, and stage1-opt
-# must compile the whole corpus and its error cases as the Swift compiler
-# does (tests/matrix.sh). Modules of the
+# must compile the whole corpus as stage 1 does, and its error cases as
+# expected (tests/matrix.sh). Modules of the
 # same depth of imports compile at the same time, at most $JOBS at once
 # (by default the number of processors, at most 6: a large module takes
 # up to 2 GiB). FURCA and FURCA_EMU name the
@@ -34,7 +38,7 @@ set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
-FURCA=${FURCA:-$root/compiler/.build/debug/furca}
+FURCA=${FURCA:-$root/seed/furca}
 if [ -z "${FURCA_EMU:-}" ]; then
     FURCA_EMU=$root/emu/build/release/furca-emu
     [ -x "$FURCA_EMU" ] || FURCA_EMU=$root/emu/build/dev/furca-emu
@@ -209,22 +213,38 @@ before=$(seconds)
 compile_all "$build/stage1.elf" "$build/b" --no-dwarf
 echo "bootstrap: stage 1 compiled them in $(($(seconds) - before)) s"
 
-for module in $(awk '{ print $2 }' "$build/depths.txt"); do
-    path=$(echo "$module" | tr . /)
-    a=$build/a/$path.o
-    b=$build/b/$path.o
-    cmp -s "$a" "$b" && continue
-    first=$(cmp "$a" "$b" 2>&1 | awk '/differ/ { sub(/,$/, "", $5); print $5 - 1; exit }
-                                    /EOF/ { print "end"; exit }')
-    if [ "$first" = end ]; then
-        echo "bootstrap: the objects of $module differ in length" >&2
-        ls -l "$a" "$b" >&2
-    else
-        echo "bootstrap: the objects of $module differ from byte $first, in $(section "$a" "$first")" >&2
+# difference OBJECTS OTHER: prints the first module whose objects differ,
+# and where; status 1 when all are the same.
+difference() {
+    for module in $(awk '{ print $2 }' "$build/depths.txt"); do
+        path=$(echo "$module" | tr . /)
+        a=$1/$path.o
+        b=$2/$path.o
+        cmp -s "$a" "$b" && continue
+        first=$(cmp "$a" "$b" 2>&1 | awk '/differ/ { sub(/,$/, "", $5); print $5 - 1; exit }
+                                        /EOF/ { print "end"; exit }')
+        if [ "$first" = end ]; then
+            echo "the objects of $module differ in length: $(wc -c < "$a") and $(wc -c < "$b") bytes"
+        else
+            echo "the objects of $module differ from byte $first, in $(section "$a" "$first")"
+        fi
+        return 0
+    done
+    return 1
+}
+if found=$(difference "$build/a" "$build/b"); then
+    echo "bootstrap: the compiler in seed/ writes other objects: $found"
+    echo "bootstrap: linking stage 1 again, from its own objects"
+    mv "$build/stage1.elf" "$build/stage1-seed.elf"
+    link_stage stage1.elf b
+    echo "bootstrap: stage 1 compiles the modules again (--no-dwarf)"
+    compile_all "$build/stage1.elf" "$build/b2" --no-dwarf
+    if found=$(difference "$build/b" "$build/b2"); then
+        echo "bootstrap: no fixed point: $found" >&2
+        exit 1
     fi
-    exit 1
-done
-echo "bootstrap: fixed point: stage 1 wrote the objects of stage 0"
+fi
+echo "bootstrap: fixed point: stage 1 writes the objects that it was linked from"
 
 echo "bootstrap: stage 1 compiles the modules with DWARF"
 compile_all "$build/stage1.elf" "$build/c"
@@ -244,11 +264,12 @@ if [ $optimize_check = yes ]; then
     echo "bootstrap: linking stage1-opt with the Furca linker"
     link_stage stage1-opt.elf o
     echo "bootstrap: stage1-opt compiles the corpus"
-    if sh "$here/tests/matrix.sh" "$build/stage1-opt.elf" "$build/matrix-opt" > "$build/matrix-opt.log" 2>&1; then
-        echo "bootstrap: stage1-opt agrees with stage 0: $(tail -1 "$build/matrix-opt.log")"
+    if FURCA=$root/seed/furca FURCA_SEED_COMPILER=$build/stage1.elf \
+        sh "$here/tests/matrix.sh" "$build/stage1-opt.elf" "$build/matrix-opt" > "$build/matrix-opt.log" 2>&1; then
+        echo "bootstrap: stage1-opt agrees with stage 1: $(tail -1 "$build/matrix-opt.log")"
     else
         cat "$build/matrix-opt.log" >&2
-        echo "bootstrap: stage1-opt does not agree with stage 0" >&2
+        echo "bootstrap: stage1-opt does not agree with stage 1" >&2
         exit 1
     fi
 fi

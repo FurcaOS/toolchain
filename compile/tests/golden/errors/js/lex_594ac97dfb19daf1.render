@@ -1,0 +1,6 @@
+compile/tests/errors/js/lex_594ac97dfb19daf1.furca:1:2: note: probe 1
+#nil
+ ^~~
+compile/tests/errors/js/lex_594ac97dfb19daf1.furca:1:5: warning: end
+#nil
+    ^

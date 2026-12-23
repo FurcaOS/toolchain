@@ -1,0 +1,25 @@
+0..<6 keyword export
+7..<12 keyword const
+13..<14 lower a
+14..<15 punct :
+16..<22 upper Fixnum
+23..<24 op =
+25..<26 integer 1
+26..<26 punct ; inserted
+28..<34 keyword export nl
+35..<40 keyword const
+41..<42 lower b
+42..<43 punct :
+44..<50 upper Fixnum
+51..<52 op =
+53..<54 lower x
+54..<54 punct ; inserted
+55..<61 keyword export nl
+62..<67 keyword const
+68..<69 lower c
+69..<70 punct :
+71..<77 upper Fixnum
+78..<79 op =
+80..<81 lower y
+81..<81 punct ; inserted
+82..<82 eof nl

@@ -1,0 +1,4 @@
+Module 0..<5
+compile/tests/errors/js/lex_afb0d16559f7194a.furca:1:4: error: '_' must stand between two digits
+16#_F
+   ^

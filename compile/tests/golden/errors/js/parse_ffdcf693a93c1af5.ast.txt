@@ -1,0 +1,16 @@
+Module 0..<18
+  items:
+    - TopItem
+      decl: Decl.fn 0..<18
+        FnDecl 0..<18
+          name: f @3..<4
+          body: block
+            Block 7..<18
+              statements:
+                - Stmt.expr 9..<16
+                  Expr.member 9..<12
+                    Expr.name 9..<10 a
+                    b @11..<12
+compile/tests/errors/js/parse_ffdcf693a93c1af5.furca:2:5: error: only a variable is assigned, as in 'x = …'; fields of other values never change
+a.b = 1
+    ^

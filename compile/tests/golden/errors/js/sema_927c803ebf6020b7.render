@@ -1,0 +1,9 @@
+compile/tests/errors/js/sema_927c803ebf6020b7.furca:1:2: note: probe 1
+actor A { on ping() { } }
+ ^~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_927c803ebf6020b7.furca:2:2: note: probe 2
+actor B: A { }
+ ^~~~~~~~~~~~~
+compile/tests/errors/js/sema_927c803ebf6020b7.furca:2:15: warning: end
+actor B: A { }
+              ^

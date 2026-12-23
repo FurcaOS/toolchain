@@ -1,0 +1,9 @@
+compile/tests/errors/js/sema_da16c11322ebdf4d.furca:1:2: note: probe 1
+fn f() = 1
+ ^~~~~~~~~
+compile/tests/errors/js/sema_da16c11322ebdf4d.furca:2:2: note: probe 2
+const A = 1 + 2
+ ^~~~~~~~~~~~~~
+compile/tests/errors/js/sema_da16c11322ebdf4d.furca:2:16: warning: end
+const A = 1 + 2
+               ^

@@ -1,0 +1,8 @@
+Module 0..<26
+  items:
+    - TopItem
+      decl: Decl.protocol 0..<26
+        name: P @9..<10
+compile/tests/errors/js/parse_918894f0aa43e73c.furca:1:14: error: expected 'on', 'fn' or 'event', found keyword 'const'
+protocol P { const x = 1 }
+             ^~~~~

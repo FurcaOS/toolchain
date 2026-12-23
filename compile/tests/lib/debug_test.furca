@@ -6,7 +6,7 @@
 //     its line, column and length;
 //   - the canonical frame address at each instruction is its depth.
 // The instructions and their ranges are those of the IR that ir_test and
-// obj_test compare with the Swift compiler's. Runs with `--fs` at the
+// obj_test compare with the expected ones. Runs with `--fs` at the
 // repository root.
 import { io_key, blob_key, fs_key } from ufork.dev
 import { concat, decimal, join, equal, from_utf8 } from furca.link.text

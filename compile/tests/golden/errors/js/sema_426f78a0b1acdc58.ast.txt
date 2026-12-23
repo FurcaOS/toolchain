@@ -1,0 +1,68 @@
+Module 0..<154
+  items:
+    - TopItem
+      decl: Decl.protocol 0..<38
+        name: Shape @9..<14
+        members:
+          - method
+            FnDecl 17..<36
+              name: area @20..<24
+              returnType: TypeExpr.named 30..<36
+                NamedType 30..<36
+                  name: Fixnum @30..<36
+    - TopItem
+      decl: Decl.record 39..<98
+        name: Sq @46..<48
+        fields:
+          - Param 49..<58
+            binding: plain
+            name: s @49..<50
+            type: TypeExpr.named 52..<58
+              NamedType 52..<58
+                name: Fixnum @52..<58
+        conformances:
+          - NamedType 61..<66
+            name: Shape @61..<66
+        methods:
+          - FnDecl 69..<96
+            name: area @72..<76
+            returnType: TypeExpr.named 82..<88
+              NamedType 82..<88
+                name: Fixnum @82..<88
+            body: expr
+              Expr.binary 91..<96
+                '*'
+                Expr.name 91..<92 s
+                Expr.name 95..<96 s
+    - TopItem
+      decl: Decl.record 99..<118
+        name: R @106..<107
+        fields:
+          - Param 108..<117
+            binding: plain
+            name: w @108..<109
+            type: TypeExpr.named 111..<117
+              NamedType 111..<117
+                name: Fixnum @111..<117
+    - TopItem
+      decl: Decl.fn 119..<154
+        FnDecl 119..<154
+          name: f @122..<123
+          typeParams:
+            - TypeParam 124..<133
+              name: T @124..<125
+              bounds:
+                - NamedType 127..<133
+                  name: Fixnum @127..<133
+          params:
+            - Param 135..<139
+              binding: plain
+              name: x @135..<136
+              type: TypeExpr.named 138..<139
+                NamedType 138..<139
+                  name: T @138..<139
+          returnType: TypeExpr.named 144..<150
+            NamedType 144..<150
+              name: Fixnum @144..<150
+          body: expr
+            Expr.literal 153..<154 1

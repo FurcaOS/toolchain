@@ -1,0 +1,9 @@
+compile/tests/errors/js/sema_7ccfc10359009574.furca:1:2: note: probe 1
+record Box<T>(value: T)
+ ^~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_7ccfc10359009574.furca:2:2: note: probe 2
+fn g(b: Box<Bool>) -> Fixnum = b.value
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_7ccfc10359009574.furca:2:39: warning: end
+fn g(b: Box<Bool>) -> Fixnum = b.value
+                                      ^

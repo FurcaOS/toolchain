@@ -1,0 +1,9 @@
+Module 0..<13
+  items:
+    - TopItem
+      decl: Decl.typeAlias 0..<11
+        name: T @5..<6
+        type: TypeExpr.error 9..<11
+compile/tests/errors/js/type_719c2790e10bfb5f.furca:1:12: error: expected a type name after '.', found name 'y'
+type T = x.y
+           ^

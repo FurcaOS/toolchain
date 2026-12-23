@@ -1,5 +1,5 @@
 # The agreement corpus of the Furca compiler (compiler-bootstrap spec):
-# the modules that both compilers compile, in dependency order.
+# the modules that stage 0 and the compiler compile, in dependency order.
 #
 #   ROOT MODULE [TARGET...]
 #
@@ -53,16 +53,16 @@ link/tests examples.cell_user os js rust fpga
 
 # The examples of the specifications; most use more than the core subset
 # and give errors.
-compiler/Tests/Fixtures examples.hello os js rust fpga
-compiler/Tests/Fixtures examples.fib os js rust fpga
-compiler/Tests/Fixtures examples.storage_cell os js rust fpga
-compiler/Tests/Fixtures examples.program os js rust fpga
-compiler/Tests/Fixtures examples.shapes os js rust fpga
-compiler/Tests/Fixtures examples.counter os js rust fpga
-compiler/Tests/Fixtures examples.tests os js rust fpga
-compiler/Tests/Fixtures examples.blinker os js rust fpga
-compiler/Tests/Fixtures std.build os js rust fpga
-compiler/Tests/Fixtures package os js rust fpga
+compile/tests/spec examples.hello os js rust fpga
+compile/tests/spec examples.fib os js rust fpga
+compile/tests/spec examples.storage_cell os js rust fpga
+compile/tests/spec examples.program os js rust fpga
+compile/tests/spec examples.shapes os js rust fpga
+compile/tests/spec examples.counter os js rust fpga
+compile/tests/spec examples.tests os js rust fpga
+compile/tests/spec examples.blinker os js rust fpga
+compile/tests/spec std.build os js rust fpga
+compile/tests/spec package os js rust fpga
 
 # The Furca compiler itself.
 compile furca.compile.request

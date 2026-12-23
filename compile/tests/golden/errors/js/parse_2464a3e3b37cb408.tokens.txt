@@ -1,0 +1,9 @@
+0..<6 keyword import
+7..<8 punct {
+9..<10 lower a
+11..<13 keyword as
+14..<15 punct }
+16..<20 keyword from
+21..<22 lower m
+22..<22 punct ; inserted
+22..<22 eof

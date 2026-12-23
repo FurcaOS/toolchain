@@ -1,0 +1,18 @@
+compile/tests/errors/js/sema_4a39c6595eb21247.furca:1:2: note: probe 1
+actor Counter(var count: Fixnum) {
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_4a39c6595eb21247.furca:2:2: note: probe 2
+    on bump() { count += 1 }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_4a39c6595eb21247.furca:3:2: note: probe 3
+    on get() -> Fixnum { count }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_4a39c6595eb21247.furca:4:2: note: probe 4
+}
+ ^
+compile/tests/errors/js/sema_4a39c6595eb21247.furca:5:2: note: probe 5
+actor B { on stop() { return 1 } }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_4a39c6595eb21247.furca:5:35: warning: end
+actor B { on stop() { return 1 } }
+                                  ^

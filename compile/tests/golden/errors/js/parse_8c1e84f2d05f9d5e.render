@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_8c1e84f2d05f9d5e.furca:1:2: note: probe 1
+protocol P { on 1() }
+ ^~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/parse_8c1e84f2d05f9d5e.furca:1:22: warning: end
+protocol P { on 1() }
+                     ^

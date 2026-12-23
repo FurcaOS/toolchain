@@ -1,0 +1,33 @@
+compile/tests/errors/js/sema_3202122e0b69ae2c.furca:1:2: note: probe 1
+actor Counter(var count: Fixnum) {
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_3202122e0b69ae2c.furca:2:2: note: probe 2
+    on bump() { count += 1 }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_3202122e0b69ae2c.furca:3:2: note: probe 3
+    on get() -> Fixnum { count }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_3202122e0b69ae2c.furca:4:2: note: probe 4
+    on add(n: Fixnum, m: Fixnum) -> Fixnum { count + n + m }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_3202122e0b69ae2c.furca:5:2: note: probe 5
+}
+ ^
+compile/tests/errors/js/sema_3202122e0b69ae2c.furca:6:2: note: probe 6
+type Clock = Service<Undef, Fixnum>
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_3202122e0b69ae2c.furca:7:2: note: probe 7
+type Square = Service<Fixnum, Fixnum>
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_3202122e0b69ae2c.furca:8:2: note: probe 8
+type Fetch = Requestor<Fixnum, Bool>
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_3202122e0b69ae2c.furca:9:2: note: probe 9
+actor A(c: Counter, var n: Fixnum) { on go() { let x = await c.get()
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_3202122e0b69ae2c.furca:10:2: note: probe 10
+ n = x } }
+ ^~~~~~~~~
+compile/tests/errors/js/sema_3202122e0b69ae2c.furca:10:11: warning: end
+ n = x } }
+          ^

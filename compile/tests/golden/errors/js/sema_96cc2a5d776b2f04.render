@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_96cc2a5d776b2f04.furca:1:2: note: probe 1
+fn f() = actor { on _ { } }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_96cc2a5d776b2f04.furca:1:28: warning: end
+fn f() = actor { on _ { } }
+                           ^

@@ -1,0 +1,9 @@
+0..<6 keyword record
+7..<12 lower point
+12..<13 punct (
+13..<14 lower x
+14..<15 punct :
+16..<22 upper Fixnum
+22..<23 punct )
+23..<23 punct ; inserted
+24..<24 eof nl

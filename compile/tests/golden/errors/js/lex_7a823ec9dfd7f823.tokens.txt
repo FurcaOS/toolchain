@@ -1,0 +1,5 @@
+0..<9 invalid
+9..<9 eof
+compile/tests/errors/js/lex_7a823ec9dfd7f823.furca:1:2: error: expected hexadecimal digits and '}' in \u{…}
+"\u{12x}"
+ ^~~~~

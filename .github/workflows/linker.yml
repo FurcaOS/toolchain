@@ -1,4 +1,4 @@
-# Builds the compiler and furca-emu, runs the tests of the Furca linker
+# Builds furca-emu, runs the tests of the Furca linker
 # (link/run-tests.sh) and its bootstrap (link/bootstrap.sh), and keeps the
 # images of both stages. Forgejo and Gitea Actions read this directory too.
 name: linker
@@ -7,13 +7,13 @@ on:
   push:
     paths:
       - "link/**"
-      - "compiler/**"
+      - "seed/**"
       - "emu/**"
       - ".github/workflows/linker.yml"
   pull_request:
     paths:
       - "link/**"
-      - "compiler/**"
+      - "seed/**"
       - "emu/**"
       - ".github/workflows/linker.yml"
   workflow_dispatch:
@@ -26,14 +26,13 @@ jobs:
   linker:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
-    container: ${{ matrix.container }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: macOS, runner: macos-latest, container: "" }
+          - { name: macOS, runner: macos-latest }
           # Ubuntu 24.04 has GCC 13, above the GCC 12 that furca-emu needs.
-          - { name: Linux, runner: ubuntu-latest, container: "swift:6.0-noble" }
+          - { name: Linux, runner: ubuntu-24.04 }
     steps:
       - uses: actions/checkout@v5
       - name: Install CMake and Ninja (macOS)
@@ -41,10 +40,7 @@ jobs:
         run: brew install ninja
       - name: Install CMake, Ninja and GCC (Linux)
         if: runner.os == 'Linux'
-        run: apt-get update && apt-get install -y cmake ninja-build g++
-      - name: Build the compiler
-        working-directory: compiler
-        run: swift build --product furca
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++
       # The release build: the dev build runs the linker about 70 times
       # slower, and the bootstrap would take hours.
       - name: Build furca-emu

@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_9958f8c8ed54511e.furca:1:2: note: probe 1
+fn f() -> Fixnum { return }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_9958f8c8ed54511e.furca:1:28: warning: end
+fn f() -> Fixnum { return }
+                           ^

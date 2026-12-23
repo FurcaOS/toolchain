@@ -1,0 +1,24 @@
+compile/tests/errors/js/sema_556f47caa957b709.furca:1:2: note: probe 1
+record P(x: Fixnum) { fn twice() -> Fixnum = 2 * x }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_556f47caa957b709.furca:2:2: note: probe 2
+enum Light { case Red, Green
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_556f47caa957b709.furca:3:2: note: probe 3
+ fn next() -> Light = match self { Red => Green, Green => Red } }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_556f47caa957b709.furca:4:2: note: probe 4
+actor C(var count: Fixnum) { var step = 1
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_556f47caa957b709.furca:5:2: note: probe 5
+ on bump() { count += step } }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_556f47caa957b709.furca:6:2: note: probe 6
+mixin M { var handled = 0 }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_556f47caa957b709.furca:7:2: note: probe 7
+actor D with M { on h() { handled += 1 } }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_556f47caa957b709.furca:7:43: warning: end
+actor D with M { on h() { handled += 1 } }
+                                          ^

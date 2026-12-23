@@ -1,0 +1,18 @@
+Module 0..<48
+  items:
+    - TopItem
+      decl: Decl.actor 0..<36
+        name: A @6..<7
+        body: ActorBody 8..<36
+          members:
+            - handler
+              Handler 24..<34
+                head: selector name: g @27..<28
+                body: Block 31..<34
+    - TopItem
+      decl: Decl.const 37..<48
+        name: c @43..<44
+        value: Expr.literal 47..<48 1
+compile/tests/errors/js/parse_421dcf4087a61fc9.furca:2:9: error: expected a parameter name, found '{'
+  on f( { }
+        ^

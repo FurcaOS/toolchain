@@ -1,0 +1,19 @@
+import dev = "https://ufork.org/lib/dev.asm"
+export define boot = @i0
+i0 [0] msg 0 → i1
+i1 [1] pick 1 → i2
+i2 [2] push dev.debug_key → i3
+i3 [3] dict get → i4
+i4 [2] pick 1 → i5
+i5 [3] typeq #actor_t → i6
+i6 [3] if → i9, i7
+i7 [2] push (atom(pattern), site(i7)) → i8
+i8 [3] end abort
+i9 [2] push atom(hello) → i10
+i10 [3] pick 2 → i11
+i11 [4] actor send → i12
+i12 [2] push #? → i13
+i13 [3] roll -2 → i14
+i14 [3] drop 1 → i15
+i15 [2] drop 1 → i16
+i16 [1] end commit

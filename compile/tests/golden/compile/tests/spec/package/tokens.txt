@@ -1,0 +1,168 @@
+17..<23 keyword import nl
+24..<25 punct {
+26..<34 upper BuildEnv
+34..<35 punct ,
+36..<46 upper Dependency
+46..<47 punct ,
+48..<55 upper Feature
+55..<56 punct ,
+57..<65 upper Metadata
+65..<66 punct ,
+67..<74 upper Package
+74..<75 punct ,
+76..<83 upper Product
+83..<84 punct ,
+85..<92 upper Profile
+93..<94 punct }
+95..<99 keyword from
+100..<103 lower std
+103..<104 punct .
+104..<109 lower build
+109..<109 punct ; inserted
+110..<116 keyword import nl
+117..<118 punct {
+119..<128 lower clock_key
+128..<129 punct :
+130..<136 upper Fixnum
+136..<137 punct ,
+138..<147 lower debug_key
+147..<148 punct :
+149..<155 upper Fixnum
+155..<156 punct ,
+157..<166 lower timer_key
+166..<167 punct :
+168..<174 upper Fixnum
+175..<176 punct }
+177..<181 keyword from
+182..<213 string 68 74 74 70 73 3A 2F 2F 75 66 6F 72 6B 2E 6F 72 67 2F 6C 69 62 2F 64 65 76 2E 61 73 6D
+213..<213 punct ; inserted
+215..<220 keyword const nl
+221..<228 lower drivers
+229..<230 op =
+231..<241 upper Dependency
+241..<242 punct (
+242..<251 string 64 72 69 76 65 72 73
+251..<252 punct ,
+253..<288 string 68 74 74 70 73 3A 2F 2F 65 78 61 6D 70 6C 65 2E 6F 72 67 2F 66 75 72 63 61 2F 64 72 69 76 65 72 73
+288..<289 punct ,
+290..<298 string 76 30 2E 34 2E 31
+298..<299 punct )
+299..<299 punct ; inserted
+300..<305 keyword const nl
+306..<312 lower tracer
+313..<314 op =
+315..<325 upper Dependency
+325..<326 punct (
+326..<333 string 74 72 61 63 65
+333..<334 punct ,
+335..<368 string 68 74 74 70 73 3A 2F 2F 65 78 61 6D 70 6C 65 2E 6F 72 67 2F 66 75 72 63 61 2F 74 72 61 63 65
+368..<369 punct ,
+370..<378 string 76 31 2E 30 2E 30
+378..<379 punct )
+379..<379 punct ; inserted
+381..<387 keyword export nl
+388..<390 keyword fn
+391..<398 lower package
+398..<399 punct (
+399..<402 lower env
+402..<403 punct :
+404..<412 upper BuildEnv
+412..<413 punct )
+414..<416 punct ->
+417..<424 upper Package
+425..<426 punct {
+485..<488 keyword let nl
+489..<496 lower devices
+497..<498 op =
+499..<504 keyword match
+505..<508 lower env
+508..<509 punct .
+509..<516 lower profile
+517..<518 punct {
+527..<534 upper Profile nl
+534..<535 punct .
+535..<540 upper Debug
+541..<543 punct =>
+544..<545 punct [
+545..<554 lower clock_key
+554..<555 punct ,
+556..<565 lower timer_key
+565..<566 punct ,
+567..<576 lower debug_key
+576..<577 punct ]
+577..<578 punct ,
+587..<594 upper Profile nl
+594..<595 punct .
+595..<602 upper Release
+603..<605 punct =>
+606..<607 punct [
+607..<616 lower clock_key
+616..<617 punct ,
+618..<627 lower timer_key
+627..<628 punct ]
+628..<629 punct ,
+634..<635 punct } nl
+635..<635 punct ; inserted
+640..<647 upper Package nl
+647..<648 punct (
+657..<661 lower name nl
+661..<662 punct :
+663..<672 string 62 6C 69 6E 6B 65 72
+672..<673 punct ,
+682..<689 lower version nl
+689..<690 punct :
+691..<699 string 76 31 2E 32 2E 30
+699..<700 punct ,
+709..<721 lower dependencies nl
+721..<722 punct :
+723..<724 punct [
+724..<731 lower drivers
+731..<732 punct ]
+732..<733 punct ,
+742..<750 lower products nl
+750..<751 punct :
+752..<753 punct [
+753..<760 upper Product
+760..<761 punct .
+761..<768 upper Program
+768..<769 punct (
+769..<778 string 62 6C 69 6E 6B 65 72
+778..<779 punct ,
+780..<794 string 62 6C 69 6E 6B 65 72 2E 6D 61 69 6E
+794..<795 punct )
+795..<796 punct ]
+796..<797 punct ,
+806..<814 lower features nl
+814..<815 punct :
+816..<817 punct [
+817..<824 upper Feature
+824..<825 punct (
+825..<831 symbol trace
+831..<832 punct ,
+833..<834 punct [
+834..<840 lower tracer
+840..<841 punct ]
+841..<842 punct )
+842..<843 punct ]
+843..<844 punct ,
+853..<860 lower devices nl
+860..<861 punct :
+862..<869 lower devices
+869..<870 punct ,
+879..<887 lower metadata nl
+887..<888 punct :
+889..<897 upper Metadata
+897..<898 punct (
+898..<909 lower description
+909..<910 punct :
+911..<940 string 42 6C 69 6E 6B 73 20 61 6E 20 4C 45 44 20 6F 6E 20 65 76 65 72 79 20 74 69 63 6B
+940..<941 punct ,
+942..<949 lower license
+949..<950 punct :
+951..<956 string 4D 49 54
+956..<957 punct )
+957..<958 punct ,
+963..<964 punct ) nl
+965..<966 punct } nl
+966..<966 punct ; inserted
+967..<967 eof nl

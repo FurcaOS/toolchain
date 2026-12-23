@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_ec2871a7166d9b76.furca:1:2: note: probe 1
+actor A { on timer.tick { } }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/parse_ec2871a7166d9b76.furca:1:30: warning: end
+actor A { on timer.tick { } }
+                             ^

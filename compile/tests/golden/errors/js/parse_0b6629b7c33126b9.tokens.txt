@@ -1,0 +1,4 @@
+0..<2 keyword fn
+3..<4 lower f
+4..<5 punct (
+5..<5 eof

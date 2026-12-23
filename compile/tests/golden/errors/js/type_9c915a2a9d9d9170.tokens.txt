@@ -1,0 +1,10 @@
+0..<4 keyword type
+5..<6 upper T
+7..<8 op =
+9..<11 keyword fn
+11..<12 punct (
+12..<13 upper A
+13..<14 punct )
+15..<16 upper B
+16..<16 punct ; inserted
+17..<17 eof nl

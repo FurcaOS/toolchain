@@ -1,0 +1,86 @@
+#!/bin/sh
+# Compiles modules with stage 0, several at once.
+#
+#   seed/compile-all OBJECTS [OPTION...] < MODULES
+#
+# MODULES has a line `ROOT MODULE` for each module, whose source is
+# ROOT/<path>.furca; its object becomes OBJECTS/<path>.o. A module must be
+# listed before those that import it. Modules of the same depth of
+# imports compile at the same time, at most $JOBS at once (by default the
+# number of processors, at most 6: a large module takes up to 2 GiB). The
+# OPTIONs go to `furca compile`.
+#
+# ONLY, a list of modules, leaves out what they do not import, directly or
+# not. FURCA names stage 0, by default seed/furca. Exits with status 1,
+# after printing why, when a module does not compile.
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+[ $# -ge 1 ] || { echo "usage: compile-all OBJECTS [OPTION...] < MODULES" >&2; exit 64; }
+FURCA=${FURCA:-$here/furca}
+JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
+[ "$JOBS" -le 6 ] || JOBS=6
+mkdir -p "$1"
+objects=$(cd "$1" && pwd)
+shift
+rm -f "$objects/failed.txt"
+
+# Lines `DEPTH ROOT MODULE`: depth 0 without imports among the modules,
+# else one more than the deepest import.
+while read -r dir module; do
+    path=$(echo "$module" | tr . /)
+    echo "$dir $module $(grep -o '} from [a-z0-9_.]*' "$dir/$path.furca" | sed 's/.* from //' | tr '\n' ' ')"
+done | awk -v only="${ONLY:-}" '
+    { root[NR] = $1; module[NR] = $2; line[$2] = $0; known[$2] = 1 }
+    END {
+        k = split(only, o, " ")
+        for (i = 1; i <= k; i++) needed[o[i]] = 1
+        for (i = NR; i >= 1; i--) if (k == 0 || module[i] in needed) {
+            n = split(line[module[i]], w, " ")
+            needed[module[i]] = 1
+            for (j = 3; j <= n; j++) needed[w[j]] = 1
+        }
+        for (i = 1; i <= NR; i++) {
+            m = module[i]; d = 0; n = split(line[m], w, " ")
+            if (!(m in needed)) continue
+            for (j = 3; j <= n; j++) if (w[j] in known && depth[w[j]] + 1 > d) d = depth[w[j]] + 1
+            depth[m] = d
+            print d, root[i], m
+        }
+    }' > "$objects/depths.txt"
+
+compile_one() {
+    path=$(echo "$2" | tr . /)
+    from=$1
+    module=$2
+    shift 2
+    mkdir -p "$objects/$(dirname "$path")"
+    (cd "$from" && "$FURCA" compile "$path.furca" --target os --module "$module" \
+        --output "$objects/$(dirname "$path")" -I "$objects" "$@") > "$objects/$path.log" 2>&1 ||
+        echo "$module" >> "$objects/failed.txt"
+}
+
+depth=0
+deepest=$(awk '$1 > max { max = $1 } END { print max + 0 }' "$objects/depths.txt")
+while [ $depth -le "$deepest" ]; do
+    # Each of JOBS workers takes every JOBS-th module, the largest first.
+    awk -v d=$depth '$1 == d { print $2, $3 }' "$objects/depths.txt" | while read -r dir module; do
+        echo "$(wc -c < "$dir/$(echo "$module" | tr . /).furca") $dir $module"
+    done | sort -rn | awk '{ print $2, $3 }' > "$objects/depth.txt"
+    worker=0
+    while [ $worker -lt "$JOBS" ]; do
+        awk -v n="$JOBS" -v w=$worker '(NR - 1) % n == w' "$objects/depth.txt" | while read -r dir module; do
+            compile_one "$dir" "$module" "$@" < /dev/null
+        done &
+        worker=$((worker + 1))
+    done
+    wait
+    if [ -f "$objects/failed.txt" ]; then
+        while read -r module; do
+            echo "compile-all: compiling $module failed:" >&2
+            cat "$objects/$(echo "$module" | tr . /).log" >&2
+        done < "$objects/failed.txt"
+        exit 1
+    fi
+    depth=$((depth + 1))
+done

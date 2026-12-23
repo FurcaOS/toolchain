@@ -1,0 +1,15 @@
+Module 0..<27
+  items:
+    - TopItem
+      decl: Decl.fn 0..<27
+        FnDecl 0..<27
+          name: f @3..<4
+          body: expr
+            Expr.behavior 9..<27
+              ActorBody 15..<27
+                members:
+                  - handler
+                    Handler 17..<25
+                      head: pattern
+                        Pattern.wildcard 20..<21
+                      body: Block 22..<25

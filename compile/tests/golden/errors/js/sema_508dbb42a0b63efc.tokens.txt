@@ -1,0 +1,15 @@
+0..<4 keyword boot
+4..<5 punct (
+5..<9 lower caps
+9..<10 punct )
+11..<12 punct {
+13..<16 keyword let
+17..<18 lower d
+19..<20 op =
+21..<25 lower caps
+25..<26 punct [
+26..<28 symbol a
+28..<29 punct ]
+30..<31 punct }
+31..<31 punct ; inserted
+31..<31 eof

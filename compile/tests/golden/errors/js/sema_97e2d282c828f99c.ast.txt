@@ -1,0 +1,29 @@
+Module 0..<62
+  items:
+    - TopItem
+      decl: Decl.fn 0..<62
+        FnDecl 0..<62
+          name: f @3..<4
+          params:
+            - Param 5..<22
+              binding: plain
+              name: p @5..<6
+              type: TypeExpr.tuple 8..<22
+                - TypeExpr.named 9..<15
+                  NamedType 9..<15
+                    name: Fixnum @9..<15
+                - TypeExpr.named 17..<21
+                  NamedType 17..<21
+                    name: Bool @17..<21
+          returnType: TypeExpr.named 27..<33
+            NamedType 27..<33
+              name: Fixnum @27..<33
+          body: expr
+            Expr.match 36..<62
+              Expr.name 42..<43 p
+              arms:
+                - MatchArm 46..<60
+                  pattern: Pattern.tuple 46..<55
+                    - Pattern.binding 47..<48 n
+                    - Pattern.literal 50..<54 true
+                  body: Expr.name 59..<60 n

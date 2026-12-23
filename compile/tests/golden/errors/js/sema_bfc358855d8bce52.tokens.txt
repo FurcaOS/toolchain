@@ -1,0 +1,42 @@
+0..<8 keyword protocol
+9..<13 upper Cell
+14..<15 punct {
+16..<18 keyword on
+19..<23 lower read
+23..<24 punct (
+24..<25 punct )
+26..<28 punct ->
+29..<32 upper Any
+32..<32 punct ; inserted
+34..<36 keyword on nl
+37..<42 lower write
+42..<43 punct (
+43..<44 lower v
+44..<45 punct :
+46..<49 upper Any
+49..<50 punct )
+51..<52 punct }
+52..<52 punct ; inserted
+53..<58 keyword actor nl
+59..<60 upper C
+60..<61 punct (
+61..<64 keyword var
+65..<66 lower v
+66..<67 punct :
+68..<71 upper Any
+71..<72 punct )
+72..<73 punct :
+74..<78 upper Cell
+79..<80 punct {
+81..<83 keyword on
+84..<88 lower read
+88..<89 punct (
+89..<90 punct )
+91..<93 punct ->
+94..<97 upper Any
+98..<99 punct {
+100..<101 lower v
+102..<103 punct }
+104..<105 punct }
+105..<105 punct ; inserted
+105..<105 eof

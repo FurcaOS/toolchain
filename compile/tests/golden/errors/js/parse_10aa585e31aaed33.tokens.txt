@@ -1,0 +1,7 @@
+0..<2 keyword fn
+3..<4 lower f
+4..<5 punct (
+5..<6 punct )
+7..<8 integer 1
+8..<8 punct ; inserted
+8..<8 eof

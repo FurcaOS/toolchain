@@ -1,0 +1,25 @@
+Module 0..<65
+  items:
+    - TopItem
+      decl: Decl.protocol 0..<21
+        name: P @9..<10
+        members:
+          - handler
+            Handler 13..<19
+              head: selector name: f @16..<17
+    - TopItem
+      decl: Decl.actor 22..<44
+        name: A @28..<29
+        body: ActorBody 30..<44
+          members:
+            - handler
+              Handler 32..<42
+                head: selector name: f @35..<36
+                body: Block 39..<42
+    - TopItem
+      decl: Decl.projection 45..<65
+        name: Q @54..<55
+        base: NamedType 58..<59
+          name: A @58..<59
+        members:
+          - f @62..<63

@@ -1,0 +1,19 @@
+Module 0..<26
+  items:
+    - TopItem
+      decl: Decl.fn 0..<26
+        FnDecl 0..<26
+          name: f @3..<4
+          body: block
+            Block 7..<26
+              statements:
+                - Stmt.for 9..<17
+                  Pattern.binding 13..<14 x
+                  in: Expr.name 15..<17 of
+                  Block 18..<18
+compile/tests/errors/js/parse_4d9f61fad3b57761.furca:2:7: error: expected 'in' and the sequence, found name 'of'
+for x of xs { }
+      ^~
+compile/tests/errors/js/parse_4d9f61fad3b57761.furca:2:10: error: expected '{' and the body of the loop, found name 'xs'
+for x of xs { }
+         ^~

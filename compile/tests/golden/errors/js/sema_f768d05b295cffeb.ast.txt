@@ -1,0 +1,46 @@
+Module 0..<114
+  items:
+    - TopItem
+      decl: Decl.protocol 0..<31
+        name: P @9..<10
+        members:
+          - method
+            FnDecl 13..<29
+              name: f @16..<17
+              returnType: TypeExpr.named 23..<29
+                NamedType 23..<29
+                  name: Fixnum @23..<29
+    - TopItem
+      decl: Decl.protocol 32..<66
+        name: Q @41..<42
+        conformances:
+          - NamedType 44..<45
+            name: P @44..<45
+        members:
+          - method
+            FnDecl 48..<64
+              name: g @51..<52
+              returnType: TypeExpr.named 58..<64
+                NamedType 58..<64
+                  name: Fixnum @58..<64
+    - TopItem
+      decl: Decl.record 67..<114
+        name: R @74..<75
+        fields:
+          - Param 76..<85
+            binding: plain
+            name: x @76..<77
+            type: TypeExpr.named 79..<85
+              NamedType 79..<85
+                name: Fixnum @79..<85
+        conformances:
+          - NamedType 88..<89
+            name: Q @88..<89
+        methods:
+          - FnDecl 92..<112
+            name: g @95..<96
+            returnType: TypeExpr.named 102..<108
+              NamedType 102..<108
+                name: Fixnum @102..<108
+            body: expr
+              Expr.literal 111..<112 1

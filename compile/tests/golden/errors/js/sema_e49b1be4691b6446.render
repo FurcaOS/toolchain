@@ -1,0 +1,9 @@
+compile/tests/errors/js/sema_e49b1be4691b6446.furca:1:2: note: probe 1
+fn f() = 1
+ ^~~~~~~~~
+compile/tests/errors/js/sema_e49b1be4691b6446.furca:2:2: note: probe 2
+const A = if true { 1 } else { 2 }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_e49b1be4691b6446.furca:2:35: warning: end
+const A = if true { 1 } else { 2 }
+                                  ^

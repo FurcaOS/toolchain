@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_508dbb42a0b63efc.furca:1:2: note: probe 1
+boot(caps) { let d = caps[#a] }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_508dbb42a0b63efc.furca:1:32: warning: end
+boot(caps) { let d = caps[#a] }
+                               ^

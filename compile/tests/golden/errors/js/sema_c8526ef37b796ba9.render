@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_c8526ef37b796ba9.furca:1:2: note: probe 1
+fn f() { continue }
+ ^~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_c8526ef37b796ba9.furca:1:20: warning: end
+fn f() { continue }
+                   ^

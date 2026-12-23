@@ -1,7 +1,7 @@
-// Tests of the lowering against the Swift compiler: for each corpus module
+// Tests of the lowering against the golden dumps: for each corpus module
 // of compile/build/fixtures/sources.txt that has an `os.ir` fixture, the
-// IR dump of the lowered module must equal the Swift compiler's, compiled
-// with the search path of the fixture test. Runs with `--fs` at the
+// IR dump of the lowered module must equal the fixture, compiled
+// with the search path of tests/write_corpus.sh. Runs with `--fs` at the
 // repository root.
 import { io_key, blob_key, fs_key } from ufork.dev
 import { concat, decimal, join, starts_with, length, equal } from furca.link.text
@@ -18,7 +18,7 @@ import { lower } from furca.compile.lower_expr
 import { dump } from furca.compile.ir_dump
 import { Stages } from lib.stages
 
-const roots: [String] = ["link", "link/tests", "compiler/Tests/Fixtures", "compile"]
+const roots: [String] = ["link", "link/tests", "compile/tests/spec", "compile"]
 
 // The root of a corpus module: the longest root that its path starts with.
 fn root_of(path: String) -> String {

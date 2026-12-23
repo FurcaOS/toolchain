@@ -1,0 +1,10 @@
+Module 0..<4
+compile/tests/errors/js/lex_a5861929ff8392e2.furca:1:1: error: unterminated quoted identifier; a quoted identifier holds printable ASCII and ends with '`'
+`aé`
+^~
+compile/tests/errors/js/lex_a5861929ff8392e2.furca:1:3: error: unexpected character U+00E9; names are ASCII-only
+`aé`
+  ^
+compile/tests/errors/js/lex_a5861929ff8392e2.furca:1:4: error: unterminated quoted identifier; a quoted identifier holds printable ASCII and ends with '`'
+`aé`
+   ^

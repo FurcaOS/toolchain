@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_354127acabc70481.furca:1:2: note: probe 1
+type 1 = X
+ ^~~~~~~~~
+compile/tests/errors/js/parse_354127acabc70481.furca:1:11: warning: end
+type 1 = X
+          ^

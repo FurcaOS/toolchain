@@ -1,0 +1,9 @@
+compile/tests/errors/js/parse_58d8b8748ba7f07d.furca:1:2: note: probe 1
+type A = List<B
+ ^~~~~~~~~~~~~~
+compile/tests/errors/js/parse_58d8b8748ba7f07d.furca:2:1: note: probe 2
+
+^
+compile/tests/errors/js/parse_58d8b8748ba7f07d.furca:2:1: warning: end
+
+^

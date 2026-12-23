@@ -1,0 +1,11 @@
+Module 0..<10
+  items:
+    - TopItem
+      decl: Decl.fn 0..<8
+        FnDecl 0..<8
+          name: f @3..<4
+          body: block
+            Block 7..<8
+compile/tests/errors/os/issue_empty_line_caret.furca:3:1: error: expected '}', found end of file
+
+^

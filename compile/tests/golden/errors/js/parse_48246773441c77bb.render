@@ -1,0 +1,18 @@
+compile/tests/errors/js/parse_48246773441c77bb.furca:1:2: note: probe 1
+fn a() {
+ ^~~~~~~
+compile/tests/errors/js/parse_48246773441c77bb.furca:2:2: note: probe 2
+  let x = [1, 2
+ ^~~~~~~~~~~~~~
+compile/tests/errors/js/parse_48246773441c77bb.furca:3:2: note: probe 3
+  return x
+ ^~~~~~~~~
+compile/tests/errors/js/parse_48246773441c77bb.furca:4:2: note: probe 4
+}
+ ^
+compile/tests/errors/js/parse_48246773441c77bb.furca:5:2: note: probe 5
+fn b() = 2
+ ^~~~~~~~~
+compile/tests/errors/js/parse_48246773441c77bb.furca:5:11: warning: end
+fn b() = 2
+          ^

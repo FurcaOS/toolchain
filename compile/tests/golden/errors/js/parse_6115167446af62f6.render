@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_6115167446af62f6.furca:1:2: note: probe 1
+import m from 1
+ ^~~~~~~~~~~~~~
+compile/tests/errors/js/parse_6115167446af62f6.furca:1:16: warning: end
+import m from 1
+               ^

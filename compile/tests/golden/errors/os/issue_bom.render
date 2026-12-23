@@ -1,0 +1,12 @@
+compile/tests/errors/os/issue_bom.furca:1:2: note: probe 1
+﻿export const a: Fixnum = 1
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/os/issue_bom.furca:2:2: note: probe 2
+export const b: Fixnum = c
+ ^~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/os/issue_bom.furca:3:1: note: probe 3
+
+^
+compile/tests/errors/os/issue_bom.furca:3:1: warning: end
+
+^

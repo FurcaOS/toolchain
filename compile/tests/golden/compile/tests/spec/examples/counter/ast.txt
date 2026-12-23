@@ -1,0 +1,149 @@
+Module 0..<876
+  items:
+    - TopItem
+      isExported: true
+      decl: Decl.actor 55..<310
+        name: Counter @61..<68
+        stateParams:
+          - Param 69..<90
+            binding: var
+            name: count @73..<78
+            type: TypeExpr.named 80..<86
+              NamedType 80..<86
+                name: Fixnum @80..<86
+            defaultValue: Expr.literal 89..<90 0
+          - Param 92..<111
+            binding: plain
+            name: limit @92..<97
+            type: TypeExpr.named 99..<105
+              NamedType 99..<105
+                name: Fixnum @99..<105
+            defaultValue: Expr.literal 108..<111 100
+        body: ActorBody 113..<310
+          members:
+            - handler
+              Handler 119..<194
+                head: selector
+                  name: increment @122..<131
+                  params:
+                    - Param 132..<142
+                      binding: plain
+                      name: by @132..<134
+                      type: TypeExpr.named 136..<142
+                        NamedType 136..<142
+                          name: Fixnum @136..<142
+                guardExpr: Expr.binary 147..<166
+                  '<='
+                  Expr.binary 147..<157
+                    '+'
+                    Expr.name 147..<152 count
+                    Expr.name 155..<157 by
+                  Expr.name 161..<166 limit
+                body: Block 167..<194
+                  statements:
+                    - Stmt.assign 177..<188
+                      target: count @177..<182
+                      op: '+='
+                      value: Expr.name 186..<188 by
+            - handler
+              Handler 200..<262
+                head: selector
+                  name: increment @203..<212
+                  params:
+                    - Param 213..<223
+                      binding: plain
+                      name: by @213..<215
+                      type: TypeExpr.named 217..<223
+                        NamedType 217..<223
+                          name: Fixnum @217..<223
+                body: Block 225..<262
+                  statements:
+                    - Stmt.abort 235..<256
+                      Expr.literal 241..<256 #limit_exceeded
+            - handler
+              Handler 268..<308
+                head: selector
+                  name: get @271..<274
+                  returnType: TypeExpr.named 280..<286
+                    NamedType 280..<286
+                      name: Fixnum @280..<286
+                body: Block 287..<308
+                  statements:
+                    - Stmt.expr 297..<302
+                      Expr.name 297..<302 count
+    - TopItem
+      isExported: true
+      decl: Decl.fn 427..<568
+        FnDecl 427..<568
+          name: once @430..<434
+          params:
+            - Param 435..<446
+              binding: plain
+              name: rcvr @435..<439
+              type: TypeExpr.named 441..<446
+                NamedType 441..<446
+                  name: Actor @441..<446
+          returnType: TypeExpr.named 451..<459
+            NamedType 451..<459
+              name: Behavior @451..<459
+          body: expr
+            Expr.behavior 462..<568
+              ActorBody 468..<568
+                members:
+                  - handler
+                    Handler 474..<566
+                      head: pattern
+                        Pattern.binding 477..<480 msg
+                      body: Block 481..<566
+                        statements:
+                          - Stmt.send 491..<507
+                            message: Expr.name 496..<499 msg
+                            to: Expr.name 503..<507 rcvr
+                          - Stmt.become 516..<560
+                            Expr.behavior 523..<560
+                              ActorBody 529..<560
+                                members:
+                                  - handler
+                                    Handler 543..<550
+                                      head: pattern
+                                        Pattern.wildcard 546..<547
+                                      body: Block 548..<550
+    - TopItem
+      decl: Decl.protocol 631..<662
+        name: Job @640..<643
+        members:
+          - handler
+            Handler 650..<660
+              head: selector name: start @653..<658
+    - TopItem
+      isExported: true
+      decl: Decl.actor 773..<875
+        name: Supervisor @779..<789
+        stateParams:
+          - Param 790..<805
+            binding: plain
+            name: budget @790..<796
+            type: TypeExpr.named 798..<805
+              NamedType 798..<805
+                name: Sponsor @798..<805
+        body: ActorBody 807..<875
+          members:
+            - handler
+              Handler 813..<873
+                head: selector
+                  name: run @816..<819
+                  params:
+                    - Param 820..<828
+                      binding: plain
+                      name: job @820..<823
+                      type: TypeExpr.named 825..<828
+                        NamedType 825..<828
+                          name: Job @825..<828
+                body: Block 830..<873
+                  statements:
+                    - Stmt.send 840..<867
+                      message: Expr.call 845..<856
+                        Expr.member 845..<854
+                          Expr.name 845..<848 job
+                          start @849..<854
+                      via: Expr.name 861..<867 budget

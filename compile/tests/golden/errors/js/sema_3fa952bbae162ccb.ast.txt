@@ -1,0 +1,42 @@
+Module 0..<78
+  items:
+    - TopItem
+      decl: Decl.fn 0..<45
+        FnDecl 0..<45
+          name: g @3..<4
+          params:
+            - Param 5..<14
+              binding: plain
+              name: a @5..<6
+              type: TypeExpr.named 8..<14
+                NamedType 8..<14
+                  name: Fixnum @8..<14
+            - Param 16..<30
+              binding: plain
+              name: b @16..<17
+              type: TypeExpr.named 19..<23
+                NamedType 19..<23
+                  name: Bool @19..<23
+              defaultValue: Expr.literal 26..<30 true
+          returnType: TypeExpr.named 35..<41
+            NamedType 35..<41
+              name: Fixnum @35..<41
+          body: expr
+            Expr.name 44..<45 a
+    - TopItem
+      decl: Decl.fn 46..<78
+        FnDecl 46..<78
+          name: f @49..<50
+          returnType: TypeExpr.named 56..<62
+            NamedType 56..<62
+              name: Fixnum @56..<62
+          body: expr
+            Expr.call 65..<78
+              Expr.name 65..<66 g
+              args:
+                - Argument 67..<68
+                  value: Expr.literal 67..<68 1
+                - Argument 70..<74
+                  value: Expr.literal 70..<74 true
+                - Argument 76..<77
+                  value: Expr.literal 76..<77 2

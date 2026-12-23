@@ -1,0 +1,40 @@
+0..<5 keyword actor
+6..<7 upper A
+8..<9 punct {
+10..<12 keyword on
+13..<17 lower ping
+17..<18 punct (
+18..<19 punct )
+20..<21 punct {
+22..<23 punct }
+24..<25 punct }
+25..<25 punct ; inserted
+26..<31 keyword actor nl
+32..<33 upper B
+34..<35 punct {
+36..<38 keyword on
+39..<43 lower pong
+43..<44 punct (
+44..<45 punct )
+46..<47 punct {
+48..<49 punct }
+50..<51 punct }
+51..<51 punct ; inserted
+52..<57 keyword actor nl
+58..<59 upper C
+59..<60 punct :
+61..<62 upper A
+63..<64 punct {
+65..<67 keyword on
+68..<72 lower ping
+72..<73 punct (
+73..<74 punct )
+75..<76 punct {
+77..<83 keyword become
+84..<85 upper B
+85..<86 punct (
+86..<87 punct )
+88..<89 punct }
+90..<91 punct }
+91..<91 punct ; inserted
+91..<91 eof

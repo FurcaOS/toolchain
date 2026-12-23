@@ -1,0 +1,8 @@
+Module 0..<21
+  items:
+    - TopItem
+      decl: Decl.protocol 0..<21
+        name: P @9..<10
+compile/tests/errors/js/parse_8c1e84f2d05f9d5e.furca:1:17: error: expected the name of the handler, found integer literal
+protocol P { on 1() }
+                ^

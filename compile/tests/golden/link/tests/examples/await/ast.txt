@@ -1,0 +1,348 @@
+Module 0..<1727
+  imports:
+    - ImportDecl.items 74..<109
+      - ImportItem 83..<92
+        name: debug_key @83..<92
+      from: package
+        PackagePath 100..<109
+          segments:
+            - ufork @100..<105
+            - dev @106..<109
+  items:
+    - TopItem
+      decl: Decl.actor 151..<288
+        name: Cell @157..<161
+        stateParams:
+          - Param 162..<179
+            binding: var
+            name: value @166..<171
+            type: TypeExpr.named 173..<179
+              NamedType 173..<179
+                name: Fixnum @173..<179
+        body: ActorBody 181..<288
+          members:
+            - handler
+              Handler 187..<216
+                head: selector
+                  name: read @190..<194
+                  returnType: TypeExpr.named 200..<206
+                    NamedType 200..<206
+                      name: Fixnum @200..<206
+                body: Block 207..<216
+                  statements:
+                    - Stmt.expr 209..<214
+                      Expr.name 209..<214 value
+            - handler
+              Handler 221..<286
+                head: selector
+                  name: write @224..<229
+                  params:
+                    - Param 230..<239
+                      binding: plain
+                      name: v @230..<231
+                      type: TypeExpr.named 233..<239
+                        NamedType 233..<239
+                          name: Fixnum @233..<239
+                  returnType: TypeExpr.named 244..<250
+                    NamedType 244..<250
+                      name: Fixnum @244..<250
+                body: Block 251..<286
+                  statements:
+                    - Stmt.assign 261..<270
+                      target: value @261..<266
+                      op: '='
+                      value: Expr.name 269..<270 v
+                    - Stmt.expr 279..<280
+                      Expr.name 279..<280 v
+    - TopItem
+      decl: Decl.actor 394..<598
+        name: Halver @400..<406
+        body: ActorBody 407..<598
+          members:
+            - handler
+              Handler 413..<596
+                head: pattern
+                  Pattern.tuple 416..<451
+                    - Pattern.wildcard 417..<418
+                    - Pattern.typed 420..<437
+                      Pattern.binding 420..<428 callback
+                      TypeExpr.named 432..<437
+                        NamedType 432..<437
+                          name: Actor @432..<437
+                    - Pattern.typed 439..<450
+                      Pattern.binding 439..<440 n
+                      TypeExpr.named 444..<450
+                        NamedType 444..<450
+                          name: Fixnum @444..<450
+                body: Block 452..<596
+                  statements:
+                    - Stmt.expr 462..<590
+                      Expr.if 462..<590
+                        expr
+                          Expr.binary 465..<475
+                            '=='
+                            Expr.binary 465..<470
+                              '%'
+                              Expr.name 465..<466 n
+                              Expr.literal 469..<470 2
+                            Expr.literal 474..<475 0
+                        then: Block 476..<530
+                          statements:
+                            - Stmt.send 490..<520
+                              message: Expr.tuple 495..<508
+                                - Expr.literal 496..<500 true
+                                - Expr.binary 502..<507
+                                  '/'
+                                  Expr.name 502..<503 n
+                                  Expr.literal 506..<507 2
+                              to: Expr.name 512..<520 callback
+                        else: Expr.block 536..<590
+                          Block 536..<590
+                            statements:
+                              - Stmt.send 550..<580
+                                message: Expr.tuple 555..<568
+                                  - Expr.literal 556..<561 false
+                                  - Expr.literal 563..<567 #odd
+                                to: Expr.name 572..<580 callback
+    - TopItem
+      decl: Decl.actor 728..<1062
+        name: Summer @734..<740
+        stateParams:
+          - Param 741..<751
+            binding: plain
+            name: cell @741..<745
+            type: TypeExpr.named 747..<751
+              NamedType 747..<751
+                name: Cell @747..<751
+          - Param 753..<770
+            binding: var
+            name: total @757..<762
+            type: TypeExpr.named 764..<770
+              NamedType 764..<770
+                name: Fixnum @764..<770
+        body: ActorBody 772..<1062
+          members:
+            - handler
+              Handler 778..<875
+                head: selector
+                  name: add @781..<784
+                  returnType: TypeExpr.named 790..<796
+                    NamedType 790..<796
+                      name: Fixnum @790..<796
+                body: Block 797..<875
+                  statements:
+                    - Stmt.assign 807..<817
+                      target: total @807..<812
+                      op: '+='
+                      value: Expr.literal 816..<817 1
+                    - Stmt.let 826..<851
+                      Pattern.binding 830..<831 v
+                      value: Expr.await 834..<851
+                        Expr.call 840..<851
+                          Expr.member 840..<849
+                            Expr.name 840..<844 cell
+                            read @845..<849
+                    - Stmt.expr 860..<869
+                      Expr.binary 860..<869
+                        '+'
+                        Expr.name 860..<865 total
+                        Expr.name 868..<869 v
+            - handler
+              Handler 880..<908
+                head: selector
+                  name: get @883..<886
+                  returnType: TypeExpr.named 892..<898
+                    NamedType 892..<898
+                      name: Fixnum @892..<898
+                body: Block 899..<908
+                  statements:
+                    - Stmt.expr 901..<906
+                      Expr.name 901..<906 total
+            - handler
+              Handler 966..<1060
+                head: selector
+                  name: check @969..<974
+                  params:
+                    - Param 975..<987
+                      binding: plain
+                      name: other @975..<980
+                      type: TypeExpr.named 982..<987
+                        NamedType 982..<987
+                          name: Actor @982..<987
+                  returnType: TypeExpr.named 992..<996
+                    NamedType 992..<996
+                      name: Bool @992..<996
+                body: Block 997..<1060
+                  statements:
+                    - Stmt.let 1007..<1032
+                      Pattern.binding 1011..<1012 v
+                      value: Expr.await 1015..<1032
+                        Expr.call 1021..<1032
+                          Expr.member 1021..<1030
+                            Expr.name 1021..<1025 cell
+                            read @1026..<1030
+                    - Stmt.expr 1041..<1054
+                      Expr.binary 1041..<1054
+                        '=='
+                        Expr.self 1041..<1045
+                        Expr.name 1049..<1054 other
+    - TopItem
+      decl: Decl.boot 1064..<1726
+        parameter: Pattern.binding 1069..<1073 caps
+        body: Block 1075..<1726
+          statements:
+            - Stmt.let 1081..<1117
+              Pattern.typed 1085..<1099
+                Pattern.binding 1085..<1090 debug
+                TypeExpr.named 1094..<1099
+                  NamedType 1094..<1099
+                    name: Actor @1094..<1099
+              value: Expr.index 1102..<1117
+                Expr.name 1102..<1106 caps
+                Expr.name 1107..<1116 debug_key
+            - Stmt.let 1122..<1148
+              Pattern.binding 1126..<1130 cell
+              value: Expr.unary 1133..<1148
+                'create'
+                Expr.call 1140..<1148
+                  Expr.name 1140..<1144 Cell
+                  args:
+                    - Argument 1145..<1147
+                      value: Expr.literal 1145..<1147 40
+            - Stmt.let 1153..<1181
+              Pattern.binding 1157..<1158 w
+              value: Expr.await 1161..<1181
+                Expr.call 1167..<1181
+                  Expr.member 1167..<1177
+                    Expr.name 1167..<1171 cell
+                    write @1172..<1177
+                  args:
+                    - Argument 1178..<1180
+                      value: Expr.literal 1178..<1180 41
+            - Stmt.let 1186..<1216
+              Pattern.binding 1190..<1191 s
+              value: Expr.unary 1194..<1216
+                'create'
+                Expr.call 1201..<1216
+                  Expr.name 1201..<1207 Summer
+                  args:
+                    - Argument 1208..<1212
+                      value: Expr.name 1208..<1212 cell
+                    - Argument 1214..<1215
+                      value: Expr.literal 1214..<1215 1
+            - Stmt.let 1221..<1242
+              Pattern.binding 1225..<1226 a
+              value: Expr.await 1229..<1242
+                Expr.call 1235..<1242
+                  Expr.member 1235..<1240
+                    Expr.name 1235..<1236 s
+                    add @1237..<1240
+            - Stmt.let 1247..<1268
+              Pattern.binding 1251..<1252 t
+              value: Expr.await 1255..<1268
+                Expr.call 1261..<1268
+                  Expr.member 1261..<1266
+                    Expr.name 1261..<1262 s
+                    get @1263..<1266
+            - Stmt.let 1273..<1300
+              Pattern.binding 1277..<1281 same
+              value: Expr.await 1284..<1300
+                Expr.call 1290..<1300
+                  Expr.member 1290..<1297
+                    Expr.name 1290..<1291 s
+                    check @1292..<1297
+                  args:
+                    - Argument 1298..<1299
+                      value: Expr.name 1298..<1299 s
+            - Stmt.send 1305..<1334
+              message: Expr.tuple 1310..<1325
+                - Expr.name 1311..<1312 w
+                - Expr.name 1314..<1315 a
+                - Expr.name 1317..<1318 t
+                - Expr.name 1320..<1324 same
+              to: Expr.name 1329..<1334 debug
+            - Stmt.var 1340..<1349
+              i @1344..<1345
+              value: Expr.literal 1348..<1349 0
+            - Stmt.var 1354..<1365
+              sum @1358..<1361
+              value: Expr.literal 1364..<1365 0
+            - Stmt.while 1370..<1455
+              expr
+                Expr.binary 1376..<1381
+                  '<'
+                  Expr.name 1376..<1377 i
+                  Expr.literal 1380..<1381 3
+              Block 1382..<1455
+                statements:
+                  - Stmt.let 1392..<1417
+                    Pattern.binding 1396..<1397 v
+                    value: Expr.await 1400..<1417
+                      Expr.call 1406..<1417
+                        Expr.member 1406..<1415
+                          Expr.name 1406..<1410 cell
+                          read @1411..<1415
+                  - Stmt.assign 1426..<1434
+                    target: sum @1426..<1429
+                    op: '+='
+                    value: Expr.name 1433..<1434 v
+                  - Stmt.assign 1443..<1449
+                    target: i @1443..<1444
+                    op: '+='
+                    value: Expr.literal 1448..<1449 1
+            - Stmt.send 1460..<1486
+              message: Expr.tuple 1465..<1477
+                - Expr.literal 1466..<1471 #loop
+                - Expr.name 1473..<1476 sum
+              to: Expr.name 1481..<1486 debug
+            - Stmt.let 1492..<1544
+              Pattern.typed 1496..<1526
+                Pattern.binding 1496..<1497 h
+                TypeExpr.named 1501..<1526
+                  NamedType 1501..<1526
+                    name: Requestor @1501..<1510
+                    args:
+                      - TypeExpr.named 1511..<1517
+                        NamedType 1511..<1517
+                          name: Fixnum @1511..<1517
+                      - TypeExpr.named 1519..<1525
+                        NamedType 1519..<1525
+                          name: Fixnum @1519..<1525
+              value: Expr.unary 1529..<1544
+                'create'
+                Expr.call 1536..<1544
+                  Expr.name 1536..<1542 Halver
+            - Stmt.let 1549..<1571
+              Pattern.binding 1553..<1557 half
+              value: Expr.await 1560..<1571
+                Expr.call 1566..<1571
+                  Expr.name 1566..<1567 h
+                  args:
+                    - Argument 1568..<1570
+                      value: Expr.literal 1568..<1570 84
+            - Stmt.send 1576..<1603
+              message: Expr.tuple 1581..<1594
+                - Expr.literal 1582..<1587 #half
+                - Expr.name 1589..<1593 half
+              to: Expr.name 1598..<1603 debug
+            - Stmt.let 1608..<1693
+              Pattern.binding 1612..<1615 odd
+              value: Expr.await 1618..<1693
+                Expr.call 1624..<1628
+                  Expr.name 1624..<1625 h
+                  args:
+                    - Argument 1626..<1627
+                      value: Expr.literal 1626..<1627 7
+                else: AwaitElse
+                  binding: e @1634..<1635
+                  block: Block 1636..<1693
+                    statements:
+                      - Stmt.send 1646..<1672
+                        message: Expr.tuple 1651..<1663
+                          - Expr.literal 1652..<1659 #failed
+                          - Expr.name 1661..<1662 e
+                        to: Expr.name 1667..<1672 debug
+                      - Stmt.return 1681..<1687
+            - Stmt.send 1698..<1724
+              message: Expr.literal 1703..<1715 #unreachable
+              to: Expr.name 1719..<1724 debug

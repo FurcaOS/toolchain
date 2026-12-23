@@ -1,5 +1,5 @@
-// Tests of furca.compile.source and furca.compile.diag against the Swift
-// compiler: for each error case in fixtures/errors/list.txt, the probe of
+// Tests of furca.compile.source and furca.compile.diag against the golden
+// probes: for each error case in fixtures/errors/list.txt, the probe of
 // CompileFixtureTests.renderProbe (its source issues, a note over each line
 // but its first code point, a warning at the end of the text), rendered,
 // must equal fixtures/errors/<target>/<name>.render. Runs with `--fs` at
@@ -64,7 +64,7 @@ boot(caps) {
     let listed = await files.read("fixtures/errors/list.txt")
     let list = match listed {
         undef => {
-            await console.print("no fixtures/errors/list.txt: run the Swift fixture test")
+            await console.print("no fixtures/errors/list.txt: run tests/write_corpus.sh")
             abort #no_fixtures
         },
         x => x,

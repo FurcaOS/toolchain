@@ -1,0 +1,14 @@
+0..<2 keyword fn
+3..<4 lower f
+4..<5 punct (
+5..<6 punct )
+7..<8 punct {
+9..<12 keyword for
+13..<14 lower x
+15..<17 keyword in
+18..<19 integer 5
+20..<21 punct {
+22..<23 punct }
+24..<25 punct }
+25..<25 punct ; inserted
+25..<25 eof

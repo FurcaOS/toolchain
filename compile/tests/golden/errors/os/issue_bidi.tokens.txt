@@ -1,0 +1,24 @@
+7..<13 keyword export nl
+14..<19 keyword const
+20..<21 lower a
+21..<22 punct :
+23..<29 upper Fixnum
+30..<31 op =
+32..<33 lower x
+33..<33 punct ; inserted
+34..<35 invalid nl
+35..<41 keyword export
+42..<47 keyword const
+48..<49 lower b
+49..<50 punct :
+51..<57 upper Fixnum
+58..<59 op =
+60..<61 integer 1
+61..<61 punct ; inserted
+62..<62 eof nl
+compile/tests/errors/os/issue_bidi.furca:1:5: error: bidirectional formatting character U+202E is not allowed in Furca source
+// a<U+202E>b
+    ^~~~~~~~
+compile/tests/errors/os/issue_bidi.furca:3:1: error: bidirectional formatting character U+2066 is not allowed in Furca source
+<U+2066>export const b: Fixnum = 1
+^~~~~~~~

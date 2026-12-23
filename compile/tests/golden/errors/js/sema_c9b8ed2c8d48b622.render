@@ -1,0 +1,9 @@
+compile/tests/errors/js/sema_c9b8ed2c8d48b622.furca:1:2: note: probe 1
+record R(a: Fixnum)
+ ^~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_c9b8ed2c8d48b622.furca:2:2: note: probe 2
+actor R { }
+ ^~~~~~~~~~
+compile/tests/errors/js/sema_c9b8ed2c8d48b622.furca:2:12: warning: end
+actor R { }
+           ^

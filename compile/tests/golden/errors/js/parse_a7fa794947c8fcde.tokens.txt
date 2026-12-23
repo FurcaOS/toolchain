@@ -1,0 +1,24 @@
+0..<2 keyword fn
+3..<4 lower f
+4..<5 punct (
+5..<6 punct )
+7..<8 punct {
+9..<12 keyword let nl
+13..<14 op =
+15..<16 integer 1
+16..<16 punct ; inserted
+17..<20 keyword var nl
+21..<22 lower y
+23..<24 op =
+25..<26 integer 2
+26..<26 punct ; inserted
+27..<28 lower x nl
+29..<30 op =
+31..<32 op =
+33..<34 integer 3
+34..<34 punct ; inserted
+35..<41 keyword return nl
+42..<43 lower y
+44..<45 punct } nl
+45..<45 punct ; inserted
+45..<45 eof

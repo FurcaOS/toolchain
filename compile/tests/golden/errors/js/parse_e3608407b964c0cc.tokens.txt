@@ -1,0 +1,10 @@
+0..<5 keyword actor
+6..<7 upper A
+8..<9 punct {
+10..<15 keyword const
+16..<17 lower x
+18..<19 op =
+20..<21 integer 1
+22..<23 punct }
+23..<23 punct ; inserted
+23..<23 eof

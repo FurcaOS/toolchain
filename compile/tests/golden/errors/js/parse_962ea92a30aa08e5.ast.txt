@@ -1,0 +1,15 @@
+Module 0..<20
+  items:
+    - TopItem
+      decl: Decl.const 0..<20
+        name: ok @6..<8
+        value: Expr.binary 11..<20
+          '<'
+          Expr.binary 11..<16
+            '<'
+            Expr.name 11..<12 a
+            Expr.name 15..<16 b
+          Expr.name 19..<20 c
+compile/tests/errors/js/parse_962ea92a30aa08e5.furca:1:18: error: comparisons do not chain; write 'a < b && b < c'
+const ok = a < b < c
+                 ^

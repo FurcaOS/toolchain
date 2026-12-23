@@ -1,0 +1,27 @@
+Module 0..<45
+  items:
+    - TopItem
+      decl: Decl.fn 0..<44
+        FnDecl 0..<44
+          name: f @3..<4
+          params:
+            - Param 5..<11
+              binding: plain
+              name: x @5..<6
+              type: TypeExpr.named 8..<11
+                NamedType 8..<11
+                  name: Any @8..<11
+          body: block
+            Block 13..<44
+              statements:
+                - Stmt.expr 19..<42
+                  Expr.match 19..<42
+                    Expr.name 25..<26 x
+                    arms:
+                      - MatchArm 29..<40
+                        pattern: Pattern.error 29..<34
+                        body: Expr.block 38..<40
+                          Block 38..<40
+compile/tests/errors/js/pattern_bae1c9b0e7b11c30.furca:2:21: error: expected ']', found '=>'
+    match x { [a, b => {} }
+                    ^~

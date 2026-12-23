@@ -1,0 +1,6 @@
+compile/tests/errors/js/lex_edf2aa6b38fc416d.furca:1:2: note: probe 1
+18446744073709551616
+ ^~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/lex_edf2aa6b38fc416d.furca:1:21: warning: end
+18446744073709551616
+                    ^

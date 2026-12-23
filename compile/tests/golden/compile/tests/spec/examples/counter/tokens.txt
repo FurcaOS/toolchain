@@ -1,0 +1,130 @@
+48..<54 keyword export nl
+55..<60 keyword actor
+61..<68 upper Counter
+68..<69 punct (
+69..<72 keyword var
+73..<78 lower count
+78..<79 punct :
+80..<86 upper Fixnum
+87..<88 op =
+89..<90 integer 0
+90..<91 punct ,
+92..<97 lower limit
+97..<98 punct :
+99..<105 upper Fixnum
+106..<107 op =
+108..<111 integer 100
+111..<112 punct )
+113..<114 punct {
+119..<121 keyword on nl
+122..<131 lower increment
+131..<132 punct (
+132..<134 lower by
+134..<135 punct :
+136..<142 upper Fixnum
+142..<143 punct )
+144..<146 keyword if
+147..<152 lower count
+153..<154 op +
+155..<157 lower by
+158..<160 op <=
+161..<166 lower limit
+167..<168 punct {
+177..<182 lower count nl
+183..<185 op +=
+186..<188 lower by
+193..<194 punct } nl
+194..<194 punct ; inserted
+200..<202 keyword on nl
+203..<212 lower increment
+212..<213 punct (
+213..<215 lower by
+215..<216 punct :
+217..<223 upper Fixnum
+223..<224 punct )
+225..<226 punct {
+235..<240 keyword abort nl
+241..<256 symbol limit_exceeded
+261..<262 punct } nl
+262..<262 punct ; inserted
+268..<270 keyword on nl
+271..<274 lower get
+274..<275 punct (
+275..<276 punct )
+277..<279 punct ->
+280..<286 upper Fixnum
+287..<288 punct {
+297..<302 lower count nl
+307..<308 punct } nl
+309..<310 punct } nl
+310..<310 punct ; inserted
+420..<426 keyword export nl
+427..<429 keyword fn
+430..<434 lower once
+434..<435 punct (
+435..<439 lower rcvr
+439..<440 punct :
+441..<446 upper Actor
+446..<447 punct )
+448..<450 punct ->
+451..<459 upper Behavior
+460..<461 op =
+462..<467 keyword actor
+468..<469 punct {
+474..<476 keyword on nl
+477..<480 lower msg
+481..<482 punct {
+491..<495 keyword send nl
+496..<499 lower msg
+500..<502 keyword to
+503..<507 lower rcvr
+507..<507 punct ; inserted
+516..<522 keyword become nl
+523..<528 keyword actor
+529..<530 punct {
+543..<545 keyword on nl
+546..<547 punct _
+548..<549 punct {
+549..<550 punct }
+559..<560 punct } nl
+565..<566 punct } nl
+567..<568 punct } nl
+568..<568 punct ; inserted
+631..<639 keyword protocol nl
+640..<643 upper Job
+644..<645 punct {
+650..<652 keyword on nl
+653..<658 lower start
+658..<659 punct (
+659..<660 punct )
+661..<662 punct } nl
+662..<662 punct ; inserted
+766..<772 keyword export nl
+773..<778 keyword actor
+779..<789 upper Supervisor
+789..<790 punct (
+790..<796 lower budget
+796..<797 punct :
+798..<805 upper Sponsor
+805..<806 punct )
+807..<808 punct {
+813..<815 keyword on nl
+816..<819 lower run
+819..<820 punct (
+820..<823 lower job
+823..<824 punct :
+825..<828 upper Job
+828..<829 punct )
+830..<831 punct {
+840..<844 keyword send nl
+845..<848 lower job
+848..<849 punct .
+849..<854 lower start
+854..<855 punct (
+855..<856 punct )
+857..<860 keyword via
+861..<867 lower budget
+872..<873 punct } nl
+874..<875 punct } nl
+875..<875 punct ; inserted
+876..<876 eof nl

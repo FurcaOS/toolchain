@@ -1,0 +1,15 @@
+compile/tests/errors/os/issue_line_breaks.furca:1:2: note: probe 1
+export const a: Fixnum = 1
+ ^~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/os/issue_line_breaks.furca:2:2: note: probe 2
+export const b: Fixnum = x
+ ^~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/os/issue_line_breaks.furca:3:2: note: probe 3
+export const c: Fixnum = y
+ ^~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/os/issue_line_breaks.furca:4:1: note: probe 4
+
+^
+compile/tests/errors/os/issue_line_breaks.furca:4:1: warning: end
+
+^

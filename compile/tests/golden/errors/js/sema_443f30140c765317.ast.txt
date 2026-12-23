@@ -1,0 +1,25 @@
+Module 0..<45
+  items:
+    - TopItem
+      decl: Decl.fn 0..<45
+        FnDecl 0..<45
+          name: f @3..<4
+          params:
+            - Param 5..<13
+              binding: plain
+              name: a @5..<6
+              type: TypeExpr.named 8..<13
+                NamedType 8..<13
+                  name: Actor @8..<13
+            - Param 15..<24
+              binding: plain
+              name: x @15..<16
+              type: TypeExpr.named 18..<24
+                NamedType 18..<24
+                  name: Fixnum @18..<24
+          body: block
+            Block 26..<45
+              statements:
+                - Stmt.send 32..<43
+                  message: Expr.name 37..<38 x
+                  to: Expr.name 42..<43 a

@@ -1,0 +1,39 @@
+0..<6 keyword record
+7..<8 upper P
+8..<9 punct (
+9..<10 lower x
+10..<11 punct :
+12..<18 upper Fixnum
+18..<19 punct ,
+20..<21 lower y
+21..<22 punct :
+23..<29 upper Fixnum
+29..<30 punct )
+31..<32 punct {
+33..<35 keyword fn
+36..<39 lower sum
+39..<40 punct (
+40..<41 punct )
+42..<44 punct ->
+45..<51 upper Fixnum
+52..<53 op =
+54..<55 lower x
+56..<57 op +
+58..<59 lower y
+60..<61 punct }
+61..<61 punct ; inserted
+62..<64 keyword fn nl
+65..<66 lower f
+66..<67 punct (
+67..<68 lower p
+68..<69 punct :
+70..<71 upper P
+71..<72 punct )
+73..<75 punct ->
+76..<82 upper Fixnum
+83..<84 op =
+85..<86 lower p
+86..<87 punct .
+87..<88 lower z
+88..<88 punct ; inserted
+88..<88 eof

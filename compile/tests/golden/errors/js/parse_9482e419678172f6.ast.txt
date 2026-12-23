@@ -1,0 +1,10 @@
+Module 0..<3
+compile/tests/errors/js/parse_9482e419678172f6.furca:1:1: error: unmatched '}'
+}}}
+^
+compile/tests/errors/js/parse_9482e419678172f6.furca:1:2: error: unmatched '}'
+}}}
+ ^
+compile/tests/errors/js/parse_9482e419678172f6.furca:1:3: error: unmatched '}'
+}}}
+  ^

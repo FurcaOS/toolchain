@@ -1,0 +1,9 @@
+Module 0..<22
+  items:
+    - TopItem
+      decl: Decl.const 10..<21
+        name: y @16..<17
+        value: Expr.literal 20..<21 2
+compile/tests/errors/js/parse_89f60606087a890e.furca:1:9: error: expected '=' and the value of the constant, found integer literal
+const x 1
+        ^

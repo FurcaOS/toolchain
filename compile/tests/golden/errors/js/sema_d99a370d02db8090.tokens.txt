@@ -1,0 +1,13 @@
+0..<2 keyword fn
+3..<7 lower next
+7..<8 punct (
+8..<9 punct )
+10..<12 punct ->
+13..<19 upper Fixnum
+20..<21 punct {
+26..<31 lower count nl
+32..<33 op +
+34..<35 integer 1
+36..<37 punct } nl
+37..<37 punct ; inserted
+38..<38 eof nl

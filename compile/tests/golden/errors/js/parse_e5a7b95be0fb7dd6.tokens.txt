@@ -1,0 +1,23 @@
+0..<6 keyword record
+7..<8 upper P
+8..<9 punct (
+9..<10 lower x
+10..<11 punct :
+12..<13 punct )
+14..<15 punct {
+16..<18 keyword fn
+19..<20 lower m
+20..<21 punct (
+21..<22 punct )
+23..<24 op =
+25..<26 integer 1
+27..<28 punct }
+28..<28 punct ; inserted
+29..<31 keyword fn nl
+32..<33 lower q
+33..<34 punct (
+34..<35 punct )
+36..<37 op =
+38..<39 integer 2
+39..<39 punct ; inserted
+39..<39 eof

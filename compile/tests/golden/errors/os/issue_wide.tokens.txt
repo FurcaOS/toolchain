@@ -1,0 +1,18 @@
+0..<2 keyword fn
+3..<4 lower f
+4..<5 punct (
+5..<6 punct )
+7..<9 punct ->
+10..<16 upper String
+17..<18 punct {
+23..<26 keyword let nl
+27..<28 lower s
+29..<30 op =
+31..<36 string E9 1F600 4E2D
+37..<38 op +
+39..<40 lower q
+40..<40 punct ; inserted
+45..<46 lower s nl
+47..<48 punct } nl
+48..<48 punct ; inserted
+49..<49 eof nl

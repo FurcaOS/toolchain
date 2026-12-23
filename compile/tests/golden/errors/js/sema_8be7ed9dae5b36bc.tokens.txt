@@ -1,0 +1,19 @@
+0..<2 keyword fn
+3..<4 lower f
+4..<5 punct (
+5..<6 lower b
+6..<7 punct :
+8..<12 upper Bool
+12..<13 punct )
+14..<16 punct ->
+17..<23 upper Fixnum
+24..<25 op =
+26..<31 keyword match
+32..<33 lower b
+34..<35 punct {
+36..<40 keyword true
+41..<43 punct =>
+44..<45 integer 1
+46..<47 punct }
+47..<47 punct ; inserted
+47..<47 eof

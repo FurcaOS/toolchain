@@ -1,0 +1,29 @@
+Module 0..<54
+  items:
+    - TopItem
+      decl: Decl.fn 0..<28
+        FnDecl 0..<28
+          name: none @3..<7
+          typeParams:
+            - TypeParam 8..<9
+              name: T @8..<9
+          returnType: TypeExpr.named 16..<23
+            NamedType 16..<23
+              name: List @16..<20
+              args:
+                - TypeExpr.named 21..<22
+                  NamedType 21..<22
+                    name: T @21..<22
+          body: expr
+            Expr.list 26..<28
+    - TopItem
+      decl: Decl.fn 29..<54
+        FnDecl 29..<54
+          name: g @32..<33
+          body: block
+            Block 36..<54
+              statements:
+                - Stmt.let 38..<52
+                  Pattern.binding 42..<43 x
+                  value: Expr.call 46..<52
+                    Expr.name 46..<50 none

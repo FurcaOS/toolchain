@@ -1,0 +1,4 @@
+Module 0..<2
+compile/tests/errors/js/lex_089f6807b5480b6d.furca:1:1: error: empty quoted identifier
+``
+^~

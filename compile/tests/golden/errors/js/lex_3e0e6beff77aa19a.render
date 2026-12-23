@@ -1,0 +1,6 @@
+compile/tests/errors/js/lex_3e0e6beff77aa19a.furca:1:2: note: probe 1
+"\q\z" x
+ ^~~~~~~
+compile/tests/errors/js/lex_3e0e6beff77aa19a.furca:1:9: warning: end
+"\q\z" x
+        ^

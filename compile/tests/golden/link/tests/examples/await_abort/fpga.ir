@@ -1,0 +1,87 @@
+import dev = "ufork.dev"
+define Refuser = @i0
+export define boot = @i27
+i0 [0] msg 0 → i1
+i1 [1] pick 1 → i2
+i2 [2] typeq #pair_t → i3
+i3 [2] if → i5, i4
+i4 [1] drop 1 → i25
+i5 [1] pick 1 → i6
+i6 [2] nth -1 → i7
+i7 [2] typeq #pair_t → i8
+i8 [2] if → i10, i9
+i9 [1] drop 1 → i25
+i10 [1] pick 1 → i11
+i11 [2] nth 2 → i12
+i12 [2] pick 1 → i13
+i13 [3] typeq #actor_t → i14
+i14 [3] if → i16, i15
+i15 [2] drop 2 → i25
+i16 [2] push #f → i17
+i17 [3] push atom(refused) → i18
+i18 [4] roll 2 → i19
+i19 [4] pair 1 → i20
+i20 [3] pick 2 → i21
+i21 [4] actor send → i22
+i22 [2] push #? → i23
+i23 [3] drop 1 → i24
+i24 [2] end commit
+i25 [0] push (atom(no_handler), site(i25)) → i26
+i26 [1] end abort
+i27 [0] msg 0 → i28
+i28 [1] actor self → i29
+i29 [2] pick 2 → i30
+i30 [3] push dev.debug_key → i31
+i31 [4] dict get → i32
+i32 [3] pick 1 → i33
+i33 [4] typeq #actor_t → i34
+i34 [4] if → i37, i35
+i35 [3] push (atom(pattern), site(i35)) → i36
+i36 [4] end abort
+i37 [3] push #nil → i38
+i38 [4] push Refuser → i39
+i39 [5] pair 1 → i40
+i40 [4] part 1 → i41
+i41 [5] actor create → i42
+i42 [4] pick 1 → i43
+i43 [5] typeq #actor_t → i44
+i44 [5] if → i47, i45
+i45 [4] push (atom(pattern), site(i45)) → i46
+i46 [5] end abort
+i47 [4] dup 4 → i48
+i48 [8] pair 3 → i49
+i49 [5] push @i61 → i50
+i50 [6] actor create → i51
+i51 [5] push #? → i52
+i52 [6] pick 2 → i53
+i53 [7] push 1 → i54
+i54 [8] roll 2 → i55
+i55 [8] pair 1 → i56
+i56 [7] roll 2 → i57
+i57 [7] pair 1 → i58
+i58 [6] pick 3 → i59
+i59 [7] actor send → i60
+i60 [5] end commit
+i61 [0] state 0 → i62
+i62 [1] part 3 → i63
+i63 [4] msg 1 → i64
+i64 [5] if → i67, i65
+i65 [4] msg -1 → i66
+i66 [5] end abort
+i67 [4] msg -1 → i68
+i68 [5] dup 1 → i69
+i69 [6] typeq #fixnum_t → i70
+i70 [6] if → i73, i71
+i71 [5] push (atom(type_check), site(i71)) → i72
+i72 [6] end abort
+i73 [5] push atom(unreachable) → i74
+i74 [6] pick 2 → i75
+i75 [7] roll 2 → i76
+i76 [7] pair 1 → i77
+i77 [6] pick 4 → i78
+i78 [7] actor send → i79
+i79 [5] push #? → i80
+i80 [6] roll -4 → i81
+i81 [6] drop 3 → i82
+i82 [3] drop 1 → i83
+i83 [2] end commit

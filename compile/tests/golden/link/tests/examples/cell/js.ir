@@ -1,0 +1,70 @@
+tags Cell#tags: read, write
+export define StorageCell = @i0
+export define swap = @i39
+define check = @i59
+i0 [0] msg 1 → i1
+i1 [1] eq tag(Cell#tags+0) → i2
+i2 [1] if → i3, i8
+i3 [0] msg 2 → i4
+i4 [1] state 1 → i5
+i5 [2] pick 2 → i6
+i6 [3] actor send → i7
+i7 [1] end commit
+i8 [0] msg 1 → i9
+i9 [1] eq tag(Cell#tags+1) → i10
+i10 [1] if → i11, i37
+i11 [0] msg 2 → i12
+i12 [1] msg -2 → i13
+i13 [2] dup 1 → i14
+i14 [3] typeq #fixnum_t → i15
+i15 [3] if → i18, i16
+i16 [2] push (atom(type_check), site(i16)) → i17
+i17 [3] end abort
+i18 [2] state 0 → i19
+i19 [3] part 1 → i20
+i20 [4] pick 1 → i21
+i21 [5] pick 4 → i22
+i22 [6] roll 3 → i23
+i23 [6] drop 1 → i24
+i24 [5] roll -2 → i25
+i25 [5] pick 1 → i26
+i26 [6] roll -2 → i27
+i27 [6] drop 1 → i28
+i28 [5] pick 5 → i29
+i29 [6] actor send → i30
+i30 [4] pick 1 → i31
+i31 [5] push #nil → i32
+i32 [6] roll 2 → i33
+i33 [6] pair 1 → i34
+i34 [5] push StorageCell → i35
+i35 [6] actor become → i36
+i36 [4] end commit
+i37 [0] push (atom(no_handler), site(i37)) → i38
+i38 [1] end abort
+i39 [2] pick 2 → i40
+i40 [3] pick 1 → i41
+i41 [4] typeq #pair_t → i42
+i42 [4] if → i43, i47
+i43 [3] pick 1 → i44
+i44 [4] nth 1 → i45
+i45 [4] pick 2 → i46
+i46 [5] nth -1 → i49
+i47 [3] push (atom(pattern), site(i47)) → i48
+i48 [4] end abort
+i49 [5] pick 1 → i50
+i50 [6] pick 3 → i51
+i51 [7] roll 2 → i52
+i52 [7] pair 1 → i53
+i53 [6] roll -4 → i54
+i54 [6] drop 3 → i55
+i55 [3] roll -3 → i56
+i56 [3] roll -2 → i57
+i57 [3] drop 1 → i58
+i58 [2] jump
+i59 [2] pick 2 → i60
+i60 [3] push 0 → i61
+i61 [4] cmp gt → i62
+i62 [3] roll -3 → i63
+i63 [3] roll -2 → i64
+i64 [3] drop 1 → i65
+i65 [2] jump

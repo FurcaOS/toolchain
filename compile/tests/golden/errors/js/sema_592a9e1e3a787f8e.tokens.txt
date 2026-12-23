@@ -1,0 +1,31 @@
+0..<8 keyword protocol
+9..<15 upper Ticker
+16..<17 punct {
+18..<20 keyword on
+21..<26 lower close
+26..<27 punct (
+27..<28 punct )
+29..<30 punct }
+30..<30 punct ; inserted
+31..<36 keyword actor nl
+37..<44 upper Blinker
+44..<45 punct (
+45..<50 lower timer
+50..<51 punct :
+52..<58 upper Ticker
+58..<59 punct )
+60..<61 punct {
+66..<68 keyword on nl
+69..<74 lower timer
+74..<75 punct .
+75..<79 lower tick
+79..<80 punct (
+80..<81 lower n
+81..<82 punct :
+83..<89 upper Fixnum
+89..<90 punct )
+91..<92 punct {
+93..<94 punct }
+95..<96 punct } nl
+96..<96 punct ; inserted
+97..<97 eof nl

@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_f51f473b9ca5628f.furca:1:2: note: probe 1
+const x 1
+ ^~~~~~~~
+compile/tests/errors/js/parse_f51f473b9ca5628f.furca:1:10: warning: end
+const x 1
+         ^

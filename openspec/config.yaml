@@ -5,7 +5,7 @@ schema: spec-driven
 # Add your tech stack, conventions, style guides, domain knowledge, etc.
 
 context: |
-  Tech stack: C++, Furca, uFork, Swift
+  Tech stack: C++, Furca, uFork
   We use conventional commits
   Domain: Toolchain for building and managing software artifacts developped in Furca.
 

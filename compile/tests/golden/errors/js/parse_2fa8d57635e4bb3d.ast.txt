@@ -1,0 +1,34 @@
+Module 0..<58
+  items:
+    - TopItem
+      decl: Decl.actor 0..<47
+        name: A @6..<7
+        body: ActorBody 8..<47
+          members:
+            - handler
+              Handler 12..<30
+                head: selector name: f @15..<16
+                body: Block 19..<30
+                  statements:
+                    - Stmt.send 21..<28
+                      message: Expr.error 26..<26
+                      to: Expr.error 29..<29
+            - handler
+              Handler 33..<45
+                head: selector name: g @36..<37
+                body: Block 40..<45
+                  statements:
+                    - Stmt.expr 42..<43
+                      Expr.literal 42..<43 1
+    - TopItem
+      decl: Decl.fn 48..<58
+        FnDecl 48..<58
+          name: h @51..<52
+          body: expr
+            Expr.literal 57..<58 1
+compile/tests/errors/js/parse_2fa8d57635e4bb3d.furca:2:17: error: expected an expression, found keyword 'to'
+  on f() { send to }
+                ^~
+compile/tests/errors/js/parse_2fa8d57635e4bb3d.furca:2:20: error: expected an expression, found '}'
+  on f() { send to }
+                   ^

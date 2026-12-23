@@ -1,0 +1,10 @@
+0..<2 invalid
+3..<4 lower b nl
+4..<5 invalid
+5..<5 eof
+compile/tests/errors/js/lex_94fc75b5acf5de16.furca:1:1: error: unterminated string literal; it must end on the same line, and \n writes a line break
+"a
+^
+compile/tests/errors/js/lex_94fc75b5acf5de16.furca:2:2: error: unterminated string literal; it must end on the same line, and \n writes a line break
+b"
+ ^

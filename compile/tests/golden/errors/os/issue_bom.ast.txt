@@ -1,0 +1,13 @@
+Module 0..<55
+  items:
+    - TopItem
+      isExported: true
+      decl: Decl.const 35..<54
+        name: b @41..<42
+        type: TypeExpr.named 44..<50
+          NamedType 44..<50
+            name: Fixnum @44..<50
+        value: Expr.name 53..<54 c
+compile/tests/errors/os/issue_bom.furca:1:1: error: unexpected character U+FEFF
+﻿export const a: Fixnum = 1
+^

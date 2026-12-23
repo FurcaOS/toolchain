@@ -1,0 +1,33 @@
+Module 0..<59
+  items:
+    - TopItem
+      decl: Decl.fn 0..<59
+        FnDecl 0..<59
+          name: f @3..<4
+          params:
+            - Param 5..<15
+              binding: plain
+              name: x @5..<6
+              type: TypeExpr.optional 8..<15
+                TypeExpr.named 8..<14
+                  NamedType 8..<14
+                    name: Fixnum @8..<14
+          returnType: TypeExpr.named 20..<26
+            NamedType 20..<26
+              name: Fixnum @20..<26
+          body: expr
+            Expr.if 29..<59
+              expr
+                Expr.binary 32..<42
+                  '=='
+                  Expr.name 32..<33 x
+                  Expr.literal 37..<42 undef
+              then: Block 43..<48
+                statements:
+                  - Stmt.expr 45..<46
+                    Expr.name 45..<46 x
+              else: Expr.block 54..<59
+                Block 54..<59
+                  statements:
+                    - Stmt.expr 56..<57
+                      Expr.literal 56..<57 0

@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_918894f0aa43e73c.furca:1:2: note: probe 1
+protocol P { const x = 1 }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/parse_918894f0aa43e73c.furca:1:27: warning: end
+protocol P { const x = 1 }
+                          ^

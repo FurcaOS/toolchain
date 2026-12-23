@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_44c9d2387a3e73b7.furca:1:2: note: probe 1
+import { Fib } from examples.fib
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_44c9d2387a3e73b7.furca:1:33: warning: end
+import { Fib } from examples.fib
+                                ^

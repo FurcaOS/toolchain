@@ -1,0 +1,17 @@
+0..<5 keyword actor
+6..<7 upper A
+8..<9 punct {
+10..<12 keyword on
+13..<14 lower f
+14..<15 punct (
+15..<16 punct )
+17..<18 punct {
+19..<23 keyword emit
+24..<28 lower tick
+28..<29 punct (
+29..<30 integer 1
+30..<31 punct )
+32..<33 punct }
+34..<35 punct }
+35..<35 punct ; inserted
+35..<35 eof

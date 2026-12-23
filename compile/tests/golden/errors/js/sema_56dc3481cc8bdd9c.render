@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_56dc3481cc8bdd9c.furca:1:2: note: probe 1
+actor counter { }
+ ^~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_56dc3481cc8bdd9c.furca:1:18: warning: end
+actor counter { }
+                 ^

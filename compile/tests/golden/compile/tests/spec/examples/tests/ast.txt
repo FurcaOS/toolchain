@@ -1,0 +1,56 @@
+Module 0..<270
+  imports:
+    - ImportDecl.items 0..<65
+      - ImportItem 9..<26
+        name: debug_key @9..<18
+        type: TypeExpr.named 20..<26
+          NamedType 20..<26
+            name: Fixnum @20..<26
+      from: string "https://ufork.org/lib/dev.asm" 34..<65
+    - ImportDecl.items 66..<98
+      - ImportItem 75..<78
+        name: Fib @75..<78
+      from: package
+        PackagePath 86..<98
+          segments:
+            - examples @86..<94
+            - fib @95..<98
+  items:
+    - TopItem
+      decl: Decl.test 100..<196
+        name: string "fib(10) is 55" 105..<120
+        body: Block 121..<196
+          statements:
+            - Stmt.let 127..<149
+              Pattern.binding 131..<134 fib
+              value: Expr.unary 137..<149
+                'create'
+                Expr.call 144..<149
+                  Expr.name 144..<147 Fib
+            - Stmt.let 154..<175
+              Pattern.binding 158..<159 n
+              value: Expr.await 162..<175
+                Expr.call 168..<175
+                  Expr.name 168..<171 fib
+                  args:
+                    - Argument 172..<174
+                      value: Expr.literal 172..<174 10
+            - Stmt.assert 180..<194
+              Expr.binary 187..<194
+                '=='
+                Expr.name 187..<188 n
+                Expr.literal 192..<194 55
+    - TopItem
+      decl: Decl.test 198..<269
+        name: ident debug_device_present @203..<223
+        parameter: Pattern.binding 224..<228 caps
+        body: Block 230..<269
+          statements:
+            - Stmt.assert 236..<267
+              Expr.is 243..<267
+                Expr.index 243..<258
+                  Expr.name 243..<247 caps
+                  Expr.name 248..<257 debug_key
+                TypeExpr.named 262..<267
+                  NamedType 262..<267
+                    name: Actor @262..<267

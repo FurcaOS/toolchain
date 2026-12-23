@@ -1,0 +1,34 @@
+Module 0..<74
+  items:
+    - TopItem
+      decl: Decl.fn 0..<74
+        FnDecl 0..<74
+          name: f @3..<4
+          params:
+            - Param 5..<14
+              binding: plain
+              name: x @5..<6
+              type: TypeExpr.named 8..<14
+                NamedType 8..<14
+                  name: Fixnum @8..<14
+          returnType: TypeExpr.named 19..<25
+            NamedType 19..<25
+              name: Fixnum @19..<25
+          body: block
+            Block 26..<74
+              statements:
+                - Stmt.var 28..<37
+                  y @32..<33
+                  value: Expr.name 36..<37 x
+                - Stmt.let 39..<62
+                  Pattern.binding 43..<44 g
+                  value: Expr.lambda 47..<62
+                    body: block
+                      Block 53..<62
+                        statements:
+                          - Stmt.assign 55..<60
+                            target: y @55..<56
+                            op: '='
+                            value: Expr.literal 59..<60 1
+                - Stmt.return 64..<72
+                  Expr.name 71..<72 y

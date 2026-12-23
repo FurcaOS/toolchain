@@ -1,0 +1,25 @@
+Module 0..<42
+  items:
+    - TopItem
+      decl: Decl.record 0..<19
+        name: R @7..<8
+        fields:
+          - Param 9..<18
+            binding: plain
+            name: x @9..<10
+            type: TypeExpr.named 12..<18
+              NamedType 12..<18
+                name: Fixnum @12..<18
+    - TopItem
+      decl: Decl.record 20..<42
+        name: S @27..<28
+        fields:
+          - Param 29..<38
+            binding: plain
+            name: y @29..<30
+            type: TypeExpr.named 32..<38
+              NamedType 32..<38
+                name: Fixnum @32..<38
+        conformances:
+          - NamedType 41..<42
+            name: R @41..<42

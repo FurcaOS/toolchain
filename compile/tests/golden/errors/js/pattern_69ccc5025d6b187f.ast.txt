@@ -1,0 +1,26 @@
+Module 0..<42
+  items:
+    - TopItem
+      decl: Decl.fn 0..<41
+        FnDecl 0..<41
+          name: f @3..<4
+          params:
+            - Param 5..<11
+              binding: plain
+              name: x @5..<6
+              type: TypeExpr.named 8..<11
+                NamedType 8..<11
+                  name: Any @8..<11
+          body: block
+            Block 13..<41
+              statements:
+                - Stmt.expr 19..<39
+                  Expr.match 19..<39
+                    Expr.name 25..<26 x
+                    arms:
+                      - MatchArm 29..<30
+                        pattern: Pattern.error 29..<30
+                        body: Expr.error 30..<30
+compile/tests/errors/js/pattern_69ccc5025d6b187f.furca:2:16: error: expected an integer after '-' in a pattern, found name 'x'
+    match x { -x => {} }
+               ^

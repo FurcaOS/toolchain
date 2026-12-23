@@ -1,0 +1,4 @@
+Module 0..<3
+compile/tests/errors/js/lex_cc27d217d37045e8.furca:1:1: error: expected a name after '#'
+#1a
+^~~

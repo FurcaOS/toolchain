@@ -1,5 +1,5 @@
-// Tests of the interfaces against the Swift compiler: for each corpus
-// module that the Swift compiler compiled (an object in
+// Tests of the interfaces against stage 0: for each corpus module that
+// stage 0 compiled (an object in
 // compile/build/corpus/os-debug), the printed `.furca.interface` section
 // must equal the object's, and reading the object must give the same
 // interface back. Runs with `--fs` at the repository root.

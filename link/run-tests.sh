@@ -1,14 +1,15 @@
 #!/bin/sh
-# Compiles the linker's test programs, links them with the stage-0 linker
-# (`furca link`), runs them in furca-emu and compares what they print with
-# their .expected files.
+# Compiles the linker's modules and test programs and links them with
+# stage 0, the compiler and linker images in seed/, runs them in furca-emu
+# and compares what they print with their .expected files.
 #
 #   link/run-tests.sh [--slow] [NAME...]
 #
 # tests/tests.txt lists the steps, one per line; with --slow the steps of
 # tests/slow.txt follow them (tests that take minutes):
-#   library MODULE         compile <path>.furca of link/, in the order listed
-#   compile MODULE         compile tests/<path>.furca, in the order listed
+#   library MODULE         compile <path>.furca of link/
+#   compile MODULE         compile tests/<path>.furca; a module comes after
+#                          those that it imports
 #   link MODULE [KEY...]   link MODULE with the devices KEY... into
 #                          build/tests/<path>.elf, for a run that reads it
 #   run MODULE [KEY...] [-- OPTION...]
@@ -37,26 +38,28 @@
 #                          wrote, in link/build/tests with
 #                          `furca-emu run --lib-path shared`; compare its
 #                          output with tests/shared/NAME.run.expected
-# With names, only the runs of those modules happen. The modules of link/
-# (ufork.dev) are compiled first.
+# With names, only the runs of those modules happen. All modules are
+# compiled and all images linked first, several at once (seed/compile-all,
+# seed/link-all).
 #
-# FURCA and FURCA_EMU name the tools; by default the debug build of the
-# compiler in compiler/.build, and the release build of furca-emu in
+# FURCA and FURCA_EMU name the tools; by default stage 0, seed/furca, and
+# the release build of furca-emu in
 # emu/build/release, or the dev build when there is no release build (it
 # runs about 70 times slower). Exit status 0 when every run matches.
 set -eu
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
-FURCA=${FURCA:-$root/compiler/.build/debug/furca}
+export FURCA="${FURCA:-$root/seed/furca}"
 if [ -z "${FURCA_EMU:-}" ]; then
     FURCA_EMU=$root/emu/build/release/furca-emu
     [ -x "$FURCA_EMU" ] || FURCA_EMU=$root/emu/build/dev/furca-emu
 fi
+export FURCA_EMU
 build=$here/build/tests
 rm -rf "$build"
 mkdir -p "$build"
-# The objects that tests read, made by the compiler's LinkFixtureTests.
+# The objects that tests read (tests/fixtures/README.md).
 cp -R "$here/tests/fixtures" "$build/fixtures"
 steps=$build/steps.txt
 cp "$here/tests/tests.txt" "$steps"
@@ -69,34 +72,28 @@ for tool in "$FURCA" "$FURCA_EMU"; do
     [ -x "$tool" ] || { echo "run-tests: $tool is not built" >&2; exit 2; }
 done
 
-# compile ROOT MODULE: compiles ROOT/<path>.furca into build/<path>.o.
-compile() {
-    path=$(echo "$2" | tr . /)
-    dir=$build/$(dirname "$path")
-    (cd "$1" && "$FURCA" compile "$path.furca" --target os --module "$2" --output "$dir" -I "$build") || {
-        echo "run-tests: compiling $2 failed" >&2
-        exit 1
-    }
-}
-
-compile "$here" ufork.dev
-
-# link MODULE KEY...: links MODULE into build/<path>.elf with the stage-0
-# linker; status 1 when linking fails.
-link() {
-    module=$1
-    shift
-    path=$(echo "$module" | tr . /)
-    {
-        echo "output $build/$path.elf"
-        echo "kind image"
-        echo "target os"
-        echo "root $module"
-        echo "search $build"
-        echo "devices $*"
-    } > "$build/$path.request"
-    "$FURCA" link "$build/$path.request"
-}
+# Compiles every module, then links the image of every step.
+{
+    echo "$here ufork.dev"
+    awk -v here="$here" '$1 == "library" { print here, $2 } $1 == "compile" { print here "/tests", $2 }' "$steps"
+} | "$root/seed/compile-all" "$build"
+awk -v build="$build" '($1 == "link" || $1 == "run" || $1 == "agree") && !seen[$2]++ {
+    path = $2
+    gsub(/\./, "/", path)
+    keys = ""
+    for (i = 3; i <= NF && $i != "--"; i++) keys = keys " " $i
+    request = build "/" path ".request"
+    print "output " build "/" path ".elf" > request
+    print "kind image" > request
+    print "target os" > request
+    print "root " $2 > request
+    print "search " build > request
+    print "devices" keys > request
+    close(request)
+    print request
+}' "$steps" > "$build/requests.txt"
+# shellcheck disable=SC2046 # the paths are words
+"$root/seed/link-all" $(cat "$build/requests.txt") || exit 1
 
 # The image of the Furca linker, which the run of furca.link.main links.
 linker_image=$build/furca/link/main.elf
@@ -146,12 +143,7 @@ failed=0
 while read -r step module words; do
     case "$step" in
         '' | '#'*) continue ;;
-        library) compile "$here" "$module" ;;
-        compile) compile "$here/tests" "$module" ;;
-        link)
-            # shellcheck disable=SC2086 # the keys are words
-            link "$module" $words || { echo "run-tests: linking $module failed" >&2; exit 1; }
-            ;;
+        library | compile | link) ;;
         run | agree)
             if [ $# -gt 0 ]; then
                 wanted=no
@@ -172,12 +164,6 @@ while read -r step module words; do
             done
             path=$(echo "$module" | tr . /)
             image=$build/$path.elf
-            # shellcheck disable=SC2086 # the keys are words
-            if ! link "$module" $keys; then
-                echo "FAIL $module: linking failed"
-                failed=$((failed + 1))
-                continue
-            fi
             label=$module
             if [ "$step" = agree ]; then
                 label="$module (Furca linker)"

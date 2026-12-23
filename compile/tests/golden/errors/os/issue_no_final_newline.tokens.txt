@@ -1,0 +1,9 @@
+0..<6 keyword export
+7..<12 keyword const
+13..<14 lower a
+14..<15 punct :
+16..<22 upper Fixnum
+23..<24 op =
+25..<27 lower zz
+27..<27 punct ; inserted
+27..<27 eof

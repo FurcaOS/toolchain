@@ -1,0 +1,12 @@
+compile/tests/errors/js/sema_443f30140c765317.furca:1:2: note: probe 1
+fn f(a: Actor, x: Fixnum) {
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_443f30140c765317.furca:2:2: note: probe 2
+    send x to a
+ ^~~~~~~~~~~~~~
+compile/tests/errors/js/sema_443f30140c765317.furca:3:2: note: probe 3
+}
+ ^
+compile/tests/errors/js/sema_443f30140c765317.furca:3:2: warning: end
+}
+ ^

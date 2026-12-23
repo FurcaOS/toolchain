@@ -1,0 +1,9 @@
+compile/tests/errors/js/parse_76562a57e98f9b61.furca:1:2: note: probe 1
+fn a() { if x { }
+ ^~~~~~~~~~~~~~~~
+compile/tests/errors/js/parse_76562a57e98f9b61.furca:2:2: note: probe 2
+fn b() = 2
+ ^~~~~~~~~
+compile/tests/errors/js/parse_76562a57e98f9b61.furca:2:11: warning: end
+fn b() = 2
+          ^

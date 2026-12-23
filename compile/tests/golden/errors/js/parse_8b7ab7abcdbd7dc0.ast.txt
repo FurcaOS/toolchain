@@ -1,0 +1,4 @@
+Module 0..<14
+compile/tests/errors/js/parse_8b7ab7abcdbd7dc0.furca:1:10: error: expected the name of the protocol, found integer literal
+protocol 1 { }
+         ^

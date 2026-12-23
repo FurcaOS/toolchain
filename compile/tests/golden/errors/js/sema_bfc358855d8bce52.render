@@ -1,0 +1,12 @@
+compile/tests/errors/js/sema_bfc358855d8bce52.furca:1:2: note: probe 1
+protocol Cell { on read() -> Any
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_bfc358855d8bce52.furca:2:2: note: probe 2
+ on write(v: Any) }
+ ^~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_bfc358855d8bce52.furca:3:2: note: probe 3
+actor C(var v: Any): Cell { on read() -> Any { v } }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_bfc358855d8bce52.furca:3:53: warning: end
+actor C(var v: Any): Cell { on read() -> Any { v } }
+                                                    ^

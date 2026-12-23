@@ -1,0 +1,25 @@
+0..<2 keyword fn
+3..<4 lower a
+4..<5 punct (
+5..<6 punct )
+7..<8 punct {
+11..<14 keyword let nl
+15..<16 lower x
+17..<18 op =
+19..<20 punct [
+20..<21 integer 1
+21..<22 punct ,
+23..<24 integer 2
+24..<24 punct ; inserted
+27..<33 keyword return nl
+34..<35 lower x
+36..<37 punct } nl
+37..<37 punct ; inserted
+38..<40 keyword fn nl
+41..<42 lower b
+42..<43 punct (
+43..<44 punct )
+45..<46 op =
+47..<48 integer 2
+48..<48 punct ; inserted
+48..<48 eof

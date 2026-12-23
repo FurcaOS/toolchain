@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_ad7668839c792ffd.furca:1:2: note: probe 1
+export boot(c) { }
+ ^~~~~~~~~~~~~~~~~
+compile/tests/errors/js/parse_ad7668839c792ffd.furca:1:19: warning: end
+export boot(c) { }
+                  ^

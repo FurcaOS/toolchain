@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_35806e6964ba13de.furca:1:2: note: probe 1
+actor A { var Count = 0 }
+ ^~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_35806e6964ba13de.furca:1:26: warning: end
+actor A { var Count = 0 }
+                         ^

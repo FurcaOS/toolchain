@@ -1,0 +1,10 @@
+0..<2 keyword fn
+3..<4 lower f
+4..<5 punct (
+5..<8 keyword var
+9..<10 lower x
+10..<11 punct )
+12..<13 op =
+14..<15 lower x
+15..<15 punct ; inserted
+15..<15 eof

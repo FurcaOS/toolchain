@@ -1,0 +1,6 @@
+compile/tests/errors/js/lex_e2cc0f93d9e6d839.furca:1:2: note: probe 1
+x /* a /* b */
+ ^~~~~~~~~~~~~
+compile/tests/errors/js/lex_e2cc0f93d9e6d839.furca:1:15: warning: end
+x /* a /* b */
+              ^

@@ -1,0 +1,33 @@
+Module 0..<96
+  items:
+    - TopItem
+      decl: Decl.protocol 0..<68
+        name: Shape @9..<14
+        members:
+          - method
+            FnDecl 17..<36
+              name: area @20..<24
+              returnType: TypeExpr.named 30..<36
+                NamedType 30..<36
+                  name: Fixnum @30..<36
+          - method
+            FnDecl 38..<66
+              name: name @41..<45
+              returnType: TypeExpr.named 51..<57
+                NamedType 51..<57
+                  name: Symbol @51..<57
+              body: expr
+                Expr.literal 60..<66 #shape
+    - TopItem
+      decl: Decl.record 69..<96
+        name: Sq @76..<78
+        fields:
+          - Param 79..<88
+            binding: plain
+            name: s @79..<80
+            type: TypeExpr.named 82..<88
+              NamedType 82..<88
+                name: Fixnum @82..<88
+        conformances:
+          - NamedType 91..<96
+            name: Shape @91..<96

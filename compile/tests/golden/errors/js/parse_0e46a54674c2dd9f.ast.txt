@@ -1,0 +1,17 @@
+Module 0..<49
+  items:
+    - TopItem
+      decl: Decl.record 0..<37
+        name: P @7..<8
+        methods:
+          - FnDecl 25..<35
+            name: b @28..<29
+            body: expr
+              Expr.literal 34..<35 2
+    - TopItem
+      decl: Decl.const 38..<49
+        name: c @44..<45
+        value: Expr.literal 48..<49 3
+compile/tests/errors/js/parse_0e46a54674c2dd9f.furca:2:9: error: expected a parameter name, found '='
+  fn a( = 1
+        ^

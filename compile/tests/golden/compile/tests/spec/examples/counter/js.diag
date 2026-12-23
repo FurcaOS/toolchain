@@ -1,0 +1,4 @@
+compile/tests/spec/examples/counter.furca:18:43: error: behavior expressions are not supported yet
+export fn once(rcvr: Actor) -> Behavior = actor {
+                                          ^~~~~~~
+exit status 1

@@ -1,0 +1,4 @@
+Module 0..<18
+compile/tests/errors/js/parse_5e5945d989ee709f.furca:1:18: error: expected the name of a member, found '}'
+protocol P = Q { }
+                 ^

@@ -1,4 +1,4 @@
-// Tests of the parser against the Swift compiler: for each source of
+// Tests of the parser against the golden dumps: for each source of
 // compile/build/fixtures/sources.txt, the AST dump and the lexer's and
 // parser's diagnostics must equal its `ast.txt` fixture. Runs with `--fs`
 // at the repository root.

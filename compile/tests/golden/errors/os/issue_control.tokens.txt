@@ -1,0 +1,24 @@
+0..<6 keyword export
+7..<12 keyword const
+13..<14 lower a
+14..<15 punct :
+16..<22 upper Fixnum
+23..<24 op =
+25..<26 integer 1
+26..<27 invalid
+28..<34 keyword export nl
+35..<40 keyword const
+41..<42 lower b
+42..<43 punct :
+44..<50 upper Fixnum
+51..<52 op =
+53..<54 invalid
+54..<55 integer 2
+55..<55 punct ; inserted
+56..<56 eof nl
+compile/tests/errors/os/issue_control.furca:1:27: error: control character U+0007 is not allowed in Furca source
+export const a: Fixnum = 1<U+0007>
+                          ^~~~~~~~
+compile/tests/errors/os/issue_control.furca:2:26: error: control character U+001B is not allowed in Furca source
+export const b: Fixnum = <U+001B>2
+                         ^~~~~~~~

@@ -1,0 +1,12 @@
+compile/tests/errors/js/sema_c115be3fdb5fe4ff.furca:1:2: note: probe 1
+actor A { on ping() { } }
+ ^~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_c115be3fdb5fe4ff.furca:2:2: note: probe 2
+actor B { on pong() { } }
+ ^~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_c115be3fdb5fe4ff.furca:3:2: note: probe 3
+actor C: A { on ping() { become B() } }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_c115be3fdb5fe4ff.furca:3:40: warning: end
+actor C: A { on ping() { become B() } }
+                                       ^

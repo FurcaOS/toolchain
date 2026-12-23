@@ -1,0 +1,6 @@
+compile/tests/errors/js/lex_07c95007b49227bc.furca:1:2: note: probe 1
+#f
+ ^
+compile/tests/errors/js/lex_07c95007b49227bc.furca:1:3: warning: end
+#f
+  ^

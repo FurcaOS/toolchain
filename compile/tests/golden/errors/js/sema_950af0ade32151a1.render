@@ -1,0 +1,51 @@
+compile/tests/errors/js/sema_950af0ade32151a1.furca:1:2: note: probe 1
+type TAny = Any
+ ^~~~~~~~~~~~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:2:2: note: probe 2
+type TBool = Bool
+ ^~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:3:2: note: probe 3
+type TFixnum = Fixnum
+ ^~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:4:2: note: probe 4
+type TChar = Char
+ ^~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:5:2: note: probe 5
+type TString = String
+ ^~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:6:2: note: probe 6
+type TSymbol = Symbol
+ ^~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:7:2: note: probe 7
+type TPair = Pair
+ ^~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:8:2: note: probe 8
+type TList = List
+ ^~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:9:2: note: probe 9
+type TDict = Dict
+ ^~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:10:2: note: probe 10
+type TActor = Actor
+ ^~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:11:2: note: probe 11
+type TBehavior = Behavior
+ ^~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:12:2: note: probe 12
+type TRequestor = Requestor
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:13:2: note: probe 13
+type TService = Service
+ ^~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:14:2: note: probe 14
+type TSponsor = Sponsor
+ ^~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:15:2: note: probe 15
+type TType = Type
+ ^~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:16:2: note: probe 16
+type TUndef = Undef
+ ^~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_950af0ade32151a1.furca:16:20: warning: end
+type TUndef = Undef
+                   ^

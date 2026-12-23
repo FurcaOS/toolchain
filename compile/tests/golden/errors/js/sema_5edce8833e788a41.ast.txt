@@ -1,0 +1,35 @@
+Module 0..<77
+  items:
+    - TopItem
+      decl: Decl.actor 0..<77
+        name: S @6..<7
+        conformances:
+          - NamedType 9..<32
+            name: Service @9..<16
+            args:
+              - TypeExpr.named 17..<23
+                NamedType 17..<23
+                  name: Fixnum @17..<23
+              - TypeExpr.named 25..<31
+                NamedType 25..<31
+                  name: Fixnum @25..<31
+        body: ActorBody 33..<77
+          members:
+            - handler
+              Handler 35..<75
+                head: selector
+                  name: call @38..<42
+                  params:
+                    - Param 43..<55
+                      binding: plain
+                      name: args @43..<47
+                      type: TypeExpr.named 49..<55
+                        NamedType 49..<55
+                          name: Fixnum @49..<55
+                  returnType: TypeExpr.named 60..<66
+                    NamedType 60..<66
+                      name: Fixnum @60..<66
+                body: Block 67..<75
+                  statements:
+                    - Stmt.expr 69..<73
+                      Expr.name 69..<73 args

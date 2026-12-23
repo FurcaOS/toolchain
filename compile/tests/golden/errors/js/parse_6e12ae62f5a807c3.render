@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_6e12ae62f5a807c3.furca:1:2: note: probe 1
+actor 1 { }
+ ^~~~~~~~~~
+compile/tests/errors/js/parse_6e12ae62f5a807c3.furca:1:12: warning: end
+actor 1 { }
+           ^

@@ -24,7 +24,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 root=$(dirname "$here")
 image=$1
 build=$2
-FURCA=${FURCA:-$root/compiler/.build/debug/furca}
+export FURCA="${FURCA:-$root/seed/furca}"
 if [ -z "${FURCA_EMU:-}" ]; then
     FURCA_EMU=$root/emu/build/release/furca-emu
     [ -x "$FURCA_EMU" ] || FURCA_EMU=$root/emu/build/dev/furca-emu
@@ -49,11 +49,7 @@ fail() {
 # The linker, compiled and linked by stage 0.
 linker=$build/linker
 mkdir -p "$linker"
-for module in $(awk '$1 == "link" { print $2 }' "$here/tests/corpus.txt"); do
-    path=$(echo "$module" | tr . /)
-    (cd "$root/link" && "$FURCA" compile "$path.furca" --target os --module "$module" \
-        --output "$linker/$(dirname "$path")" -I "$linker")
-done
+awk -v dir="$root/link" '$1 == "link" { print dir, $2 }' "$here/tests/corpus.txt" | "$root/seed/compile-all" "$linker"
 printf 'output %s\nkind image\ntarget os\nroot furca.link.main\nsearch %s\ndevices 3 4 103\n' \
     "$linker/link.elf" "$linker" > "$linker/link.request"
 "$FURCA" link "$linker/link.request"

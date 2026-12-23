@@ -1,0 +1,26 @@
+Module 0..<41
+  items:
+    - TopItem
+      decl: Decl.fn 0..<40
+        FnDecl 0..<40
+          name: f @3..<4
+          params:
+            - Param 5..<11
+              binding: plain
+              name: x @5..<6
+              type: TypeExpr.named 8..<11
+                NamedType 8..<11
+                  name: Any @8..<11
+          body: block
+            Block 13..<40
+              statements:
+                - Stmt.expr 19..<38
+                  Expr.match 19..<38
+                    Expr.name 25..<26 x
+                    arms:
+                      - MatchArm 29..<29
+                        pattern: Pattern.error 29..<29
+                        body: Expr.error 29..<29
+compile/tests/errors/js/pattern_f8d61d877ed125e5.furca:2:15: error: expected a pattern, found '+'
+    match x { + => {} }
+              ^

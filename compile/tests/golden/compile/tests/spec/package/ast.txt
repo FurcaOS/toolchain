@@ -1,0 +1,157 @@
+Module 0..<967
+  imports:
+    - ImportDecl.items 17..<109
+      - ImportItem 26..<34
+        name: BuildEnv @26..<34
+      - ImportItem 36..<46
+        name: Dependency @36..<46
+      - ImportItem 48..<55
+        name: Feature @48..<55
+      - ImportItem 57..<65
+        name: Metadata @57..<65
+      - ImportItem 67..<74
+        name: Package @67..<74
+      - ImportItem 76..<83
+        name: Product @76..<83
+      - ImportItem 85..<92
+        name: Profile @85..<92
+      from: package
+        PackagePath 100..<109
+          segments:
+            - std @100..<103
+            - build @104..<109
+    - ImportDecl.items 110..<213
+      - ImportItem 119..<136
+        name: clock_key @119..<128
+        type: TypeExpr.named 130..<136
+          NamedType 130..<136
+            name: Fixnum @130..<136
+      - ImportItem 138..<155
+        name: debug_key @138..<147
+        type: TypeExpr.named 149..<155
+          NamedType 149..<155
+            name: Fixnum @149..<155
+      - ImportItem 157..<174
+        name: timer_key @157..<166
+        type: TypeExpr.named 168..<174
+          NamedType 168..<174
+            name: Fixnum @168..<174
+      from: string "https://ufork.org/lib/dev.asm" 182..<213
+  items:
+    - TopItem
+      decl: Decl.const 215..<299
+        name: drivers @221..<228
+        value: Expr.call 231..<299
+          Expr.name 231..<241 Dependency
+          args:
+            - Argument 242..<251
+              value: Expr.literal 242..<251 "drivers"
+            - Argument 253..<288
+              value: Expr.literal 253..<288 "https://example.org/furca/drivers"
+            - Argument 290..<298
+              value: Expr.literal 290..<298 "v0.4.1"
+    - TopItem
+      decl: Decl.const 300..<379
+        name: tracer @306..<312
+        value: Expr.call 315..<379
+          Expr.name 315..<325 Dependency
+          args:
+            - Argument 326..<333
+              value: Expr.literal 326..<333 "trace"
+            - Argument 335..<368
+              value: Expr.literal 335..<368 "https://example.org/furca/trace"
+            - Argument 370..<378
+              value: Expr.literal 370..<378 "v1.0.0"
+    - TopItem
+      isExported: true
+      decl: Decl.fn 388..<966
+        FnDecl 388..<966
+          name: package @391..<398
+          params:
+            - Param 399..<412
+              binding: plain
+              name: env @399..<402
+              type: TypeExpr.named 404..<412
+                NamedType 404..<412
+                  name: BuildEnv @404..<412
+          returnType: TypeExpr.named 417..<424
+            NamedType 417..<424
+              name: Package @417..<424
+          body: block
+            Block 425..<966
+              statements:
+                - Stmt.let 485..<635
+                  Pattern.binding 489..<496 devices
+                  value: Expr.match 499..<635
+                    Expr.member 505..<516
+                      Expr.name 505..<508 env
+                      profile @509..<516
+                    arms:
+                      - MatchArm 527..<577
+                        pattern: Pattern.constructor 527..<540
+                          path:
+                            - Profile @527..<534
+                            - Debug @535..<540
+                        body: Expr.list 544..<577
+                          - Expr.name 545..<554 clock_key
+                          - Expr.name 556..<565 timer_key
+                          - Expr.name 567..<576 debug_key
+                      - MatchArm 587..<628
+                        pattern: Pattern.constructor 587..<602
+                          path:
+                            - Profile @587..<594
+                            - Release @595..<602
+                        body: Expr.list 606..<628
+                          - Expr.name 607..<616 clock_key
+                          - Expr.name 618..<627 timer_key
+                - Stmt.expr 640..<964
+                  Expr.call 640..<964
+                    Expr.name 640..<647 Package
+                    args:
+                      - Argument 657..<672
+                        label: name @657..<661
+                        value: Expr.literal 663..<672 "blinker"
+                      - Argument 682..<699
+                        label: version @682..<689
+                        value: Expr.literal 691..<699 "v1.2.0"
+                      - Argument 709..<732
+                        label: dependencies @709..<721
+                        value: Expr.list 723..<732
+                          - Expr.name 724..<731 drivers
+                      - Argument 742..<796
+                        label: products @742..<750
+                        value: Expr.list 752..<796
+                          - Expr.call 753..<795
+                            Expr.member 753..<768
+                              Expr.name 753..<760 Product
+                              Program @761..<768
+                            args:
+                              - Argument 769..<778
+                                value: Expr.literal 769..<778 "blinker"
+                              - Argument 780..<794
+                                value: Expr.literal 780..<794 "blinker.main"
+                      - Argument 806..<843
+                        label: features @806..<814
+                        value: Expr.list 816..<843
+                          - Expr.call 817..<842
+                            Expr.name 817..<824 Feature
+                            args:
+                              - Argument 825..<831
+                                value: Expr.literal 825..<831 #trace
+                              - Argument 833..<841
+                                value: Expr.list 833..<841
+                                  - Expr.name 834..<840 tracer
+                      - Argument 853..<869
+                        label: devices @853..<860
+                        value: Expr.name 862..<869 devices
+                      - Argument 879..<957
+                        label: metadata @879..<887
+                        value: Expr.call 889..<957
+                          Expr.name 889..<897 Metadata
+                          args:
+                            - Argument 898..<940
+                              label: description @898..<909
+                              value: Expr.literal 911..<940 "Blinks an LED on every tick"
+                            - Argument 942..<956
+                              label: license @942..<949
+                              value: Expr.literal 951..<956 "MIT"

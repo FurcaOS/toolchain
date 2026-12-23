@@ -1,0 +1,7 @@
+Module 0..<4
+compile/tests/errors/js/lex_48e8823acfa40d89.furca:1:4: error: unexpected character U+00E9; names are ASCII-only
+café
+   ^
+compile/tests/errors/js/lex_48e8823acfa40d89.furca:1:1: error: expected a declaration, found name 'caf'
+café
+^~~

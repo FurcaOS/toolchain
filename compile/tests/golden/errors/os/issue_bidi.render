@@ -1,0 +1,21 @@
+compile/tests/errors/os/issue_bidi.furca:1:5: error: bidirectional formatting character U+202E is not allowed in Furca source
+// a<U+202E>b
+    ^~~~~~~~
+compile/tests/errors/os/issue_bidi.furca:3:1: error: bidirectional formatting character U+2066 is not allowed in Furca source
+<U+2066>export const b: Fixnum = 1
+^~~~~~~~
+compile/tests/errors/os/issue_bidi.furca:1:2: note: probe 1
+// a<U+202E>b
+ ^~~~~~~~~~~~
+compile/tests/errors/os/issue_bidi.furca:2:2: note: probe 2
+export const a: Fixnum = x
+ ^~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/os/issue_bidi.furca:3:2: note: probe 3
+<U+2066>export const b: Fixnum = 1
+        ^~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/os/issue_bidi.furca:4:1: note: probe 4
+
+^
+compile/tests/errors/os/issue_bidi.furca:4:1: warning: end
+
+^

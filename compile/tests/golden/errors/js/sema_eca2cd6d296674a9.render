@@ -1,0 +1,9 @@
+compile/tests/errors/js/sema_eca2cd6d296674a9.furca:1:2: note: probe 1
+fn same<T>(a: T, b: T) -> T = a
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_eca2cd6d296674a9.furca:2:2: note: probe 2
+fn g() = same(1, true)
+ ^~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_eca2cd6d296674a9.furca:2:23: warning: end
+fn g() = same(1, true)
+                      ^

@@ -1,0 +1,5 @@
+0..<6 invalid
+6..<6 eof
+compile/tests/errors/js/lex_48945a3d5ac7f089.furca:1:2: error: expected '{' after \u
+"\u41"
+ ^~

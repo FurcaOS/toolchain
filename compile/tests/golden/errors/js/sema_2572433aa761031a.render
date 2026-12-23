@@ -1,0 +1,15 @@
+compile/tests/errors/js/sema_2572433aa761031a.furca:1:2: note: probe 1
+fn f(x: Fixnum, y: Fixnum) {
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_2572433aa761031a.furca:2:2: note: probe 2
+ let g = fn (z: Fixnum) => x + z
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_2572433aa761031a.furca:3:2: note: probe 3
+ let b = actor { on _ { y } }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_2572433aa761031a.furca:4:2: note: probe 4
+}
+ ^
+compile/tests/errors/js/sema_2572433aa761031a.furca:4:2: warning: end
+}
+ ^

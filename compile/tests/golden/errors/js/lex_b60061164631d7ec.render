@@ -1,0 +1,6 @@
+compile/tests/errors/js/lex_b60061164631d7ec.furca:1:2: note: probe 1
+"\u{D800}"
+ ^~~~~~~~~
+compile/tests/errors/js/lex_b60061164631d7ec.furca:1:11: warning: end
+"\u{D800}"
+          ^

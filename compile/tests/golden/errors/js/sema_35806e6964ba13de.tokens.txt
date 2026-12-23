@@ -1,0 +1,10 @@
+0..<5 keyword actor
+6..<7 upper A
+8..<9 punct {
+10..<13 keyword var
+14..<19 upper Count
+20..<21 op =
+22..<23 integer 0
+24..<25 punct }
+25..<25 punct ; inserted
+25..<25 eof

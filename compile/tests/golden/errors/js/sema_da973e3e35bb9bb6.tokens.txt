@@ -1,0 +1,10 @@
+0..<2 keyword fn
+3..<4 lower f
+4..<5 punct (
+5..<6 punct )
+7..<9 punct ->
+10..<16 upper Fixnum
+17..<18 op =
+19..<29 integer 1073741824
+29..<29 punct ; inserted
+29..<29 eof

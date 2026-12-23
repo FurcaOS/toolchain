@@ -1,0 +1,31 @@
+0..<6 keyword import
+7..<8 punct {
+9..<18 lower debug_key
+19..<20 punct }
+21..<25 keyword from
+26..<31 lower ufork
+31..<32 punct .
+32..<35 lower dev
+35..<35 punct ; inserted
+37..<41 keyword boot nl
+41..<42 punct (
+42..<46 lower caps
+46..<47 punct )
+48..<49 punct {
+54..<57 keyword let nl
+58..<63 lower debug
+64..<66 keyword is
+67..<72 upper Actor
+73..<74 op =
+75..<79 lower caps
+79..<80 punct [
+80..<89 lower debug_key
+89..<90 punct ]
+90..<90 punct ; inserted
+95..<99 keyword send nl
+100..<106 symbol hello
+107..<109 keyword to
+110..<115 lower debug
+116..<117 punct } nl
+117..<117 punct ; inserted
+118..<118 eof nl

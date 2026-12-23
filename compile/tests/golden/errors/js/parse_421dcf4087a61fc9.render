@@ -1,0 +1,18 @@
+compile/tests/errors/js/parse_421dcf4087a61fc9.furca:1:2: note: probe 1
+actor A {
+ ^~~~~~~~
+compile/tests/errors/js/parse_421dcf4087a61fc9.furca:2:2: note: probe 2
+  on f( { }
+ ^~~~~~~~~~
+compile/tests/errors/js/parse_421dcf4087a61fc9.furca:3:2: note: probe 3
+  on g() { }
+ ^~~~~~~~~~~
+compile/tests/errors/js/parse_421dcf4087a61fc9.furca:4:2: note: probe 4
+}
+ ^
+compile/tests/errors/js/parse_421dcf4087a61fc9.furca:5:2: note: probe 5
+const c = 1
+ ^~~~~~~~~~
+compile/tests/errors/js/parse_421dcf4087a61fc9.furca:5:12: warning: end
+const c = 1
+           ^

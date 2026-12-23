@@ -1,0 +1,25 @@
+#!/bin/sh
+# Links images with stage 0, several at once.
+#
+#   seed/link-all REQUEST...
+#
+# Each REQUEST is a file for `furca link`; what linking it prints goes to
+# REQUEST.log. At most $LINK_JOBS link at once (by default the number of
+# processors, at most 4: linking the compiler takes up to 2 GiB). FURCA
+# names stage 0, by default seed/furca. Exits with status 1, after
+# printing why, when an image does not link; the others are written.
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+FURCA=${FURCA:-$here/furca}
+LINK_JOBS=${LINK_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
+[ "$LINK_JOBS" -le 4 ] || LINK_JOBS=4
+export FURCA
+[ $# -gt 0 ] || exit 0
+# shellcheck disable=SC2016 # the inner shell expands them
+printf '%s\n' "$@" | xargs -P "$LINK_JOBS" -n 1 sh -c '
+    "$FURCA" link "$1" > "$1.log" 2>&1 < /dev/null || {
+        echo "link-all: linking $1 failed:"
+        cat "$1.log"
+        exit 1
+    } >&2' sh || exit 1

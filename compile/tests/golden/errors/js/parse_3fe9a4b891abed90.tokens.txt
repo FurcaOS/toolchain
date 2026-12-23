@@ -1,0 +1,13 @@
+0..<6 keyword import
+7..<8 punct {
+9..<10 lower a
+11..<12 punct }
+13..<17 lower fron
+18..<19 lower m
+19..<19 punct ; inserted
+20..<25 keyword const nl
+26..<27 lower b
+28..<29 op =
+30..<31 integer 1
+31..<31 punct ; inserted
+32..<32 eof nl

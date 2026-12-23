@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_1e0a3b7721ea9cb2.furca:1:2: note: probe 1
+type A = std.
+ ^~~~~~~~~~~~
+compile/tests/errors/js/parse_1e0a3b7721ea9cb2.furca:1:14: warning: end
+type A = std.
+             ^

@@ -1,0 +1,7 @@
+0..<4 invalid
+5..<6 lower x
+6..<6 punct ; inserted
+6..<6 eof
+compile/tests/errors/js/lex_34aa781cd02b7ccc.furca:1:2: error: unknown escape sequence '\q'; the escapes are \b \t \n \r \0 \" \' \\ and \u{…}
+"\q" x
+ ^~

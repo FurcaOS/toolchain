@@ -1,0 +1,107 @@
+export define Fib = @i0
+define FibJoin = @i68
+define FibSum = @i89
+i0 [0] msg 0 → i1
+i1 [1] pick 1 → i2
+i2 [2] typeq #pair_t → i3
+i3 [2] if → i5, i4
+i4 [1] drop 1 → i66
+i5 [1] pick 1 → i6
+i6 [2] nth 1 → i7
+i7 [2] pick 1 → i8
+i8 [3] typeq #actor_t → i9
+i9 [3] if → i11, i10
+i10 [2] drop 2 → i66
+i11 [2] pick 2 → i12
+i12 [3] nth -1 → i13
+i13 [3] pick 1 → i14
+i14 [4] typeq #fixnum_t → i15
+i15 [4] if → i17, i16
+i16 [3] drop 3 → i66
+i17 [3] pick 1 → i18
+i18 [4] push 2 → i19
+i19 [5] cmp lt → i20
+i20 [4] if → i21, i27
+i21 [3] pick 1 → i22
+i22 [4] pick 3 → i23
+i23 [5] actor send → i24
+i24 [3] push #? → i25
+i25 [4] drop 1 → i26
+i26 [3] end commit
+i27 [3] push #? → i28
+i28 [4] drop 1 → i29
+i29 [3] pick 2 → i30
+i30 [4] push #nil → i31
+i31 [5] roll 2 → i32
+i32 [5] pair 1 → i33
+i33 [4] push FibJoin → i34
+i34 [5] pair 1 → i35
+i35 [4] part 1 → i36
+i36 [5] actor create → i37
+i37 [4] pick 1 → i38
+i38 [5] pick 3 → i39
+i39 [6] push 1 → i40
+i40 [7] alu sub → i41
+i41 [6] roll 2 → i42
+i42 [6] pair 1 → i43
+i43 [5] push #nil → i44
+i44 [6] push Fib → i45
+i45 [7] pair 1 → i46
+i46 [6] part 1 → i47
+i47 [7] actor create → i48
+i48 [6] actor send → i49
+i49 [4] pick 1 → i50
+i50 [5] pick 3 → i51
+i51 [6] push 2 → i52
+i52 [7] alu sub → i53
+i53 [6] roll 2 → i54
+i54 [6] pair 1 → i55
+i55 [5] push #nil → i56
+i56 [6] push Fib → i57
+i57 [7] pair 1 → i58
+i58 [6] part 1 → i59
+i59 [7] actor create → i60
+i60 [6] actor send → i61
+i61 [4] push #? → i62
+i62 [5] roll -2 → i63
+i63 [5] drop 1 → i64
+i64 [4] drop 1 → i65
+i65 [3] end commit
+i66 [0] push (atom(no_handler), site(i66)) → i67
+i67 [1] end abort
+i68 [0] msg 0 → i69
+i69 [1] pick 1 → i70
+i70 [2] typeq #fixnum_t → i71
+i71 [2] if → i73, i72
+i72 [1] drop 1 → i87
+i73 [1] state 1 → i74
+i74 [2] pick 2 → i75
+i75 [3] push #nil → i76
+i76 [4] roll 2 → i77
+i77 [4] pair 1 → i78
+i78 [3] roll 2 → i79
+i79 [3] pair 1 → i80
+i80 [2] push FibSum → i81
+i81 [3] pair 1 → i82
+i82 [2] part 1 → i83
+i83 [3] actor become → i84
+i84 [1] push #? → i85
+i85 [2] drop 1 → i86
+i86 [1] end commit
+i87 [0] push (atom(no_handler), site(i87)) → i88
+i88 [1] end abort
+i89 [0] msg 0 → i90
+i90 [1] pick 1 → i91
+i91 [2] typeq #fixnum_t → i92
+i92 [2] if → i94, i93
+i93 [1] drop 1 → i102
+i94 [1] state 2 → i95
+i95 [2] pick 2 → i96
+i96 [3] alu add → i97
+i97 [2] state 1 → i98
+i98 [3] actor send → i99
+i99 [1] push #? → i100
+i100 [2] drop 1 → i101
+i101 [1] end commit
+i102 [0] push (atom(no_handler), site(i102)) → i103
+i103 [1] end abort

@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_af35493d0af0d956.furca:1:2: note: probe 1
+fn f(d: Dict<Symbol, Fixnum>) -> Fixnum? = d[1]
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_af35493d0af0d956.furca:1:48: warning: end
+fn f(d: Dict<Symbol, Fixnum>) -> Fixnum? = d[1]
+                                               ^

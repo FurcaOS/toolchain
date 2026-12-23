@@ -1,0 +1,21 @@
+0..<2 keyword fn
+3..<4 lower f
+4..<5 punct (
+5..<6 lower x
+6..<7 punct :
+8..<11 upper Any
+11..<12 punct )
+13..<14 punct {
+19..<24 keyword match nl
+25..<26 lower x
+27..<28 punct {
+29..<30 lower x
+31..<33 keyword as
+34..<35 upper Y
+36..<38 punct =>
+39..<40 punct {
+40..<41 punct }
+42..<43 punct }
+44..<45 punct } nl
+45..<45 punct ; inserted
+46..<46 eof nl

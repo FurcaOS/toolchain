@@ -1,0 +1,14 @@
+0..<6 keyword record
+7..<8 upper R
+8..<9 punct (
+9..<10 lower a
+10..<11 punct :
+12..<18 upper Fixnum
+18..<19 punct )
+19..<19 punct ; inserted
+20..<25 keyword actor nl
+26..<27 upper R
+28..<29 punct {
+30..<31 punct }
+31..<31 punct ; inserted
+31..<31 eof

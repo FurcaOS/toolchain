@@ -11,7 +11,7 @@ With `--optimize` or `-O`, the Furca compiler SHALL optimize the IR of the modul
 
 #### Scenario: Without the option
 - **WHEN** a module is compiled without `--optimize`
-- **THEN** its object equals the Swift compiler's, as `furca-self-hosted-compiler` requires
+- **THEN** its object holds the IR as it was lowered
 
 #### Scenario: With the option
 - **WHEN** `examples/program.furca` is compiled with `--optimize`
@@ -32,7 +32,7 @@ Only the number of instructions run, the memory used, and the addresses in ROM M
 
 #### Scenario: Compiler compiled with optimization
 - **WHEN** the Furca compiler is compiled with `--optimize` and linked
-- **THEN** it compiles the agreement corpus to the same bytes as the Swift compiler
+- **THEN** it compiles the agreement corpus to the same bytes as the unoptimized compiler
 
 ### Requirement: Passes
 The optimizer SHALL apply these passes in this order, repeated until none changes the IR, for at most 16 rounds:

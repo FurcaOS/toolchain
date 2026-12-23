@@ -1,0 +1,15 @@
+Module 0..<26
+  items:
+    - TopItem
+      decl: Decl.fn 0..<10
+        FnDecl 0..<10
+          name: f @3..<4
+          body: expr
+            Expr.literal 9..<10 1
+    - TopItem
+      decl: Decl.const 11..<26
+        name: A @17..<18
+        value: Expr.binary 21..<26
+          '+'
+          Expr.literal 21..<22 1
+          Expr.literal 25..<26 2

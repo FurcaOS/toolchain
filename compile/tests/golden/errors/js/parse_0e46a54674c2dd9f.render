@@ -1,0 +1,18 @@
+compile/tests/errors/js/parse_0e46a54674c2dd9f.furca:1:2: note: probe 1
+record P {
+ ^~~~~~~~~
+compile/tests/errors/js/parse_0e46a54674c2dd9f.furca:2:2: note: probe 2
+  fn a( = 1
+ ^~~~~~~~~~
+compile/tests/errors/js/parse_0e46a54674c2dd9f.furca:3:2: note: probe 3
+  fn b() = 2
+ ^~~~~~~~~~~
+compile/tests/errors/js/parse_0e46a54674c2dd9f.furca:4:2: note: probe 4
+}
+ ^
+compile/tests/errors/js/parse_0e46a54674c2dd9f.furca:5:2: note: probe 5
+const c = 3
+ ^~~~~~~~~~
+compile/tests/errors/js/parse_0e46a54674c2dd9f.furca:5:12: warning: end
+const c = 3
+           ^

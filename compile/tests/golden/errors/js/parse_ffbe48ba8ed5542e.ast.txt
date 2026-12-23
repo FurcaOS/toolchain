@@ -1,0 +1,8 @@
+Module 0..<17
+  items:
+    - TopItem
+      decl: Decl.enum 0..<17
+        name: E @5..<6
+compile/tests/errors/js/parse_ffbe48ba8ed5542e.furca:1:15: error: expected the name of a case, found integer literal
+enum E { case 1 }
+              ^

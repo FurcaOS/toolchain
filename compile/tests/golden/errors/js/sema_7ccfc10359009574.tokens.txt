@@ -1,0 +1,29 @@
+0..<6 keyword record
+7..<10 upper Box
+10..<11 op <
+11..<12 upper T
+12..<13 op >
+13..<14 punct (
+14..<19 lower value
+19..<20 punct :
+21..<22 upper T
+22..<23 punct )
+23..<23 punct ; inserted
+24..<26 keyword fn nl
+27..<28 lower g
+28..<29 punct (
+29..<30 lower b
+30..<31 punct :
+32..<35 upper Box
+35..<36 op <
+36..<40 upper Bool
+40..<41 op >
+41..<42 punct )
+43..<45 punct ->
+46..<52 upper Fixnum
+53..<54 op =
+55..<56 lower b
+56..<57 punct .
+57..<62 lower value
+62..<62 punct ; inserted
+62..<62 eof

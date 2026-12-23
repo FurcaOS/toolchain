@@ -1,0 +1,26 @@
+Module 0..<43
+  items:
+    - TopItem
+      decl: Decl.fn 0..<42
+        FnDecl 0..<42
+          name: f @3..<4
+          params:
+            - Param 5..<11
+              binding: plain
+              name: x @5..<6
+              type: TypeExpr.named 8..<11
+                NamedType 8..<11
+                  name: Any @8..<11
+          body: block
+            Block 13..<42
+              statements:
+                - Stmt.expr 19..<40
+                  Expr.match 19..<40
+                    Expr.name 25..<26 x
+                    arms:
+                      - MatchArm 29..<31
+                        pattern: Pattern.error 29..<31
+                        body: Expr.error 31..<31
+compile/tests/errors/js/pattern_800fb9d904836531.furca:2:17: error: expected a type or case name after '.', found name 'y'
+    match x { x.y => {} }
+                ^

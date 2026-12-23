@@ -1,0 +1,34 @@
+compile/tests/spec/examples/blinker.furca:5:5: error: events are not supported yet
+    event tick(count: Fixnum)
+    ^~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/spec/examples/blinker.furca:31:9: error: 'emit' is not supported yet
+        emit tick(count)
+        ^~~~~~~~~~~~~~~~
+compile/tests/spec/examples/blinker.furca:42:9: error: 'emit' is not supported yet
+        emit ended(#closed)
+        ^~~~~~~~~~~~~~~~~~~
+compile/tests/spec/examples/blinker.furca:47:1: error: mixins are not supported yet
+mixin Counting {
+^~~~~~~~~~~~~~~~
+compile/tests/spec/examples/blinker.furca:56:52: error: mixins are not supported yet
+export actor Blinker(timer: Ticker, led: Led) with Counting {
+                                                   ^~~~~~~~
+compile/tests/spec/examples/blinker.furca:59:5: error: event handlers are not supported yet
+    on timer.tick(count: Fixnum) {
+    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/spec/examples/blinker.furca:67:5: error: event handlers are not supported yet
+    on timer.refused(reason: Any) {
+    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/spec/examples/blinker.furca:71:5: error: event handlers are not supported yet
+    on timer.ended(reason: Any) {
+    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/spec/examples/blinker.furca:83:5: error: event handlers are not supported yet
+    on timer.tick(count: Fixnum) {
+    ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/spec/examples/blinker.furca:105:1: error: projections are not supported yet
+protocol BlinkerControls = RunningBlinker { pause, resume }
+^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/spec/examples/blinker.furca:120:58: error: 'Requestor' conformances are not supported yet
+export actor PriceLookup(table: Requestor<Symbol, Row>): Requestor<Symbol, Fixnum> {
+                                                         ^~~~~~~~~~~~~~~~~~~~~~~~~
+exit status 1

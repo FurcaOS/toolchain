@@ -1,0 +1,10 @@
+0..<8 keyword protocol
+9..<10 upper P
+11..<12 punct {
+13..<15 keyword on
+16..<17 integer 1
+17..<18 punct (
+18..<19 punct )
+20..<21 punct }
+21..<21 punct ; inserted
+21..<21 eof

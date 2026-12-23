@@ -1,0 +1,12 @@
+0..<5 keyword actor
+6..<7 upper A
+8..<9 punct {
+10..<12 keyword on
+13..<18 lower timer
+18..<19 punct .
+19..<23 lower tick
+24..<25 punct {
+26..<27 punct }
+28..<29 punct }
+29..<29 punct ; inserted
+29..<29 eof

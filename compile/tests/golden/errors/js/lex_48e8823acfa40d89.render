@@ -1,0 +1,6 @@
+compile/tests/errors/js/lex_48e8823acfa40d89.furca:1:2: note: probe 1
+café
+ ^~~
+compile/tests/errors/js/lex_48e8823acfa40d89.furca:1:5: warning: end
+café
+    ^

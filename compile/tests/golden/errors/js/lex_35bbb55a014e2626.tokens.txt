@@ -1,0 +1,5 @@
+0..<4 invalid
+4..<4 eof
+compile/tests/errors/js/lex_35bbb55a014e2626.furca:1:1: error: a character literal holds one code point; use a string literal for more
+'ab'
+^~~~

@@ -1,0 +1,12 @@
+compile/tests/errors/js/sema_5db4c10d8c3d7366.furca:1:2: note: probe 1
+protocol Shape { fn area() -> Fixnum
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_5db4c10d8c3d7366.furca:2:2: note: probe 2
+ fn name() -> Symbol = #shape }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_5db4c10d8c3d7366.furca:3:2: note: probe 3
+record Sq(s: Fixnum): Shape { fn area(x: Fixnum) -> Fixnum = s }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_5db4c10d8c3d7366.furca:3:65: warning: end
+record Sq(s: Fixnum): Shape { fn area(x: Fixnum) -> Fixnum = s }
+                                                                ^

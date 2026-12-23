@@ -1,0 +1,9 @@
+Module 0..<15
+  items:
+    - TopItem
+      decl: Decl.typeAlias 0..<14
+        name: T @5..<6
+        type: TypeExpr.error 9..<14
+compile/tests/errors/js/type_ac052180c5124ead.furca:1:15: error: expected ')', found end of line
+type T = (A, B
+              ^

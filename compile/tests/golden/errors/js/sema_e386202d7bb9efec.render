@@ -1,0 +1,12 @@
+compile/tests/errors/js/sema_e386202d7bb9efec.furca:1:2: note: probe 1
+fn f() -> Fixnum { var x = 1
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_e386202d7bb9efec.furca:2:2: note: probe 2
+ x = true
+ ^~~~~~~~
+compile/tests/errors/js/sema_e386202d7bb9efec.furca:3:2: note: probe 3
+ return x }
+ ^~~~~~~~~~
+compile/tests/errors/js/sema_e386202d7bb9efec.furca:3:12: warning: end
+ return x }
+           ^

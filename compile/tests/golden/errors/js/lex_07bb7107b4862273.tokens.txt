@@ -1,0 +1,5 @@
+0..<2 invalid
+2..<2 eof
+compile/tests/errors/js/lex_07bb7107b4862273.furca:1:1: error: empty character literal
+''
+^~

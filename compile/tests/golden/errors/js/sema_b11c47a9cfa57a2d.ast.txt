@@ -1,0 +1,33 @@
+Module 0..<62
+  items:
+    - TopItem
+      decl: Decl.enum 0..<20
+        name: E @5..<6
+        cases:
+          - EnumCase 14..<15
+            name: A @14..<15
+          - EnumCase 17..<18
+            name: B @17..<18
+    - TopItem
+      decl: Decl.fn 21..<62
+        FnDecl 21..<62
+          name: f @24..<25
+          params:
+            - Param 26..<30
+              binding: plain
+              name: e @26..<27
+              type: TypeExpr.named 29..<30
+                NamedType 29..<30
+                  name: E @29..<30
+          returnType: TypeExpr.named 35..<41
+            NamedType 35..<41
+              name: Fixnum @35..<41
+          body: expr
+            Expr.match 44..<62
+              Expr.name 50..<51 e
+              arms:
+                - MatchArm 54..<60
+                  pattern: Pattern.constructor 54..<55
+                    path:
+                      - A @54..<55
+                  body: Expr.literal 59..<60 1

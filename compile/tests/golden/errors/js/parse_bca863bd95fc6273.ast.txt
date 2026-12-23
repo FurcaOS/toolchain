@@ -1,0 +1,9 @@
+Module 0..<11
+  items:
+    - TopItem
+      decl: Decl.const 0..<9
+        name: x @6..<7
+        value: Expr.error 10..<10
+compile/tests/errors/js/parse_bca863bd95fc6273.furca:1:11: error: unexpected character '@'
+const x = @
+          ^

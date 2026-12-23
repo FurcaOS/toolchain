@@ -1,0 +1,50 @@
+Module 0..<105
+  items:
+    - TopItem
+      decl: Decl.protocol 0..<52
+        name: Cell @9..<13
+        members:
+          - handler
+            Handler 16..<32
+              head: selector
+                name: read @19..<23
+                returnType: TypeExpr.named 29..<32
+                  NamedType 29..<32
+                    name: Any @29..<32
+          - handler
+            Handler 34..<50
+              head: selector
+                name: write @37..<42
+                params:
+                  - Param 43..<49
+                    binding: plain
+                    name: v @43..<44
+                    type: TypeExpr.named 46..<49
+                      NamedType 46..<49
+                        name: Any @46..<49
+    - TopItem
+      decl: Decl.actor 53..<105
+        name: C @59..<60
+        stateParams:
+          - Param 61..<71
+            binding: var
+            name: v @65..<66
+            type: TypeExpr.named 68..<71
+              NamedType 68..<71
+                name: Any @68..<71
+        conformances:
+          - NamedType 74..<78
+            name: Cell @74..<78
+        body: ActorBody 79..<105
+          members:
+            - handler
+              Handler 81..<103
+                head: selector
+                  name: read @84..<88
+                  returnType: TypeExpr.named 94..<97
+                    NamedType 94..<97
+                      name: Any @94..<97
+                body: Block 98..<103
+                  statements:
+                    - Stmt.expr 100..<101
+                      Expr.name 100..<101 v

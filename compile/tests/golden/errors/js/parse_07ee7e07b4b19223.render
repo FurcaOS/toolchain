@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_07ee7e07b4b19223.furca:1:2: note: probe 1
+42
+ ^
+compile/tests/errors/js/parse_07ee7e07b4b19223.furca:1:3: warning: end
+42
+  ^

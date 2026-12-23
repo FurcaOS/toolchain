@@ -1,0 +1,9 @@
+Module 0..<17
+  items:
+    - TopItem
+      decl: Decl.actor 0..<17
+        name: A @6..<7
+        body: ActorBody 8..<17
+compile/tests/errors/js/parse_7f24b37eb4c671ae.furca:1:17: error: expected '=' and the initial value of the field, found '}'
+actor A { var x }
+                ^

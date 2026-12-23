@@ -1,0 +1,37 @@
+Module 0..<62
+  items:
+    - TopItem
+      decl: Decl.record 0..<23
+        name: Box @7..<10
+        typeParams:
+          - TypeParam 11..<12
+            name: T @11..<12
+        fields:
+          - Param 14..<22
+            binding: plain
+            name: value @14..<19
+            type: TypeExpr.named 21..<22
+              NamedType 21..<22
+                name: T @21..<22
+    - TopItem
+      decl: Decl.fn 24..<62
+        FnDecl 24..<62
+          name: g @27..<28
+          params:
+            - Param 29..<41
+              binding: plain
+              name: b @29..<30
+              type: TypeExpr.named 32..<41
+                NamedType 32..<41
+                  name: Box @32..<35
+                  args:
+                    - TypeExpr.named 36..<40
+                      NamedType 36..<40
+                        name: Bool @36..<40
+          returnType: TypeExpr.named 46..<52
+            NamedType 46..<52
+              name: Fixnum @46..<52
+          body: expr
+            Expr.member 55..<62
+              Expr.name 55..<56 b
+              value @57..<62

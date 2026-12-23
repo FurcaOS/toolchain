@@ -380,7 +380,7 @@ The linker never merges equal quads, although ROM is immutable: neither sections
 
 The linker reports these errors: an object for another target, a cycle of imports, an object that is out of date, an undefined or doubly defined symbol, fixed tag blocks that overlap, a value out of range, a constant of the wrong type, an image too large for the ROM of the target, and a missing `boot`.
 
-**Implementations.** The linker is written in Furca, in `link/` of the Furca repository (the modules `furca.link.*`), and runs as a uFork program in `furca-emu`. It links images for all three word formats and the shared objects of [addendum A](object-format-dynamic.md); `link/README.md` describes how to build and run it. A second linker in Swift, `furca link` of the compiler (the target `FurcaLink`), links static images of 64-bit words only. It links the Furca linker the first time. On every static 64-bit input of the tests, the two linkers write the same bytes, and the Furca linker links itself into the same image that the Swift linker made of it. Both report the errors above with the same messages. Neither links a module imported by a src string, such as [dev.asm]: that needs an object converted from uFork IR (§5.8), which no tool writes yet. Programs take the device keys from `ufork.dev` in `link/ufork/dev.furca` instead, a module of absolute symbols that step 5 drops from every image.
+**Implementations.** The linker is written in Furca, in `link/` of the Furca repository (the modules `furca.link.*`), and runs as a uFork program in `furca-emu`. It links images for all three word formats and the shared objects of [addendum A](object-format-dynamic.md); `link/README.md` describes how to build and run it. It is built by an earlier image of itself, kept in `seed/`, and links itself into the same image, byte for byte. It does not link a module imported by a src string, such as [dev.asm]: that needs an object converted from uFork IR (§5.8), which no tool writes yet. Programs take the device keys from `ufork.dev` in `link/ufork/dev.furca` instead, a module of absolute symbols that step 5 drops from every image.
 
 ## 7. Images
 
@@ -821,11 +821,11 @@ The decisions were taken on 2026-12-18: the approach and the open questions of d
 
 | Question | Decision | Where |
 |---|---|---|
-| DWARF sections (draft 1.5) | Only added to the object, without symbols of their own: inline strings, lists by index, and offsets between the sections that each object writes for itself and the linker rebases. So an object with DWARF equals one without it in all else, which ties the Furca compiler, the only one that writes DWARF, to the Swift compiler byte for byte | §8.1 |
+| DWARF sections (draft 1.5) | Only added to the object, without symbols of their own: inline strings, lists by index, and offsets between the sections that each object writes for itself and the linker rebases. So an object with DWARF equals one without it in all else, so that the DWARF can be checked by leaving it out | §8.1 |
 | Tag blocks in DWARF (draft 1.5) | Interface types name the symbol of their tag block in images too, so that debuggers have one rule for images and shared objects | §8.4 |
 | Captured variables (draft 1.5) | Described where the compiled code keeps them, on the stack, instead of in the closure | §8.5 |
 | Fault kind 5 (draft 1.5) | `#await`, for the end of an `else` block of an `await` | §8.7 |
-| Linker (draft 1.4) | Written in Furca and run in `furca-emu`; a Swift linker for static 64-bit images links it the first time and is its oracle; the Furca linker reaches a fixed point when it links itself | §6 |
+| Linker (draft 1.4) | Written in Furca and run in `furca-emu`; an earlier image of it, in `seed/`, links it, and it reaches a fixed point when it links itself | §6 |
 | Imports by src string (draft 1.4) | Not linked until a tool converts uFork IR into objects (§5.8); device keys come from the Furca module `ufork.dev` | §6 |
 | RAM pointers and capabilities (draft 1.3) | `0x4…` and `0x6…` with the offset in the low 60, 28 or 12 bits, as uFork's `MUT_RAW` and `OPQ_RAW` and the FPGA's `cap` bit, so that debuggers read RAM of 64-bit machines as the emulator writes it | §4.1 |
 | Qualifiers (draft 1.2) | The numbers of uFork's `ufork.js` | §4.1 |

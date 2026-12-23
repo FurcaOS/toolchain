@@ -1,0 +1,12 @@
+compile/tests/errors/js/sema_b28017b97c397900.furca:1:2: note: probe 1
+protocol P { on f() }
+ ^~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_b28017b97c397900.furca:2:2: note: probe 2
+actor A { on f() { } }
+ ^~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_b28017b97c397900.furca:3:2: note: probe 3
+protocol Q = A { f }
+ ^~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_b28017b97c397900.furca:3:21: warning: end
+protocol Q = A { f }
+                    ^

@@ -163,7 +163,7 @@ In a debug build, the linker SHALL relocate the DWARF sections of the objects in
 - rebase the offsets between DWARF sections, which each object writes as if its part began the section: the `debug_abbrev_offset` of each unit, the leading `DW_AT_stmt_list`, `DW_AT_loclists_base` and `DW_AT_rnglists_base` of each unit's DIE, and the CIE pointer of each FDE in `.debug_frame`;
 - write the tombstone, all bits set in the width of the field, in place of an address of a dropped section.
 
-Objects without DWARF, such as those of the Swift compiler or of release builds, SHALL contribute nothing.
+Objects without DWARF, such as those of `--no-dwarf` or of release builds, SHALL contribute nothing.
 
 #### Scenario: Debug image of hello
 - **WHEN** the debug object of `examples/hello` from the Furca compiler is linked into a debug image for `os`

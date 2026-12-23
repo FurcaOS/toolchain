@@ -1,0 +1,4 @@
+Module 0..<16
+compile/tests/errors/js/parse_eca30a5b510e74f1.furca:1:14: error: expected 'from', found string literal
+import { a } "x"
+             ^~~

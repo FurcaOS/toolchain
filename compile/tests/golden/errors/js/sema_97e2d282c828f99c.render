@@ -1,0 +1,6 @@
+compile/tests/errors/js/sema_97e2d282c828f99c.furca:1:2: note: probe 1
+fn f(p: (Fixnum, Bool)) -> Fixnum = match p { (n, true) => n }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_97e2d282c828f99c.furca:1:63: warning: end
+fn f(p: (Fixnum, Bool)) -> Fixnum = match p { (n, true) => n }
+                                                              ^

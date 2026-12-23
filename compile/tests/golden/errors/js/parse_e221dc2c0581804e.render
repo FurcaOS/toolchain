@@ -1,0 +1,12 @@
+compile/tests/errors/js/parse_e221dc2c0581804e.furca:1:2: note: probe 1
+fn f() {
+ ^~~~~~~
+compile/tests/errors/js/parse_e221dc2c0581804e.furca:2:2: note: probe 2
+while c
+ ^~~~~~
+compile/tests/errors/js/parse_e221dc2c0581804e.furca:3:2: note: probe 3
+}
+ ^
+compile/tests/errors/js/parse_e221dc2c0581804e.furca:3:2: warning: end
+}
+ ^

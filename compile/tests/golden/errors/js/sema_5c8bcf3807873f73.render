@@ -1,0 +1,9 @@
+compile/tests/errors/js/sema_5c8bcf3807873f73.furca:1:2: note: probe 1
+fn none<T>() -> List<T> = []
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_5c8bcf3807873f73.furca:2:2: note: probe 2
+fn g() { let x = none() }
+ ^~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_5c8bcf3807873f73.furca:2:26: warning: end
+fn g() { let x = none() }
+                         ^

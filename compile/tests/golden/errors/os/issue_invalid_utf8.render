@@ -1,0 +1,27 @@
+compile/tests/errors/os/issue_invalid_utf8.furca:2:5: error: invalid UTF-8 at byte offset 31 (2 bytes)
+// a�b
+    ^
+compile/tests/errors/os/issue_invalid_utf8.furca:3:26: error: invalid UTF-8 at byte offset 60
+export const b: Fixnum = � 2
+                         ^
+compile/tests/errors/os/issue_invalid_utf8.furca:4:1: error: invalid UTF-8 at byte offset 64
+�(
+^
+compile/tests/errors/os/issue_invalid_utf8.furca:1:2: note: probe 1
+export const a: Fixnum = 1
+ ^~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/os/issue_invalid_utf8.furca:2:2: note: probe 2
+// a�b
+ ^~~~~
+compile/tests/errors/os/issue_invalid_utf8.furca:3:2: note: probe 3
+export const b: Fixnum = � 2
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/os/issue_invalid_utf8.furca:4:2: note: probe 4
+�(
+ ^
+compile/tests/errors/os/issue_invalid_utf8.furca:5:1: note: probe 5
+
+^
+compile/tests/errors/os/issue_invalid_utf8.furca:5:1: warning: end
+
+^

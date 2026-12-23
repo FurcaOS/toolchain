@@ -1,0 +1,10 @@
+0..<5 keyword const
+6..<8 lower ok
+9..<10 op =
+11..<12 lower a
+13..<14 op <
+15..<16 lower b
+17..<18 op <
+19..<20 lower c
+20..<20 punct ; inserted
+20..<20 eof

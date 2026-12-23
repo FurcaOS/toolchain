@@ -1,0 +1,81 @@
+0..<4 keyword type
+5..<9 upper TAny
+10..<11 op =
+12..<15 upper Any
+15..<15 punct ; inserted
+16..<20 keyword type nl
+21..<26 upper TBool
+27..<28 op =
+29..<33 upper Bool
+33..<33 punct ; inserted
+34..<38 keyword type nl
+39..<46 upper TFixnum
+47..<48 op =
+49..<55 upper Fixnum
+55..<55 punct ; inserted
+56..<60 keyword type nl
+61..<66 upper TChar
+67..<68 op =
+69..<73 upper Char
+73..<73 punct ; inserted
+74..<78 keyword type nl
+79..<86 upper TString
+87..<88 op =
+89..<95 upper String
+95..<95 punct ; inserted
+96..<100 keyword type nl
+101..<108 upper TSymbol
+109..<110 op =
+111..<117 upper Symbol
+117..<117 punct ; inserted
+118..<122 keyword type nl
+123..<128 upper TPair
+129..<130 op =
+131..<135 upper Pair
+135..<135 punct ; inserted
+136..<140 keyword type nl
+141..<146 upper TList
+147..<148 op =
+149..<153 upper List
+153..<153 punct ; inserted
+154..<158 keyword type nl
+159..<164 upper TDict
+165..<166 op =
+167..<171 upper Dict
+171..<171 punct ; inserted
+172..<176 keyword type nl
+177..<183 upper TActor
+184..<185 op =
+186..<191 upper Actor
+191..<191 punct ; inserted
+192..<196 keyword type nl
+197..<206 upper TBehavior
+207..<208 op =
+209..<217 upper Behavior
+217..<217 punct ; inserted
+218..<222 keyword type nl
+223..<233 upper TRequestor
+234..<235 op =
+236..<245 upper Requestor
+245..<245 punct ; inserted
+246..<250 keyword type nl
+251..<259 upper TService
+260..<261 op =
+262..<269 upper Service
+269..<269 punct ; inserted
+270..<274 keyword type nl
+275..<283 upper TSponsor
+284..<285 op =
+286..<293 upper Sponsor
+293..<293 punct ; inserted
+294..<298 keyword type nl
+299..<304 upper TType
+305..<306 op =
+307..<311 upper Type
+311..<311 punct ; inserted
+312..<316 keyword type nl
+317..<323 upper TUndef
+324..<325 op =
+326..<331 upper Undef
+331..<331 punct ; inserted
+331..<331 eof

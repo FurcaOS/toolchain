@@ -1,0 +1,5 @@
+0..<10 invalid
+10..<10 eof
+compile/tests/errors/js/lex_b60061164631d7ec.furca:1:2: error: U+D800 is not a Unicode scalar value
+"\u{D800}"
+ ^~~~~~~~

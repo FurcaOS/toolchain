@@ -1,0 +1,9 @@
+Module 0..<35
+  items:
+    - TopItem
+      decl: Decl.const 24..<35
+        name: x @30..<31
+        value: Expr.literal 34..<35 1
+compile/tests/errors/js/parse_ab8d387cb8fe0472.furca:1:18: error: expected the name of a member, found name 'Read'
+protocol P = Q { Read }
+                 ^~~~

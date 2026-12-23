@@ -1,0 +1,23 @@
+Module 0..<45
+  items:
+    - TopItem
+      decl: Decl.fn 0..<10
+        FnDecl 0..<10
+          name: f @3..<4
+          body: expr
+            Expr.literal 9..<10 1
+    - TopItem
+      decl: Decl.const 11..<45
+        name: A @17..<18
+        value: Expr.if 21..<45
+          expr
+            Expr.literal 24..<28 true
+          then: Block 29..<34
+            statements:
+              - Stmt.expr 31..<32
+                Expr.literal 31..<32 1
+          else: Expr.block 40..<45
+            Block 40..<45
+              statements:
+                - Stmt.expr 42..<43
+                  Expr.literal 42..<43 2

@@ -1,0 +1,12 @@
+compile/tests/errors/js/sema_f768d05b295cffeb.furca:1:2: note: probe 1
+protocol P { fn f() -> Fixnum }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_f768d05b295cffeb.furca:2:2: note: probe 2
+protocol Q: P { fn g() -> Fixnum }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_f768d05b295cffeb.furca:3:2: note: probe 3
+record R(x: Fixnum): Q { fn g() -> Fixnum = 1 }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_f768d05b295cffeb.furca:3:48: warning: end
+record R(x: Fixnum): Q { fn g() -> Fixnum = 1 }
+                                               ^

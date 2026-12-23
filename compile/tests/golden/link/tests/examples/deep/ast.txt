@@ -1,0 +1,533 @@
+Module 0..<1754
+  imports:
+    - ImportDecl.items 184..<219
+      - ImportItem 193..<202
+        name: debug_key @193..<202
+      from: package
+        PackagePath 210..<219
+          segments:
+            - ufork @210..<215
+            - dev @216..<219
+  items:
+    - TopItem
+      decl: Decl.actor 221..<274
+        name: Echo @227..<231
+        body: ActorBody 232..<274
+          members:
+            - handler
+              Handler 238..<272
+                head: selector
+                  name: echo @241..<245
+                  params:
+                    - Param 246..<255
+                      binding: plain
+                      name: x @246..<247
+                      type: TypeExpr.named 249..<255
+                        NamedType 249..<255
+                          name: Fixnum @249..<255
+                  returnType: TypeExpr.named 260..<266
+                    NamedType 260..<266
+                      name: Fixnum @260..<266
+                body: Block 267..<272
+                  statements:
+                    - Stmt.expr 269..<270
+                      Expr.name 269..<270 x
+    - TopItem
+      decl: Decl.fn 276..<870
+        FnDecl 276..<870
+          name: wide @279..<283
+          params:
+            - Param 284..<294
+              binding: plain
+              name: a0 @284..<286
+              type: TypeExpr.named 288..<294
+                NamedType 288..<294
+                  name: Fixnum @288..<294
+            - Param 296..<306
+              binding: plain
+              name: a1 @296..<298
+              type: TypeExpr.named 300..<306
+                NamedType 300..<306
+                  name: Fixnum @300..<306
+            - Param 308..<318
+              binding: plain
+              name: a2 @308..<310
+              type: TypeExpr.named 312..<318
+                NamedType 312..<318
+                  name: Fixnum @312..<318
+            - Param 320..<330
+              binding: plain
+              name: a3 @320..<322
+              type: TypeExpr.named 324..<330
+                NamedType 324..<330
+                  name: Fixnum @324..<330
+            - Param 332..<342
+              binding: plain
+              name: a4 @332..<334
+              type: TypeExpr.named 336..<342
+                NamedType 336..<342
+                  name: Fixnum @336..<342
+            - Param 344..<354
+              binding: plain
+              name: a5 @344..<346
+              type: TypeExpr.named 348..<354
+                NamedType 348..<354
+                  name: Fixnum @348..<354
+            - Param 356..<366
+              binding: plain
+              name: a6 @356..<358
+              type: TypeExpr.named 360..<366
+                NamedType 360..<366
+                  name: Fixnum @360..<366
+            - Param 368..<378
+              binding: plain
+              name: a7 @368..<370
+              type: TypeExpr.named 372..<378
+                NamedType 372..<378
+                  name: Fixnum @372..<378
+            - Param 380..<390
+              binding: plain
+              name: a8 @380..<382
+              type: TypeExpr.named 384..<390
+                NamedType 384..<390
+                  name: Fixnum @384..<390
+            - Param 392..<402
+              binding: plain
+              name: a9 @392..<394
+              type: TypeExpr.named 396..<402
+                NamedType 396..<402
+                  name: Fixnum @396..<402
+            - Param 404..<415
+              binding: plain
+              name: a10 @404..<407
+              type: TypeExpr.named 409..<415
+                NamedType 409..<415
+                  name: Fixnum @409..<415
+            - Param 417..<428
+              binding: plain
+              name: a11 @417..<420
+              type: TypeExpr.named 422..<428
+                NamedType 422..<428
+                  name: Fixnum @422..<428
+            - Param 430..<441
+              binding: plain
+              name: a12 @430..<433
+              type: TypeExpr.named 435..<441
+                NamedType 435..<441
+                  name: Fixnum @435..<441
+            - Param 443..<454
+              binding: plain
+              name: a13 @443..<446
+              type: TypeExpr.named 448..<454
+                NamedType 448..<454
+                  name: Fixnum @448..<454
+            - Param 456..<467
+              binding: plain
+              name: a14 @456..<459
+              type: TypeExpr.named 461..<467
+                NamedType 461..<467
+                  name: Fixnum @461..<467
+            - Param 469..<480
+              binding: plain
+              name: a15 @469..<472
+              type: TypeExpr.named 474..<480
+                NamedType 474..<480
+                  name: Fixnum @474..<480
+            - Param 482..<493
+              binding: plain
+              name: a16 @482..<485
+              type: TypeExpr.named 487..<493
+                NamedType 487..<493
+                  name: Fixnum @487..<493
+            - Param 495..<506
+              binding: plain
+              name: a17 @495..<498
+              type: TypeExpr.named 500..<506
+                NamedType 500..<506
+                  name: Fixnum @500..<506
+            - Param 508..<519
+              binding: plain
+              name: a18 @508..<511
+              type: TypeExpr.named 513..<519
+                NamedType 513..<519
+                  name: Fixnum @513..<519
+            - Param 521..<532
+              binding: plain
+              name: a19 @521..<524
+              type: TypeExpr.named 526..<532
+                NamedType 526..<532
+                  name: Fixnum @526..<532
+            - Param 534..<545
+              binding: plain
+              name: a20 @534..<537
+              type: TypeExpr.named 539..<545
+                NamedType 539..<545
+                  name: Fixnum @539..<545
+            - Param 547..<558
+              binding: plain
+              name: a21 @547..<550
+              type: TypeExpr.named 552..<558
+                NamedType 552..<558
+                  name: Fixnum @552..<558
+            - Param 560..<571
+              binding: plain
+              name: a22 @560..<563
+              type: TypeExpr.named 565..<571
+                NamedType 565..<571
+                  name: Fixnum @565..<571
+            - Param 573..<584
+              binding: plain
+              name: a23 @573..<576
+              type: TypeExpr.named 578..<584
+                NamedType 578..<584
+                  name: Fixnum @578..<584
+            - Param 586..<597
+              binding: plain
+              name: a24 @586..<589
+              type: TypeExpr.named 591..<597
+                NamedType 591..<597
+                  name: Fixnum @591..<597
+            - Param 599..<610
+              binding: plain
+              name: a25 @599..<602
+              type: TypeExpr.named 604..<610
+                NamedType 604..<610
+                  name: Fixnum @604..<610
+            - Param 612..<623
+              binding: plain
+              name: a26 @612..<615
+              type: TypeExpr.named 617..<623
+                NamedType 617..<623
+                  name: Fixnum @617..<623
+            - Param 625..<636
+              binding: plain
+              name: a27 @625..<628
+              type: TypeExpr.named 630..<636
+                NamedType 630..<636
+                  name: Fixnum @630..<636
+            - Param 638..<649
+              binding: plain
+              name: a28 @638..<641
+              type: TypeExpr.named 643..<649
+                NamedType 643..<649
+                  name: Fixnum @643..<649
+            - Param 651..<662
+              binding: plain
+              name: a29 @651..<654
+              type: TypeExpr.named 656..<662
+                NamedType 656..<662
+                  name: Fixnum @656..<662
+            - Param 664..<675
+              binding: plain
+              name: a30 @664..<667
+              type: TypeExpr.named 669..<675
+                NamedType 669..<675
+                  name: Fixnum @669..<675
+            - Param 677..<688
+              binding: plain
+              name: a31 @677..<680
+              type: TypeExpr.named 682..<688
+                NamedType 682..<688
+                  name: Fixnum @682..<688
+            - Param 690..<701
+              binding: plain
+              name: a32 @690..<693
+              type: TypeExpr.named 695..<701
+                NamedType 695..<701
+                  name: Fixnum @695..<701
+            - Param 703..<714
+              binding: plain
+              name: a33 @703..<706
+              type: TypeExpr.named 708..<714
+                NamedType 708..<714
+                  name: Fixnum @708..<714
+            - Param 716..<727
+              binding: plain
+              name: a34 @716..<719
+              type: TypeExpr.named 721..<727
+                NamedType 721..<727
+                  name: Fixnum @721..<727
+            - Param 729..<740
+              binding: plain
+              name: a35 @729..<732
+              type: TypeExpr.named 734..<740
+                NamedType 734..<740
+                  name: Fixnum @734..<740
+            - Param 742..<753
+              binding: plain
+              name: a36 @742..<745
+              type: TypeExpr.named 747..<753
+                NamedType 747..<753
+                  name: Fixnum @747..<753
+            - Param 755..<766
+              binding: plain
+              name: a37 @755..<758
+              type: TypeExpr.named 760..<766
+                NamedType 760..<766
+                  name: Fixnum @760..<766
+            - Param 768..<779
+              binding: plain
+              name: a38 @768..<771
+              type: TypeExpr.named 773..<779
+                NamedType 773..<779
+                  name: Fixnum @773..<779
+            - Param 781..<792
+              binding: plain
+              name: a39 @781..<784
+              type: TypeExpr.named 786..<792
+                NamedType 786..<792
+                  name: Fixnum @786..<792
+          returnType: TypeExpr.named 797..<803
+            NamedType 797..<803
+              name: Fixnum @797..<803
+          body: block
+            Block 804..<870
+              statements:
+                - Stmt.var 810..<821
+                  sum @814..<817
+                  value: Expr.literal 820..<821 0
+                - Stmt.assign 826..<846
+                  target: sum @826..<829
+                  op: '='
+                  value: Expr.binary 832..<846
+                    '+'
+                    Expr.name 832..<834 a0
+                    Expr.binary 837..<846
+                      '*'
+                      Expr.name 837..<840 a39
+                      Expr.literal 843..<846 100
+                - Stmt.expr 851..<868
+                  Expr.binary 851..<868
+                    '+'
+                    Expr.name 851..<854 sum
+                    Expr.binary 857..<868
+                      '*'
+                      Expr.name 857..<860 a20
+                      Expr.literal 863..<868 10000
+    - TopItem
+      decl: Decl.boot 872..<1753
+        parameter: Pattern.binding 877..<881 caps
+        body: Block 883..<1753
+          statements:
+            - Stmt.let 889..<925
+              Pattern.typed 893..<907
+                Pattern.binding 893..<898 debug
+                TypeExpr.named 902..<907
+                  NamedType 902..<907
+                    name: Actor @902..<907
+              value: Expr.index 910..<925
+                Expr.name 910..<914 caps
+                Expr.name 915..<924 debug_key
+            - Stmt.let 930..<954
+              Pattern.binding 934..<938 echo
+              value: Expr.unary 941..<954
+                'create'
+                Expr.call 948..<954
+                  Expr.name 948..<952 Echo
+            - Stmt.let 959..<969
+              Pattern.binding 963..<965 v0
+              value: Expr.literal 968..<969 0
+            - Stmt.let 974..<984
+              Pattern.binding 978..<980 v1
+              value: Expr.literal 983..<984 1
+            - Stmt.let 989..<999
+              Pattern.binding 993..<995 v2
+              value: Expr.literal 998..<999 2
+            - Stmt.let 1004..<1014
+              Pattern.binding 1008..<1010 v3
+              value: Expr.literal 1013..<1014 3
+            - Stmt.let 1019..<1029
+              Pattern.binding 1023..<1025 v4
+              value: Expr.literal 1028..<1029 4
+            - Stmt.let 1034..<1044
+              Pattern.binding 1038..<1040 v5
+              value: Expr.literal 1043..<1044 5
+            - Stmt.let 1049..<1059
+              Pattern.binding 1053..<1055 v6
+              value: Expr.literal 1058..<1059 6
+            - Stmt.let 1064..<1074
+              Pattern.binding 1068..<1070 v7
+              value: Expr.literal 1073..<1074 7
+            - Stmt.let 1079..<1089
+              Pattern.binding 1083..<1085 v8
+              value: Expr.literal 1088..<1089 8
+            - Stmt.let 1094..<1104
+              Pattern.binding 1098..<1100 v9
+              value: Expr.literal 1103..<1104 9
+            - Stmt.let 1109..<1121
+              Pattern.binding 1113..<1116 v10
+              value: Expr.literal 1119..<1121 10
+            - Stmt.let 1126..<1138
+              Pattern.binding 1130..<1133 v11
+              value: Expr.literal 1136..<1138 11
+            - Stmt.let 1143..<1155
+              Pattern.binding 1147..<1150 v12
+              value: Expr.literal 1153..<1155 12
+            - Stmt.let 1160..<1172
+              Pattern.binding 1164..<1167 v13
+              value: Expr.literal 1170..<1172 13
+            - Stmt.let 1177..<1189
+              Pattern.binding 1181..<1184 v14
+              value: Expr.literal 1187..<1189 14
+            - Stmt.let 1194..<1206
+              Pattern.binding 1198..<1201 v15
+              value: Expr.literal 1204..<1206 15
+            - Stmt.let 1211..<1223
+              Pattern.binding 1215..<1218 v16
+              value: Expr.literal 1221..<1223 16
+            - Stmt.let 1228..<1240
+              Pattern.binding 1232..<1235 v17
+              value: Expr.literal 1238..<1240 17
+            - Stmt.let 1245..<1257
+              Pattern.binding 1249..<1252 v18
+              value: Expr.literal 1255..<1257 18
+            - Stmt.let 1262..<1274
+              Pattern.binding 1266..<1269 v19
+              value: Expr.literal 1272..<1274 19
+            - Stmt.let 1279..<1291
+              Pattern.binding 1283..<1286 v20
+              value: Expr.literal 1289..<1291 20
+            - Stmt.let 1296..<1308
+              Pattern.binding 1300..<1303 v21
+              value: Expr.literal 1306..<1308 21
+            - Stmt.let 1313..<1325
+              Pattern.binding 1317..<1320 v22
+              value: Expr.literal 1323..<1325 22
+            - Stmt.let 1330..<1342
+              Pattern.binding 1334..<1337 v23
+              value: Expr.literal 1340..<1342 23
+            - Stmt.let 1347..<1359
+              Pattern.binding 1351..<1354 v24
+              value: Expr.literal 1357..<1359 24
+            - Stmt.let 1364..<1376
+              Pattern.binding 1368..<1371 v25
+              value: Expr.literal 1374..<1376 25
+            - Stmt.let 1381..<1393
+              Pattern.binding 1385..<1388 v26
+              value: Expr.literal 1391..<1393 26
+            - Stmt.let 1398..<1410
+              Pattern.binding 1402..<1405 v27
+              value: Expr.literal 1408..<1410 27
+            - Stmt.let 1415..<1427
+              Pattern.binding 1419..<1422 v28
+              value: Expr.literal 1425..<1427 28
+            - Stmt.let 1432..<1444
+              Pattern.binding 1436..<1439 v29
+              value: Expr.literal 1442..<1444 29
+            - Stmt.let 1449..<1461
+              Pattern.binding 1453..<1456 v30
+              value: Expr.literal 1459..<1461 30
+            - Stmt.let 1466..<1478
+              Pattern.binding 1470..<1473 v31
+              value: Expr.literal 1476..<1478 31
+            - Stmt.let 1483..<1495
+              Pattern.binding 1487..<1490 v32
+              value: Expr.literal 1493..<1495 32
+            - Stmt.let 1500..<1512
+              Pattern.binding 1504..<1507 v33
+              value: Expr.literal 1510..<1512 33
+            - Stmt.let 1517..<1679
+              Pattern.binding 1521..<1522 w
+              value: Expr.call 1525..<1679
+                Expr.name 1525..<1529 wide
+                args:
+                  - Argument 1530..<1531
+                    value: Expr.literal 1530..<1531 0
+                  - Argument 1533..<1534
+                    value: Expr.literal 1533..<1534 1
+                  - Argument 1536..<1537
+                    value: Expr.literal 1536..<1537 2
+                  - Argument 1539..<1540
+                    value: Expr.literal 1539..<1540 3
+                  - Argument 1542..<1543
+                    value: Expr.literal 1542..<1543 4
+                  - Argument 1545..<1546
+                    value: Expr.literal 1545..<1546 5
+                  - Argument 1548..<1549
+                    value: Expr.literal 1548..<1549 6
+                  - Argument 1551..<1552
+                    value: Expr.literal 1551..<1552 7
+                  - Argument 1554..<1555
+                    value: Expr.literal 1554..<1555 8
+                  - Argument 1557..<1558
+                    value: Expr.literal 1557..<1558 9
+                  - Argument 1560..<1562
+                    value: Expr.literal 1560..<1562 10
+                  - Argument 1564..<1566
+                    value: Expr.literal 1564..<1566 11
+                  - Argument 1568..<1570
+                    value: Expr.literal 1568..<1570 12
+                  - Argument 1572..<1574
+                    value: Expr.literal 1572..<1574 13
+                  - Argument 1576..<1578
+                    value: Expr.literal 1576..<1578 14
+                  - Argument 1580..<1582
+                    value: Expr.literal 1580..<1582 15
+                  - Argument 1584..<1586
+                    value: Expr.literal 1584..<1586 16
+                  - Argument 1588..<1590
+                    value: Expr.literal 1588..<1590 17
+                  - Argument 1592..<1594
+                    value: Expr.literal 1592..<1594 18
+                  - Argument 1596..<1598
+                    value: Expr.literal 1596..<1598 19
+                  - Argument 1600..<1602
+                    value: Expr.literal 1600..<1602 20
+                  - Argument 1604..<1606
+                    value: Expr.literal 1604..<1606 21
+                  - Argument 1608..<1610
+                    value: Expr.literal 1608..<1610 22
+                  - Argument 1612..<1614
+                    value: Expr.literal 1612..<1614 23
+                  - Argument 1616..<1618
+                    value: Expr.literal 1616..<1618 24
+                  - Argument 1620..<1622
+                    value: Expr.literal 1620..<1622 25
+                  - Argument 1624..<1626
+                    value: Expr.literal 1624..<1626 26
+                  - Argument 1628..<1630
+                    value: Expr.literal 1628..<1630 27
+                  - Argument 1632..<1634
+                    value: Expr.literal 1632..<1634 28
+                  - Argument 1636..<1638
+                    value: Expr.literal 1636..<1638 29
+                  - Argument 1640..<1642
+                    value: Expr.literal 1640..<1642 30
+                  - Argument 1644..<1646
+                    value: Expr.literal 1644..<1646 31
+                  - Argument 1648..<1650
+                    value: Expr.literal 1648..<1650 32
+                  - Argument 1652..<1654
+                    value: Expr.literal 1652..<1654 33
+                  - Argument 1656..<1658
+                    value: Expr.literal 1656..<1658 34
+                  - Argument 1660..<1662
+                    value: Expr.literal 1660..<1662 35
+                  - Argument 1664..<1666
+                    value: Expr.literal 1664..<1666 36
+                  - Argument 1668..<1670
+                    value: Expr.literal 1668..<1670 37
+                  - Argument 1672..<1674
+                    value: Expr.literal 1672..<1674 38
+                  - Argument 1676..<1678
+                    value: Expr.literal 1676..<1678 39
+            - Stmt.let 1684..<1717
+              Pattern.binding 1688..<1689 e
+              value: Expr.await 1692..<1717
+                Expr.call 1698..<1717
+                  Expr.member 1698..<1707
+                    Expr.name 1698..<1702 echo
+                    echo @1703..<1707
+                  args:
+                    - Argument 1708..<1716
+                      value: Expr.binary 1708..<1716
+                        '+'
+                        Expr.name 1708..<1710 v0
+                        Expr.name 1713..<1716 v33
+            - Stmt.send 1722..<1751
+              message: Expr.tuple 1727..<1742
+                - Expr.name 1728..<1729 w
+                - Expr.name 1731..<1732 e
+                - Expr.name 1734..<1736 v1
+                - Expr.name 1738..<1741 v32
+              to: Expr.name 1746..<1751 debug

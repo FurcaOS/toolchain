@@ -1,0 +1,9 @@
+Module 0..<23
+  items:
+    - TopItem
+      decl: Decl.actor 0..<23
+        name: A @6..<7
+        body: ActorBody 8..<23
+compile/tests/errors/js/parse_e3608407b964c0cc.furca:1:11: error: expected 'on', 'fn', 'let' or 'var', found keyword 'const'
+actor A { const x = 1 }
+          ^~~~~

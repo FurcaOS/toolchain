@@ -1,0 +1,6 @@
+0..<5 keyword const
+6..<7 upper A
+8..<9 op =
+10..<11 upper A
+11..<11 punct ; inserted
+11..<11 eof

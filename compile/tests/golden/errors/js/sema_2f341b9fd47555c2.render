@@ -1,0 +1,9 @@
+compile/tests/errors/js/sema_2f341b9fd47555c2.furca:1:2: note: probe 1
+actor A { on ping() { } }
+ ^~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_2f341b9fd47555c2.furca:2:2: note: probe 2
+boot(caps) { become A() }
+ ^~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/sema_2f341b9fd47555c2.furca:2:26: warning: end
+boot(caps) { become A() }
+                         ^

@@ -1,0 +1,8 @@
+Module 0..<18
+  items:
+    - TopItem
+      decl: Decl.typeAlias 0..<18
+        name: pair @5..<9
+        type: TypeExpr.named 12..<18
+          NamedType 12..<18
+            name: Fixnum @12..<18

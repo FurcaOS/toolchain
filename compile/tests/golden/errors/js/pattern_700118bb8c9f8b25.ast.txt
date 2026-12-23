@@ -1,0 +1,26 @@
+Module 0..<46
+  items:
+    - TopItem
+      decl: Decl.fn 0..<45
+        FnDecl 0..<45
+          name: f @3..<4
+          params:
+            - Param 5..<11
+              binding: plain
+              name: x @5..<6
+              type: TypeExpr.named 8..<11
+                NamedType 8..<11
+                  name: Any @8..<11
+          body: block
+            Block 13..<45
+              statements:
+                - Stmt.expr 19..<43
+                  Expr.match 19..<43
+                    Expr.name 25..<26 x
+                    arms:
+                      - MatchArm 29..<33
+                        pattern: Pattern.error 29..<33
+                        body: Expr.error 34..<34
+compile/tests/errors/js/pattern_700118bb8c9f8b25.furca:2:20: error: expected a name after 'as', found name 'Y'
+    match x { x as Y => {} }
+                   ^

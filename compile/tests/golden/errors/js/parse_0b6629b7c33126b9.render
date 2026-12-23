@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_0b6629b7c33126b9.furca:1:2: note: probe 1
+fn f(
+ ^~~~
+compile/tests/errors/js/parse_0b6629b7c33126b9.furca:1:6: warning: end
+fn f(
+     ^

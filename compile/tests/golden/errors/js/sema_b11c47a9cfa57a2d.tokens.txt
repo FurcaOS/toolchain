@@ -1,0 +1,28 @@
+0..<4 keyword enum
+5..<6 upper E
+7..<8 punct {
+9..<13 keyword case
+14..<15 upper A
+15..<16 punct ,
+17..<18 upper B
+19..<20 punct }
+20..<20 punct ; inserted
+21..<23 keyword fn nl
+24..<25 lower f
+25..<26 punct (
+26..<27 lower e
+27..<28 punct :
+29..<30 upper E
+30..<31 punct )
+32..<34 punct ->
+35..<41 upper Fixnum
+42..<43 op =
+44..<49 keyword match
+50..<51 lower e
+52..<53 punct {
+54..<55 upper A
+56..<58 punct =>
+59..<60 integer 1
+61..<62 punct }
+62..<62 punct ; inserted
+62..<62 eof

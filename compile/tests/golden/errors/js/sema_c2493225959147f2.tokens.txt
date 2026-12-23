@@ -1,0 +1,12 @@
+0..<2 keyword fn
+3..<4 lower f
+4..<5 punct (
+5..<6 punct )
+7..<8 punct {
+9..<14 keyword while
+15..<16 integer 1
+17..<18 punct {
+19..<20 punct }
+21..<22 punct }
+22..<22 punct ; inserted
+22..<22 eof

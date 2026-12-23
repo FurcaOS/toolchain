@@ -1,0 +1,105 @@
+0..<6 keyword import
+7..<8 punct {
+9..<18 lower debug_key
+18..<19 punct :
+20..<26 upper Fixnum
+26..<27 punct ,
+28..<37 lower clock_key
+37..<38 punct :
+39..<45 upper Fixnum
+46..<47 punct }
+48..<52 keyword from
+53..<84 string 68 74 74 70 73 3A 2F 2F 75 66 6F 72 6B 2E 6F 72 67 2F 6C 69 62 2F 64 65 76 2E 61 73 6D
+84..<84 punct ; inserted
+85..<91 keyword import nl
+92..<93 punct {
+94..<97 upper Fib
+98..<99 punct }
+100..<104 keyword from
+105..<113 lower examples
+113..<114 punct .
+114..<117 lower fib
+117..<117 punct ; inserted
+188..<192 keyword type nl
+193..<198 upper Clock
+199..<200 op =
+201..<208 upper Service
+208..<209 op <
+209..<214 upper Undef
+214..<215 punct ,
+216..<222 upper Fixnum
+222..<223 op >
+223..<223 punct ; inserted
+452..<456 keyword boot nl
+456..<457 punct (
+457..<461 lower caps
+461..<462 punct )
+463..<464 punct {
+469..<472 keyword let nl
+473..<478 lower debug
+479..<481 keyword is
+482..<487 upper Actor
+488..<489 op =
+490..<494 lower caps
+494..<495 punct [
+495..<504 lower debug_key
+504..<505 punct ]
+505..<505 punct ; inserted
+510..<513 keyword let nl
+514..<519 lower clock
+520..<522 keyword is
+523..<528 upper Clock
+529..<530 op =
+531..<535 lower caps
+535..<536 punct [
+536..<545 lower clock_key
+545..<546 punct ]
+546..<546 punct ; inserted
+551..<554 keyword let nl
+555..<558 lower fib
+559..<560 op =
+561..<567 keyword create
+568..<571 upper Fib
+571..<572 punct (
+572..<573 punct )
+573..<573 punct ; inserted
+579..<582 keyword let nl
+583..<590 lower started
+591..<592 op =
+593..<598 keyword await
+599..<604 lower clock
+604..<605 punct (
+605..<606 punct )
+606..<606 punct ; inserted
+611..<614 keyword let nl
+615..<621 lower result
+622..<624 keyword is
+625..<631 upper Fixnum
+632..<633 op =
+634..<639 keyword await
+640..<643 lower fib
+643..<644 punct (
+644..<646 integer 20
+646..<647 punct )
+647..<647 punct ; inserted
+652..<655 keyword let nl
+656..<664 lower finished
+665..<666 op =
+667..<672 keyword await
+673..<678 lower clock
+678..<679 punct (
+679..<680 punct )
+680..<680 punct ; inserted
+686..<690 keyword send nl
+691..<692 punct (
+692..<698 lower result
+698..<699 punct ,
+700..<708 lower finished
+709..<710 op -
+711..<718 lower started
+718..<719 punct )
+720..<722 keyword to
+723..<728 lower debug
+729..<730 punct } nl
+730..<730 punct ; inserted
+731..<731 eof nl

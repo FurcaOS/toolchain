@@ -1,0 +1,6 @@
+Module 0..<17
+  items:
+    - TopItem
+      decl: Decl.actor 0..<17
+        name: counter @6..<13
+        body: ActorBody 14..<17

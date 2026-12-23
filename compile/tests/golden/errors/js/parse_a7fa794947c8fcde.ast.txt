@@ -1,0 +1,27 @@
+Module 0..<45
+  items:
+    - TopItem
+      decl: Decl.fn 0..<45
+        FnDecl 0..<45
+          name: f @3..<4
+          body: block
+            Block 7..<45
+              statements:
+                - Stmt.let 9..<16
+                  Pattern.error 13..<13
+                  value: Expr.literal 15..<16 1
+                - Stmt.var 17..<26
+                  y @21..<22
+                  value: Expr.literal 25..<26 2
+                - Stmt.assign 27..<30
+                  target: x @27..<28
+                  op: '='
+                  value: Expr.error 31..<31
+                - Stmt.return 35..<43
+                  Expr.name 42..<43 y
+compile/tests/errors/js/parse_a7fa794947c8fcde.furca:2:5: error: expected a pattern, found '='
+let = 1
+    ^
+compile/tests/errors/js/parse_a7fa794947c8fcde.furca:4:5: error: expected an expression, found '='
+x = = 3
+    ^

@@ -1,0 +1,117 @@
+213..<219 keyword export nl
+220..<228 keyword protocol
+229..<233 upper Cell
+234..<235 punct {
+240..<242 keyword on nl
+243..<247 lower read
+247..<248 punct (
+248..<249 punct )
+250..<252 punct ->
+253..<259 upper Fixnum
+259..<259 punct ; inserted
+264..<266 keyword on nl
+267..<272 lower write
+272..<273 punct (
+273..<278 lower value
+278..<279 punct :
+280..<286 upper Fixnum
+286..<287 punct )
+288..<290 punct ->
+291..<297 upper Fixnum
+298..<299 punct } nl
+299..<299 punct ; inserted
+301..<307 keyword export nl
+308..<313 keyword actor
+314..<325 upper StorageCell
+325..<326 punct (
+326..<329 keyword var
+330..<335 lower value
+335..<336 punct :
+337..<343 upper Fixnum
+343..<344 punct )
+344..<345 punct :
+346..<350 upper Cell
+351..<352 punct {
+357..<359 keyword on nl
+360..<364 lower read
+364..<365 punct (
+365..<366 punct )
+367..<369 punct ->
+370..<376 upper Fixnum
+377..<378 punct {
+387..<392 lower value nl
+397..<398 punct } nl
+398..<398 punct ; inserted
+444..<446 keyword on nl
+447..<452 lower write
+452..<453 punct (
+453..<462 lower new_value
+462..<463 punct :
+464..<470 upper Fixnum
+470..<471 punct )
+472..<474 punct ->
+475..<481 upper Fixnum
+482..<483 punct {
+492..<495 keyword let nl
+496..<504 lower previous
+505..<506 op =
+507..<512 lower value
+512..<512 punct ; inserted
+521..<526 lower value nl
+527..<528 op =
+529..<538 lower new_value
+538..<538 punct ; inserted
+547..<555 lower previous nl
+560..<561 punct } nl
+562..<563 punct } nl
+563..<563 punct ; inserted
+565..<571 keyword export nl
+572..<574 keyword fn
+575..<579 lower swap
+579..<580 punct (
+580..<584 lower pair
+584..<585 punct :
+586..<587 punct (
+587..<593 upper Fixnum
+593..<594 punct ,
+595..<601 upper Fixnum
+601..<602 punct )
+602..<603 punct )
+604..<606 punct ->
+607..<608 punct (
+608..<614 upper Fixnum
+614..<615 punct ,
+616..<622 upper Fixnum
+622..<623 punct )
+624..<625 punct {
+630..<633 keyword let nl
+634..<635 punct (
+635..<636 lower a
+636..<637 punct ,
+638..<639 lower b
+639..<640 punct )
+641..<642 op =
+643..<647 lower pair
+647..<647 punct ; inserted
+652..<653 punct ( nl
+653..<654 lower b
+654..<655 punct ,
+656..<657 lower a
+657..<658 punct )
+659..<660 punct } nl
+660..<660 punct ; inserted
+662..<664 keyword fn nl
+665..<670 lower check
+670..<671 punct (
+671..<672 lower n
+672..<673 punct :
+674..<680 upper Fixnum
+680..<681 punct )
+682..<684 punct ->
+685..<689 upper Bool
+690..<691 op =
+692..<693 lower n
+694..<695 op >
+696..<697 integer 0
+697..<697 punct ; inserted
+698..<698 eof nl

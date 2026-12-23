@@ -1,0 +1,6 @@
+compile/tests/errors/js/parse_b271724696839835.furca:1:2: note: probe 1
+actor A { on t.tick(x { } }
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/parse_b271724696839835.furca:1:28: warning: end
+actor A { on t.tick(x { } }
+                           ^

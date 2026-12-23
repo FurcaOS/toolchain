@@ -1,0 +1,47 @@
+import dev = "https://ufork.org/lib/dev.asm"
+import fib = "examples.fib"
+export define test = @i0
+define test#1 = @i32
+i0 [0] msg 0 → i1
+i1 [1] actor self → i2
+i2 [2] push #nil → i3
+i3 [3] push fib.Fib → i4
+i4 [4] pair 1 → i5
+i5 [3] part 1 → i6
+i6 [4] actor create → i7
+i7 [3] dup 3 → i8
+i8 [6] pair 2 → i9
+i9 [4] push @i18 → i10
+i10 [5] actor create → i11
+i11 [4] pick 1 → i12
+i12 [5] push 10 → i13
+i13 [6] roll 2 → i14
+i14 [6] pair 1 → i15
+i15 [5] pick 3 → i16
+i16 [6] actor send → i17
+i17 [4] end commit
+i18 [0] state 0 → i19
+i19 [1] part 2 → i20
+i20 [3] msg 0 → i21
+i21 [4] pick 1 → i22
+i22 [5] push 55 → i23
+i23 [6] cmp eq → i24
+i24 [5] if → i27, i25
+i25 [4] push (atom(assert), site(i25)) → i26
+i26 [5] end abort
+i27 [4] push #? → i28
+i28 [5] roll -3 → i29
+i29 [5] drop 2 → i30
+i30 [3] drop 1 → i31
+i31 [2] end commit
+i32 [0] msg 0 → i33
+i33 [1] pick 1 → i34
+i34 [2] push dev.debug_key → i35
+i35 [3] dict get → i36
+i36 [2] typeq #actor_t → i37
+i37 [2] if → i40, i38
+i38 [1] push (atom(assert), site(i38)) → i39
+i39 [2] end abort
+i40 [1] push #? → i41
+i41 [2] drop 1 → i42
+i42 [1] end commit

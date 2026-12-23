@@ -1,0 +1,12 @@
+compile/tests/errors/js/parse_9a1ec28b0650c3ce.furca:1:2: note: probe 1
+fn 1() { g(1); h() }
+ ^~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/parse_9a1ec28b0650c3ce.furca:2:2: note: probe 2
+const a = 1
+ ^~~~~~~~~~
+compile/tests/errors/js/parse_9a1ec28b0650c3ce.furca:3:1: note: probe 3
+
+^
+compile/tests/errors/js/parse_9a1ec28b0650c3ce.furca:3:1: warning: end
+
+^

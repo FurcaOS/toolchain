@@ -1,0 +1,6 @@
+0..<6 keyword import
+7..<8 lower m
+9..<13 keyword from
+14..<15 integer 1
+15..<15 punct ; inserted
+15..<15 eof

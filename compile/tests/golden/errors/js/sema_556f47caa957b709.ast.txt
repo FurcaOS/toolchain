@@ -1,0 +1,104 @@
+Module 0..<291
+  items:
+    - TopItem
+      decl: Decl.record 0..<52
+        name: P @7..<8
+        fields:
+          - Param 9..<18
+            binding: plain
+            name: x @9..<10
+            type: TypeExpr.named 12..<18
+              NamedType 12..<18
+                name: Fixnum @12..<18
+        methods:
+          - FnDecl 22..<50
+            name: twice @25..<30
+            returnType: TypeExpr.named 36..<42
+              NamedType 36..<42
+                name: Fixnum @36..<42
+            body: expr
+              Expr.binary 45..<50
+                '*'
+                Expr.literal 45..<46 2
+                Expr.name 49..<50 x
+    - TopItem
+      decl: Decl.enum 53..<147
+        name: Light @58..<63
+        cases:
+          - EnumCase 71..<74
+            name: Red @71..<74
+          - EnumCase 76..<81
+            name: Green @76..<81
+        methods:
+          - FnDecl 83..<145
+            name: next @86..<90
+            returnType: TypeExpr.named 96..<101
+              NamedType 96..<101
+                name: Light @96..<101
+            body: expr
+              Expr.match 104..<145
+                Expr.self 110..<114
+                arms:
+                  - MatchArm 117..<129
+                    pattern: Pattern.constructor 117..<120
+                      path:
+                        - Red @117..<120
+                    body: Expr.name 124..<129 Green
+                  - MatchArm 131..<143
+                    pattern: Pattern.constructor 131..<136
+                      path:
+                        - Green @131..<136
+                    body: Expr.name 140..<143 Red
+    - TopItem
+      decl: Decl.actor 148..<220
+        name: C @154..<155
+        stateParams:
+          - Param 156..<173
+            binding: var
+            name: count @160..<165
+            type: TypeExpr.named 167..<173
+              NamedType 167..<173
+                name: Fixnum @167..<173
+        body: ActorBody 175..<220
+          members:
+            - field
+              FieldDecl 177..<189
+                isVar: true
+                name: step @181..<185
+                value: Expr.literal 188..<189 1
+            - handler
+              Handler 191..<218
+                head: selector name: bump @194..<198
+                body: Block 201..<218
+                  statements:
+                    - Stmt.assign 203..<216
+                      target: count @203..<208
+                      op: '+='
+                      value: Expr.name 212..<216 step
+    - TopItem
+      decl: Decl.mixin 221..<248
+        name: M @227..<228
+        body: ActorBody 229..<248
+          members:
+            - field
+              FieldDecl 231..<246
+                isVar: true
+                name: handled @235..<242
+                value: Expr.literal 245..<246 0
+    - TopItem
+      decl: Decl.actor 249..<291
+        name: D @255..<256
+        mixins:
+          - NamedType 262..<263
+            name: M @262..<263
+        body: ActorBody 264..<291
+          members:
+            - handler
+              Handler 266..<289
+                head: selector name: h @269..<270
+                body: Block 273..<289
+                  statements:
+                    - Stmt.assign 275..<287
+                      target: handled @275..<282
+                      op: '+='
+                      value: Expr.literal 286..<287 1

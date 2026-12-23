@@ -1,0 +1,6 @@
+0..<4 keyword type
+5..<6 integer 1
+7..<8 op =
+9..<10 upper X
+10..<10 punct ; inserted
+10..<10 eof

@@ -1,0 +1,5 @@
+0..<1 punct }
+1..<2 punct }
+2..<3 punct }
+3..<3 punct ; inserted
+3..<3 eof

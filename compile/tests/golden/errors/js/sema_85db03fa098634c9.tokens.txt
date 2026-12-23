@@ -1,0 +1,59 @@
+0..<8 keyword protocol
+9..<14 upper Shape
+15..<16 punct {
+17..<19 keyword fn
+20..<24 lower area
+24..<25 punct (
+25..<26 punct )
+27..<29 punct ->
+30..<36 upper Fixnum
+37..<38 punct }
+38..<38 punct ; inserted
+39..<45 keyword record nl
+46..<48 upper Sq
+48..<49 punct (
+49..<50 lower s
+50..<51 punct :
+52..<58 upper Fixnum
+58..<59 punct )
+59..<60 punct :
+61..<66 upper Shape
+67..<68 punct {
+69..<71 keyword fn
+72..<76 lower area
+76..<77 punct (
+77..<78 punct )
+79..<81 punct ->
+82..<88 upper Fixnum
+89..<90 op =
+91..<92 lower s
+93..<94 op *
+95..<96 lower s
+97..<98 punct }
+98..<98 punct ; inserted
+99..<105 keyword record nl
+106..<107 upper R
+107..<108 punct (
+108..<109 lower w
+109..<110 punct :
+111..<117 upper Fixnum
+117..<118 punct )
+118..<118 punct ; inserted
+119..<121 keyword fn nl
+122..<123 lower f
+123..<124 op <
+124..<125 upper T
+125..<126 punct :
+127..<128 upper R
+128..<129 op >
+129..<130 punct (
+130..<131 lower x
+131..<132 punct :
+133..<134 upper T
+134..<135 punct )
+136..<138 punct ->
+139..<145 upper Fixnum
+146..<147 op =
+148..<149 integer 1
+149..<149 punct ; inserted
+149..<149 eof

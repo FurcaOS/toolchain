@@ -1,0 +1,8 @@
+Module 0..<19
+  items:
+    - TopItem
+      decl: Decl.enum 0..<19
+        name: E @5..<6
+        cases:
+          - EnumCase 14..<17
+            name: red @14..<17

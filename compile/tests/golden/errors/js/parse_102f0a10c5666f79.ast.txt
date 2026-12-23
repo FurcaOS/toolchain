@@ -1,0 +1,14 @@
+Module 0..<21
+  imports:
+    - ImportDecl.package 12..<20
+      PackagePath 19..<20
+        segments:
+          - m @19..<20
+  items:
+    - TopItem
+      decl: Decl.const 0..<11
+        name: a @6..<7
+        value: Expr.literal 10..<11 1
+compile/tests/errors/js/parse_102f0a10c5666f79.furca:2:1: error: imports come before the declarations of a module
+import m
+^~~~~~

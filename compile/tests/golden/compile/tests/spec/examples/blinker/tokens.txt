@@ -1,0 +1,472 @@
+77..<85 keyword protocol nl
+86..<92 upper Ticker
+93..<94 punct {
+99..<101 keyword on nl
+102..<112 lower set_period
+112..<113 punct (
+113..<118 lower ticks
+118..<119 punct :
+120..<126 upper Fixnum
+126..<127 punct )
+127..<127 punct ; inserted
+132..<134 keyword on nl
+135..<140 lower close
+140..<141 punct (
+141..<142 punct )
+142..<142 punct ; inserted
+147..<152 keyword event nl
+153..<157 lower tick
+157..<158 punct (
+158..<163 lower count
+163..<164 punct :
+165..<171 upper Fixnum
+171..<172 punct )
+173..<174 punct } nl
+174..<174 punct ; inserted
+176..<184 keyword protocol nl
+185..<188 upper Led
+189..<190 punct {
+195..<197 keyword on nl
+198..<201 lower set
+201..<202 punct (
+202..<205 lower lit
+205..<206 punct :
+207..<211 upper Bool
+211..<212 punct )
+213..<214 punct } nl
+214..<214 punct ; inserted
+424..<430 keyword export nl
+431..<436 keyword actor
+437..<448 upper TimerTicker
+448..<449 punct (
+449..<454 lower timer
+454..<455 punct :
+456..<461 upper Actor
+461..<462 punct )
+462..<463 punct :
+464..<470 upper Ticker
+471..<472 punct {
+477..<480 keyword var nl
+481..<487 lower period
+488..<489 op =
+490..<491 integer 0
+491..<491 punct ; inserted
+496..<499 keyword var nl
+500..<505 lower count
+506..<507 op =
+508..<509 integer 0
+509..<509 punct ; inserted
+514..<517 keyword var nl
+518..<523 lower armed
+524..<525 op =
+526..<531 keyword false
+531..<531 punct ; inserted
+537..<539 keyword on nl
+540..<550 lower set_period
+550..<551 punct (
+551..<556 lower ticks
+556..<557 punct :
+558..<564 upper Fixnum
+564..<565 punct )
+566..<567 punct {
+576..<582 lower period nl
+583..<584 op =
+585..<590 lower ticks
+590..<590 punct ; inserted
+599..<601 keyword if nl
+602..<603 op !
+603..<608 lower armed
+609..<611 op &&
+612..<617 lower ticks
+618..<619 op >
+620..<621 integer 0
+622..<623 punct {
+636..<641 lower armed nl
+642..<643 op =
+644..<648 keyword true
+648..<648 punct ; inserted
+661..<665 keyword send nl
+666..<667 punct (
+667..<672 lower ticks
+672..<673 punct ,
+674..<678 keyword self
+678..<679 punct ,
+680..<685 symbol wake
+685..<686 punct )
+687..<689 keyword to
+690..<695 lower timer
+704..<705 punct } nl
+710..<711 punct } nl
+711..<711 punct ; inserted
+768..<770 keyword on nl
+771..<776 symbol wake
+777..<778 punct {
+787..<792 lower count nl
+793..<795 op +=
+796..<797 integer 1
+797..<797 punct ; inserted
+806..<810 keyword emit nl
+811..<815 lower tick
+815..<816 punct (
+816..<821 lower count
+821..<822 punct )
+822..<822 punct ; inserted
+831..<836 lower armed nl
+837..<838 op =
+839..<845 lower period
+846..<847 op >
+848..<849 integer 0
+849..<849 punct ; inserted
+858..<860 keyword if nl
+861..<866 lower armed
+867..<868 punct {
+881..<885 keyword send nl
+886..<887 punct (
+887..<893 lower period
+893..<894 punct ,
+895..<899 keyword self
+899..<900 punct ,
+901..<906 symbol wake
+906..<907 punct )
+908..<910 keyword to
+911..<916 lower timer
+925..<926 punct } nl
+931..<932 punct } nl
+932..<932 punct ; inserted
+1080..<1082 keyword on nl
+1083..<1088 lower close
+1088..<1089 punct (
+1089..<1090 punct )
+1091..<1092 punct {
+1101..<1107 lower period nl
+1108..<1109 op =
+1110..<1111 integer 0
+1111..<1111 punct ; inserted
+1120..<1124 keyword emit nl
+1125..<1130 lower ended
+1130..<1131 punct (
+1131..<1138 symbol closed
+1138..<1139 punct )
+1144..<1145 punct } nl
+1146..<1147 punct } nl
+1147..<1147 punct ; inserted
+1197..<1202 keyword mixin nl
+1203..<1211 upper Counting
+1212..<1213 punct {
+1218..<1221 keyword var nl
+1222..<1229 lower handled
+1230..<1231 op =
+1232..<1233 integer 0
+1233..<1233 punct ; inserted
+1239..<1241 keyword on nl
+1242..<1255 lower handled_count
+1255..<1256 punct (
+1256..<1257 punct )
+1258..<1260 punct ->
+1261..<1267 upper Fixnum
+1268..<1269 punct {
+1278..<1285 lower handled nl
+1290..<1291 punct } nl
+1292..<1293 punct } nl
+1293..<1293 punct ; inserted
+1373..<1379 keyword export nl
+1380..<1385 keyword actor
+1386..<1393 upper Blinker
+1393..<1394 punct (
+1394..<1399 lower timer
+1399..<1400 punct :
+1401..<1407 upper Ticker
+1407..<1408 punct ,
+1409..<1412 lower led
+1412..<1413 punct :
+1414..<1417 upper Led
+1417..<1418 punct )
+1419..<1423 keyword with
+1424..<1432 upper Counting
+1433..<1434 punct {
+1439..<1442 keyword var nl
+1443..<1446 lower lit
+1447..<1448 op =
+1449..<1454 keyword false
+1454..<1454 punct ; inserted
+1460..<1462 keyword on nl
+1463..<1468 lower timer
+1468..<1469 punct .
+1469..<1473 lower tick
+1473..<1474 punct (
+1474..<1479 lower count
+1479..<1480 punct :
+1481..<1487 upper Fixnum
+1487..<1488 punct )
+1489..<1490 punct {
+1499..<1502 lower lit nl
+1503..<1504 op =
+1505..<1506 op !
+1506..<1509 lower lit
+1509..<1509 punct ; inserted
+1518..<1525 lower handled nl
+1526..<1528 op +=
+1529..<1530 integer 1
+1530..<1530 punct ; inserted
+1539..<1543 keyword send nl
+1544..<1547 lower led
+1547..<1548 punct .
+1548..<1551 lower set
+1551..<1552 punct (
+1552..<1555 lower lit
+1555..<1556 punct )
+1561..<1562 punct } nl
+1562..<1562 punct ; inserted
+1688..<1690 keyword on nl
+1691..<1696 lower timer
+1696..<1697 punct .
+1697..<1704 lower refused
+1704..<1705 punct (
+1705..<1711 lower reason
+1711..<1712 punct :
+1713..<1716 upper Any
+1716..<1717 punct )
+1718..<1719 punct {
+1728..<1732 keyword send nl
+1733..<1736 lower led
+1736..<1737 punct .
+1737..<1740 lower set
+1740..<1741 punct (
+1741..<1745 keyword true
+1745..<1746 punct )
+1751..<1752 punct } nl
+1752..<1752 punct ; inserted
+1758..<1760 keyword on nl
+1761..<1766 lower timer
+1766..<1767 punct .
+1767..<1772 lower ended
+1772..<1773 punct (
+1773..<1779 lower reason
+1779..<1780 punct :
+1781..<1784 upper Any
+1784..<1785 punct )
+1786..<1787 punct {
+1796..<1800 keyword send nl
+1801..<1804 lower led
+1804..<1805 punct .
+1805..<1808 lower set
+1808..<1809 punct (
+1809..<1813 keyword true
+1813..<1814 punct )
+1819..<1820 punct } nl
+1821..<1822 punct } nl
+1822..<1822 punct ; inserted
+2118..<2124 keyword export nl
+2125..<2130 keyword actor
+2131..<2145 upper RunningBlinker
+2145..<2146 punct (
+2146..<2151 lower timer
+2151..<2152 punct :
+2153..<2159 upper Ticker
+2159..<2160 punct ,
+2161..<2164 lower led
+2164..<2165 punct :
+2166..<2169 upper Led
+2169..<2170 punct )
+2171..<2172 punct {
+2177..<2180 keyword var nl
+2181..<2184 lower lit
+2185..<2186 op =
+2187..<2192 keyword false
+2192..<2192 punct ; inserted
+2198..<2200 keyword on nl
+2201..<2206 lower timer
+2206..<2207 punct .
+2207..<2211 lower tick
+2211..<2212 punct (
+2212..<2217 lower count
+2217..<2218 punct :
+2219..<2225 upper Fixnum
+2225..<2226 punct )
+2227..<2228 punct {
+2237..<2240 lower lit nl
+2241..<2242 op =
+2243..<2244 op !
+2244..<2247 lower lit
+2247..<2247 punct ; inserted
+2256..<2260 keyword send nl
+2261..<2264 lower led
+2264..<2265 punct .
+2265..<2268 lower set
+2268..<2269 punct (
+2269..<2272 lower lit
+2272..<2273 punct )
+2278..<2279 punct } nl
+2279..<2279 punct ; inserted
+2285..<2287 keyword on nl
+2288..<2293 lower pause
+2293..<2294 punct (
+2294..<2295 punct )
+2296..<2297 punct {
+2306..<2312 keyword become nl
+2313..<2326 upper PausedBlinker
+2326..<2327 punct (
+2327..<2332 lower timer
+2332..<2333 punct ,
+2334..<2337 lower led
+2337..<2338 punct )
+2343..<2344 punct } nl
+2344..<2344 punct ; inserted
+2350..<2352 keyword on nl
+2353..<2359 lower resume
+2359..<2360 punct (
+2360..<2361 punct )
+2362..<2363 punct {
+2363..<2364 punct }
+2365..<2366 punct } nl
+2366..<2366 punct ; inserted
+2368..<2374 keyword export nl
+2375..<2380 keyword actor
+2381..<2394 upper PausedBlinker
+2394..<2395 punct (
+2395..<2400 lower timer
+2400..<2401 punct :
+2402..<2408 upper Ticker
+2408..<2409 punct ,
+2410..<2413 lower led
+2413..<2414 punct :
+2415..<2418 upper Led
+2418..<2419 punct )
+2419..<2420 punct :
+2421..<2435 upper RunningBlinker
+2436..<2437 punct {
+2442..<2444 keyword on nl
+2445..<2450 lower pause
+2450..<2451 punct (
+2451..<2452 punct )
+2453..<2454 punct {
+2454..<2455 punct }
+2455..<2455 punct ; inserted
+2461..<2463 keyword on nl
+2464..<2470 lower resume
+2470..<2471 punct (
+2471..<2472 punct )
+2473..<2474 punct {
+2483..<2489 keyword become nl
+2490..<2504 upper RunningBlinker
+2504..<2505 punct (
+2505..<2510 lower timer
+2510..<2511 punct ,
+2512..<2515 lower led
+2515..<2516 punct )
+2521..<2522 punct } nl
+2523..<2524 punct } nl
+2524..<2524 punct ; inserted
+2664..<2672 keyword protocol nl
+2673..<2688 upper BlinkerControls
+2689..<2690 op =
+2691..<2705 upper RunningBlinker
+2706..<2707 punct {
+2708..<2713 lower pause
+2713..<2714 punct ,
+2715..<2721 lower resume
+2722..<2723 punct }
+2723..<2723 punct ; inserted
+2725..<2731 keyword export nl
+2732..<2737 keyword actor
+2738..<2750 upper ControlFacet
+2750..<2751 punct (
+2751..<2758 lower blinker
+2758..<2759 punct :
+2760..<2774 upper RunningBlinker
+2774..<2775 punct )
+2775..<2776 punct :
+2777..<2792 upper BlinkerControls
+2793..<2794 punct {
+2799..<2801 keyword on nl
+2802..<2807 lower pause
+2807..<2808 punct (
+2808..<2809 punct )
+2810..<2811 punct {
+2820..<2824 keyword send nl
+2825..<2832 lower blinker
+2832..<2833 punct .
+2833..<2838 lower pause
+2838..<2839 punct (
+2839..<2840 punct )
+2845..<2846 punct } nl
+2846..<2846 punct ; inserted
+2852..<2854 keyword on nl
+2855..<2861 lower resume
+2861..<2862 punct (
+2862..<2863 punct )
+2864..<2865 punct {
+2874..<2878 keyword send nl
+2879..<2886 lower blinker
+2886..<2887 punct .
+2887..<2893 lower resume
+2893..<2894 punct (
+2894..<2895 punct )
+2900..<2901 punct } nl
+2902..<2903 punct } nl
+2903..<2903 punct ; inserted
+2905..<2911 keyword record nl
+2912..<2915 upper Row
+2915..<2916 punct (
+2916..<2920 lower name
+2920..<2921 punct :
+2922..<2928 upper String
+2928..<2929 punct ,
+2930..<2935 lower price
+2935..<2936 punct :
+2937..<2943 upper Fixnum
+2943..<2944 punct )
+2944..<2944 punct ; inserted
+3022..<3028 keyword export nl
+3029..<3034 keyword actor
+3035..<3046 upper PriceLookup
+3046..<3047 punct (
+3047..<3052 lower table
+3052..<3053 punct :
+3054..<3063 upper Requestor
+3063..<3064 op <
+3064..<3070 upper Symbol
+3070..<3071 punct ,
+3072..<3075 upper Row
+3075..<3076 op >
+3076..<3077 punct )
+3077..<3078 punct :
+3079..<3088 upper Requestor
+3088..<3089 op <
+3089..<3095 upper Symbol
+3095..<3096 punct ,
+3097..<3103 upper Fixnum
+3103..<3104 op >
+3105..<3106 punct {
+3111..<3113 keyword on nl
+3114..<3121 lower request
+3121..<3122 punct (
+3122..<3126 lower item
+3126..<3127 punct :
+3128..<3134 upper Symbol
+3134..<3135 punct )
+3136..<3138 punct ->
+3139..<3145 upper Fixnum
+3146..<3147 punct {
+3156..<3159 keyword let nl
+3160..<3163 lower row
+3164..<3165 op =
+3166..<3171 keyword await
+3172..<3177 lower table
+3177..<3178 punct (
+3178..<3182 lower item
+3182..<3183 punct )
+3184..<3188 keyword else
+3189..<3192 lower err
+3193..<3194 punct {
+3207..<3213 keyword return nl
+3214..<3215 integer 0
+3224..<3225 punct } nl
+3225..<3225 punct ; inserted
+3234..<3237 lower row nl
+3237..<3238 punct .
+3238..<3243 lower price
+3248..<3249 punct } nl
+3250..<3251 punct } nl
+3251..<3251 punct ; inserted
+3252..<3252 eof nl

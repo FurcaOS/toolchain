@@ -1,0 +1,6 @@
+compile/tests/errors/js/lex_7a823ec9dfd7f823.furca:1:2: note: probe 1
+"\u{12x}"
+ ^~~~~~~~
+compile/tests/errors/js/lex_7a823ec9dfd7f823.furca:1:10: warning: end
+"\u{12x}"
+         ^

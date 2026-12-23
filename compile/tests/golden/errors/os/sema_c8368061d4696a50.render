@@ -1,0 +1,6 @@
+compile/tests/errors/os/sema_c8368061d4696a50.furca:1:2: note: probe 1
+fn f() -> Fixnum = 4611686018427387904
+ ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/os/sema_c8368061d4696a50.furca:1:39: warning: end
+fn f() -> Fixnum = 4611686018427387904
+                                      ^
