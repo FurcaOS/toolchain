@@ -1,0 +1,313 @@
+// Prints furca.compile.unicode, the Unicode properties that the compiler
+// needs, from the data files of the Unicode Character Database:
+// - the terminal cells of code points, as the Swift compiler's
+//   DiagnosticRenderer.cells counts them for the caret line;
+// - `Alphabetic`, which the lexer's hint "names are ASCII-only" tests.
+//
+// compile/tools/unicode.sh builds and runs it. The request on standard
+// input has one directive per line, with paths below the `--fs` directory:
+//
+//   version V          the version of Unicode, for the generated comment
+//   marks PATH         extracted/DerivedGeneralCategory.txt
+//   emoji PATH         emoji/emoji-data.txt
+//   alphabetic PATH    DerivedCoreProperties.txt; repeatable, for more
+//                      ranges in the same format
+//   end
+//
+// Forbidden characters (grammar §3.1) are not in the width table; the
+// renderer counts them as the width of their `<U+XXXX>` notation.
+import { io_key, blob_key, fs_key } from ufork.dev
+import { concat, decimal, equal, hex, join, lines, reverse, reverse_onto, words } from furca.link.text
+import { Bytes, to_list } from furca.link.bytes
+import { Console, Files } from furca.link.io
+import { Array, array_of, array_size, get } from furca.link.array
+
+// The code points from `first` to `last`, which have the property `value`.
+record Range(first: Fixnum, last: Fixnum, value: Fixnum)
+
+// The common East Asian blocks, of two cells, as in
+// DiagnosticRenderer.cells.
+fn wide_blocks() -> [Range] = [
+    Range(16#1100, 16#115F, 2), Range(16#2E80, 16#303E, 2), Range(16#3041, 16#33FF, 2),
+    Range(16#3400, 16#4DBF, 2), Range(16#4E00, 16#9FFF, 2), Range(16#A000, 16#A4CF, 2),
+    Range(16#AC00, 16#D7A3, 2), Range(16#F900, 16#FAFF, 2), Range(16#FE30, 16#FE4F, 2),
+    Range(16#FF00, 16#FF60, 2), Range(16#FFE0, 16#FFE6, 2), Range(16#2_0000, 16#3_FFFD, 2),
+]
+
+// MARK: Reading the data files
+
+// The value of a hexadecimal digit, or -1.
+fn digit(c: Fixnum) -> Fixnum {
+    if c >= '0' && c <= '9' { return c - '0' }
+    if c >= 'A' && c <= 'F' { return c - 'A' + 10 }
+    -1
+}
+
+// The range that `XXXX` or `XXXX..YYYY` names, or `undef`.
+fn range_of(codes: String, value: Fixnum) -> Range? {
+    var first = -1
+    var n = 0
+    for c in codes {
+        if c == '.' {
+            if first < 0 {
+                first = n
+                n = 0
+            }
+        } else {
+            let d = digit(c)
+            if d < 0 { return undef }
+            n = n * 16 + d
+        }
+    }
+    Range(if first < 0 { n } else { first }, n, value)
+}
+
+// The words of a line before its comment; `;` separates words too.
+fn fields(line: String) -> [String] {
+    var reversed = ""
+    for c in line {
+        if c == '#' { break }
+        reversed = [if c == ';' { ' ' } else { c }, ...reversed]
+    }
+    words(reverse(reversed))
+}
+
+// The ranges of the lines `CODES ; NAME`, or `undef` when there are none,
+// or when one is malformed or not after the one before.
+fn property(text: [String], name: String, value: Fixnum) -> [Range]? {
+    var reversed: [Range] = []
+    var last = -1
+    for line in text {
+        match fields(line) {
+            [codes, property, ..._] => {
+                if equal(property, name) {
+                    if let r is Range = range_of(codes, value) {
+                        if r.first <= last || r.last < r.first { return undef }
+                        last = r.last
+                        reversed = [r, ...reversed]
+                    } else {
+                        return undef
+                    }
+                }
+            },
+            _ => {},
+        }
+    }
+    if last < 0 { return undef }
+    onto(reversed, [])
+}
+
+// MARK: Lists of ranges, in ascending order
+
+// The ranges of `reversed` in reverse order, in front of `tail`.
+fn onto(reversed: [Range], tail: [Range]) -> [Range] {
+    var result = tail
+    for r in reversed { result = [r, ...result] }
+    result
+}
+
+// The ranges of both lists in one.
+fn merged(a: [Range], b: [Range]) -> [Range] {
+    var reversed: [Range] = []
+    var x = a
+    var y = b
+    while true {
+        match (x, y) {
+            ([], _) => { return onto(reversed, y) }
+            (_, []) => { return onto(reversed, x) }
+            ([p, ...ps], [q, ...qs]) => {
+                if p.first <= q.first {
+                    reversed = [p, ...reversed]
+                    x = ps
+                } else {
+                    reversed = [q, ...reversed]
+                    y = qs
+                }
+            }
+        }
+    }
+    []
+}
+
+// The ranges with those of the same value joined that overlap or touch;
+// the surrogates, which are no characters, do not keep two apart.
+fn joined(ranges: [Range]) -> [Range] {
+    var reversed: [Range] = []
+    for r in ranges {
+        match reversed {
+            [p, ...ps] if p.value == r.value
+                && (r.first <= p.last + 1 || p.last == 16#D7FF && r.first == 16#E000) => {
+                reversed = [Range(p.first, if r.last > p.last { r.last } else { p.last }, p.value), ...ps]
+            },
+            _ => { reversed = [r, ...reversed] },
+        }
+    }
+    onto(reversed, [])
+}
+
+fn union(a: [Range], b: [Range]) -> [Range] = joined(merged(a, b))
+
+// What `ranges` leave without the code points of `holes`.
+fn without(ranges: [Range], holes: [Range]) -> [Range] {
+    var reversed: [Range] = []
+    var rest = holes
+    for r in ranges {
+        var first = r.first
+        var more = true
+        while more {
+            match rest {
+                [h, ...hs] if h.first <= r.last => {
+                    if h.first > first { reversed = [Range(first, h.first - 1, r.value), ...reversed] }
+                    if h.last >= first { first = h.last + 1 }
+                    // A hole that goes on after `r` may cut the next range.
+                    if h.last > r.last { more = false } else { rest = hs }
+                },
+                _ => { more = false },
+            }
+        }
+        if first <= r.last { reversed = [Range(first, r.last, r.value), ...reversed] }
+    }
+    onto(reversed, [])
+}
+
+// MARK: Writing the module
+
+// `n` as a literal, in upper-case hexadecimal.
+fn literal(n: Fixnum) -> String {
+    var reversed = ""
+    for c in hex(n, 1) { reversed = [if c >= 'a' { c - 'a' + 'A' } else { c }, ...reversed] }
+    concat("16#", reverse(reversed))
+}
+
+// The text of a value in `cells_of`, and in `is_alphabetic`.
+fn cells_text(value: Fixnum) -> String = decimal(value)
+fn true_text(value: Fixnum) -> String = "true"
+
+// Puts a balanced tree of `if`s over the ranges `lo` to `hi - 1` in front
+// of `out`, which is reversed: the value of the range that holds `c`, or
+// `outside`.
+fn tree(ranges: Array<Range>, lo: Fixnum, hi: Fixnum, outside: String, value: fn(Fixnum) -> String,
+        indent: String, out: String) -> String {
+    let mid = (lo + hi) / 2
+    if lo >= hi { return reverse_onto(outside, reverse_onto(indent, out)) }
+    if let r is Range = get(ranges, mid) {
+        let before = reverse_onto(join([indent, "if c < ", literal(r.first), " "], ""), out)
+        let left = branch(ranges, lo, mid, outside, value, indent, before)
+        let inside = join([" else if c <= ", literal(r.last), " { ", value(r.value), " } else "], "")
+        branch(ranges, mid + 1, hi, outside, value, indent, reverse_onto(inside, left))
+    } else {
+        out
+    }
+}
+
+// The same in braces, on one line when there is no range left.
+fn branch(ranges: Array<Range>, lo: Fixnum, hi: Fixnum, outside: String, value: fn(Fixnum) -> String,
+          indent: String, out: String) -> String {
+    if lo >= hi { return reverse_onto(join(["{ ", outside, " }"], ""), out) }
+    let inner = tree(ranges, lo, hi, outside, value, concat("    ", indent), reverse_onto("{\n", out))
+    reverse_onto(join(["\n", indent, "}"], ""), inner)
+}
+
+// The text of the module.
+fn module_text(version: String, widths: [Range], alphabetic: [Range]) -> String {
+    let first = match widths {
+        [r, ..._] => r.first,
+        [] => 0,
+    }
+    let head = join([
+        "// Generated by compile/tools/unicode.sh from the data files of Unicode",
+        concat("// ", concat(version, "; do not edit.")),
+        "//",
+        "// Each property is a balanced tree of comparisons over its ranges of code",
+        "// points, rather than a table: a list literal of a thousand elements is a",
+        "// nesting a thousand deep for the compilers.",
+        "",
+        "// The terminal cells of a code point, as the Swift compiler's",
+        "// DiagnosticRenderer.cells counts them: 0 for nonspacing and enclosing",
+        "// marks, 2 for emoji presentation and the common East Asian blocks,",
+        "// otherwise 1. Forbidden characters are left to the renderer.",
+        "export fn cells_of(c: Fixnum) -> Fixnum {",
+        join(["    if c < ", literal(first), " { return 1 }"], ""),
+        "",
+    ], "\n")
+    let between = join([
+        "",
+        "}",
+        "",
+        "// Whether a code point is `Alphabetic`.",
+        "export fn is_alphabetic(c: Fixnum) -> Bool {",
+        "",
+    ], "\n")
+    let w = array_of(widths)
+    let a = array_of(alphabetic)
+    let cells = tree(w, 0, array_size(w), "1", cells_text, "    ", reverse(head))
+    let both = tree(a, 0, array_size(a), "false", true_text, "    ", reverse_onto(between, cells))
+    reverse(reverse_onto("\n}\n", both))
+}
+
+// MARK: The tool
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let files = create Files(fs, blobs)
+
+    var version = ""
+    var marks: [Range] = []
+    var emoji: [Range] = []
+    var alphabetic: [Range] = []
+    let request = await console.read_request()
+    for line in lines(request) {
+        match words(line) {
+            [] => {},
+            [key, name] => {
+                if equal(key, "version") {
+                    version = name
+                } else {
+                    let read = await files.read(name)
+                    if read == undef {
+                        await console.print(concat("unicode: cannot read ", name))
+                        abort #failed
+                    }
+                    let bytes is Bytes = read
+                    let text = lines(to_list(bytes))
+                    var found = false
+                    if equal(key, "marks") {
+                        if let nonspacing is [Range] = property(text, "Mn", 0) {
+                            if let enclosing is [Range] = property(text, "Me", 0) {
+                                marks = union(nonspacing, enclosing)
+                                found = true
+                            }
+                        }
+                    } else if equal(key, "emoji") {
+                        if let ranges is [Range] = property(text, "Emoji_Presentation", 2) {
+                            emoji = joined(ranges)
+                            found = true
+                        }
+                    } else if equal(key, "alphabetic") {
+                        if let ranges is [Range] = property(text, "Alphabetic", 1) {
+                            alphabetic = union(alphabetic, ranges)
+                            found = true
+                        }
+                    }
+                    if !found {
+                        await console.print(join(["unicode: no well-formed ranges for '", key, "' in ", name], ""))
+                        abort #failed
+                    }
+                }
+            },
+            _ => {
+                await console.print(concat("unicode: bad directive: ", line))
+                abort #failed
+            },
+        }
+    }
+    if version == "" || marks == [] || emoji == [] || alphabetic == [] {
+        await console.print("unicode: the request needs version, marks, emoji and alphabetic")
+        abort #failed
+    }
+    let widths = merged(marks, without(union(wide_blocks(), emoji), marks))
+    for c in module_text(version, widths, alphabetic) { await io(c) }
+}

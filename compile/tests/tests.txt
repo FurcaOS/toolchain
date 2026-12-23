@@ -104,3 +104,6 @@ run lib.dwarf_dump_test 3 4 103 -- --fs ../../.. --quota 1073741824,16777216,274
 compile lib.debug_test
 # The DWARF through the Furca linker, read by LLVM's tools.
 script dwarf_link
+# The tool that writes furca.compile.unicode, on small data files.
+library tools.unicode
+run tools.unicode 3 4 103 -- --fs ../../tests/tools

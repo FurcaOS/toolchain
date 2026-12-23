@@ -113,10 +113,17 @@ The tests compare the Furca compiler with stage 0 stage by stage:
 - **The optimizer** (`tests/lib/opt_test.furca`): each pass on small IR inputs.
 - **The DWARF**: the dump of `examples.hello` against the one reviewed for object format §10.3, and, with `--slow`, for the debug object of every corpus module: that the DWARF only adds, that each instruction has the row of its source range, and that the frames follow the stack depths (`tests/lib/debug_test.furca`).
 - **The DWARF in linked files** (`tests/dwarf_link.sh`): images, a library and a program that uses it, linked by the Furca linker with and without DWARF. LLVM's tools must read them (`tests/verify_dwarf.sh`), complaining only about the vendor operation `DW_OP_UFORK_nth`, and they must run as without DWARF.
+- **The Unicode tool** (`tests/tools/`): the module that `tools/unicode.furca` prints for small data files.
 - **The matrix** (`tests/matrix.sh`, with `--slow`): every corpus module for its targets in both profiles through `furca-compile` and `furca compile`, comparing standard error, exit status, objects and IR JSON, and every error case against its expected output.
 - **Optimized runs** (`tests/opt_runs.sh`, with `--slow`): the examples of `link/tests` compiled with and without `--optimize` must run alike, and two optimized compiles must give the same objects. It prints a table of the instructions that each run took.
 
 The steps that read the whole corpus split it over `$SHARDS` processes, by default half the processors, at most 6.
+
+## Unicode properties
+
+`furca/compile/unicode.furca` is generated: how many terminal cells a character takes, and which characters are `Alphabetic`. `tools/unicode.sh` writes it with the Furca program `tools/unicode.furca`, which the Furca compiler and linker build, from the data files of the Unicode Character Database. The script downloads them into `build/ucd/` when they are not there.
+
+The Swift compiler takes the same properties from its standard library, and the two must agree. When a new Swift toolchain brings a new version of Unicode, run the script with `UNICODE_VERSION` set to it, and change its default. `tools/unicode-apple.txt` lists the private-use characters that Swift on macOS calls `Alphabetic` beyond Unicode.
 
 ## Sources
 
@@ -124,4 +131,5 @@ The steps that read the whole corpus split it over `$SHARDS` processes, by defau
 |---|---|
 | `furca/compile/` | the modules `furca.compile.*`, listed in the design of the OpenSpec change `add-self-hosted-compiler` |
 | `furca-compile`, `bootstrap.sh`, `run-tests.sh` | the scripts |
+| `tools/` | the generator of `furca/compile/unicode.furca` |
 | `tests/` | test programs, wrapper checks, the corpus list, the error cases and expected outputs |

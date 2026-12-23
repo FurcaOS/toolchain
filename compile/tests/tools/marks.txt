@@ -1,0 +1,16 @@
+# A small extract in the format of DerivedGeneralCategory.txt.
+
+0041..005A    ; Lu #  [26] LATIN CAPITAL LETTER A..LATIN CAPITAL LETTER Z
+
+# General_Category=Nonspacing_Mark
+
+0300..036F    ; Mn # [112] COMBINING GRAVE ACCENT..COMBINING LATIN SMALL LETTER X
+0483..0487    ; Mn #   [5] touches the enclosing marks below
+302A..302D    ; Mn #   [4] inside an East Asian block
+3099..309A    ; Mn #   [2] inside the next one
+FE20..FE2F    ; Mn #  [16] just before a block
+FE30          ; Mn #       made up: the first of a block
+
+# General_Category=Enclosing_Mark
+
+0488..0489    ; Me #   [2] COMBINING CYRILLIC HUNDRED THOUSANDS SIGN..MILLIONS SIGN

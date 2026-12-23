@@ -1,0 +1,7 @@
+# A small extract in the format of emoji-data.txt.
+
+231A..231B    ; Emoji                # E0.6   [2] not the property wanted
+231A..231B    ; Emoji_Presentation   # E0.6   [2] watch..hourglass done
+1F600         ; Emoji_Presentation   # E1.0   [1] grinning face
+1F601..1F606  ; Emoji_Presentation   # E0.6   [6] joined with the one before
+40000         ; Emoji_Presentation   # made up: after the last block

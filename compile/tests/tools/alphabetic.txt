@@ -1,0 +1,8 @@
+# A small extract in the format of DerivedCoreProperties.txt.
+
+002B          ; Math # Sm       PLUS SIGN
+0041..005A    ; Alphabetic # L&  [26] LATIN CAPITAL LETTER A..LATIN CAPITAL LETTER Z
+0061..007A    ; Alphabetic # L&  [26] LATIN SMALL LETTER A..LATIN SMALL LETTER Z
+D7CB..D7FF    ; Alphabetic # made up: up to the surrogates
+E000          ; Alphabetic # made up: joined across them
+094D          ; InCB; Linker # Mn       a property with a value

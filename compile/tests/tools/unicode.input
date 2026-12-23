@@ -1,0 +1,6 @@
+version 0.0.0
+marks marks.txt
+emoji emoji.txt
+alphabetic alphabetic.txt
+alphabetic more.txt
+end

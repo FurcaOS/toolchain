@@ -1,0 +1,11 @@
+# Code points for private use that Swift's standard library on macOS calls
+# `Alphabetic`, though the Unicode Character Database does not. The Furca
+# compiler agrees with the Swift compiler on macOS. Found by comparing
+# `Unicode.Scalar.Properties.isAlphabetic` of Swift 6.4 on macOS 27 with
+# DerivedCoreProperties.txt of Unicode 17.0.0; the format is that file's.
+
+F882          ; Alphabetic
+F89A..F89E    ; Alphabetic
+F8A2..F8A7    ; Alphabetic
+F8B8          ; Alphabetic
+F8C1..F8D6    ; Alphabetic

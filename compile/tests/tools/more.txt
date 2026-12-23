@@ -1,0 +1,2 @@
+005B..0060    ; Alphabetic # joins the letters
+00AA          ; Alphabetic
