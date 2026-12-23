@@ -1,0 +1,268 @@
+Module 0..<1837
+  items:
+    - TopItem
+      isExported: true
+      decl: Decl.record 183..<401
+        name: Package @190..<197
+        fields:
+          - Param 203..<215
+            binding: plain
+            name: name @203..<207
+            type: TypeExpr.named 209..<215
+              NamedType 209..<215
+                name: String @209..<215
+          - Param 221..<236
+            binding: plain
+            name: version @221..<228
+            type: TypeExpr.named 230..<236
+              NamedType 230..<236
+                name: String @230..<236
+          - Param 242..<273
+            binding: plain
+            name: dependencies @242..<254
+            type: TypeExpr.list 256..<268
+              TypeExpr.named 257..<267
+                NamedType 257..<267
+                  name: Dependency @257..<267
+            defaultValue: Expr.list 271..<273
+          - Param 279..<303
+            binding: plain
+            name: products @279..<287
+            type: TypeExpr.list 289..<298
+              TypeExpr.named 290..<297
+                NamedType 290..<297
+                  name: Product @290..<297
+            defaultValue: Expr.list 301..<303
+          - Param 309..<333
+            binding: plain
+            name: features @309..<317
+            type: TypeExpr.list 319..<328
+              TypeExpr.named 320..<327
+                NamedType 320..<327
+                  name: Feature @320..<327
+            defaultValue: Expr.list 331..<333
+          - Param 339..<361
+            binding: plain
+            name: devices @339..<346
+            type: TypeExpr.list 348..<356
+              TypeExpr.named 349..<355
+                NamedType 349..<355
+                  name: Fixnum @349..<355
+            defaultValue: Expr.list 359..<361
+          - Param 367..<398
+            binding: plain
+            name: metadata @367..<375
+            type: TypeExpr.named 377..<385
+              NamedType 377..<385
+                name: Metadata @377..<385
+            defaultValue: Expr.call 388..<398
+              Expr.name 388..<396 Metadata
+    - TopItem
+      isExported: true
+      decl: Decl.record 503..<564
+        name: Dependency @510..<520
+        fields:
+          - Param 521..<533
+            binding: plain
+            name: name @521..<525
+            type: TypeExpr.named 527..<533
+              NamedType 527..<533
+                name: String @527..<533
+          - Param 535..<546
+            binding: plain
+            name: url @535..<538
+            type: TypeExpr.named 540..<546
+              NamedType 540..<546
+                name: String @540..<546
+          - Param 548..<563
+            binding: plain
+            name: version @548..<555
+            type: TypeExpr.named 557..<563
+              NamedType 557..<563
+                name: String @557..<563
+    - TopItem
+      isExported: true
+      decl: Decl.enum 672..<785
+        name: Product @677..<684
+        cases:
+          - EnumCase 696..<736
+            name: Library @696..<703
+            fields:
+              - Param 704..<716
+                binding: plain
+                name: name @704..<708
+                type: TypeExpr.named 710..<716
+                  NamedType 710..<716
+                    name: String @710..<716
+              - Param 718..<735
+                binding: plain
+                name: modules @718..<725
+                type: TypeExpr.list 727..<735
+                  TypeExpr.named 728..<734
+                    NamedType 728..<734
+                      name: String @728..<734
+          - EnumCase 746..<783
+            name: Program @746..<753
+            fields:
+              - Param 754..<766
+                binding: plain
+                name: name @754..<758
+                type: TypeExpr.named 760..<766
+                  NamedType 760..<766
+                    name: String @760..<766
+              - Param 768..<782
+                binding: plain
+                name: module @768..<774
+                type: TypeExpr.named 776..<782
+                  NamedType 776..<782
+                    name: String @776..<782
+    - TopItem
+      isExported: true
+      decl: Decl.record 933..<994
+        name: Feature @940..<947
+        fields:
+          - Param 948..<960
+            binding: plain
+            name: name @948..<952
+            type: TypeExpr.named 954..<960
+              NamedType 954..<960
+                name: Symbol @954..<960
+          - Param 962..<993
+            binding: plain
+            name: dependencies @962..<974
+            type: TypeExpr.list 976..<988
+              TypeExpr.named 977..<987
+                NamedType 977..<987
+                  name: Dependency @977..<987
+            defaultValue: Expr.list 991..<993
+    - TopItem
+      isExported: true
+      decl: Decl.record 1003..<1134
+        name: Metadata @1010..<1018
+        fields:
+          - Param 1024..<1048
+            binding: plain
+            name: description @1024..<1035
+            type: TypeExpr.named 1037..<1043
+              NamedType 1037..<1043
+                name: String @1037..<1043
+            defaultValue: Expr.literal 1046..<1048 ""
+          - Param 1054..<1076
+            binding: plain
+            name: authors @1054..<1061
+            type: TypeExpr.list 1063..<1071
+              TypeExpr.named 1064..<1070
+                NamedType 1064..<1070
+                  name: String @1064..<1070
+            defaultValue: Expr.list 1074..<1076
+          - Param 1082..<1102
+            binding: plain
+            name: license @1082..<1089
+            type: TypeExpr.named 1091..<1097
+              NamedType 1091..<1097
+                name: String @1091..<1097
+            defaultValue: Expr.literal 1100..<1102 ""
+          - Param 1108..<1131
+            binding: plain
+            name: repository @1108..<1118
+            type: TypeExpr.named 1120..<1126
+              NamedType 1120..<1126
+                name: String @1120..<1126
+            defaultValue: Expr.literal 1129..<1131 ""
+    - TopItem
+      isExported: true
+      decl: Decl.record 1143..<1224
+        name: BuildEnv @1150..<1158
+        fields:
+          - Param 1159..<1173
+            binding: plain
+            name: target @1159..<1165
+            type: TypeExpr.named 1167..<1173
+              NamedType 1167..<1173
+                name: Target @1167..<1173
+          - Param 1175..<1191
+            binding: plain
+            name: profile @1175..<1182
+            type: TypeExpr.named 1184..<1191
+              NamedType 1184..<1191
+                name: Profile @1184..<1191
+          - Param 1193..<1211
+            binding: plain
+            name: features @1193..<1201
+            type: TypeExpr.list 1203..<1211
+              TypeExpr.named 1204..<1210
+                NamedType 1204..<1210
+                  name: Symbol @1204..<1210
+          - Param 1213..<1223
+            binding: plain
+            name: host @1213..<1217
+            type: TypeExpr.named 1219..<1223
+              NamedType 1219..<1223
+                name: Host @1219..<1223
+    - TopItem
+      isExported: true
+      decl: Decl.record 1304..<1341
+        name: Target @1311..<1317
+        fields:
+          - Param 1318..<1324
+            binding: plain
+            name: vm @1318..<1320
+            type: TypeExpr.named 1322..<1324
+              NamedType 1322..<1324
+                name: Vm @1322..<1324
+          - Param 1326..<1340
+            binding: plain
+            name: memory @1326..<1332
+            type: TypeExpr.named 1334..<1340
+              NamedType 1334..<1340
+                name: Fixnum @1334..<1340
+    - TopItem
+      isExported: true
+      decl: Decl.enum 1488..<1527
+        name: Vm @1493..<1495
+        cases:
+          - EnumCase 1507..<1509
+            name: Js @1507..<1509
+          - EnumCase 1511..<1515
+            name: Rust @1511..<1515
+          - EnumCase 1517..<1521
+            name: Fpga @1517..<1521
+          - EnumCase 1523..<1525
+            name: Os @1523..<1525
+    - TopItem
+      isExported: true
+      decl: Decl.enum 1598..<1638
+        name: Profile @1603..<1610
+        cases:
+          - EnumCase 1622..<1627
+            name: Debug @1622..<1627
+          - EnumCase 1629..<1636
+            name: Release @1629..<1636
+    - TopItem
+      isExported: true
+      decl: Decl.record 1768..<1836
+        name: Host @1775..<1779
+        fields:
+          - Param 1780..<1790
+            binding: plain
+            name: os @1780..<1782
+            type: TypeExpr.named 1784..<1790
+              NamedType 1784..<1790
+                name: String @1784..<1790
+          - Param 1792..<1821
+            binding: plain
+            name: variables @1792..<1801
+            type: TypeExpr.list 1803..<1821
+              TypeExpr.tuple 1804..<1820
+                - TypeExpr.named 1805..<1811
+                  NamedType 1805..<1811
+                    name: String @1805..<1811
+                - TypeExpr.named 1813..<1819
+                  NamedType 1813..<1819
+                    name: String @1813..<1819
+          - Param 1823..<1835
+            binding: plain
+            name: date @1823..<1827
+            type: TypeExpr.named 1829..<1835
+              NamedType 1829..<1835
+                name: String @1829..<1835

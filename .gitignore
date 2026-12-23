@@ -284,3 +284,8 @@ $RECYCLE.BIN/
 # Objects that the linker tests read; written by the compiler's LinkFixtureTests.
 !link/tests/fixtures/**/*.o
 !link/tests/fixtures/**/*.elf
+
+# Files that the compiler tests read: an import that is not an object, and
+# the expected results of std/build.furca, which are no build output.
+!compile/tests/check/src/lib/broken.o
+!compile/tests/golden/compile/tests/spec/std/build/

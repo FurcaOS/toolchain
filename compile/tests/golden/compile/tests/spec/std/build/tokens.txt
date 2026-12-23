@@ -1,0 +1,241 @@
+176..<182 keyword export nl
+183..<189 keyword record
+190..<197 upper Package
+197..<198 punct (
+203..<207 lower name nl
+207..<208 punct :
+209..<215 upper String
+215..<216 punct ,
+221..<228 lower version nl
+228..<229 punct :
+230..<236 upper String
+236..<237 punct ,
+242..<254 lower dependencies nl
+254..<255 punct :
+256..<257 punct [
+257..<267 upper Dependency
+267..<268 punct ]
+269..<270 op =
+271..<272 punct [
+272..<273 punct ]
+273..<274 punct ,
+279..<287 lower products nl
+287..<288 punct :
+289..<290 punct [
+290..<297 upper Product
+297..<298 punct ]
+299..<300 op =
+301..<302 punct [
+302..<303 punct ]
+303..<304 punct ,
+309..<317 lower features nl
+317..<318 punct :
+319..<320 punct [
+320..<327 upper Feature
+327..<328 punct ]
+329..<330 op =
+331..<332 punct [
+332..<333 punct ]
+333..<334 punct ,
+339..<346 lower devices nl
+346..<347 punct :
+348..<349 punct [
+349..<355 upper Fixnum
+355..<356 punct ]
+357..<358 op =
+359..<360 punct [
+360..<361 punct ]
+361..<362 punct ,
+367..<375 lower metadata nl
+375..<376 punct :
+377..<385 upper Metadata
+386..<387 op =
+388..<396 upper Metadata
+396..<397 punct (
+397..<398 punct )
+398..<399 punct ,
+400..<401 punct ) nl
+401..<401 punct ; inserted
+496..<502 keyword export nl
+503..<509 keyword record
+510..<520 upper Dependency
+520..<521 punct (
+521..<525 lower name
+525..<526 punct :
+527..<533 upper String
+533..<534 punct ,
+535..<538 lower url
+538..<539 punct :
+540..<546 upper String
+546..<547 punct ,
+548..<555 lower version
+555..<556 punct :
+557..<563 upper String
+563..<564 punct )
+564..<564 punct ; inserted
+665..<671 keyword export nl
+672..<676 keyword enum
+677..<684 upper Product
+685..<686 punct {
+691..<695 keyword case nl
+696..<703 upper Library
+703..<704 punct (
+704..<708 lower name
+708..<709 punct :
+710..<716 upper String
+716..<717 punct ,
+718..<725 lower modules
+725..<726 punct :
+727..<728 punct [
+728..<734 upper String
+734..<735 punct ]
+735..<736 punct )
+736..<736 punct ; inserted
+741..<745 keyword case nl
+746..<753 upper Program
+753..<754 punct (
+754..<758 lower name
+758..<759 punct :
+760..<766 upper String
+766..<767 punct ,
+768..<774 lower module
+774..<775 punct :
+776..<782 upper String
+782..<783 punct )
+784..<785 punct } nl
+785..<785 punct ; inserted
+926..<932 keyword export nl
+933..<939 keyword record
+940..<947 upper Feature
+947..<948 punct (
+948..<952 lower name
+952..<953 punct :
+954..<960 upper Symbol
+960..<961 punct ,
+962..<974 lower dependencies
+974..<975 punct :
+976..<977 punct [
+977..<987 upper Dependency
+987..<988 punct ]
+989..<990 op =
+991..<992 punct [
+992..<993 punct ]
+993..<994 punct )
+994..<994 punct ; inserted
+996..<1002 keyword export nl
+1003..<1009 keyword record
+1010..<1018 upper Metadata
+1018..<1019 punct (
+1024..<1035 lower description nl
+1035..<1036 punct :
+1037..<1043 upper String
+1044..<1045 op =
+1046..<1048 string
+1048..<1049 punct ,
+1054..<1061 lower authors nl
+1061..<1062 punct :
+1063..<1064 punct [
+1064..<1070 upper String
+1070..<1071 punct ]
+1072..<1073 op =
+1074..<1075 punct [
+1075..<1076 punct ]
+1076..<1077 punct ,
+1082..<1089 lower license nl
+1089..<1090 punct :
+1091..<1097 upper String
+1098..<1099 op =
+1100..<1102 string
+1102..<1103 punct ,
+1108..<1118 lower repository nl
+1118..<1119 punct :
+1120..<1126 upper String
+1127..<1128 op =
+1129..<1131 string
+1131..<1132 punct ,
+1133..<1134 punct ) nl
+1134..<1134 punct ; inserted
+1136..<1142 keyword export nl
+1143..<1149 keyword record
+1150..<1158 upper BuildEnv
+1158..<1159 punct (
+1159..<1165 lower target
+1165..<1166 punct :
+1167..<1173 upper Target
+1173..<1174 punct ,
+1175..<1182 lower profile
+1182..<1183 punct :
+1184..<1191 upper Profile
+1191..<1192 punct ,
+1193..<1201 lower features
+1201..<1202 punct :
+1203..<1204 punct [
+1204..<1210 upper Symbol
+1210..<1211 punct ]
+1211..<1212 punct ,
+1213..<1217 lower host
+1217..<1218 punct :
+1219..<1223 upper Host
+1223..<1224 punct )
+1224..<1224 punct ; inserted
+1297..<1303 keyword export nl
+1304..<1310 keyword record
+1311..<1317 upper Target
+1317..<1318 punct (
+1318..<1320 lower vm
+1320..<1321 punct :
+1322..<1324 upper Vm
+1324..<1325 punct ,
+1326..<1332 lower memory
+1332..<1333 punct :
+1334..<1340 upper Fixnum
+1340..<1341 punct )
+1341..<1341 punct ; inserted
+1481..<1487 keyword export nl
+1488..<1492 keyword enum
+1493..<1495 upper Vm
+1496..<1497 punct {
+1502..<1506 keyword case nl
+1507..<1509 upper Js
+1509..<1510 punct ,
+1511..<1515 upper Rust
+1515..<1516 punct ,
+1517..<1521 upper Fpga
+1521..<1522 punct ,
+1523..<1525 upper Os
+1526..<1527 punct } nl
+1527..<1527 punct ; inserted
+1591..<1597 keyword export nl
+1598..<1602 keyword enum
+1603..<1610 upper Profile
+1611..<1612 punct {
+1617..<1621 keyword case nl
+1622..<1627 upper Debug
+1627..<1628 punct ,
+1629..<1636 upper Release
+1637..<1638 punct } nl
+1638..<1638 punct ; inserted
+1761..<1767 keyword export nl
+1768..<1774 keyword record
+1775..<1779 upper Host
+1779..<1780 punct (
+1780..<1782 lower os
+1782..<1783 punct :
+1784..<1790 upper String
+1790..<1791 punct ,
+1792..<1801 lower variables
+1801..<1802 punct :
+1803..<1804 punct [
+1804..<1805 punct (
+1805..<1811 upper String
+1811..<1812 punct ,
+1813..<1819 upper String
+1819..<1820 punct )
+1820..<1821 punct ]
+1821..<1822 punct ,
+1823..<1827 lower date
+1827..<1828 punct :
+1829..<1835 upper String
+1835..<1836 punct )
+1836..<1836 punct ; inserted
+1837..<1837 eof nl
