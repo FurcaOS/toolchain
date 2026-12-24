@@ -1,65 +1,65 @@
-288..<294 keyword export nl
-295..<300 keyword const
-301..<310 lower debug_key
-310..<311 punct :
-312..<318 upper Fixnum
-319..<320 op =
-321..<322 integer 0
-322..<322 punct ; inserted
-323..<329 keyword export nl
-330..<335 keyword const
-336..<345 lower clock_key
-345..<346 punct :
-347..<353 upper Fixnum
-354..<355 op =
-356..<357 integer 1
-357..<357 punct ; inserted
-358..<364 keyword export nl
-365..<370 keyword const
-371..<380 lower timer_key
-380..<381 punct :
-382..<388 upper Fixnum
-389..<390 op =
-391..<392 integer 2
-392..<392 punct ; inserted
-393..<399 keyword export nl
-400..<405 keyword const
-406..<412 lower io_key
-412..<413 punct :
-414..<420 upper Fixnum
-421..<422 op =
-423..<424 integer 3
-424..<424 punct ; inserted
-425..<431 keyword export nl
-432..<437 keyword const
-438..<446 lower blob_key
-446..<447 punct :
-448..<454 upper Fixnum
-455..<456 op =
-457..<458 integer 4
-458..<458 punct ; inserted
-459..<465 keyword export nl
-466..<471 keyword const
-472..<482 lower random_key
-482..<483 punct :
-484..<490 upper Fixnum
-491..<492 op =
-493..<494 integer 5
-494..<494 punct ; inserted
-495..<501 keyword export nl
-502..<507 keyword const
-508..<516 lower host_key
-516..<517 punct :
-518..<524 upper Fixnum
-525..<526 op =
-527..<529 integer 11
-529..<529 punct ; inserted
-530..<536 keyword export nl
-537..<542 keyword const
-543..<549 lower fs_key
-549..<550 punct :
-551..<557 upper Fixnum
-558..<559 op =
-560..<563 integer 103
-563..<563 punct ; inserted
-564..<564 eof nl
+271..<277 keyword export nl
+278..<283 keyword const
+284..<293 lower debug_key
+293..<294 punct :
+295..<301 upper Fixnum
+302..<303 op =
+304..<305 integer 0
+305..<305 punct ; inserted
+306..<312 keyword export nl
+313..<318 keyword const
+319..<328 lower clock_key
+328..<329 punct :
+330..<336 upper Fixnum
+337..<338 op =
+339..<340 integer 1
+340..<340 punct ; inserted
+341..<347 keyword export nl
+348..<353 keyword const
+354..<363 lower timer_key
+363..<364 punct :
+365..<371 upper Fixnum
+372..<373 op =
+374..<375 integer 2
+375..<375 punct ; inserted
+376..<382 keyword export nl
+383..<388 keyword const
+389..<395 lower io_key
+395..<396 punct :
+397..<403 upper Fixnum
+404..<405 op =
+406..<407 integer 3
+407..<407 punct ; inserted
+408..<414 keyword export nl
+415..<420 keyword const
+421..<429 lower blob_key
+429..<430 punct :
+431..<437 upper Fixnum
+438..<439 op =
+440..<441 integer 4
+441..<441 punct ; inserted
+442..<448 keyword export nl
+449..<454 keyword const
+455..<465 lower random_key
+465..<466 punct :
+467..<473 upper Fixnum
+474..<475 op =
+476..<477 integer 5
+477..<477 punct ; inserted
+478..<484 keyword export nl
+485..<490 keyword const
+491..<499 lower host_key
+499..<500 punct :
+501..<507 upper Fixnum
+508..<509 op =
+510..<512 integer 11
+512..<512 punct ; inserted
+513..<519 keyword export nl
+520..<525 keyword const
+526..<532 lower fs_key
+532..<533 punct :
+534..<540 upper Fixnum
+541..<542 op =
+543..<546 integer 103
+546..<546 punct ; inserted
+547..<547 eof nl

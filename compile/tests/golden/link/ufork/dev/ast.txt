@@ -1,66 +1,66 @@
-Module 0..<564
+Module 0..<547
   items:
     - TopItem
       isExported: true
-      decl: Decl.const 295..<322
-        name: debug_key @301..<310
-        type: TypeExpr.named 312..<318
-          NamedType 312..<318
-            name: Fixnum @312..<318
-        value: Expr.literal 321..<322 0
+      decl: Decl.const 278..<305
+        name: debug_key @284..<293
+        type: TypeExpr.named 295..<301
+          NamedType 295..<301
+            name: Fixnum @295..<301
+        value: Expr.literal 304..<305 0
     - TopItem
       isExported: true
-      decl: Decl.const 330..<357
-        name: clock_key @336..<345
-        type: TypeExpr.named 347..<353
-          NamedType 347..<353
-            name: Fixnum @347..<353
-        value: Expr.literal 356..<357 1
+      decl: Decl.const 313..<340
+        name: clock_key @319..<328
+        type: TypeExpr.named 330..<336
+          NamedType 330..<336
+            name: Fixnum @330..<336
+        value: Expr.literal 339..<340 1
     - TopItem
       isExported: true
-      decl: Decl.const 365..<392
-        name: timer_key @371..<380
-        type: TypeExpr.named 382..<388
-          NamedType 382..<388
-            name: Fixnum @382..<388
-        value: Expr.literal 391..<392 2
+      decl: Decl.const 348..<375
+        name: timer_key @354..<363
+        type: TypeExpr.named 365..<371
+          NamedType 365..<371
+            name: Fixnum @365..<371
+        value: Expr.literal 374..<375 2
     - TopItem
       isExported: true
-      decl: Decl.const 400..<424
-        name: io_key @406..<412
-        type: TypeExpr.named 414..<420
-          NamedType 414..<420
-            name: Fixnum @414..<420
-        value: Expr.literal 423..<424 3
+      decl: Decl.const 383..<407
+        name: io_key @389..<395
+        type: TypeExpr.named 397..<403
+          NamedType 397..<403
+            name: Fixnum @397..<403
+        value: Expr.literal 406..<407 3
     - TopItem
       isExported: true
-      decl: Decl.const 432..<458
-        name: blob_key @438..<446
-        type: TypeExpr.named 448..<454
-          NamedType 448..<454
-            name: Fixnum @448..<454
-        value: Expr.literal 457..<458 4
+      decl: Decl.const 415..<441
+        name: blob_key @421..<429
+        type: TypeExpr.named 431..<437
+          NamedType 431..<437
+            name: Fixnum @431..<437
+        value: Expr.literal 440..<441 4
     - TopItem
       isExported: true
-      decl: Decl.const 466..<494
-        name: random_key @472..<482
-        type: TypeExpr.named 484..<490
-          NamedType 484..<490
-            name: Fixnum @484..<490
-        value: Expr.literal 493..<494 5
+      decl: Decl.const 449..<477
+        name: random_key @455..<465
+        type: TypeExpr.named 467..<473
+          NamedType 467..<473
+            name: Fixnum @467..<473
+        value: Expr.literal 476..<477 5
     - TopItem
       isExported: true
-      decl: Decl.const 502..<529
-        name: host_key @508..<516
-        type: TypeExpr.named 518..<524
-          NamedType 518..<524
-            name: Fixnum @518..<524
-        value: Expr.literal 527..<529 11
+      decl: Decl.const 485..<512
+        name: host_key @491..<499
+        type: TypeExpr.named 501..<507
+          NamedType 501..<507
+            name: Fixnum @501..<507
+        value: Expr.literal 510..<512 11
     - TopItem
       isExported: true
-      decl: Decl.const 537..<563
-        name: fs_key @543..<549
-        type: TypeExpr.named 551..<557
-          NamedType 551..<557
-            name: Fixnum @551..<557
-        value: Expr.literal 560..<563 103
+      decl: Decl.const 520..<546
+        name: fs_key @526..<532
+        type: TypeExpr.named 534..<540
+          NamedType 534..<540
+            name: Fixnum @534..<540
+        value: Expr.literal 543..<546 103
