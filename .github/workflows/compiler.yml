@@ -1,10 +1,10 @@
 # Builds furca-emu, then checks the Furca compiler (compile/), starting from
 # the compiler and linker images in seed/: the linker's bootstrap, which
 # makes the linker image that the compiler's bootstrap links with,
-# compile/run-tests.sh, and compile/bootstrap.sh with --optimize-check. It
-# keeps the stage images. The linker's bootstrap runs here too because
-# compile/ shares modules with link/. Forgejo and Gitea Actions read this
-# directory too.
+# compile/run-tests.sh, and compile/bootstrap.sh with --optimize-check, the
+# last with the emulator's JIT compiler. It keeps the stage images. The
+# linker's bootstrap runs here too because compile/ shares modules with
+# link/. Forgejo and Gitea Actions read this directory too.
 name: compiler
 
 on:
@@ -61,7 +61,12 @@ jobs:
         run: link/bootstrap.sh
       - name: Test the Furca compiler
         run: compile/run-tests.sh
+      # With the JIT compiler: the interpreter needs three to five hours for
+      # this step. The steps above run without it, so both stay covered.
       - name: Bootstrap the Furca compiler
+        env:
+          FURCA_COMPILE_OPTIONS: --jit on
+          FURCA_LINK_OPTIONS: --jit on
         run: compile/bootstrap.sh --optimize-check
       - name: Keep the stage images
         if: always()
