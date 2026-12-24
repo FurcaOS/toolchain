@@ -112,7 +112,8 @@ TEST_CASE("a blob round trip", "[devices][blob]") {
     // Nothing is left at the end and behind it.
     for (const int offset : {4, 9}) {
         const Word end = r.ask1(blob, test::list(r.m, {fix(offset), fix(10)}, REC));
-        CHECK(format_value(r.m, end) == "(+" + std::to_string(offset) + " +0 . " + format_value(r.m, blob) + ")");
+        CHECK(format_value(r.m, end) ==
+              "(+" + std::to_string(offset) + " +0 . " + format_value(r.m, blob) + ")");
     }
 }
 
