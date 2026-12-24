@@ -102,4 +102,4 @@ Each group is a chunk of at most ten minutes of work, without the time of long t
 
 ## 17. CI
 
-- [ ] 17.1 Push the branch, after approval, and see the emulator, linker and compiler workflows pass on Linux with GCC 12 and Clang 16 and on macOS
+- [x] 17.1 Push the branch, after approval, and see the emulator, linker and compiler workflows pass on Linux with GCC 12 and Clang 16 and on macOS (the clang-tidy job of the emulator workflow fails, as it does on `main`)
