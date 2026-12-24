@@ -107,9 +107,8 @@ std::optional<Word> Machine::reserve(const Quad& init) noexcept {
         // Extend the top of memory, growing RAM if needed.
         const Raw top = ram_top();
         if (top + 1 > ram_.size()) {
-            if (top + 1 > config_.ram_max) return std::nullopt;
-            const Raw grown =
-                std::min<Raw>(std::max<Raw>(ram_.size() * 2, top + 1), config_.ram_max);
+            if (top + 1 > ram_limit()) return std::nullopt;
+            const Raw grown = std::min<Raw>(std::max<Raw>(ram_.size() * 2, top + 1), ram_limit());
             ram_.resize(grown, UNDEF_QUAD);
         }
         ptr = Word::ram(top);

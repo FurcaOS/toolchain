@@ -23,6 +23,7 @@ inline bool decoded_cache_default = true;
 // Likewise for the JIT compiler; see also native_compiler_default.
 inline Jit jit_default = Jit::off;
 inline std::uint32_t jit_threshold_default = 16;
+inline std::uint32_t jit_lead_default = 64;
 inline std::size_t jit_code_limit_default = std::size_t{16} << 20;
 inline bool jit_checked_default = false;
 
@@ -50,6 +51,9 @@ struct Config {
     Jit jit = jit_default;
     std::uint32_t jit_threshold = jit_threshold_default;
     std::size_t jit_code_limit = jit_code_limit_default;
+    // The most instructions that a handler runs ahead of its turns while
+    // others are runnable; with 0, native code then does not run.
+    std::uint32_t jit_lead = jit_lead_default;
     // Tests only: abort on an instruction that cannot be encoded.
     bool jit_checked = jit_checked_default;
     // Tests only: move RAM on every allocation, so that the sanitizers catch

@@ -73,6 +73,8 @@ static_assert(std::is_standard_layout_v<NativeState>);
 static_assert(std::is_standard_layout_v<DecodedInstr>);
 
 constexpr std::uint32_t FIX_BIT = 63;
+constexpr std::uint32_t RAM_BIT = 62;
+static_assert(MUT_RAW == Raw{1} << RAM_BIT);
 
 // Values that live in registers at the end of an instruction; the rest of
 // the pool is left for writing back.
@@ -194,7 +196,8 @@ std::pair<std::vector<Code>, Shared> make_shared_code() {
 class UnitCompiler {
 public:
     UnitCompiler(std::span<const Quad> rom, std::span<const DecodedInstr> decoded, Raw entry,
-                 Raw first, Raw end, std::size_t position, const Shared& shared, int limit)
+                 Raw first, Raw end, std::size_t position, const Shared& shared, int limit,
+                 std::vector<std::uint8_t>& costs)
         : rom_{rom},
           decoded_{decoded},
           entry_{entry},
@@ -206,7 +209,8 @@ public:
           retreat_to_entry_{a_.make_label()},
           give_up_{retreat_},
           start_{a_.make_label()},
-          limit_{limit} {}
+          limit_{limit},
+          costs_{costs} {}
 
     // Nothing if the instruction at the entry point cannot be compiled.
     std::optional<std::vector<Code>> compile() {
@@ -260,8 +264,9 @@ private:
         std::array<int, POOL> value_of{};
         int verified = 0;  // the cells known to exist
         int steps = 0;
-        int memory = 0;       // quads to charge
-        int allocations = 0;  // quads really taken
+        int memory = 0;                   // quads to charge
+        std::vector<std::uint8_t> costs;  // the same, by instruction
+        int allocations = 0;              // quads really taken
         std::vector<Raw> visited;
         Path() {
             pointer_to.fill(NONE);
@@ -303,7 +308,7 @@ private:
             const std::size_t branches = branches_.size();
             try {
                 p_.visited.push_back(q);
-                ++p_.steps;
+                step();
                 pinned_ = 0;
                 give_up_ = a_.make_label();
                 gives_up_ = false;
@@ -328,6 +333,17 @@ private:
                 return;
             }
         }
+    }
+
+    // Counts an instruction, and the quads that the interpreter would allocate
+    // for the current one.
+    void step() {
+        ++p_.steps;
+        p_.costs.push_back(0);
+    }
+    void charge(int quads) {
+        p_.memory += quads;
+        p_.costs.back() = static_cast<std::uint8_t>(p_.costs.back() + quads);
     }
 
     // The label to go to when the current instruction finds an operand that is
@@ -373,7 +389,7 @@ private:
                 need(n);
                 const std::vector<Value> top(p_.stack.items.begin(), p_.stack.items.begin() + n);
                 p_.stack.items.insert(p_.stack.items.begin(), top.begin(), top.end());
-                p_.memory += n;
+                charge(n);
                 break;
             }
             case Op::roll:
@@ -567,7 +583,7 @@ private:
     Value pop() { return p_.stack.pop(); }
     void push(Value v) {
         p_.stack.push(v);
-        ++p_.memory;
+        charge(1);
     }
 
     // The register with a value, which must not be changed.
@@ -744,7 +760,7 @@ private:
             list = in_reg(allocate_pair(v[static_cast<std::size_t>(i)], list));
         }
         if (n > 0) pin(reg(list.n));
-        p_.memory += n;
+        charge(n);
         push(list);
     }
 
@@ -770,7 +786,7 @@ private:
         }
         items.push_back(in_reg(at));
         p_.stack.items.insert(p_.stack.items.begin(), items.begin(), items.end());
-        p_.memory += n + 1;
+        charge(n + 1);
     }
 
     void make_quad(Num n) {
@@ -791,7 +807,7 @@ private:
             if (fields[f].kind == Value::Kind::reg) pin(reg(fields[f].n));
         }
         const Reg r = allocate(fields);
-        ++p_.memory;
+        charge(1);
         push(in_reg(r));
     }
 
@@ -800,6 +816,31 @@ private:
         need(1);
         const Reg v = use(pop());
         dereference(TMP2, v, give_up());
+        // Others may change the machine's own quads, such as the quota of a
+        // sponsor, and must be seen to do so at the right turn: only pairs,
+        // dictionaries and quads of the program's own types are read here.
+        const Label rare = a_.make_label();
+        const Label constant = a_.make_label();
+        const Label unhandled = give_up();
+        a_.emit(ldr(TMP1, TMP2, FIELD_T));
+        a_.emit(cmp(TMP1, static_cast<std::uint32_t>(PAIR_T.raw)));
+        a_.branch(b(Cond::ne, 0), rare);
+        a_.bind(constant);
+        stubs_.emplace_back([=, this] {
+            a_.bind(rare);
+            a_.branch(tbz(v, RAM_BIT, 0), constant);  // ROM never changes
+            a_.emit(cmp(TMP1, static_cast<std::uint32_t>(DICT_T.raw)));
+            a_.branch(b(Cond::eq, 0), constant);
+            a_.emit(cmp(TMP1, static_cast<std::uint32_t>(ROM_BASE_OFS)));
+            a_.branch(b(Cond::lo, 0), unhandled);
+            a_.emit(cmp(TMP1, ROM_SIZE));
+            a_.branch(b(Cond::hs, 0), unhandled);
+            a_.emit(add(TMP0, ROM, TMP1, QUAD_SHIFT));
+            a_.emit(ldr(TMP0, TMP0, FIELD_T));
+            a_.emit(cmp(TMP0, static_cast<std::uint32_t>(TYPE_T.raw)));
+            a_.branch(b(Cond::eq, 0), constant);
+            a_.branch(b(0), unhandled);
+        });
         for (auto f = static_cast<std::uint32_t>(-n); f-- > 0;) {
             const Reg r = fresh();
             a_.emit(ldr(r, TMP2, 8 * f));
@@ -981,8 +1022,8 @@ private:
         if (then && then->op == Op::if_ && p_.steps < MAX_PATH && compilable(Word::rom(next)) &&
             is_instr(then->imm) && is_instr(then->next)) {
             // The boolean counts as pushed and popped.
-            ++p_.memory;
-            ++p_.steps;
+            charge(1);
+            step();
             ++total_;
             p_.visited.push_back(next);
             a_.branch(b(invert(yes), 0), no);
@@ -1109,8 +1150,9 @@ private:
         a_.emit(ldr(TMP0, TMP0, static_cast<std::uint32_t>(offsetof(DecodedInstr, native))));
         a_.branch(cbz(TMP0, 0), out);
         a_.emit(br(TMP0));
-        stubs_.emplace_back([=, this] {
+        stubs_.emplace_back([=, this, costs = record_costs()] {
             a_.bind(out);
+            leave_costs(costs);
             a_.emit(mov(Reg{0}, r));
             a_.emit(movz(Reg{1}, 0));
             a_.branch(b(0), leave_);
@@ -1119,6 +1161,18 @@ private:
     }
 
     // --- The end of a path -------------------------------------------------------------------
+
+    // Keeps what each instruction of the path is charged; returns where.
+    std::size_t record_costs() {
+        const std::size_t at = costs_.size();
+        costs_.push_back(static_cast<std::uint8_t>(p_.costs.size()));
+        costs_.insert(costs_.end(), p_.costs.begin(), p_.costs.end());
+        return at;
+    }
+    void leave_costs(std::size_t at) {
+        load_constant(a_, TMP0, at);
+        a_.emit(str(TMP0, STATE, UFORK_STATE(costs)));
+    }
 
     void leave_if_due(Label out) {
         a_.emit(cmp(BUDGET, LEAVE));
@@ -1144,6 +1198,7 @@ private:
             }
         }
         a_.bind(out);
+        leave_costs(record_costs());
         load_constant(a_, Reg{0}, q);
         a_.emit(movz(Reg{1}, 0));
         a_.branch(b(0), leave_);
@@ -1374,6 +1429,7 @@ private:
     int allocations_ = 0;  // the most quads that a path takes
     int min_steps_ = MAX_PATH;
     bool nothing_compiled_ = false;
+    std::vector<std::uint8_t>& costs_;
 };
 
 // --- The compiler ----------------------------------------------------------------------
@@ -1389,22 +1445,27 @@ public:
 
     [[nodiscard]] NativeUnit compile(std::span<const Quad> rom,
                                      std::span<const DecodedInstr> decoded, Raw entry, Raw first,
-                                     Raw end) override {
+                                     Raw end, std::vector<std::uint8_t>& costs) override {
         if (broken_) return {};
-        return compile(rom, decoded, entry, first, end, MAX_UNIT);
+        const std::size_t before = costs.size();
+        const NativeUnit unit = compile(rom, decoded, entry, first, end, costs, MAX_UNIT);
+        if (unit.code == nullptr) costs.resize(before);
+        return unit;
     }
 
     // A unit of at most about `limit` instructions, or of fewer if its code gets
     // too large, which takes many copies of a deep stack.
     [[nodiscard]] NativeUnit compile(std::span<const Quad> rom,
                                      std::span<const DecodedInstr> decoded, Raw entry, Raw first,
-                                     Raw end, int limit) {
-        UnitCompiler unit{rom, decoded, entry, first, end, used_, shared_, limit};
+                                     Raw end, std::vector<std::uint8_t>& costs, int limit) {
+        const std::size_t before = costs.size();
+        UnitCompiler unit{rom, decoded, entry, first, end, used_, shared_, limit, costs};
         std::optional<std::vector<Code>> code;
         try {
             code = unit.compile();
         } catch (const TooLarge&) {
-            if (limit > 1) return compile(rom, decoded, entry, first, end, limit / 4);
+            costs.resize(before);
+            if (limit > 1) return compile(rom, decoded, entry, first, end, costs, limit / 4);
             return {};
         } catch (const EncodingError& e) {
             // A mistake of this compiler, which tests must not miss.

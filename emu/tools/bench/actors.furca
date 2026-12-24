@@ -1,0 +1,25 @@
+// Eight actors that compute at the same time, each a loop.
+import { debug_key } from ufork.dev
+
+fn loop(n: Fixnum, a: Fixnum, b: Fixnum) -> Fixnum {
+    if n == 0 { return a }
+    return loop(n - 1, b, (a + b) & 65535)
+}
+
+actor Worker(cust: Actor) {
+    on n is Fixnum {
+        send loop(n, 0, 1) to cust
+    }
+}
+
+boot(caps) {
+    let debug is Actor = caps[debug_key]
+    send 100000 to create Worker(debug)
+    send 100001 to create Worker(debug)
+    send 100002 to create Worker(debug)
+    send 100003 to create Worker(debug)
+    send 100004 to create Worker(debug)
+    send 100005 to create Worker(debug)
+    send 100006 to create Worker(debug)
+    send 100007 to create Worker(debug)
+}

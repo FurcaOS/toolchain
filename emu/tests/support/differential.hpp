@@ -9,6 +9,7 @@
 #include <sstream>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -28,6 +29,8 @@ public:
     GraphCompare(const Machine& a, const Machine& b) : a_{a}, b_{b} {}
 
     void root(const std::string& name, Word a, Word b) { add(name, a, b); }
+    // Leaves out the instruction and the stack of a continuation of `a`.
+    void ahead(Word continuation) { ahead_.insert(continuation.ofs()); }
 
     [[nodiscard]] std::optional<std::string> difference() {
         while (!difference_ && !todo_.empty()) {
@@ -35,7 +38,8 @@ public:
             todo_.pop_back();
             const Quad qa = a_.get(a);
             const Quad qb = b_.get(b);
-            for (std::size_t f = 0; f < 4; ++f)
+            const bool ahead = a.is_ram() && ahead_.contains(a.ofs());
+            for (std::size_t f = ahead ? Y : T; f < 4; ++f)
                 add(path.size() < 60 ? path + "." + "TXYZ"[f] : path, qa[f], qb[f]);
         }
         return difference_;
@@ -77,14 +81,21 @@ private:
     const Machine& b_;
     std::unordered_map<Raw, Raw> to_b_;
     std::unordered_map<Raw, Raw> to_a_;
+    std::unordered_set<Raw> ahead_;
     std::vector<Pair> todo_;
     std::optional<std::string> difference_;
 };
 
 // Compares the reserved RAM and all that hangs on it: queues, continuations
-// with their stacks, sponsors with their quotas and signals, devices.
+// with their stacks, sponsors with their quotas and signals, devices. A
+// continuation of `a` that is ahead of its turns has another instruction and
+// stack; they are compared once it is not.
 inline std::optional<std::string> compare_ram(const Machine& a, const Machine& b) {
     GraphCompare g{a, b};
+    std::size_t i = 0;
+    for (Word kp = a.k_first(); kp.is_ram(); kp = a.z(kp)) {
+        if (a.ahead(i++) > 0) g.ahead(kp);
+    }
     g.root("ddeque", DDEQUE, DDEQUE);
     g.root("sponsor", SPONSOR, SPONSOR);
     for (std::int64_t key = 0; key < static_cast<std::int64_t>(DEVICE_MAX); ++key)
@@ -333,7 +344,14 @@ inline Pair run_generated(std::span<const std::uint8_t> data) {
     std::array<Word, 6> words{};
     for (Word& w : words)
         w = g.value();
-    const bool two_actors = in.below(6) == 0;
+    // Several handlers, which then run ahead, some with a sponsor of their own
+    // that a handler of the same program controls.
+    static constexpr std::array<int, 8> ACTORS{1, 1, 1, 2, 2, 3, 5, 9};
+    const int actors = ACTORS[in.byte() % ACTORS.size()];
+    static constexpr std::array<std::uint32_t, 6> LEADS{64, 64, 1000, 256, 17, 3};
+    c.jit_lead = LEADS[in.byte() % LEADS.size()];
+    const bool second_sponsor = in.below(3) == 0;
+    const Num own_quota = in.below(2) == 0 ? 10 + 4 * in.byte() : 1 << 16;
     return run_both(
         c,
         [&](Machine& m) {
@@ -345,11 +363,24 @@ inline Pair run_generated(std::span<const std::uint8_t> data) {
             const Word dict = m.reserve(Quad{DICT_T, words[0], words[1], NIL}).value();
             const Word inner = cons(words[2], cons(words[3], NIL));
             Word msg = cons(device_cap(0), cons(inner, cons(words[4], cons(dict, words[5]))));
-            for (int i = 0; i < (two_actors ? 2 : 1); ++i) {
+            Word second = SPONSOR;
+            if (second_sponsor) {
+                const Word quota =
+                    m.reserve(Quad{fix(own_quota), fix(32), fix(own_quota), UNDEF}).value();
+                second = m.reserve(Quad{SPONSOR_T, quota, UNDEF, NIL}).value();
+                const Word controller =
+                    m.reserve(Quad{ACTOR_T, Word::rom(ROM_BASE_OFS), inner, UNDEF}).value();
+                m.set_sponsor_signal(
+                    second,
+                    m.reserve(Quad{SPONSOR, Machine::ptr_to_cap(controller), second, NIL}).value());
+                msg = cons(second, msg);
+            }
+            for (int i = 0; i < actors; ++i) {
                 const Word actor =
                     m.reserve(Quad{ACTOR_T, Word::rom(ROM_BASE_OFS), inner, UNDEF}).value();
-                const Word ep =
-                    m.reserve(Quad{SPONSOR, Machine::ptr_to_cap(actor), msg, NIL}).value();
+                const Word ep = m.reserve(Quad{i % 2 == 0 ? SPONSOR : second,
+                                               Machine::ptr_to_cap(actor), msg, NIL})
+                                    .value();
                 m.event_enqueue(ep);
             }
         },

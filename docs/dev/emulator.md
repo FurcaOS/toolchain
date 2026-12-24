@@ -273,7 +273,7 @@ Because ROM is sealed, the interpreter may keep, for each ROM quad, the instruct
 
 On AArch64 a JIT compiler translates hot code. It exists because most instructions of a uFork program only move values on the stack, a linked list in RAM: `pick`, `roll`, `drop`, `push` and `dup` were 69 % of the first three million instructions of a compile. It changes nothing that a program or its host can observe but the time, the addresses of RAM quads, and when garbage is collected.
 
-**When.** The machine counts how often an instruction is reached as an entry point: after a `jump` or an `if`, at the start of a behavior, after an instruction that native code leaves to the interpreter, or by a `next` that goes back. At the threshold, 16, it has the unit compiled that starts there and stores its address in the cache entry. Native code runs only while one continuation is runnable and no event waits, when the scheduler has no choice to make, and never while a trace function is set.
+**When.** The machine counts how often an instruction is reached as an entry point: after a `jump` or an `if`, at the start of a behavior, after an instruction that native code leaves to the interpreter, or by a `next` that goes back. At the threshold, 16, it has the unit compiled that starts there and stores its address in the cache entry. Native code never runs while a trace function is set. While one continuation is runnable and no event waits, the scheduler has no choice to make, and native code runs on from unit to unit; otherwise it runs ahead (below).
 
 **Units.** A unit is a tree of paths from its entry point. A path follows `next`, both branches of an `if`, and a `jump` to an address that the unit itself pushed; it ends after 64 instructions, at a quad that it already has, at the end of the file's ROM range, or before `actor`, `sponsor`, `end`, `dict` and `deque`, which the interpreter always executes. A unit starts no more than about 64 instructions, or fewer if its code would exceed the reach of a branch. From the end of a path the code goes on to the next unit through the cache table, so that nothing but the table refers to a unit.
 
@@ -281,20 +281,33 @@ On AArch64 a JIT compiler translates hot code. It exists because most instructio
 
 **All or nothing.** Until its end, a path changes nothing that can be observed. There it checks that the step budget, the cycles and the memory quota suffice for all of its instructions, charges them, one cycle each and every quad that the interpreter would have allocated, and writes the stack. When a check fails, or an operand is something that native code does not handle, such as a list where a number is needed, the code *retreats*: it returns with the state as it was at the entry of the unit, and the interpreter executes the path, with its error if there is one. So errors, aborts and signals have a single implementation. Native code says which instruction made it retreat; one that did so 200 times is left to the interpreter for good, and the units around it are compiled again without it.
 
+**Running ahead.** With several runnable continuations, the scheduler executes one instruction of each in turn, and entering native code for a single instruction would gain nothing. The instructions that native code executes touch only what belongs to their own handler: its stack, its message and state, and constants. Nobody else can see when they happen, only what they cost. So at its turn, a handler executes up to 64 instructions at once (`Config::jit_lead`; 0 switches this off), and the machine remembers how many it is ahead: its *lead*. Its next turns execute nothing. Each charges one instruction, a cycle and the memory that the interpreter would have charged, after the same check of the sponsor's signal, and counts one step. Messages, new actors, `sponsor` and the end of the transaction stay with the interpreter, which reaches them at their own turn. So quotas, signals, messages, timers and errors fall on the same step as without native code.
+
+- *No way back is needed.* When a turn finds that the quota does not suffice or the sponsor is stopped, the transaction is aborted or suspended as the interpreter does it. An aborted transaction leaves nothing behind but garbage, and so does what was done ahead.
+- *Costs.* The compiler writes the memory charge of each instruction of a path into a table. Native code that runs ahead leaves at the end of every path and stores the position of the path's row in `NativeState`; a lead holds up to 8 paths.
+- *Leads* are in a ring in host memory, in the order of the continuation queue, one entry of 64 bytes for each runnable continuation, and only when a JIT compiler is active. Programs and the collector know the layout of the quads, so nothing is added to them.
+- *Many turns at once.* While no event waits, the turns of handlers that are ahead are taken in a loop over the ring alone; at its end the queue in RAM is cut once at its new head.
+- *Values that may change.* `quad` with a negative index may read any quad in RAM, such as the quota of a sponsor, which another handler's turn changes. Native code reads only pairs, dictionaries and quads of a program's own types, which never change, and leaves the others to the interpreter.
+- *What a host sees.* When the run loop returns at a step limit, the stack and the instruction pointer of a continuation may be up to its lead further than its step. `Machine::ahead` tells by how many instructions. Everything else is exact.
+
 **State.** `NativeState` in `core/native.hpp` is what native code reads at entry and writes at return, at fixed offsets. While it runs, the bases of RAM and ROM, the quotas, the stack pointer and the free list are in callee-saved registers; `x18` is never used, because macOS reserves it. A unit makes sure at its start that the free list has the quads that it may take, through the one function of the machine that native code calls, and reads the base of RAM again, because RAM may have moved.
 
 **Bounds.** Native code follows no word that it has not checked: a stack link must point to a pair within RAM, the next free quad to a quad of the type `#free_t` within RAM, and any other pointer into RAM or ROM. The machine alone never makes a wrong link, but a program can: `quad` makes a sponsor with any quota, and `sponsor cycles` writes a number into that quota. On a bad link the path retreats, and the interpreter gives the result.
 
 **Memory for code.** One region of 16 MiB, never writable and executable at once for a thread: on Linux `mmap` and `mprotect`, on macOS `MAP_JIT` and `pthread_jit_write_protect_np`; then `__builtin___clear_cache`. When it is full, all native code is dropped and compiled anew. The same happens whenever ROM changes, which is only when files are loaded or unloaded, since units may rest on constants of other files.
 
-**Speed.** `emu/tools/bench.sh` compiles three modules of the toolchain and links the linker. On an Apple M3 Pro, in the release build, on 2026-12-23:
+**Speed.** `emu/tools/bench.sh` compiles three modules of the toolchain, links the linker, and runs two programs of `emu/tools/bench` whose actors work at the same time: `actors`, eight actors that compute, and `fib_actor`, the Fibonacci number of 26 with an actor for each call. On an Apple M3 Pro, in the release build, on 2026-12-24:
 
 | Task | Instructions | Interpreter | JIT compiler | Faster | Native instructions | Native code |
 |---|---|---|---|---|---|---|
-| compile `text.furca` | 36 million | 1.21 s | 0.21 s | 5.8 × | 97.7 % | 4.9 MB |
-| compile `token.furca` | 68 million | 2.19 s | 0.22 s | 10.0 × | 98.8 % | 3.6 MB |
-| compile `resolve.furca` | 619 million | 19.9 s | 1.47 s | 13.5 × | 99.3 % | 10.9 MB |
-| link the linker | 2518 million | 104.3 s | 3.91 s | 26.7 × | 99.4 % | 2.2 MB |
+| compile `text.furca` | 36 million | 1.22 s | 0.20 s | 6.1 × | 97.7 % | 5.3 MB |
+| compile `token.furca` | 68 million | 2.21 s | 0.21 s | 10.5 × | 98.8 % | 3.9 MB |
+| compile `resolve.furca` | 619 million | 20.1 s | 1.41 s | 14.2 × | 99.3 % | 11.8 MB |
+| link the linker | 2518 million | 104.6 s | 3.70 s | 28.3 × | 99.4 % | 2.3 MB |
+| run `actors` | 14 million | 2.34 s | 0.25 s | 9.4 × | 100.0 % | 1 KB |
+| run `fib_actor` | 20 million | 1.14 s | 0.69 s | 1.7 × | 88.2 % | 4 KB |
+
+Without running ahead, the last two take 2.48 s and 1.31 s with the JIT compiler, longer than with the interpreter, because no instruction of theirs runs natively. `fib_actor` gains less because its handlers are short, mostly 8 to 31 instructions, and about a quarter of its time was in the garbage collector in a profile taken before running ahead.
 
 A Raspberry Pi has not been measured yet; until then the default is `--jit off` (J10). Threshold and unit size were chosen with the same benchmark, before native code checked stack links and free quads (*Bounds*), which costs 4 to 6 %:
 
@@ -315,7 +328,7 @@ A Raspberry Pi has not been measured yet; until then the default is `--jit off` 
 
 The collector is a non-moving, stop-the-world mark and sweep, like [core.rs]'s, run only between instructions: after a commit or an abort, every 256 instructions of a long transaction, and before the run loop returns, each time only when the free list is below a threshold (default an eighth of RAM). After a collection that left too little free, the next waits until RAM has grown by another eighth; within an eighth of the maximum of RAM, it waits until half of the quads that the last collection left are used, or until the quads that 256 instructions may allocate are all that is left. A large live heap near the maximum is therefore not marked at every check. Between instructions the running continuation, with its stack and its event, is in the continuation queue, so the roots below hold everything that a transaction still needs. The roots are those of [vm.md]: the reserved RAM, which holds the queues, the device actors and the root sponsor, the `STUB_T` chain, and the words that devices hold for the host, such as pending timer events and blob proxies. Sweeping links the unmarked quads into the free list of the memory descriptor; devices learn of their dropped proxies as [core.rs]'s `drop_proxy` tells them.
 
-Inside an instruction, an allocation that finds no free quad grows RAM instead of collecting, so that no instruction ever sees a collection half done; [core.rs] collects there and marks it as unresolved. A transaction that runs long, such as a hash over a megabyte, makes garbage faster than RAM can grow; it is collected at its next check. Native code (§7.6) reaches a check only at the end of a path, at most 64 instructions late, and the quads kept back near the maximum of RAM cover these. RAM that reaches its maximum gives `E_NO_MEM`, which goes into the sponsor's signal as the recoverable errors do (`report_error` in [core.rs]); for the root sponsor, the run loop returns it to the host.
+Inside an instruction, an allocation that finds no free quad grows RAM instead of collecting, so that no instruction ever sees a collection half done; [core.rs] collects there and marks it as unresolved. A transaction that runs long, such as a hash over a megabyte, makes garbage faster than RAM can grow; it is collected at its next check. Native code (§7.6) reaches a check only at the end of a path, at most 64 instructions late, and the quads kept back near the maximum of RAM cover these. Handlers that run ahead (§7.6) use quads before their turn; RAM may exceed its maximum by these, at most by an eighth, so that a program that fits without native code fits with it. At that limit no handler runs ahead. RAM that reaches its maximum gives `E_NO_MEM`, which goes into the sponsor's signal as the recoverable errors do (`report_error` in [core.rs]); for the root sponsor, the run loop returns it to the host.
 
 [gc.md] describes an incremental collector but is marked as out of date; the emulator does not need incremental collection: most transactions are short, and a long one is collected between its instructions.
 
@@ -419,7 +432,7 @@ The exit status is 0 when the machine became idle, 1 for a load error, 2 for an 
 
 Each instruction is tested in `ufork_core` with Catch2 and `ctest`, on quads written by a small builder in C++, which also serves the tests of the scheduler, the sponsors and the collector. The tests of the arithmetic cover the edges of the 63-bit range, and compare shifts and rotations against a direct port of `bitsr` for counts up to 130.
 
-The JIT compiler (§7.6) has tests of its own, whose encoder expects the words of the LLVM assembler, and runs the others again: `ctest` registers the tests of the core, the loader, the devices and the tool a second time with `FURCA_JIT=1`, when every entry point is compiled at its first execution and an instruction that cannot be encoded aborts the test. Two tests plant bad links in the stack and in the free list (§7.6, *Bounds*). AddressSanitizer does not see into generated code.
+The JIT compiler (§7.6) has tests of its own, whose encoder expects the words of the LLVM assembler, and runs the others again: `ctest` registers the tests of the core, the loader, the devices and the tool a second time with `FURCA_JIT=1`, when every entry point is compiled at its first execution and an instruction that cannot be encoded aborts the test. Three tests plant bad links in the stack, in the free list and in the continuation queue (§7.6, *Bounds*). The tests of running ahead compare each turn with the interpreter: with every step limit and every small quota, several sponsors, timers, errors, changes of ROM and little RAM. AddressSanitizer does not see into generated code.
 
 ### 11.2 Files
 
@@ -441,7 +454,7 @@ libFuzzer targets, built by the `fuzz` preset with AddressSanitizer and Undefine
 - `load_fuzz` loads its input as a static image and as a dynamic program, with a library that `DT_NEEDED` may name, runs what loads, and loads the program again after the collection, so that unloading is fuzzed too. `make_seeds` writes the files of §11.2 as its seed corpus.
 - `run_fuzz` builds a ROM of up to 64 quads from its input, mostly instructions whose words are fixnums, reserved quads and pointers into the ROM, and runs an actor at its first quad under small quotas, with and without the decoded-instruction cache.
 
-- `jit_fuzz` generates programs that mostly do not fail and runs each in two machines, one with the JIT compiler and one without. Output, audits, signals, steps and instructions must be equal, and so must everything that the reserved RAM reaches, up to addresses.
+- `jit_fuzz` generates programs that mostly do not fail, with one to nine handlers under one or two sponsors, and runs each in two machines, one with the JIT compiler and one without. Output, audits, signals, steps and instructions must be equal, and so must everything that the reserved RAM reaches, up to addresses and to the stacks of handlers that are ahead.
 
 CI runs each target for a minute on every change.
 
@@ -481,12 +494,21 @@ The JIT compiler (§7.6) was decided with the OpenSpec change `add-emulator-jit`
 | J2 | Kind of compiler | One pass over the quads with a model of the stack; no intermediate representation, no registers across units | §7.6 |
 | J3 | Unit of compilation | A tree of paths from an entry point, linked through the cache table | §7.6 |
 | J4 | Rare cases | Native code retreats to the start of the path and leaves it to the interpreter | §7.6 |
-| J5 | Scheduling | Native code runs only when a single continuation is runnable and no event waits | §7.6 |
+| J5 | Scheduling | Native code runs on while a single continuation is runnable and no event waits; otherwise handlers run ahead of their turns (amended 2026-12-24, J11) | §7.6 |
 | J6 | Shared state | A struct with fixed offsets and callee-saved registers, the same on Linux and macOS | §7.6 |
 | J7 | Libraries | `ufork_core` has an interface, `ufork_jit` implements it, the tool connects them | §3.2 |
 | J8 | Executable memory | One region, never writable and executable at once, emptied when full | §7.6 |
 | J9 | Tests | The existing tests with everything compiled, comparison with the interpreter by generated programs and fuzzing, and the bootstraps of the toolchain | §11.1, §11.4 |
 | J10 | Default | `--jit off`, until the tests pass on all hosts and the toolchain runs at least twice as fast on Apple silicon and on a Raspberry Pi | §10.2 |
+
+Native code with several runnable handlers was decided with the OpenSpec change `allow-native-code-with-several-handlers`:
+
+| # | Question | Decision | Where |
+|---|---|---|---|
+| J11 | Several handlers | A handler executes instructions ahead and is charged for one at each of its turns; the order of turns does not change, and nothing is ever undone | §7.6 |
+| J12 | Costs | A table of the memory charge of each instruction of a path, not one charge for the whole path, because other handlers may use up the same quota in between | §7.6 |
+| J13 | RAM used ahead | RAM may exceed its maximum by the quads used ahead, up to an eighth of it | §8.1 |
+| J14 | Length of a lead | 64 instructions and 8 paths, the best of the measured values | §7.6 |
 
 One proposal is still open:
 

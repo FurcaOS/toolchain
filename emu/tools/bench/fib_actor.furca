@@ -1,0 +1,36 @@
+// Actor Fibonacci, one event per call: short handlers and many messages.
+import { debug_key } from ufork.dev
+
+// Fibonacci service, ported from the example in uFork's asm.md.
+// Request: cust,n. Reply to cust: the n-th Fibonacci number.
+// The message of a pattern handler is an `Any`; `is` narrows its parts.
+export actor Fib {
+    on (cust is Actor, n is Fixnum) {
+        if n < 2 {
+            send n to cust
+            return
+        }
+        let k = create FibJoin(cust)
+        send (k, n - 1) to create Fib()
+        send (k, n - 2) to create Fib()
+    }
+}
+
+// Continuation: keeps the first partial result...
+actor FibJoin(cust: Actor) {
+    on m is Fixnum {
+        become FibSum(cust, m)
+    }
+}
+
+// ...and replies with the sum when the second one arrives.
+actor FibSum(cust: Actor, m: Fixnum) {
+    on n is Fixnum {
+        send m + n to cust
+    }
+}
+
+boot(caps) {
+    let debug is Actor = caps[debug_key]
+    send (debug, 26) to create Fib()
+}

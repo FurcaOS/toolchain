@@ -35,7 +35,7 @@ target_compile_definitions(cli_e2e_tests PRIVATE UFORK_JIT_AVAILABLE=${UFORK_JIT
 # the devices and the tool once more with every entry point compiled at its
 # first execution.
 if(UFORK_JIT_AVAILABLE)
-    furca_emu_test(jit_tests LIBS ufork_jit ufork_devices SOURCES jit/a64_test.cpp jit/code_memory_test.cpp jit/stack_model_test.cpp jit/differential_test.cpp jit/instructions_test.cpp jit/machine_test.cpp)
+    furca_emu_test(jit_tests LIBS ufork_jit ufork_devices SOURCES jit/a64_test.cpp jit/code_memory_test.cpp jit/stack_model_test.cpp jit/differential_test.cpp jit/instructions_test.cpp jit/machine_test.cpp jit/ahead_test.cpp)
     target_include_directories(jit_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/jit)
     foreach(suite core_tests loader_tests devices_tests)
         target_sources(${suite} PRIVATE support/jit_switch.cpp)

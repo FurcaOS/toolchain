@@ -8,6 +8,7 @@
 #include <memory>
 #include <span>
 #include <type_traits>
+#include <vector>
 
 #include "ufork/core/config.hpp"
 #include "ufork/core/instr.hpp"
@@ -41,6 +42,9 @@ struct NativeState {
     // that native code does not handle.
     Word ip = UNDEF;
     std::uint64_t retreated = 0;
+    // On return, unless it retreated: where NativeCompiler::compile put the
+    // costs of the path that it executed last.
+    std::uint64_t costs = 0;
 };
 
 // Offsets that a compiler can encode as they are, whatever the ABI.
@@ -69,10 +73,12 @@ public:
 
     // Compiles the unit that starts at quad `entry`, from quads of ROM in
     // [first, end), the range of one loaded file, without those that `decoded`
-    // says are not to be compiled.
+    // says are not to be compiled. Appends to `costs`, for each path, the
+    // number of its instructions and the memory that each is charged.
     [[nodiscard]] virtual NativeUnit compile(std::span<const Quad> rom,
                                              std::span<const DecodedInstr> decoded, Raw entry,
-                                             Raw first, Raw end) = 0;
+                                             Raw first, Raw end,
+                                             std::vector<std::uint8_t>& costs) = 0;
     virtual void run(NativeState& state, const void* code) noexcept = 0;
     // Forgets all native code.
     virtual void clear() noexcept = 0;

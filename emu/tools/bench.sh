@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Measures furca-emu on its main workload, the Furca toolchain: compiles
-# three modules and links one program, three runs each, or one if it takes
+# three modules and links one program; and on two programs of emu/tools/bench
+# whose actors work at the same time. Three runs each, or one if it takes
 # longer than ten seconds.
 #
 #   emu/tools/bench.sh [EMULATOR [OPTION...]]
@@ -38,6 +39,21 @@ link_linker() {
     "$root/link/furca-link" --fs "$work" "$work/request"
 }
 
+# Builds an actor program of emu/tools/bench, always with the interpreter.
+build_actors() {
+    FURCA_EMU=$emu "$root/compile/furca-compile" "$root/emu/tools/bench/$1.furca" --target os \
+        --profile release --optimize --module "$1" --output "$work" -I "$root/link/build/bootstrap"
+    printf '%s\n' "output $1.elf" "kind image" "target os" "profile release" "root $1" "search ." \
+        "devices 0" > "$work/$1.request"
+    FURCA_EMU=$emu "$root/link/furca-link" --fs "$work" "$work/$1.request"
+}
+run_actors() {
+    "$FURCA_EMU" run "$work/$1.elf" --fail-on-abort --ram-max 67108864 \
+        --quota 17179869184,67108864,4398046511104
+}
+build_actors actors
+build_actors fib_actor
+
 # measure NAME COMMAND...
 measure() {
     name=$1
@@ -61,3 +77,5 @@ measure "text.furca" compile link/furca/link/text.furca
 measure "token.furca" compile compile/furca/compile/token.furca
 measure "resolve.furca" compile compile/furca/compile/resolve.furca
 measure "linker" link_linker
+measure "actors" run_actors actors
+measure "fib_actor" run_actors fib_actor

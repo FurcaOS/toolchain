@@ -98,8 +98,9 @@ for profile in debug release; do
                 < /dev/null > "$objects/$path.out" 2>&1 || status=$?
             echo "exit status $status" >> "$objects/$path.out"
             # examples.program prints the clock's count of instructions
-            # between two points, which optimizing may change.
-            grep -v '^furca-emu: [0-9]* steps' "$objects/$path.out" | {
+            # between two points, which optimizing may change. With the JIT
+            # compiler --stats also reports the native instructions.
+            grep -v -e '^furca-emu: [0-9]* steps' -e '^furca-emu: [0-9]* native instructions' "$objects/$path.out" | {
                 if [ "$module" = examples.program ]; then sed 's/ \. +[0-9]*)$/ . <instructions>)/'; else cat; fi
             } > "$objects/$path.printed" || true
             sed -n 's/^furca-emu: [0-9]* steps, \([0-9]*\) instructions.*/\1/p' "$objects/$path.out" \

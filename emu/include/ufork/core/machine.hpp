@@ -72,6 +72,42 @@ struct RomRange {
     std::size_t id = 0;
 };
 
+// How far a runnable continuation is ahead of its turns (emulator design
+// §7.6), and what native code has to know about its next instruction. One
+// goes with each entry of the continuation queue.
+struct Lead {
+    static constexpr std::size_t PATHS = 8;
+    Word kp = UNDEF;                           // the continuation
+    Word sponsor = UNDEF;                      // of its event, if `left` > 0
+    std::array<std::uint32_t, PATHS> costs{};  // of each path, in path_costs_
+    std::uint32_t left = 0;                    // instructions executed ahead
+    std::uint8_t paths = 0;
+    std::uint8_t path = 0;  // the path and instruction of the next turn
+    std::uint8_t at = 0;
+    bool entry = true;  // the next instruction is an entry point
+    bool skip = false;  // interpret the next instruction in any case
+};
+
+// The leads in the order of the continuation queue.
+class LeadQueue {
+public:
+    [[nodiscard]] std::size_t size() const noexcept { return size_; }
+    [[nodiscard]] Lead& operator[](std::size_t i) noexcept { return ring_[(head_ + i) & mask()]; }
+    [[nodiscard]] const Lead& operator[](std::size_t i) const noexcept {
+        return ring_[(head_ + i) & mask()];
+    }
+    void push_back(const Lead& lead);
+    void pop_front() noexcept;
+    // Moves the first to the end.
+    void rotate() noexcept;
+
+private:
+    [[nodiscard]] std::size_t mask() const noexcept { return ring_.size() - 1; }
+    std::vector<Lead> ring_ = std::vector<Lead>(8);  // a power of two
+    std::size_t head_ = 0;
+    std::size_t size_ = 0;
+};
+
 class Machine {
 public:
     explicit Machine(const Config& config = Config{});
@@ -189,6 +225,7 @@ public:
     void z_queue_put(Word holder, Word ep) noexcept;  // onto a holder's Z-list
     void cont_enqueue(Word kp) noexcept;
     Word cont_dequeue() noexcept;  // #? when empty
+    void cont_rotate() noexcept;   // the first to the end
 
     // --- Sponsors (sponsor.cpp) ---------------------------------------------
 
@@ -272,6 +309,7 @@ public:
 
     // Lets `compiler` translate hot ROM code; before the machine runs. Without
     // the decoded-instruction cache it is not used.
+    // Not while continuations are runnable.
     void set_native_compiler(std::unique_ptr<NativeCompiler> compiler) noexcept;
     [[nodiscard]] const NativeCompiler* native_compiler() const noexcept { return native_.get(); }
     // The instructions that native code executed, a part of instructions().
@@ -281,12 +319,21 @@ public:
     // executed. With `leave_early`, it returns at the first boundary after
     // GC_CHECK_STEPS instructions.
     [[nodiscard]] std::int64_t run_native(std::int64_t limit, bool leave_early) noexcept;
+    // The instructions that handlers executed ahead of their turns, all or
+    // those of the `i`th runnable continuation. When run_loop has stopped at
+    // its limit, the counters and quotas are exact, but the instruction and
+    // stack of such a continuation are those behind its lead.
+    [[nodiscard]] std::int64_t ahead() const noexcept { return ahead_; }
+    [[nodiscard]] std::int64_t ahead(std::size_t i) const noexcept {
+        return i < leads_.size() ? leads_[i].left : 0;
+    }
     // The most instructions between two boundaries of native code.
     static constexpr std::int64_t NATIVE_PATH_STEPS = 64;
 
     // --- Transactions (actor.cpp) ---------------------------------------------
 
     void set_audit_fn(AuditFn fn) { audit_fn_ = std::move(fn); }
+    // Before the machine first runs: it does not see what is already ahead.
     void set_trace_fn(TraceFn fn) { trace_fn_ = std::move(fn); }
 
     // --- Interpreter (interpret.cpp) -----------------------------------------
@@ -304,9 +351,25 @@ public:
 
 private:
     void set_field(Word p, Field f, Word v) noexcept;
-    [[nodiscard]] const void* native_code(Raw q) noexcept;
+    [[nodiscard]] const void* native_code(Raw q, bool entry) noexcept;
+    [[nodiscard]] const void* current_native_code() noexcept;
+    [[nodiscard]] std::int64_t run_native(const void* code, std::int64_t limit,
+                                          bool leave_early) noexcept;
+    [[nodiscard]] bool run_ahead() noexcept;
+    [[nodiscard]] struct NativeState native_state(const Quad& k) noexcept;
+    void native_done(const struct NativeState& s) noexcept;
+    void note_retreat(const struct NativeState& s, std::int64_t done) noexcept;
+    [[nodiscard]] Result<void> take_turn() noexcept;
+    [[nodiscard]] std::int64_t take_turns(std::int64_t most) noexcept;
+    [[nodiscard]] Result<void> abort_turn(Word kp, Word target, Word sponsor, Error e) noexcept;
+    void suspend_turn(Word kp, Word target, Word signal) noexcept;
     void drop_native() noexcept;
-    [[nodiscard]] bool grow_free_list(Raw quads) noexcept;
+    [[nodiscard]] bool grow_free_list(Raw quads, Raw limit) noexcept;
+    // The most quads of RAM: those used ahead of their turn do not count.
+    [[nodiscard]] Raw ram_limit() const noexcept {
+        return config_.ram_max + static_cast<Raw>(ahead_quads_);
+    }
+    [[nodiscard]] Raw ahead_limit() const noexcept;
     static bool refill_from_native(NativeState* state, std::uint64_t quads) noexcept;
     [[nodiscard]] bool work_pending() const;
     [[nodiscard]] Word x_ddeque(Field f) const noexcept { return ram_[DDEQUE.ofs()][f]; }
@@ -368,8 +431,10 @@ private:
     std::int64_t instructions_ = 0;
     std::unique_ptr<NativeCompiler> native_;
     std::int64_t native_instructions_ = 0;
-    bool native_entry_ = true;  // the next instruction is an entry point
-    bool native_skip_ = false;  // interpret the next instruction in any case
+    LeadQueue leads_;  // as long as the continuation queue, with a native_ only
+    std::vector<std::uint8_t> path_costs_;
+    std::int64_t ahead_ = 0;        // the sum of all leads
+    std::int64_t ahead_quads_ = 0;  // the memory that they are yet to be charged
     std::unique_ptr<HostClock> clock_ = std::make_unique<RealClock>();
 };
 
