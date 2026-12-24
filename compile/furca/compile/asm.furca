@@ -1,0 +1,756 @@
+// The assembler: a module in uFork's assembly language (uFork
+// `docs/asm.md`) as uFork IR.
+//
+// A statement without its last operand continues at the next statement or
+// label. The statements are therefore read from the last to the first: what
+// a statement continues at is then known. The problems found on the way are
+// put in order before they are reported.
+import { concat, decimal, equal, join, starts_with } from furca.link.text
+import { Map, empty, insert, lookup } from furca.link.map
+import { is_module_url, resolve } from furca.link.url
+import { Source } from furca.compile.source
+import { Engine, error, has_errors } from furca.compile.diag
+import { IntMap, int_empty, int_insert } from furca.compile.intmap
+import { IRValue, IRType, IRRef, IRModule, Instruction, ImportEntry, Definition, Link, Op, DictOp, AluOp, CmpOp,
+    ActorOp, DequeOp, SponsorOp, EndOp, v_undef, v_nil, v_true, v_false, v_ref, dict_op_name, alu_op_name,
+    cmp_op_name, actor_op_name, deque_op_name, sponsor_op_name, end_op_name, empty_module } from furca.compile.ir
+import { Tok, TokKind, AsmLine, lex } from furca.compile.asm_lex
+
+record Problem(message: String, start: Fixnum, end: Fixnum)
+
+// A name where it stands in the source.
+record Named(text: String, start: Fixnum, end: Fixnum)
+
+fn quoted(s: String) -> String = join(["'", s, "'"], "")
+
+fn joined<T>(xs: [T], ys: [T]) -> [T] = match xs {
+    [] => ys,
+    [x, ...rest] => [x, ...joined(rest, ys)],
+}
+
+fn reversed<T>(xs: [T]) -> [T] {
+    var out: [T] = []
+    for x in xs { out = [x, ...out] }
+    out
+}
+
+fn count_of<T>(xs: [T]) -> Fixnum {
+    var n = 0
+    for _ in xs { n += 1 }
+    n
+}
+
+fn name_of(t: Tok) -> Named? = match t.kind {
+    TokKind.Name => Named(t.text, t.start, t.end),
+    TokKind.Quoted => Named(t.text, t.start, t.end),
+    _ => undef,
+}
+
+// ---- The outline: directives, labels and statements
+
+enum Part {
+    case Label(name: Named)
+    case Statement(toks: [Tok], start: Fixnum, end: Fixnum)
+}
+
+enum Section {
+    case Code
+    case Imports
+    case Exports
+}
+
+// `imports` gives each import name its URL. `parts` starts with the last.
+record Outline(imports: Map<String>, entries: [ImportEntry], exports: [Named], parts: [Part], problems: [Problem])
+
+record Import(name: Named, src: Named)
+
+fn import_line(toks: [Tok]) -> Import? = match toks {
+    [n, c, s] => match name_of(n) {
+        undef => undef,
+        name => match (c.kind, s.kind) {
+            (TokKind.Colon, TokKind.Quoted) =>
+                if c.spaced || !s.spaced { undef } else { Import(name, Named(s.text, s.start, s.end)) },
+            _ => undef,
+        },
+    },
+    _ => undef,
+}
+
+fn label_line(toks: [Tok]) -> Named? = match toks {
+    [n, c] => match c.kind {
+        TokKind.Colon => if c.spaced { undef } else { name_of(n) },
+        _ => undef,
+    },
+    _ => undef,
+}
+
+// The name of the directive on a line that starts with a dot.
+fn directive_line(toks: [Tok]) -> String? = match toks {
+    [d, n] => match (d.kind, n.kind) {
+        (TokKind.Dot, TokKind.Name) => if n.spaced { undef } else { n.text },
+        _ => undef,
+    },
+    _ => undef,
+}
+
+fn has_name(names: [Named], s: String) -> Bool {
+    for n in names {
+        if equal(n.text, s) { return true }
+    }
+    false
+}
+
+fn outline(lines: [AsmLine], url: String) -> Outline {
+    var imports: Map<String> = empty()
+    var entries: [ImportEntry] = []  // reversed
+    var exports: [Named] = []        // reversed
+    var parts: [Part] = []
+    var problems: [Problem] = []
+    var section = Section.Code
+    var had_imports = false
+    var had_exports = false
+    for line in lines {
+        let first = line.toks[0]
+        let start = first.start
+        if first.spaced {
+            match section {
+                Section.Imports => match import_line(line.toks) {
+                    undef => { problems = [Problem("expected an import, such as 'std: \"./std.asm\"'", start, line.end), ...problems] },
+                    i => {
+                        let src = resolve(url, i.src.text)
+                        if lookup(imports, i.name.text) != undef {
+                            problems = [Problem(join(["the import ", quoted(i.name.text), " is already declared"], ""),
+                                                i.name.start, i.name.end), ...problems]
+                        } else if !is_module_url(src) {
+                            problems = [Problem(concat(quoted(src), " is not the URL of a module"), i.src.start, i.src.end), ...problems]
+                        }
+                        imports = insert(imports, i.name.text, src)
+                        entries = [ImportEntry(i.name.text, src), ...entries]
+                    },
+                },
+                Section.Exports => {
+                    let name = match line.toks { [n] => name_of(n), _ => undef }
+                    match name {
+                        undef => { problems = [Problem("expected the name of a label", start, line.end), ...problems] },
+                        n => {
+                            if has_name(exports, n.text) {
+                                problems = [Problem(concat(quoted(n.text), " is already exported"), n.start, n.end), ...problems]
+                            }
+                            exports = [n, ...exports]
+                        },
+                    }
+                },
+                Section.Code => { parts = [Part.Statement(line.toks, start, line.end), ...parts] },
+            }
+            continue
+        }
+        section = Section.Code
+        match directive_line(line.toks) {
+            undef => match label_line(line.toks) {
+                undef => { problems = [Problem("expected a label, a directive or an indented statement", start, line.end), ...problems] },
+                n => {
+                    if had_exports { problems = [Problem("labels stand before '.export'", start, line.end), ...problems] }
+                    parts = [Part.Label(n), ...parts]
+                },
+            },
+            d => {
+                if equal(d, "import") {
+                    section = Section.Imports
+                    if had_imports || had_exports || parts != [] {
+                        problems = [Problem("'.import' stands once, at the start of the module", start, line.end), ...problems]
+                    }
+                    had_imports = true
+                } else if equal(d, "export") {
+                    section = Section.Exports
+                    if had_exports {
+                        problems = [Problem("'.export' stands once, at the end of the module", start, line.end), ...problems]
+                    }
+                    had_exports = true
+                } else {
+                    problems = [Problem(concat("unknown directive ", quoted(concat(".", d))), start, line.end), ...problems]
+                }
+            },
+        }
+    }
+    Outline(imports, reversed(entries), reversed(exports), parts, problems)
+}
+
+// ---- Operands
+
+// What the numbers of the target hold: `bits`, and its name for messages.
+record Context(imports: Map<String>, bits: Fixnum, target: String)
+
+enum Arg {
+    case Number(n: Fixnum)
+    case Value(v: IRValue)
+    case Type(t: IRType)
+    // The name of a label, or of an operation, which has no quotes.
+    case Name(name: String, quotes: Bool)
+    case Imported(module: String, name: String)
+}
+
+record Operand(arg: Arg, start: Fixnum, end: Fixnum)
+
+record Operands(list: [Operand], problems: [Problem])
+
+fn hash_arg(s: String) -> Arg? =
+    if equal(s, "#?") { Arg.Value(v_undef) } else if equal(s, "#nil") { Arg.Value(v_nil) }
+    else if equal(s, "#t") { Arg.Value(v_true) } else if equal(s, "#f") { Arg.Value(v_false) }
+    else if equal(s, "#fixnum_t") { Arg.Type(IRType.Fixnum) } else if equal(s, "#type_t") { Arg.Type(IRType.Type) }
+    else if equal(s, "#pair_t") { Arg.Type(IRType.Pair) } else if equal(s, "#dict_t") { Arg.Type(IRType.Dict) }
+    else if equal(s, "#instr_t") { Arg.Type(IRType.Instr) } else if equal(s, "#actor_t") { Arg.Type(IRType.Actor) }
+    else if equal(s, "#sponsor_t") { Arg.Type(IRType.Sponsor) } else { undef }
+
+fn fits(n: Fixnum, bits: Fixnum) -> Bool {
+    if bits >= 63 { return true }
+    let limit = 1 << (bits - 1)
+    n >= -limit && n < limit
+}
+
+fn operands(toks: [Tok], c: Context) -> Operands {
+    var out: [Operand] = []  // reversed
+    var problems: [Problem] = []
+    var rest = toks
+    while let [t, ...more] = rest {
+        rest = more
+        if !t.spaced { problems = [Problem("a space is missing before this", t.start, t.end), ...problems] }
+        match t.kind {
+            TokKind.Number(n) => {
+                if !fits(n, c.bits) {
+                    problems = [Problem(join([decimal(n), " does not fit a fixnum of the target ", c.target], ""), t.start, t.end), ...problems]
+                }
+                out = [Operand(Arg.Number(n), t.start, t.end), ...out]
+            },
+            TokKind.Hash => match hash_arg(t.text) {
+                undef => { problems = [Problem(concat("unknown literal ", quoted(t.text)), t.start, t.end), ...problems] },
+                a => { out = [Operand(a, t.start, t.end), ...out] },
+            },
+            TokKind.Dot => { problems = [Problem("expected an operand", t.start, t.end), ...problems] },
+            TokKind.Colon => { problems = [Problem("expected an operand", t.start, t.end), ...problems] },
+            _ => {
+                let quotes = match t.kind { TokKind.Quoted => true, _ => false }
+                match import_part(more) {
+                    undef => { out = [Operand(Arg.Name(t.text, quotes), t.start, t.end), ...out] },
+                    name => {
+                        if lookup(c.imports, t.text) == undef {
+                            problems = [Problem(concat("undeclared import ", quoted(t.text)), t.start, t.end), ...problems]
+                        }
+                        out = [Operand(Arg.Imported(t.text, name.text), t.start, name.end), ...out]
+                        rest = match more { [_, _, ...after] => after, _ => [] }
+                    },
+                }
+            },
+        }
+    }
+    Operands(reversed(out), problems)
+}
+
+// The name after the dot at the front of `toks`, as in `std.commit`.
+fn import_part(toks: [Tok]) -> Named? = match toks {
+    [d, n, ..._] => match d.kind {
+        TokKind.Dot => if d.spaced || n.spaced { undef } else { name_of(n) },
+        _ => undef,
+    },
+    _ => undef,
+}
+
+fn value_of(o: Operand) -> IRValue = match o.arg {
+    Arg.Number(n) => IRValue.Fix(n),
+    Arg.Value(v) => v,
+    Arg.Type(t) => IRValue.Ty(t),
+    Arg.Name(name, _) => v_ref(name),
+    Arg.Imported(module, name) => IRValue.Ref(IRRef(module, name)),
+}
+
+// ---- Statements
+
+// What the use of a label asks of the statement of the label.
+enum Need {
+    case Anything
+    case Code
+    case Type
+}
+
+record Use(name: String, need: Need, start: Fixnum, end: Fixnum)
+
+// What follows a statement or a label.
+enum After {
+    case Nothing
+    case Label(name: String)
+    // `v` is `undef` when the statement has an error.
+    case Statement(v: IRValue?, start: Fixnum, end: Fixnum)
+}
+
+// How many operands an operator takes, and whether another one, which may
+// be left out, says where it continues or what its last field is. `code`:
+// whether it is an instruction.
+record Shape(count: Fixnum, continues: Bool, code: Bool)
+
+const one_and_next: Shape = Shape(1, true, true)
+
+fn is_one_of(s: String, names: [String]) -> Bool {
+    for n in names {
+        if equal(n, s) { return true }
+    }
+    false
+}
+
+fn shape_of(op: String) -> Shape? {
+    if is_one_of(op, ["roll", "push", "pick", "state", "msg", "if", "if_not", "call", "dup", "drop", "eq", "alu", "cmp",
+                      "actor", "typeq", "pair", "part", "nth", "dict", "deque", "quad", "assert", "sponsor"]) {
+        return one_and_next
+    }
+    if equal(op, "ref") { return Shape(1, false, false) }
+    if equal(op, "end") { return Shape(1, false, true) }
+    if is_one_of(op, ["jump", "return"]) { return Shape(0, false, true) }
+    if equal(op, "debug") { return Shape(0, true, true) }
+    if equal(op, "type_t") { return Shape(1, false, false) }
+    if equal(op, "quad_1") { return Shape(0, true, false) }
+    if is_one_of(op, ["quad_2", "pair_t"]) { return Shape(1, true, false) }
+    if is_one_of(op, ["quad_3", "dict_t"]) { return Shape(2, true, false) }
+    if equal(op, "quad_4") { return Shape(3, true, false) }
+    undef
+}
+
+// Whether the statement becomes an instruction.
+fn is_instruction(toks: [Tok]) -> Bool = match toks {
+    [t, ..._] => match t.kind {
+        TokKind.Name => match shape_of(t.text) { undef => false, s => s.code },
+        _ => false,
+    },
+    [] => false,
+}
+
+// The operation `name` of a kind of instruction, by the names of all of
+// them.
+fn operation<T>(name: String, all: [T], name_of_op: fn(T) -> String) -> T? {
+    for x in all {
+        if equal(name_of_op(x), name) { return x }
+    }
+    undef
+}
+
+const alu_ops: [AluOp] = [AluOp.Not, AluOp.And, AluOp.Or, AluOp.Xor, AluOp.Add, AluOp.Sub, AluOp.Mul, AluOp.Div,
+                          AluOp.Lsl, AluOp.Lsr, AluOp.Asr, AluOp.Rol, AluOp.Ror]
+const cmp_ops: [CmpOp] = [CmpOp.Eq, CmpOp.Ge, CmpOp.Gt, CmpOp.Lt, CmpOp.Le, CmpOp.Ne]
+const dict_ops: [DictOp] = [DictOp.Has, DictOp.Get, DictOp.Add, DictOp.Set, DictOp.Del]
+const actor_ops: [ActorOp] = [ActorOp.Send, ActorOp.Post, ActorOp.Create, ActorOp.Become, ActorOp.Self]
+const deque_ops: [DequeOp] = [DequeOp.New, DequeOp.Empty, DequeOp.Push, DequeOp.Pop, DequeOp.Put, DequeOp.Pull, DequeOp.Len]
+const sponsor_ops: [SponsorOp] = [SponsorOp.New, SponsorOp.Memory, SponsorOp.Events, SponsorOp.Cycles, SponsorOp.Reclaim,
+                                  SponsorOp.Start, SponsorOp.Stop]
+const end_ops: [EndOp] = [EndOp.Abort, EndOp.Stop, EndOp.Commit]
+
+fn or_op<T>(x: T?, make: fn(T) -> Op) -> Op? = match x { undef => undef, y => make(y) }
+
+// The instruction `op name`, such as `alu add`.
+fn named_op(op: String, name: String) -> Op? =
+    if equal(op, "alu") {
+        or_op(operation(name, alu_ops, alu_op_name), fn (x: AluOp) -> Op => Op.Alu(x))
+    } else if equal(op, "cmp") {
+        or_op(operation(name, cmp_ops, cmp_op_name), fn (x: CmpOp) -> Op => Op.Cmp(x))
+    } else if equal(op, "dict") {
+        or_op(operation(name, dict_ops, dict_op_name), fn (x: DictOp) -> Op => Op.Dict(x))
+    } else if equal(op, "actor") {
+        or_op(operation(name, actor_ops, actor_op_name), fn (x: ActorOp) -> Op => Op.Actor(x))
+    } else if equal(op, "deque") {
+        or_op(operation(name, deque_ops, deque_op_name), fn (x: DequeOp) -> Op => Op.Deque(x))
+    } else if equal(op, "sponsor") {
+        or_op(operation(name, sponsor_ops, sponsor_op_name), fn (x: SponsorOp) -> Op => Op.Sponsor(x))
+    } else if equal(op, "end") {
+        or_op(operation(name, end_ops, end_op_name), fn (x: EndOp) -> Op => Op.End(x))
+    } else {
+        undef
+    }
+
+fn number_op(op: String, n: Fixnum) -> Op? =
+    if equal(op, "pick") { Op.Pick(n) } else if equal(op, "roll") { Op.Roll(n) } else if equal(op, "dup") { Op.Dup(n) }
+    else if equal(op, "drop") { Op.Drop(n) } else if equal(op, "msg") { Op.Msg(n) } else if equal(op, "state") { Op.State(n) }
+    else if equal(op, "pair") { Op.Pair(n) } else if equal(op, "part") { Op.Part(n) } else if equal(op, "nth") { Op.Nth(n) }
+    else if equal(op, "quad") { Op.Quad(n) } else { undef }
+
+// What is wrong with the number `n` of `op`, `undef` for nothing.
+fn range_problem(op: String, n: Fixnum) -> String? {
+    if equal(op, "quad") && (n < -4 || n > 4) { return "'quad' takes a number from -4 to 4" }
+    if equal(op, "type_t") && (n < 0 || n > 3) { return "'type_t' takes a number from 0 to 3" }
+    if n < 0 && is_one_of(op, ["drop", "dup", "pair", "part"]) { return concat(quoted(op), " takes no negative number") }
+    undef
+}
+
+// A statement as read: its value, `undef` after an error; the instruction
+// that gets the index `id`, if it is one.
+record Read(v: IRValue?, instr: Instruction?, uses: [Use], problems: [Problem])
+
+fn link_of(v: IRValue) -> Link = match v {
+    IRValue.Instr(id) => Link.Instr(id),
+    _ => Link.Value(v),
+}
+
+fn value_at(l: Link) -> IRValue = match l {
+    Link.Instr(id) => IRValue.Instr(id),
+    Link.Value(v) => v,
+}
+
+// Checks that `v`, named or continued at from `start` to `end`, is code.
+record Checked(ok: Bool, uses: [Use], problems: [Problem])
+
+fn check_code(v: IRValue, start: Fixnum, end: Fixnum) -> Checked = match v {
+    IRValue.Instr(_) => Checked(true, [], []),
+    IRValue.Ref(r) => match r.module {
+        undef => Checked(true, [Use(r.name, Need.Code, start, end)], []),
+        _ => Checked(true, [], []),
+    },
+    _ => Checked(false, [], [Problem("expected an instruction, not data", start, end)]),
+}
+
+fn numbers_text(shape: Shape, given: Fixnum) -> String {
+    let least = decimal(shape.count)
+    let range = if shape.continues { join([least, " or ", decimal(shape.count + 1)], "") } else { least }
+    join([" takes ", range, if shape.count == 1 && !shape.continues { " operand, not " } else { " operands, not " }, decimal(given)], "")
+}
+
+fn statement(toks: [Tok], after: After, id: Fixnum, c: Context) -> Read {
+    let first = toks[0]
+    let start = first.start
+    let end = first.end
+    let op = first.text
+    let is_name = match first.kind { TokKind.Name => true, _ => false }
+    if !is_name { return Read(undef, undef, [], [Problem("expected an operator", start, end)]) }
+    let shape = match shape_of(op) {
+        undef => { return Read(undef, undef, [], [Problem(concat("unknown operator ", quoted(op)), start, end)]) },
+        s => s,
+    }
+    let read = operands(match toks { [_, ...rest] => rest, [] => [] }, c)
+    // An erroneous instruction still is one, so that no other statement
+    // is reported for it.
+    let bad = if shape.code { IRValue.Instr(id) } else { undef }
+    if read.problems != [] { return Read(bad, undef, [], read.problems) }
+    let given = count_of(read.list)
+    if given != shape.count && !(shape.continues && given == shape.count + 1) {
+        return Read(bad, undef, [], [Problem(concat(quoted(op), numbers_text(shape, given)), start, end)])
+    }
+
+    var uses: [Use] = []
+    var problems: [Problem] = []
+
+    // Nothing continues at a statement after one that ends or that names
+    // where it continues.
+    let explicit = !shape.continues || given > shape.count
+    if explicit {
+        match after {
+            After.Statement(_, s, e) => { problems = [Problem("nothing continues at this statement; it needs a label", s, e)] },
+            _ => {},
+        }
+    }
+
+    // The operand that may be left out.
+    var last: IRValue? = undef
+    if shape.continues {
+        var last_start = start
+        var last_end = end
+        if explicit {
+            for o in read.list {
+                last = value_of(o)
+                last_start = o.start
+                last_end = o.end
+            }
+        } else {
+            match after {
+                After.Nothing => { problems = [Problem("the last statement continues nowhere", start, end), ...problems] },
+                After.Label(name) => { last = v_ref(name) },
+                After.Statement(v, _, _) => { last = v },
+            }
+        }
+        if let v is IRValue = last {
+            if shape.code {
+                let checked = check_code(v, last_start, last_end)
+                uses = joined(checked.uses, uses)
+                problems = joined(checked.problems, problems)
+            }
+        }
+    }
+
+    // The labels that the operands name; that of the last one may have been
+    // noted above, with more to ask of it.
+    let takes_value = !shape.code || is_one_of(op, ["push", "eq", "assert", "typeq", "if", "if_not", "call"])
+    var index = 0
+    for o in read.list {
+        match o.arg {
+            Arg.Name(name, _) => {
+                if takes_value || index > 0 { uses = [Use(name, Need.Anything, o.start, o.end), ...uses] }
+            },
+            _ => {},
+        }
+        index += 1
+    }
+
+    if shape.code { return instruction(op, read.list, last, id, start, end, uses, problems) }
+    let values = values_of(read.list, shape.count, last)
+    let v = if equal(op, "ref") {
+        match read.list { [o, ..._] => value_of(o), [] => undef }
+    } else if equal(op, "type_t") {
+        match read.list {
+            [o, ..._] => match o.arg {
+                Arg.Number(n) => {
+                    match range_problem(op, n) {
+                        undef => {},
+                        message => { problems = [Problem(message, o.start, o.end), ...problems] },
+                    }
+                    IRValue.Ty(IRType.Custom(n))
+                },
+                _ => {
+                    problems = [Problem("expected a number", o.start, o.end), ...problems]
+                    undef
+                },
+            },
+            [] => undef,
+        }
+    } else {
+        match values {
+            undef => undef,
+            [h, t] if equal(op, "pair_t") => IRValue.Pair(h, t),
+            [k, x, n] if equal(op, "dict_t") => IRValue.Dict(k, x, n),
+            [t, ...fields] => IRValue.Quad(t, fields),
+            _ => undef,
+        }
+    }
+    Read(v, undef, uses, problems)
+}
+
+// The first `count` operands and `last`, `undef` when that is missing.
+fn values_of(list: [Operand], count: Fixnum, last: IRValue?) -> [IRValue]? {
+    let l = match last { undef => { return undef }, v => v }
+    var out: [IRValue] = []  // reversed
+    var n = 0
+    for o in list {
+        if n < count { out = [value_of(o), ...out] }
+        n += 1
+    }
+    reversed([l, ...out])
+}
+
+fn instruction(op: String, list: [Operand], last: IRValue?, id: Fixnum, start: Fixnum, end: Fixnum, uses0: [Use],
+               problems0: [Problem]) -> Read {
+    var uses = uses0
+    var problems = problems0
+    let next = match last { undef => undef, v => link_of(v) }
+    var made: Instruction? = undef
+    if equal(op, "jump") || equal(op, "return") {
+        made = Instruction(Op.Jump, undef, undef, undef, 0)
+    } else if equal(op, "debug") {
+        made = Instruction(Op.Debug, next, undef, undef, 0)
+    } else if let [o, ..._] = list {
+        let v = value_of(o)
+        if equal(op, "if") || equal(op, "if_not") || equal(op, "call") {
+            let checked = check_code(v, o.start, o.end)
+            uses = joined(checked.uses, uses)
+            problems = joined(checked.problems, problems)
+            made = if equal(op, "if") {
+                Instruction(Op.If, link_of(v), next, undef, 0)
+            } else if equal(op, "if_not") {
+                Instruction(Op.If, next, link_of(v), undef, 0)
+            } else {
+                match next { undef => undef, k => Instruction(Op.Push(value_at(k)), link_of(v), undef, undef, 0) }
+            }
+        } else if equal(op, "push") {
+            made = Instruction(Op.Push(v), next, undef, undef, 0)
+        } else if equal(op, "eq") {
+            made = Instruction(Op.Eq(v), next, undef, undef, 0)
+        } else if equal(op, "assert") {
+            made = Instruction(Op.Assert(v), next, undef, undef, 0)
+        } else if equal(op, "typeq") {
+            made = Instruction(Op.Typeq(v), next, undef, undef, 0)
+            match o.arg {
+                Arg.Type(_) => {},
+                Arg.Imported(_, _) => {},
+                Arg.Name(name, _) => { uses = [Use(name, Need.Type, o.start, o.end), ...uses] },
+                _ => { problems = [Problem("expected a type", o.start, o.end), ...problems] },
+            }
+        } else {
+            match o.arg {
+                Arg.Number(n) => match number_op(op, n) {
+                    undef => { problems = [Problem("expected the name of an operation", o.start, o.end), ...problems] },
+                    x => {
+                        made = Instruction(x, next, undef, undef, 0)
+                        match range_problem(op, n) {
+                            undef => {},
+                            message => { problems = [Problem(message, o.start, o.end), ...problems] },
+                        }
+                    },
+                },
+                Arg.Name(name, false) => match named_op(op, name) {
+                    undef => {
+                        let message = if number_op(op, 0) == undef {
+                            join([quoted(op), " has no operation ", quoted(name)], "")
+                        } else {
+                            "expected a number"
+                        }
+                        problems = [Problem(message, o.start, o.end), ...problems]
+                    },
+                    x => { made = Instruction(x, next, undef, undef, 0) },
+                },
+                _ => {
+                    let message = if number_op(op, 0) == undef { "expected the name of an operation" } else { "expected a number" }
+                    problems = [Problem(message, o.start, o.end), ...problems]
+                },
+            }
+        }
+    }
+    Read(IRValue.Instr(id), made, uses, problems)
+}
+
+// ---- Labels
+
+// The value of the label `name` behind other labels: `undef` for a label
+// that is not declared, or one that leads back to itself.
+fn behind(defs: Map<Definition>, name: String, limit: Fixnum) -> IRValue? {
+    var label = name
+    var steps = 0
+    while steps <= limit {
+        let d = match lookup(defs, label) { undef => { return undef }, x => x }
+        match d.value {
+            IRValue.Ref(IRRef(undef, next)) => { label = next },
+            _ => { return d.value },
+        }
+        steps += 1
+    }
+    undef
+}
+
+// Whether the references of the label `name` lead back to it.
+fn is_circular(defs: Map<Definition>, name: String, limit: Fixnum) -> Bool {
+    var label = name
+    var steps = 0
+    while steps <= limit {
+        let d = match lookup(defs, label) { undef => { return false }, x => x }
+        match d.value {
+            IRValue.Ref(IRRef(undef, next)) => {
+                if equal(next, name) { return true }
+                label = next
+            },
+            _ => { return false },
+        }
+        steps += 1
+    }
+    false
+}
+
+fn use_problem(defs: Map<Definition>, u: Use, limit: Fixnum) -> Problem? {
+    if lookup(defs, u.name) == undef {
+        return Problem(concat("undeclared name ", quoted(u.name)), u.start, u.end)
+    }
+    let v = match behind(defs, u.name, limit) { undef => { return undef }, x => x }
+    match (u.need, v) {
+        (Need.Anything, _) => undef,
+        (_, IRValue.Ref(_)) => undef,  // an import; the linker knows
+        (Need.Code, IRValue.Instr(_)) => undef,
+        (Need.Code, _) => Problem(concat(quoted(u.name), " is data, not an instruction"), u.start, u.end),
+        (Need.Type, IRValue.Ty(_)) => undef,
+        (Need.Type, _) => Problem(concat(quoted(u.name), " is not a type"), u.start, u.end),
+    }
+}
+
+// ---- The module
+
+fn insert_problem(ps: [Problem], p: Problem) -> [Problem] = match ps {
+    [] => [p],
+    [q, ...rest] => if p.start < q.start { [p, ...ps] }
+        else if p.start == q.start && p.end == q.end && equal(p.message, q.message) { ps }
+        else { [q, ...insert_problem(rest, p)] },
+}
+
+fn report_all(diag: Engine, src: Source, problems: [Problem]) -> Engine {
+    var ordered: [Problem] = []
+    for p in problems { ordered = insert_problem(ordered, p) }
+    var e = diag
+    for p in ordered { e = error(e, p.message, src, p.start, p.end) }
+    e
+}
+
+export record Assembled(module: IRModule, diag: Engine)
+
+// Assembles the module `url`. `bits` is the width of a fixnum of `target`.
+// The module counts only when the diagnostics have no errors.
+export fn assemble(src: Source, url: String, bits: Fixnum, target: String, diag: Engine) -> Assembled {
+    let lexed = lex(src, diag)
+    if has_errors(lexed.diag) { return Assembled(empty_module(src.name), lexed.diag) }
+    let o = outline(lexed.lines, url)
+    let c = Context(o.imports, bits, target)
+    var problems = o.problems
+    var uses: [Use] = []
+    var definitions: [Definition] = []  // in order, since the parts are not
+    var defs: Map<Definition> = empty()
+    var labels: [Named] = []
+    var instrs: IntMap<Instruction> = int_empty()
+    var count = 0
+    for p in o.parts {
+        match p {
+            Part.Statement(toks, _, _) => { if is_instruction(toks) { count += 1 } },
+            _ => {},
+        }
+    }
+    var id = count
+    var after = After.Nothing
+    for p in o.parts {
+        match p {
+            Part.Label(n) => {
+                let v: IRValue? = match after {
+                    After.Nothing => {
+                        problems = [Problem(join(["the label ", quoted(n.text), " has no statement"], ""), n.start, n.end), ...problems]
+                        undef
+                    },
+                    After.Label(next) => v_ref(next),
+                    After.Statement(x, _, _) => x,
+                }
+                let d = Definition(n.text, match v { undef => v_undef, x => x }, undef)
+                definitions = [d, ...definitions]
+                defs = insert(defs, n.text, d)
+                labels = [n, ...labels]
+                after = After.Label(n.text)
+            },
+            Part.Statement(toks, start, end) => {
+                if is_instruction(toks) { id -= 1 }
+                let r = statement(toks, after, id, c)
+                if let i is Instruction = r.instr { instrs = int_insert(instrs, id, i) }
+                uses = joined(r.uses, uses)
+                problems = joined(r.problems, problems)
+                after = After.Statement(r.v, start, end)
+            },
+        }
+    }
+    match after {
+        After.Statement(_, start, end) => { problems = [Problem("the first statement needs a label", start, end), ...problems] },
+        _ => {},
+    }
+
+    let limit = count_of(labels)
+    var seen: Map<Fixnum> = empty()
+    for n in labels {
+        if lookup(seen, n.text) != undef {
+            problems = [Problem(join(["the label ", quoted(n.text), " is already declared"], ""), n.start, n.end), ...problems]
+        } else if starts_with(n.text, "#") {
+            // The object writer gives atoms such names.
+            problems = [Problem("the name of a label cannot start with '#'", n.start, n.end), ...problems]
+        } else if is_circular(defs, n.text, limit) {
+            problems = [Problem(join(["the label ", quoted(n.text), " refers to itself"], ""), n.start, n.end), ...problems]
+        }
+        seen = insert(seen, n.text, 1)
+    }
+    for u in uses {
+        match use_problem(defs, u, limit) {
+            undef => {},
+            p => { problems = [p, ...problems] },
+        }
+    }
+    var exports: [String] = []  // reversed
+    for n in o.exports {
+        if lookup(defs, n.text) == undef {
+            problems = [Problem(concat("undeclared name ", quoted(n.text)), n.start, n.end), ...problems]
+        }
+        exports = [n.text, ...exports]
+    }
+    if o.exports == [] {
+        problems = [Problem("the module exports nothing", src.count, src.count), ...problems]
+    }
+    Assembled(IRModule(reversed(o.entries), reversed(definitions), exports, instrs, count, [], src.name),
+              report_all(lexed.diag, src, problems))
+}

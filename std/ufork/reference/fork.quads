@@ -1,0 +1,105 @@
+import std https://ufork.org/lib/std.asm
+import lib https://ufork.org/lib/lib.asm
+beh:
+    fork_beh
+fork_beh:
+    actor self
+    push lib.tag_beh
+    actor create
+    actor self
+    push lib.tag_beh
+    actor create
+    msg -1
+    pick 3
+    pair 1
+    state -2
+    actor send
+    msg 1
+    pick 2
+    pair 1
+    state 2
+    actor send
+    state 1
+    pair 2
+    push join_beh
+    actor become
+    std.commit
+join_beh:
+    msg 1
+    state 2
+    cmp eq
+    if t
+        state 0
+        msg -1
+        pair 1
+        push join_t
+        actor become
+        std.commit
+    f
+        join_1
+join_1:
+    msg 1
+    state -2
+    cmp eq
+    if t
+        state 0
+        msg -1
+        pair 1
+        push join_h
+        actor become
+        std.commit
+    f
+        std.stop
+join_h:
+    msg 1
+    state 3
+    cmp eq
+    if t
+        state 1
+        msg -1
+        join_2
+    f
+        std.stop
+join_t:
+    msg 1
+    state -3
+    cmp eq
+    if t
+        msg -1
+        state 1
+        join_2
+    f
+        std.stop
+join_2:
+    pair 1
+    state 2
+    std.send_msg
+boot:
+    push #?
+    push negate_beh
+    actor create
+    dup 1
+    push #?
+    push verify
+    actor create
+    pair 2
+    push fork_beh
+    actor create
+    push 42
+    push -13
+    pair 1
+    roll 2
+    std.send_msg
+verify:
+    msg 1
+    assert 13
+    msg -1
+    assert -42
+    std.commit
+negate_beh:
+    msg -1
+    push -1
+    alu mul
+    std.cust_send
+export beh
+export boot

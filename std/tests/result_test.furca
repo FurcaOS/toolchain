@@ -1,0 +1,29 @@
+// Tests of std.result.
+import { io_key } from std.dev
+import { Result, from_optional, is_ok, map, map_error, then, to_optional, value_or } from std.result
+import { report } from check
+
+fn half(n: Fixnum) -> Result<Fixnum, String> = if n % 2 == 0 { Result.Ok(n / 2) } else { Result.Failed("odd") }
+
+fn error_of(r: Result<Fixnum, String>) -> String = match r {
+    Result.Ok(_) => "ok"
+    Result.Failed(e) => e
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let t = create report(io)
+
+    let nothing: Fixnum? = undef
+    await t.check("is_ok", (is_ok(half(4)), is_ok(half(3))), (true, false))
+    await t.check("value_or", (value_or(half(4), 9), value_or(half(3), 9)), (2, 9))
+    await t.check("to_optional", (to_optional(half(4)), to_optional(half(3))), (2, undef))
+    await t.check("from_optional",
+        (value_or(from_optional(5, "none"), 0), error_of(from_optional(nothing, "none"))), (5, "none"))
+    await t.check("map", (value_or(map(half(4), fn (n) => n + 1), 9), error_of(map(half(3), fn (n) => n + 1))),
+        (3, "odd"))
+    await t.check("map_error", (error_of(map_error(half(3), fn (e) => ['!', ...e])), error_of(half(4))), ("!odd", "ok"))
+    await t.check("then", (value_or(then(half(8), half), 9), error_of(then(half(6), half)), error_of(then(half(5), half))),
+        (2, "odd", "odd"))
+    await t.done()
+}

@@ -14,7 +14,7 @@ import { Map, empty, insert, lookup } from furca.link.map
 import { IntMap, int_empty, int_insert, int_lookup, int_contains } from furca.compile.intmap
 import { Range } from furca.compile.ast
 import { Lit, IRType, IRValue, Op, AluOp, CmpOp, Link, Instruction, Definition, IRModule, op_name,
-    dict_op_name, alu_op_name, cmp_op_name, actor_op_name, end_op_name, ir_type_name, v_bool,
+    dict_op_name, alu_op_name, cmp_op_name, actor_op_name, deque_op_name, sponsor_op_name, end_op_name, ir_type_name, v_bool,
     definitions_of } from furca.compile.ir
 import { verify } from furca.compile.opt_verify
 import { max_index } from furca.compile.ir_build
@@ -461,6 +461,9 @@ fn op_key(rep: IntMap<Link>, me: Fixnum, op: Op) -> String {
         Op.If => "",
         Op.Jump => "",
         Op.End(e) => end_op_name(e),
+        Op.Deque(d) => deque_op_name(d),
+        Op.Sponsor(s) => sponsor_op_name(s),
+        Op.Debug => "",
     }
     join([op_name(op), "/", immediate], "")
 }

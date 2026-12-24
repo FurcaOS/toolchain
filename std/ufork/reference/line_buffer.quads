@@ -1,0 +1,189 @@
+import std https://ufork.org/lib/std.asm
+import dev https://ufork.org/lib/dev.asm
+in_beh:
+    msg 0
+    part 1
+    if t
+        push #?
+        actor self
+        push #?
+        pair 2
+        state 2
+        actor send
+        state -2
+        pick 2
+        deque put
+        roll 2
+        eq 10
+        if t
+            state 1
+            actor send
+            deque new
+            in_upd
+        f
+            in_upd
+    f
+        std.commit
+in_upd:
+    state 2
+    state 1
+    pair 2
+    push in_beh
+    actor become
+    std.commit
+out_beh:
+    msg 1
+    eq #t
+    if t
+        std.commit
+    f
+        state 0
+        msg 0
+        deque pop
+        out_snd
+out_snd:
+    actor self
+    push #?
+    pair 2
+    pick 3
+    actor send
+    dup 1
+    deque empty
+    if t
+        drop 1
+        push out_beh
+        actor become
+        std.commit
+    f
+        out_rem
+out_rem:
+    roll 2
+    pair 1
+    push out_buf
+    actor become
+    std.commit
+out_buf:
+    msg 1
+    eq #t
+    if t
+        state 1
+        state -1
+        deque pop
+        out_snd
+    f
+        out_add
+out_add:
+    deque new
+    msg 0
+    deque put
+    state -1
+    state 1
+    pair 2
+    push out_bufs
+    actor become
+    std.commit
+out_bufs:
+    msg 1
+    eq #t
+    if t
+        out_chr
+    f
+        state -2
+        msg 0
+        deque put
+        state 2
+        state 1
+        pair 2
+        push out_bufs
+        actor become
+        std.commit
+out_chr:
+    state 2
+    deque pop
+    actor self
+    push #?
+    pair 2
+    state 1
+    actor send
+    dup 1
+    deque empty
+    if t
+        drop 1
+        state -2
+        deque pop
+        pick 2
+        deque empty
+        if t
+            state 1
+            pair 1
+            push out_buf
+            actor become
+            std.commit
+        f
+            out_more
+    f
+        out_chrs
+out_chrs:
+    state -2
+    roll -2
+    out_more
+out_more:
+    state 1
+    pair 2
+    push out_bufs
+    actor become
+    std.commit
+in_demo:
+    push #?
+    deque new
+    pick 4
+    pick 4
+    pair 2
+    push in_beh
+    actor create
+    push #?
+    pair 2
+    pick 3
+    actor send
+    std.commit
+out_demo:
+    pick 2
+    push out_beh
+    actor create
+    deque new
+    push 10
+    deque push
+    push 75
+    deque push
+    push 79
+    deque push
+    pick 2
+    actor send
+    std.commit
+in_out_demo:
+    push #?
+    pick 3
+    push out_beh
+    actor create
+    deque new
+    pick 5
+    roll 3
+    pair 2
+    push in_beh
+    actor create
+    push #?
+    pair 2
+    pick 3
+    actor send
+    std.commit
+boot:
+    msg 0
+    push dev.io_key
+    dict get
+    msg 0
+    push dev.debug_key
+    dict get
+    in_out_demo
+export boot
+export in_beh
+export out_beh

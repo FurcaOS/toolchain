@@ -1,0 +1,8 @@
+// The same as pay_std.furca with the procedure of uFork's list.asm.
+import { debug_key } from std.dev
+import { len: fn([Fixnum]) -> Fixnum } from "https://ufork.org/lib/list.asm"
+
+boot(caps) {
+    let debug is Actor = caps[debug_key]
+    send len([1, 2, 3]) to debug
+}

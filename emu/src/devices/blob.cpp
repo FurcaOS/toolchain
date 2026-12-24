@@ -34,8 +34,10 @@ Status BlobDevice::request(DeviceContext& ctx, const EventRef& e, std::vector<st
         const Word len = ctx.nth(msg, 2);
         const Word cust = ctx.nth(msg, -2);
         if (!head.is_fix() || !len.is_fix()) return std::unexpected(E_NOT_FIX);
-        if (head.fix() < 0 || head.fix() >= size) return std::unexpected(E_BOUNDS);
-        const Num take = std::clamp<Num>(len.fix(), 0, size - head.fix());
+        if (head.fix() < 0 || len.fix() < 0) return std::unexpected(E_BOUNDS);
+        // From the end on there are 0 bytes, as uFork's JavaScript device
+        // answers and the streams of its lib/blob_io.asm expect.
+        const Num take = std::min(len.fix(), std::max<Num>(0, size - head.fix()));
         const auto tail = m.reserve(Quad{PAIR_T, fix(take), e.target, UNDEF});
         if (!tail) return std::unexpected(E_NO_MEM);
         const auto reply = m.reserve(Quad{PAIR_T, head, *tail, UNDEF});  // base,length,blob

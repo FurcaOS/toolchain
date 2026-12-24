@@ -77,7 +77,15 @@ export fn starts_with(s: String, prefix: String) -> Bool {
 export fn decimal(n: Fixnum) -> String {
     if n == 0 { return "0" }
     var digits = ""
-    var m = if n < 0 { -n } else { n }
+    var m = n
+    if n < 0 {
+        // The smallest fixnum has no negation, so the last digit is taken
+        // from one less than the amount.
+        let less = -(n + 1)
+        let last = less % 10 + 1
+        digits = ['0' + last % 10]
+        m = less / 10 + last / 10
+    }
     while m > 0 {
         digits = ['0' + m % 10, ...digits]
         m = m / 10

@@ -1,0 +1,148 @@
+E_OK:
+    0
+E_FAIL:
+    -1
+E_BOUNDS:
+    -2
+E_NO_MEM:
+    -3
+E_NOT_FIX:
+    -4
+E_NOT_CAP:
+    -5
+E_NOT_PTR:
+    -6
+E_NOT_ROM:
+    -7
+E_NOT_RAM:
+    -8
+E_NOT_EXE:
+    -9
+E_NO_TYPE:
+    -10
+E_MEM_LIM:
+    -11
+E_CPU_LIM:
+    -12
+E_MSG_LIM:
+    -13
+E_ASSERT:
+    -14
+E_STOP:
+    -15
+E_ABORT:
+    -16
+cust_send:
+    msg 1
+    send_msg
+send_msg:
+    actor send
+    sink_beh
+sink_beh:
+    commit
+commit:
+    end commit
+become:
+    actor become
+    commit
+resend:
+    msg 0
+    self_send
+self_send:
+    actor self
+    send_msg
+abort:
+    push #?
+    reason_abort
+event_abort:
+    msg 0
+    actor self
+    pair 1
+    reason_abort
+reason_abort:
+    end abort
+stop:
+    end stop
+rv_self:
+    actor self
+    cust_send
+rv_undef:
+    push #?
+    cust_send
+rv_nil:
+    push #nil
+    cust_send
+rv_false:
+    push #f
+    cust_send
+rv_true:
+    push #t
+    cust_send
+rv_zero:
+    push 0
+    cust_send
+rv_one:
+    push 1
+    cust_send
+return_value:
+    roll 2
+    jump
+return_undef:
+    push #?
+    return_value
+return_nil:
+    push #nil
+    return_value
+return_false:
+    push #f
+    return_value
+return_true:
+    push #t
+    return_value
+return_zero:
+    push 0
+    return_value
+return_one:
+    push 1
+    return_value
+export E_OK
+export E_FAIL
+export E_BOUNDS
+export E_NO_MEM
+export E_NOT_FIX
+export E_NOT_CAP
+export E_NOT_PTR
+export E_NOT_ROM
+export E_NOT_RAM
+export E_NOT_EXE
+export E_NO_TYPE
+export E_MEM_LIM
+export E_CPU_LIM
+export E_MSG_LIM
+export E_ASSERT
+export E_STOP
+export cust_send
+export send_msg
+export sink_beh
+export commit
+export become
+export resend
+export self_send
+export abort
+export event_abort
+export reason_abort
+export stop
+export rv_self
+export rv_undef
+export rv_nil
+export rv_false
+export rv_true
+export rv_zero
+export rv_one
+export return_value
+export return_undef
+export return_nil
+export return_false
+export return_true
+export return_zero
+export return_one

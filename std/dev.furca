@@ -1,0 +1,31 @@
+// The keys and request tags of uFork's devices, from uFork's lib/dev.asm.
+// `caps[io_key]` in `boot(caps)` is the I/O device. The numbers stand here
+// again because dev.asm does not fit the target fpga; a test compares them.
+
+// The keys of the devices in the dict that `boot` gets.
+export const debug_key: Fixnum = 0
+export const clock_key: Fixnum = 1
+export const timer_key: Fixnum = 2
+export const io_key: Fixnum = 3
+export const blob_key: Fixnum = 4
+export const random_key: Fixnum = 5
+export const host_key: Fixnum = 11
+export const awp_key: Fixnum = 100
+
+// The requests of the AWP device: an introduction to a store, listening
+// for one.
+export const intro_tag: Fixnum = 0
+export const listen_tag: Fixnum = 1
+
+// More devices.
+export const svg_key: Fixnum = 101
+export const tcp_key: Fixnum = 102
+export const fs_key: Fixnum = 103
+
+// The requests of the file-system device: opening a file, and its
+// metadata, a dict with the size of the file under `fs_size`. A seek of an
+// open file counts from `fs_begin`.
+export const fs_file: Fixnum = 0
+export const fs_begin: Fixnum = 0
+export const fs_meta: Fixnum = 1
+export const fs_size: Fixnum = 0

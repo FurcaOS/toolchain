@@ -1,0 +1,57 @@
+// Tests of std.cell and std.serial.
+import { io_key, timer_key } from std.dev
+import { Cell, cell, compare_and_set, read, write, writer } from std.cell
+import { serializer } from std.serial
+import { inbox, report } from check
+
+// Adds to the cell in two steps, which goes wrong when two requests are
+// served at the same time.
+actor Adder(c: Cell<Fixnum>) {
+    on (customer is Actor, n is Fixnum) {
+        let old = await c(read())
+        let w = writer(c)
+        await w(write(old + n))
+        send old + n to customer
+    }
+}
+
+fn adder(c: Cell<Fixnum>) -> Behavior<Service<Fixnum, Fixnum>> {
+    let b: Any = Adder(c)
+    if b is Behavior<Service<Fixnum, Fixnum>> { return b }
+    abort #no_behavior
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let timer is Requestor<(Fixnum, Bool, Any), Any> = caps[timer_key]
+    let t = create report(io)
+
+    let c = create cell(5)
+    let start = await c(read())
+    await t.check("read", start, 5)
+    let w = writer(c)
+    let written = await w(write(6))
+    let after = await c(read())
+    await t.check("write", (written == c, after), (true, 6))
+    let before = await c(compare_and_set(6, 7))
+    let changed = await c(read())
+    await t.check("compare_and_set", (before, changed), (6, 7))
+    let refused = await c(compare_and_set(6, 8))
+    let kept = await c(read())
+    await t.check("compare_and_set of another value", (refused, kept), (7, 7))
+
+    // Three requests at once: beside each other they would lose sums.
+    let sum = create cell(0)
+    let box = create inbox()
+    let adding = create adder(sum)
+    let one_by_one = create serializer(adding)
+    send (box, 1) to one_by_one
+    send (box, 10) to one_by_one
+    send (box, 100) to one_by_one
+    await timer(10, true, undef)
+    let sums = await box(#messages)
+    await t.check("serializer", sums, [1, 11, 111])
+    let n = await one_by_one(1000)
+    await t.check("serializer when it is ready again", n, 1111)
+    await t.done()
+}

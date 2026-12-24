@@ -1,0 +1,52 @@
+// Queues with two ends, from uFork's lib/deque.asm, without a limit of
+// their length. Each operation takes constant time on average, as long as
+// both ends of one deque are not emptied again and again.
+import {
+    empty as asm_empty: fn(Any) -> Bool,
+    push as asm_push: fn(Any, Any) -> Any,
+    put as asm_put: fn(Any, Any) -> Any,
+    len as asm_len: fn(Any) -> Fixnum,
+} from "https://ufork.org/lib/deque.asm"
+import { reverse } from std.list
+
+// The elements from the front, and those behind them from the back.
+export type Deque<T> = ([T], [T])
+
+// The deque without elements. Its type comes from where it is used:
+// `let d: Deque<Fixnum> = empty()`.
+export fn empty<T>() -> Deque<T> = ([], [])
+
+export fn is_empty<T>(d: Deque<T>) -> Bool = asm_empty(d)
+
+// The number of elements, counted one by one.
+export fn length<T>(d: Deque<T>) -> Fixnum = asm_len(d)
+
+// `d` with `value` at the front.
+export fn push<T>(d: Deque<T>, value: T) -> Deque<T> = checked(asm_push(d, value))
+
+// `d` with `value` at the back.
+export fn put<T>(d: Deque<T>, value: T) -> Deque<T> = checked(asm_put(d, value))
+
+// The deque without its first element, and that element; `undef` when `d`
+// is empty. The assembly procedure returns two values, which a function
+// cannot, so `pop` and `pull` are written in Furca.
+export fn pop<T>(d: Deque<T>) -> (Deque<T>, T?) {
+    let (front, back) = d
+    if let [first, ...rest] = front { return ((rest, back), first) }
+    if let [first, ...rest] = reverse(back) { return ((rest, []), first) }
+    (d, undef)
+}
+
+// The deque without its last element, and that element; `undef` when `d`
+// is empty.
+export fn pull<T>(d: Deque<T>) -> (Deque<T>, T?) {
+    let (front, back) = d
+    if let [last, ...rest] = back { return ((front, rest), last) }
+    if let [last, ...rest] = reverse(front) { return (([], rest), last) }
+    (d, undef)
+}
+
+fn checked<T>(d: Any) -> Deque<T> {
+    if d is Deque<T> { return d }
+    abort #bad_result
+}

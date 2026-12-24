@@ -40,6 +40,7 @@ library furca.link.request
 compile lib.request_test
 run lib.request_test 3
 library furca.link.library
+library furca.link.url
 library furca.link.collect
 compile lib.collect_test
 run lib.collect_test 3 4 103 -- --fs . --quota 268435456,1048576,4294967296
@@ -95,3 +96,16 @@ shared stale_library
 shared stale
 shared twice
 shared fpga
+# Modules imported by their URL (fixtures/url): a program and an image that
+# call assembly; refused: a number as a procedure, a URL that leaves the
+# search directory, a module without an object, unless only code that the
+# program does not reach needs it.
+shared url
+dynamic url shared/url.elf
+shared url_image
+dynamic url_image shared/url_image.elf
+shared url_number
+shared url_outside
+shared url_absent
+shared url_unused
+dynamic url_unused shared/url_unused.elf

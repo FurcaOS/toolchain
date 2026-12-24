@@ -1,0 +1,280 @@
+import std https://ufork.org/lib/std.asm
+import list https://ufork.org/lib/list.asm
+new:
+    deque new
+    std.return_value
+empty:
+    roll -2
+    part 1
+    typeq #pair_t
+    if t
+        not_empty
+    f
+        dup 1
+        typeq #pair_t
+        if t
+            not_empty
+        f
+            drop 1
+            std.return_true
+not_empty:
+    drop 1
+    std.return_false
+push:
+    roll 3
+    part 1
+    roll 4
+    pair 1
+    pair 1
+    std.return_value
+pop:
+    roll -2
+    part 1
+    dup 1
+    typeq #pair_t
+    if t
+        pop_front
+    f
+        push
+            push #nil
+            roll -2
+            dup 1
+            typeq #pair_t
+            if t
+                pop_front
+            f
+                pair 1
+                push #?
+                roll 3
+                jump
+        at
+        list.rev_onto
+pop_front:
+    part 1
+    roll -4
+    pair 1
+    roll -3
+    jump
+put:
+    roll 3
+    part 1
+    roll 2
+    roll 4
+    pair 1
+    roll 2
+    pair 1
+    std.return_value
+pull:
+    roll -2
+    part 1
+    roll 2
+    dup 1
+    typeq #pair_t
+    if t
+        pull_back
+    f
+        push
+            push #nil
+            roll -2
+            dup 1
+            typeq #pair_t
+            if t
+                pull_back
+            f
+                roll 2
+                pair 1
+                push #?
+                roll 3
+                jump
+        at
+        list.rev_onto
+pull_back:
+    part 1
+    roll -4
+    roll 2
+    pair 1
+    roll -3
+    jump
+len:
+    roll -2
+    part 1
+    push
+        roll 2
+        push
+            alu add
+            std.return_value
+        at
+        list.len
+    at
+    list.len
+demo:
+    push #?
+    push
+        assert #t
+        push
+            dup 1
+            push
+                assert #t
+                demo_1
+            at
+            empty
+        at
+        new
+    at
+    empty
+demo_1:
+    push 1
+    push
+        push 2
+        push
+            push 3
+            push
+                pick 1
+                push
+                    assert #f
+                    demo_2
+                at
+                empty
+            at
+            push
+        at
+        push
+    at
+    push
+demo_2:
+    dup 1
+    push
+        assert 3
+        demo_3
+    at
+    len
+demo_3:
+    push
+        assert 1
+        push
+            assert 2
+            push
+                assert 3
+                push
+                    assert #?
+                    demo_4
+                at
+                pull
+            at
+            pull
+        at
+        pull
+    at
+    pull
+demo_4:
+    dup 1
+    push
+        assert 0
+        demo_5
+    at
+    len
+demo_5:
+    dup 1
+    msg 0
+    push
+        push 42
+        push
+            push #nil
+            push
+                push
+                    roll -2
+                    push
+                        assert 42
+                        push
+                            assert #nil
+                            push
+                                assert #t
+                                msg 0
+                                cmp eq
+                                assert #t
+                                demo_6
+                            at
+                            empty
+                        at
+                        pop
+                    at
+                    pop
+                at
+                pop
+            at
+            put
+        at
+        put
+    at
+    put
+demo_6:
+    dup 1
+    push 1
+    push
+        push 2
+        push
+            dup 1
+            push
+                assert #f
+                demo_7
+            at
+            empty
+        at
+        put
+    at
+    put
+demo_7:
+    push
+        assert 1
+        push 3
+        push
+            dup 1
+            push
+                assert 2
+                demo_8
+            at
+            len
+        at
+        put
+    at
+    pop
+demo_8:
+    push
+        assert 2
+        push
+            assert 3
+            push
+                assert #?
+                push
+                    assert 0
+                    push
+                        assert #t
+                        jump
+                    at
+                    empty
+                at
+                len
+            at
+            pop
+        at
+        pop
+    at
+    pop
+boot:
+    push std.commit
+    demo
+test:
+    push
+        push #t
+        state 0
+        std.send_msg
+    at
+    demo
+export empty
+export push
+export pop
+export put
+export pull
+export len
+export boot
+export test

@@ -1,0 +1,24 @@
+// Tests of std.dict.
+import { io_key } from std.dev
+import { add, delete, get, has, set, size } from std.dict
+import { report } from check
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let t = create report(io)
+
+    let none: [Fixnum: String] = [:]
+    let d = add(add(none, 1, "one"), 2, "two")
+    await t.check("has", (has(d, 1), has(d, 3), has(none, 1)), (true, false, false))
+    await t.check("get", (get(d, 1), get(d, 2), get(d, 3)), ("one", "two", undef))
+    await t.check("size", (size(none), size(d)), (0, 2))
+    let hidden = add(d, 1, "uno")
+    await t.check("add hides", (get(hidden, 1), size(hidden)), ("uno", 3))
+    await t.check("delete shows again", get(delete(hidden, 1), 1), "one")
+    let replaced = set(d, 1, "uno")
+    await t.check("set replaces", (get(replaced, 1), get(replaced, 2), size(replaced)), ("uno", "two", 2))
+    await t.check("set of a new key", (get(set(d, 3, "three"), 3), size(set(d, 3, "three"))), ("three", 3))
+    await t.check("delete", (has(delete(d, 2), 2), size(delete(d, 2)), size(delete(d, 3))), (false, 1, 2))
+    await t.check("the dicts of the language", (get([1: "a", 2: "b"], 2), d[1]), ("b", "one"))
+    await t.done()
+}

@@ -1,0 +1,6 @@
+output shared/url_image.elf
+kind image
+target os
+root main
+search fixtures/url
+devices 0

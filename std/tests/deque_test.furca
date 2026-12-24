@@ -1,0 +1,72 @@
+// Tests of std.deque, also against lib/deque.asm on random operations.
+import { io_key } from std.dev
+import { Deque, empty, is_empty, length, pop, pull, push, put } from std.deque
+import { append, reverse } from std.list
+import { report } from check
+
+// The assembly procedures leave two values on the stack, which a call from
+// Furca cannot take, so the model is a list, front first.
+fn contents(d: Deque<Fixnum>) -> [Fixnum] {
+    let (front, back) = d
+    append(front, reverse(back))
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let t = create report(io)
+
+    let none: Deque<Fixnum> = empty()
+    await t.check("empty", (is_empty(none), length(none), contents(none)), (true, 0, []))
+    let d = put(put(none, 1), 2)
+    await t.check("put", (is_empty(d), length(d), contents(d)), (false, 2, [1, 2]))
+    let (rest, first) = pop(d)
+    await t.check("pop", (contents(rest), first), ([2], 1))
+    let (shorter, last) = pull(d)
+    await t.check("pull", (contents(shorter), last), ([1], 2))
+    let (_, nothing) = pop(none)
+    let (_, nothing_either) = pull(none)
+    await t.check("pop and pull of nothing", (nothing, nothing_either), (undef, undef))
+    await t.check("push", contents(push(push(none, 1), 2)), [2, 1])
+    await t.check("an end without elements", pop(put(push(none, 1), 2)), ((([], [2])), 1))
+
+    // 2000 random operations beside a list.
+    var seed = 1
+    var deque: Deque<Fixnum> = none
+    var model: [Fixnum] = []
+    var wrong = 0
+    var i = 0
+    while i < 2000 {
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        let operation = seed / 65536 % 4
+        if operation == 0 {
+            deque = push(deque, i)
+            model = [i, ...model]
+        } else if operation == 1 {
+            deque = put(deque, i)
+            model = append(model, [i])
+        } else if operation == 2 {
+            let (d2, x) = pop(deque)
+            deque = d2
+            match model {
+                [] => { if x != undef { wrong += 1 } }
+                [y, ...ys] => {
+                    if x != y { wrong += 1 }
+                    model = ys
+                }
+            }
+        } else {
+            let (d2, x) = pull(deque)
+            deque = d2
+            match reverse(model) {
+                [] => { if x != undef { wrong += 1 } }
+                [y, ...ys] => {
+                    if x != y { wrong += 1 }
+                    model = reverse(ys)
+                }
+            }
+        }
+        i += 1
+    }
+    await t.check("random operations", (wrong, contents(deque)), (0, model))
+    await t.done()
+}

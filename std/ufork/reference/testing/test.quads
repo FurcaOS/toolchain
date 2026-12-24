@@ -1,0 +1,187 @@
+import std https://ufork.org/lib/std.asm
+import dev https://ufork.org/lib/dev.asm
+failed:
+    state 0
+    msg 0
+    cmp eq
+    if t
+        mock_false
+    f
+        std.commit
+mock_false:
+    push #f
+    msg 0
+    std.send_msg
+success:
+    state 0
+    msg 0
+    cmp eq
+    if t
+        mock_true
+    f
+        state 0
+        push failed
+        actor become
+        std.commit
+mock_true:
+    push #t
+    msg 0
+    std.send_msg
+mock_eq:
+    state 1
+    msg 0
+    cmp eq
+    if t
+        mock_false
+    f
+        state -1
+        msg 0
+        cmp eq
+        if t
+            ok
+        f
+            fail
+fail:
+    state 1
+    push failed
+    actor become
+    std.commit
+ok:
+    state 1
+    push success
+    actor become
+    std.commit
+mock_pred:
+    state 1
+    msg 0
+    cmp eq
+    if t
+        mock_false
+    f
+        push #nil
+        msg 0
+        push #?
+        state 1
+        pair 1
+        push mock_pred_ok
+        actor create
+        pair 2
+        state -1
+        std.send_msg
+mock_pred_ok:
+    msg 0
+    if t
+        ok
+    f
+        fail
+mock_list_setup:
+    msg 0
+    state 1
+    pair 1
+    push mock_list
+    actor become
+    std.commit
+mock_list:
+    state 1
+    msg 0
+    cmp eq
+    if t
+        state -1
+        part 1
+        dup 1
+        typeq #actor_t
+        if t
+            actor self
+            roll 2
+            actor send
+            state 1
+            pair 1
+            push mock_list_ok
+            actor become
+            std.commit
+        f
+            mock_true
+    f
+        mock_false
+mock_list_ok:
+    msg 0
+    if t
+        state 0
+        push mock_list
+        actor become
+        state 1
+        actor self
+        actor send
+        std.commit
+    f
+        mock_list_f
+mock_list_f:
+    push #f
+    state 1
+    std.send_msg
+assert_ok:
+    debug
+    msg 0
+    assert #t
+    std.commit
+step_0:
+    push 42
+    actor self
+    pair 1
+    push mock_eq
+    actor create
+    actor self
+    actor send
+    state 0
+    push step_1
+    actor become
+    std.commit
+step_1:
+    msg 0
+    actor self
+    actor send
+    push 42
+    msg 0
+    actor send
+    state 0
+    push step_3
+    actor become
+    std.commit
+step_2:
+    msg 0
+    actor self
+    actor send
+    push 42
+    msg 0
+    actor send
+    state 0
+    push step_3
+    actor become
+    std.commit
+step_3:
+    actor self
+    msg 0
+    actor send
+    push #?
+    push assert_ok
+    actor become
+    std.commit
+boot:
+    msg 0
+    push dev.timer_key
+    dict get
+    msg 0
+    push dev.debug_key
+    dict get
+    pair 1
+    push step_0
+    actor create
+    push #?
+    roll 2
+    actor send
+    std.commit
+export failed
+export success
+export mock_eq
+export assert_ok
+export boot

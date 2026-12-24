@@ -1,0 +1,165 @@
+import std https://ufork.org/lib/std.asm
+import lib https://ufork.org/lib/lib.asm
+import dev https://ufork.org/lib/dev.asm
+beh:
+    referee_beh
+referee_beh:
+    state -3
+    eq #nil
+    if t
+        fail
+    f
+        state 4
+        msg 0
+        cmp eq
+        if t
+            state -4
+            state 3
+            state 2
+            state 1
+            pair 3
+            push referee_beh
+            actor become
+            state -4
+            eq #nil
+            if t
+                state 2
+                typeq #actor_t
+                if t
+                    state 1
+                    push lib.once_beh
+                    actor create
+                    push #t
+                    pick 2
+                    state 3
+                    pair 2
+                    state 2
+                    actor send
+                    state -4
+                    state 3
+                    state 2
+                    roll 4
+                    pair 3
+                    push referee_beh
+                    actor become
+                    std.commit
+                f
+                    succeed
+            f
+                std.commit
+        f
+            fail
+succeed:
+    push #t
+    done_k
+fail:
+    push #f
+    done_k
+done_k:
+    push #?
+    push std.sink_beh
+    actor become
+    state 1
+    std.send_msg
+boot:
+    msg 0
+    push dev.timer_key
+    dict get
+    msg 0
+    push dev.debug_key
+    dict get
+    setup
+test:
+    msg 0
+    push dev.timer_key
+    dict get
+    push #nil
+    push #t
+    push #f
+    push #f
+    push #t
+    push 100
+    pick 7
+    state 0
+    pair 7
+    push referee_beh
+    actor create
+    setup
+setup:
+    roll 2
+    dup 1
+    push #nil
+    push 3
+    push 42
+    push 1
+    push 100
+    pick 7
+    pick 9
+    pair 6
+    push referee_beh
+    actor create
+    push
+        dup 1
+        push #nil
+        push 2
+        push 1
+        push 100
+        pick 6
+        pick 8
+        pair 5
+        push referee_beh
+        actor create
+        push
+            dup 1
+            push #nil
+            push 1
+            push #?
+            push #?
+            pick 7
+            pair 4
+            push referee_beh
+            actor create
+            push
+                dup 1
+                push #nil
+                push 3
+                push 2
+                push 1
+                push 100
+                pick 7
+                pick 9
+                pair 6
+                push referee_beh
+                actor create
+                push std.commit
+                send_sequence
+            at
+            send_sequence
+        at
+        send_sequence
+    at
+    send_sequence
+send_spec:
+    (pair_t 1 (pair_t 25 (pair_t 2 (pair_t 50 (pair_t 3 (pair_t 75 #nil))))))
+send_sequence:
+    roll -3
+    push send_spec
+    send_next
+send_next:
+    dup 1
+    if t
+        part 2
+        pick 4
+        roll 3
+        pair 2
+        pick 4
+        actor send
+        send_next
+    f
+        send_done
+send_done:
+    drop 3
+    jump
+export beh
+export boot
+export test

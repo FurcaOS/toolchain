@@ -1,0 +1,57 @@
+// Tests of std.fork and std.future.
+import { io_key, timer_key } from std.dev
+import { both, fork } from std.fork
+import { future, reader, setter } from std.future
+import { constant, label } from std.actors
+import { inbox, report } from check
+
+actor Negate() {
+    on (customer is Actor, n is Fixnum) { send -n to customer }
+}
+
+fn negate() -> Behavior<Service<Fixnum, Fixnum>> {
+    let b: Any = Negate()
+    if b is Behavior<Service<Fixnum, Fixnum>> { return b }
+    abort #no_behavior
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let timer is Requestor<(Fixnum, Bool, Any), Any> = caps[timer_key]
+    let t = create report(io)
+
+    let minus = create negate()
+    let yes = create constant(true)
+    let box = create inbox()
+    let work = create fork(box, minus, minus)
+    send (1, 2) to work
+    await timer(10, true, undef)
+    let forked = await box(#messages)
+    await t.check("fork", forked, [(-1, -2)])
+    let pair = create both(minus, yes)
+    let (a, b) = await pair(13, #any)
+    await t.check("both", (a, b), (-13, true))
+    let (c, d) = await pair(14, #any)
+    await t.check("both again", (c, d), (-14, true))
+
+    // Two ask before there is a value, one after.
+    let f = create future()
+    let reading: Behavior<Service<Undef, Fixnum>> = reader(f)
+    let value = create reading
+    let set = create setter(f)
+    let answers = create inbox()
+    let first = create label(answers, #first)
+    let second = create label(answers, #second)
+    send first to value
+    send second to value
+    await timer(10, true, undef)
+    let none = await answers(#messages)
+    await t.check("future without a value", none, [])
+    send 42 to set
+    await timer(10, true, undef)
+    let got = await answers(#messages)
+    await t.check("reader before setter", got, [(#second, 42), (#first, 42)])
+    let n = await value()
+    await t.check("reader after setter", n, 42)
+    await t.done()
+}

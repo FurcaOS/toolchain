@@ -1,0 +1,21 @@
+import std https://ufork.org/lib/std.asm
+import eq https://ufork.org/lib/eq.asm
+beh:
+    assert_eq_beh
+assert_eq_beh:
+    msg 0
+    state 0
+    push
+        assert #t
+        std.commit
+    at
+    eq.proc
+boot:
+    push 1111
+    push 2222
+    push assert_eq_beh
+    actor create
+    actor send
+    std.commit
+export beh
+export boot

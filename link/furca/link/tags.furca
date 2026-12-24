@@ -68,5 +68,6 @@ export fn place_tags(t: SymbolTable) -> Result<SymbolTable> {
         blocks = set(blocks, i, TagBlock(b.name, b.object, b.size, base, false))
         if b.size > 0 { taken = [Taken(base, base + b.size, b.name), ...taken] }
     }
-    Result.Ok(SymbolTable(t.objects, t.symbols, t.definitions, t.aliases, blocks, t.block_of, t.discarded, t.groups))
+    Result.Ok(SymbolTable(t.objects, t.symbols, t.definitions, t.aliases, blocks, t.block_of, t.discarded, t.groups,
+                          t.absent))
 }

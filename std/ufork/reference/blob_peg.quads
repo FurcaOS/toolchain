@@ -1,0 +1,257 @@
+import dev https://ufork.org/lib/dev.asm
+import std https://ufork.org/lib/std.asm
+digit_rng:
+    (pair_t 48 57)
+upper_rng:
+    (pair_t 65 90)
+lower_rng:
+    (pair_t 97 122)
+print_rng:
+    (pair_t 33 126)
+wsp:
+    (pair_t 32 (pair_t 9 #nil))
+ctrl_rng:
+    (pair_t 0 31)
+blank:
+    (pair_t 32 (pair_t ctrl_rng (pair_t 127 #nil)))
+crlf:
+    (pair_t 13 nl)
+nl:
+    (pair_t 10 #nil)
+pred_any:
+    std.rv_true
+pred_none:
+    std.rv_false
+pred_eq:
+    state 0
+    msg -1
+    cmp eq
+    std.cust_send
+pred_not:
+    msg 0
+    part 1
+    push k_pred_not
+    actor create
+    pair 1
+    state 0
+    std.send_msg
+k_pred_not:
+    msg 0
+    if t
+        k_not_true
+    f
+        push #t
+        state 0
+        std.send_msg
+k_not_true:
+    push #f
+    state 0
+    std.send_msg
+pred_in:
+    state 0
+    pred_in_loop
+pred_in_loop:
+    dup 1
+    typeq #pair_t
+    if t
+        part 1
+        dup 1
+        typeq #pair_t
+        if t
+            in_range
+        f
+            msg -1
+            cmp eq
+            if t
+                std.rv_true
+            f
+                pred_in_loop
+    f
+        std.rv_false
+in_range:
+    part 1
+    msg -1
+    cmp le
+    if t
+        lo_range
+    f
+        drop 1
+        pred_in_loop
+lo_range:
+    msg -1
+    cmp ge
+    if t
+        std.rv_true
+    f
+        pred_in_loop
+match_one:
+    msg 0
+    state 0
+    pair 1
+    push k_pred_one
+    actor create
+    msg 2
+    roll 2
+    pair 1
+    msg -2
+    std.send_msg
+k_pred_one:
+    msg 0
+    eq #?
+    if t
+        k_fail_one
+    f
+        msg 0
+        state 0
+        push k_match_one
+        actor create
+        pair 1
+        state 1
+        std.send_msg
+k_match_one:
+    msg 0
+    if t
+        state -3
+        push 1
+        state 3
+        pair 2
+        state 2
+        std.send_msg
+    f
+        k_fail_one
+k_fail_one:
+    state -2
+    push #?
+    pair 1
+    state 2
+    std.send_msg
+match_seq:
+    state 0
+    typeq #pair_t
+    if t
+        match_seq_pair
+    f
+        msg -2
+        push 0
+        msg 2
+        pair 2
+        std.cust_send
+match_seq_pair:
+    msg -1
+    msg 0
+    state -1
+    pair 1
+    push k_first_seq
+    actor create
+    pair 1
+    state 1
+    std.send_msg
+k_first_seq:
+    msg 1
+    eq #?
+    if t
+        k_fail_seq
+    f
+        state 0
+        push k_rest_seq
+        actor become
+        msg 0
+        part 2
+        alu add
+        actor self
+        pair 2
+        state 1
+        push match_seq
+        actor create
+        std.send_msg
+k_rest_seq:
+    msg 1
+    eq #?
+    if t
+        k_fail_seq
+    f
+        msg 0
+        part 2
+        alu add
+        state 3
+        alu sub
+        state 3
+        pair 2
+        state 2
+        std.send_msg
+k_fail_seq:
+    state -2
+    push #?
+    pair 1
+    state 2
+    std.send_msg
+match_star:
+    msg 0
+    state 0
+    push 0
+    pair 2
+    push k_try_star
+    actor create
+    msg -1
+    roll 2
+    pair 1
+    state 0
+    std.send_msg
+k_try_star:
+    msg 1
+    eq #?
+    if t
+        k_done_star
+    f
+        state 0
+        part 1
+        msg 2
+        alu add
+        pair 1
+        push k_try_star
+        actor become
+        msg 0
+        part 2
+        alu add
+        actor self
+        pair 2
+        state 2
+        std.send_msg
+k_done_star:
+    state -3
+    part 1
+    state 1
+    roll -2
+    pair 2
+    state 3
+    std.send_msg
+new_plus_ptrn:
+    roll -2
+    push #nil
+    pick 2
+    push match_star
+    actor create
+    pair 1
+    roll 2
+    pair 1
+    push match_seq
+    actor create
+    std.return_value
+export digit_rng
+export upper_rng
+export lower_rng
+export print_rng
+export wsp
+export ctrl_rng
+export blank
+export crlf
+export nl
+export pred_any
+export pred_none
+export pred_eq
+export pred_not
+export pred_in
+export match_one
+export match_seq
+export match_star
+export new_plus_ptrn

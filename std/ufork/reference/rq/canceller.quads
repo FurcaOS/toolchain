@@ -1,0 +1,110 @@
+import std https://ufork.org/lib/std.asm
+import dev https://ufork.org/lib/dev.asm
+import referee https://ufork.org/lib/testing/referee.asm
+beh:
+    canceller_beh
+canceller_beh:
+    msg 0
+    typeq #actor_t
+    if t
+        msg 0
+        push reason_wait_beh
+        actor become
+        std.commit
+    f
+        got_reason
+got_reason:
+    msg 0
+    push cancel_wait_beh
+    actor become
+    std.commit
+cancel_wait_beh:
+    msg 0
+    typeq #actor_t
+    if t
+        state 1
+        msg 0
+        send_reason_to_cancel
+    f
+        std.commit
+reason_wait_beh:
+    msg 0
+    typeq #actor_t
+    if t
+        std.commit
+    f
+        msg 1
+        state 0
+        send_reason_to_cancel
+send_reason_to_cancel:
+    push #?
+    push std.sink_beh
+    actor become
+    std.send_msg
+boot:
+    msg 0
+    push dev.timer_key
+    dict get
+    msg 0
+    push dev.debug_key
+    dict get
+    setup
+test:
+    msg 0
+    push dev.timer_key
+    dict get
+    push #nil
+    push 1729
+    push 42
+    push 100
+    pick 5
+    state 0
+    pair 5
+    push referee.beh
+    actor create
+    setup
+setup:
+    dup 2
+    push 25
+    push 50
+    push 42
+    push
+        dup 2
+        push 100
+        push 75
+        push 1729
+        push std.commit
+        run_test
+    at
+    run_test
+run_test:
+    roll -6
+    push #?
+    push canceller_beh
+    actor create
+    pick 6
+    push #?
+    roll 4
+    pair 1
+    pick 3
+    roll 5
+    push
+        roll -2
+        push
+            jump
+        at
+        schedule_twice
+    at
+    schedule_twice
+schedule_twice:
+    roll -5
+    pair 2
+    dup 1
+    pick 3
+    actor send
+    roll 2
+    actor send
+    jump
+export beh
+export boot
+export test

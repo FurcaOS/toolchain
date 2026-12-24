@@ -1,0 +1,66 @@
+// Requestors made of others, from uFork's lib/rq. A `Requestor<I, O>`
+// answers `await r(input)` with an output or an error, and can be
+// cancelled; the I/O device, the timer device and an opened file are
+// requestors.
+//
+//     let slow = create timeout(fetch, 1000, timer)
+//     let page = await slow(url) else reason { … }
+import { beh as bind_beh } from "https://ufork.org/lib/rq/bind.asm"
+import { beh as canceller_beh } from "https://ufork.org/lib/rq/canceller.asm"
+import { beh as delay_beh } from "https://ufork.org/lib/rq/delay.asm"
+import { beh as race_beh } from "https://ufork.org/lib/rq/race.asm"
+import { beh as sequence_beh } from "https://ufork.org/lib/rq/sequence.asm"
+import { beh as thru_beh } from "https://ufork.org/lib/rq/thru.asm"
+import { beh as timeout_beh } from "https://ufork.org/lib/rq/timeout.asm"
+import { beh as unwrap_beh, proc as asm_unwrap: fn(Any) -> Any } from "https://ufork.org/lib/rq/unwrap_result.asm"
+import { behavior } from std.assembly
+
+// Gives its input as the output.
+export fn thru<T>() -> Behavior<Requestor<T, T>> = behavior(thru_beh, undef)
+
+// `requestor` with `input` in place of every input.
+export fn bind<I, O>(input: I, requestor: Requestor<I, O>) -> Behavior<Requestor<Any, O>> =
+    behavior(bind_beh, (input, requestor))
+
+// Gives its input as the output after `milliseconds`. `timer` is the timer
+// device, `caps[timer_key]`.
+export fn delay<T>(milliseconds: Fixnum, timer: Actor) -> Behavior<Requestor<T, T>> =
+    behavior(delay_beh, (milliseconds, timer))
+
+// Gives the input to all `requestors` at the same time, but to at most
+// `throttle` of them when that is a number. The first output is the output,
+// and the others are cancelled. Fails when all fail, with the last error.
+export fn race<I, O>(requestors: [Requestor<I, O>], throttle: Fixnum?) -> Behavior<Requestor<I, O>> =
+    behavior(race_beh, (requestors, throttle))
+
+// Tries the `requestors` one after the other until one gives an output.
+export fn fallback<I, O>(requestors: [Requestor<I, O>]) -> Behavior<Requestor<I, O>> = race(requestors, 1)
+
+// Gives the input to the first of `requestors`, its output to the second
+// and so on; the output of the last is the output. Fails when one fails.
+export fn sequence<T>(requestors: [Requestor<T, T>]) -> Behavior<Requestor<T, T>> =
+    behavior(sequence_beh, requestors)
+
+// Gives the output of `first` to `second`: a sequence of two whose values
+// may have different types.
+export fn then<A, B, C>(first: Requestor<A, B>, second: Requestor<B, C>) -> Behavior<Requestor<A, C>> =
+    behavior(sequence_beh, [first, second])
+
+// `requestor` with at most `milliseconds` for an output. After that it is
+// cancelled, and the error is the requestor with this behavior itself.
+export fn timeout<I, O>(requestor: Requestor<I, O>, milliseconds: Fixnum, timer: Actor) -> Behavior<Requestor<I, O>> =
+    behavior(timeout_beh, (requestor, milliseconds, timer))
+
+// For a request that is sent rather than awaited, as
+// `(canceller, callback, input)`: an actor to give as `to_cancel`, which can
+// be told to cancel at once, also before the requestor has said how. The
+// message that cancels is `#?`, or a reason as `(reason, undef)`.
+export fn canceller() -> Behavior<Actor> = behavior(canceller_beh, undef)
+
+// A callback that sends the output of a request to `receiver`, or `undef`
+// when the request fails.
+export fn unwrap_result(receiver: Actor) -> Behavior<Actor> = behavior(unwrap_beh, receiver)
+
+// The output in what a callback gets, `(true, output)` or `(false, error)`;
+// `undef` in place of an error.
+export fn unwrap(result: Any) -> Any = asm_unwrap(result)

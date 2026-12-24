@@ -1,0 +1,65 @@
+import std https://ufork.org/lib/std.asm
+import dev https://ufork.org/lib/dev.asm
+beh:
+    timer_beh
+timer_beh:
+    msg 0
+    state 0
+    pair 1
+    push cust_beh
+    actor create
+    state 0
+    std.send_msg
+cust_beh:
+    state -3
+    state 3
+    msg 0
+    state 2
+    alu add
+    state 1
+    pair 3
+    push poll_beh
+    actor become
+    actor self
+    state 1
+    std.send_msg
+poll_beh:
+    msg 0
+    state 2
+    alu sub
+    push 0
+    cmp ge
+    if t
+        state -3
+        state 3
+        std.send_msg
+    f
+        retry
+retry:
+    actor self
+    state 1
+    std.send_msg
+boot:
+    msg 0
+    push dev.debug_key
+    dict get
+    msg 0
+    push dev.clock_key
+    dict get
+    push timer_beh
+    actor create
+    push 42
+    pick 3
+    push 1000
+    pair 2
+    pick 2
+    actor send
+    push 1729
+    pick 3
+    push 2000
+    pair 2
+    pick 2
+    actor send
+    std.commit
+export beh
+export boot

@@ -1,0 +1,104 @@
+import dev https://ufork.org/lib/dev.asm
+import std https://ufork.org/lib/std.asm
+proc:
+    eq
+eq:
+    roll -3
+    eq_tail
+eq_tail:
+    dup 2
+    cmp eq
+    if t
+        eq_t
+    f
+        dup 1
+        typeq #pair_t
+        if t
+            roll 2
+            dup 1
+            typeq #pair_t
+            if t
+                part 1
+                roll 3
+                part 1
+                roll 3
+                push
+                    if t
+                        eq_tail
+                    f
+                        eq_f
+                at
+                eq
+            f
+                eq_f
+        f
+            eq_f
+eq_f:
+    drop 2
+    std.return_false
+eq_t:
+    drop 2
+    std.return_true
+boot:
+    msg 0
+    push dev.debug_key
+    dict get
+    suite
+list:
+    (pair_t 1 (pair_t 2 (pair_t 3 (pair_t #nil test))))
+test:
+    state 0
+    suite
+suite:
+    push 42
+    push 42
+    push
+        assert #t
+        push 42
+        push 1729
+        push
+            assert #f
+            push 42
+            push list
+            push
+                assert #f
+                push #nil
+                push 2
+                push 1
+                pair 1
+                pair 1
+                push #nil
+                push 2
+                push 1
+                pair 1
+                pair 1
+                push
+                    assert #t
+                    push #nil
+                    push 2
+                    push 1
+                    pair 1
+                    pair 1
+                    push #nil
+                    push 42
+                    push 1
+                    pair 1
+                    pair 1
+                    push
+                        assert #f
+                        push #t
+                        roll 2
+                        std.send_msg
+                    at
+                    eq
+                at
+                eq
+            at
+            eq
+        at
+        eq
+    at
+    eq
+export boot
+export proc
+export test

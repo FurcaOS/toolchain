@@ -186,6 +186,27 @@ export enum ActorOp {
     case Self
 }
 
+// Furca has no use for these two; assembly modules do.
+export enum DequeOp {
+    case New
+    case Empty
+    case Push
+    case Pop
+    case Put
+    case Pull
+    case Len
+}
+
+export enum SponsorOp {
+    case New
+    case Memory
+    case Events
+    case Cycles
+    case Reclaim
+    case Start
+    case Stop
+}
+
 export enum EndOp {
     case Abort
     case Stop
@@ -233,6 +254,26 @@ export fn actor_op_name(op: ActorOp) -> String = match op {
     ActorOp.Self => "self"
 }
 
+export fn deque_op_name(op: DequeOp) -> String = match op {
+    DequeOp.New => "new",
+    DequeOp.Empty => "empty",
+    DequeOp.Push => "push",
+    DequeOp.Pop => "pop",
+    DequeOp.Put => "put",
+    DequeOp.Pull => "pull",
+    DequeOp.Len => "len"
+}
+
+export fn sponsor_op_name(op: SponsorOp) -> String = match op {
+    SponsorOp.New => "new",
+    SponsorOp.Memory => "memory",
+    SponsorOp.Events => "events",
+    SponsorOp.Cycles => "cycles",
+    SponsorOp.Reclaim => "reclaim",
+    SponsorOp.Start => "start",
+    SponsorOp.Stop => "stop"
+}
+
 export fn end_op_name(op: EndOp) -> String = match op {
     EndOp.Abort => "abort",
     EndOp.Stop => "stop",
@@ -262,6 +303,9 @@ export enum Op {
     case If
     case Jump
     case End(op: EndOp)
+    case Deque(op: DequeOp)
+    case Sponsor(op: SponsorOp)
+    case Debug
 }
 
 // The name of the operation in IR JSON.
@@ -286,7 +330,10 @@ export fn op_name(op: Op) -> String = match op {
     Op.Assert(_) => "assert",
     Op.If => "if",
     Op.Jump => "jump",
-    Op.End(_) => "end"
+    Op.End(_) => "end",
+    Op.Deque(_) => "deque",
+    Op.Sponsor(_) => "sponsor",
+    Op.Debug => "debug"
 }
 
 // Whether the instruction continues with `k`; `if` continues with `t`
@@ -328,7 +375,26 @@ export fn stack_effect(op: Op) -> Fixnum = match op {
     Op.Assert(_) => -1,
     Op.If => -1,
     Op.Jump => -1,
-    Op.End(_) => 0
+    Op.End(_) => 0,
+    Op.Deque(d) => match d {
+        DequeOp.New => 1,
+        DequeOp.Empty => 0,
+        DequeOp.Push => -1,
+        DequeOp.Pop => 1,
+        DequeOp.Put => -1,
+        DequeOp.Pull => 1,
+        DequeOp.Len => 0
+    },
+    Op.Sponsor(s) => match s {
+        SponsorOp.New => 1,
+        SponsorOp.Memory => -1,
+        SponsorOp.Events => -1,
+        SponsorOp.Cycles => -1,
+        SponsorOp.Reclaim => 0,
+        SponsorOp.Start => -2,
+        SponsorOp.Stop => -1
+    },
+    Op.Debug => 0
 }
 
 // Where an instruction continues: another instruction of the module, or a

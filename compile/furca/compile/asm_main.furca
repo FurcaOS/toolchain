@@ -1,0 +1,58 @@
+// The assembler for uFork's assembly language: reads a request, which is
+// that of the compiler without its directives for imports, optimization
+// and DWARF, assembles and writes the object. Errors and aborts are those
+// of the compiler (`furca.compile.main`).
+import { io_key, blob_key, fs_key } from ufork.dev
+import { concat, join } from furca.link.text
+import { Result } from furca.link.result
+import { Console, Files } from furca.link.io
+import { to_list } from furca.link.bytes
+import { source_of } from furca.compile.source
+import { parse_request } from furca.compile.request
+import { Compiled } from furca.compile.driver
+import { assemble_request } from furca.compile.asm_driver
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let files = create Files(fs, blobs)
+
+    let text = await console.read_request()
+    match parse_request(text) {
+        Result.Failed(errors) => {
+            for e in errors { await console.print(concat("furca-assemble: ", e)) }
+            abort #bad_request
+        },
+        Result.Ok(r) => {
+            let read = await files.read(r.path)
+            match read {
+                undef => {
+                    await console.print(concat(r.file, ": error: cannot read the file"))
+                    abort #compile_failed
+                },
+                bytes => match assemble_request(r, source_of(r.file, to_list(bytes))) {
+                    Compiled.Failed(diagnostics) => {
+                        for c in diagnostics { await io(c) }
+                        abort #compile_failed
+                    },
+                    Compiled.Internal(message) => {
+                        await console.print(concat("furca-assemble: internal error: ", message))
+                        abort #internal_error
+                    },
+                    Compiled.Done(diagnostics, outputs) => {
+                        for o in outputs {
+                            let written = await files.write(o.path, o.bytes)
+                            if !written {
+                                await console.print(join(["error: cannot write the output: cannot write '", o.path, "'"], ""))
+                                abort #compile_failed
+                            }
+                        }
+                        for c in diagnostics { await io(c) }
+                    },
+                },
+            }
+        },
+    }
+}

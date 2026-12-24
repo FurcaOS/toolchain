@@ -1,0 +1,264 @@
+# What std/ has for each export of the modules here: a line with the module,
+# the export, and its wrapper or `-` and the reason why there is none.
+# std/run-tests.sh compares it with the modules.
+
+blob.asm init std.blob.init
+blob.asm slice std.blob.slice
+blob.asm pair std.blob.pair
+blob.asm boot - a demonstration
+
+blob_io.asm reader_factory std.blob_io.reader
+blob_io.asm writer_factory std.blob_io.writer
+blob_io.asm stream_copy std.blob_io.copy
+blob_io.asm blobstr std.blob_io.from_stream
+blob_io.asm strsource std.blob_io.parts
+blob_io.asm boot - a demonstration
+
+blob_peg.asm digit_rng std.peg.digit_range
+blob_peg.asm upper_rng std.peg.upper_range
+blob_peg.asm lower_rng std.peg.lower_range
+blob_peg.asm print_rng std.peg.print_range
+blob_peg.asm wsp std.peg.space_or_tab
+blob_peg.asm ctrl_rng std.peg.control_range
+blob_peg.asm blank std.peg.blank
+blob_peg.asm crlf std.peg.crlf
+blob_peg.asm nl std.peg.newline
+blob_peg.asm pred_any std.peg.pred_any
+blob_peg.asm pred_none std.peg.pred_none
+blob_peg.asm pred_eq std.peg.pred_equal
+blob_peg.asm pred_not std.peg.pred_not
+blob_peg.asm pred_in std.peg.pred_in
+blob_peg.asm match_one std.peg.match_one
+blob_peg.asm match_seq std.peg.match_all
+blob_peg.asm match_star std.peg.zero_or_more
+blob_peg.asm new_plus_ptrn std.peg.one_or_more
+
+cell.asm beh std.cell.cell
+cell.asm read_op std.cell.read
+cell.asm write_op std.cell.write
+cell.asm CAS_op std.cell.compare_and_set
+cell.asm boot - a demonstration
+cell.asm test - the test of the module, which std/tests/ufork_tests.furca runs
+
+deque.asm empty std.deque.is_empty
+deque.asm push std.deque.push
+deque.asm pop - returns two values; std.deque.pop is written in Furca
+deque.asm put std.deque.put
+deque.asm pull - returns two values; std.deque.pull is written in Furca
+deque.asm len std.deque.length
+deque.asm boot - a demonstration
+deque.asm test - the test of the module, which std/tests/ufork_tests.furca runs
+
+dev.asm debug_key std.dev.debug_key
+dev.asm clock_key std.dev.clock_key
+dev.asm timer_key std.dev.timer_key
+dev.asm io_key std.dev.io_key
+dev.asm blob_key std.dev.blob_key
+dev.asm random_key std.dev.random_key
+dev.asm host_key std.dev.host_key
+dev.asm awp_key std.dev.awp_key
+dev.asm intro_tag std.dev.intro_tag
+dev.asm listen_tag std.dev.listen_tag
+dev.asm svg_key std.dev.svg_key
+dev.asm tcp_key std.dev.tcp_key
+dev.asm fs_key std.dev.fs_key
+dev.asm fs_file std.dev.fs_file
+dev.asm fs_begin std.dev.fs_begin
+dev.asm fs_meta std.dev.fs_meta
+dev.asm fs_size std.dev.fs_size
+dev.asm boot - a demonstration
+
+dict.asm has std.dict.has
+dict.asm get std.dict.get
+dict.asm add std.dict.add
+dict.asm set std.dict.set
+dict.asm del std.dict.delete
+dict.asm len std.dict.size
+dict.asm boot - a demonstration
+dict.asm test - the test of the module, which std/tests/ufork_tests.furca runs
+
+div_mod.asm divmod - returns two values; `/` and `%` are single instructions
+div_mod.asm udivmod - returns two values; `/` and `%` are single instructions
+div_mod.asm test - the test of the module, which std/tests/ufork_tests.furca runs
+div_mod.asm boot - a demonstration
+
+eq.asm boot - a demonstration
+eq.asm proc std.equal.deep_equal
+eq.asm test - the test of the module, which std/tests/ufork_tests.furca runs
+
+fork.asm beh std.fork.fork
+fork.asm boot - a demonstration
+
+future.asm beh std.future.future
+future.asm boot - a demonstration
+
+hum.asm add - the runtime of Humus
+hum.asm and - the runtime of Humus
+hum.asm beh - the runtime of Humus
+hum.asm block_t - the runtime of Humus
+hum.asm boot - a demonstration
+hum.asm call - the runtime of Humus
+hum.asm compare - the runtime of Humus
+hum.asm div - the runtime of Humus
+hum.asm eq - the runtime of Humus
+hum.asm execute_block - the runtime of Humus
+hum.asm greater - the runtime of Humus
+hum.asm greater_equal - the runtime of Humus
+hum.asm is_actor - the runtime of Humus
+hum.asm is_boolean - the runtime of Humus
+hum.asm is_function - the runtime of Humus
+hum.asm is_number - the runtime of Humus
+hum.asm is_pair - the runtime of Humus
+hum.asm less - the runtime of Humus
+hum.asm less_equal - the runtime of Humus
+hum.asm make_block - the runtime of Humus
+hum.asm make_closure - the runtime of Humus
+hum.asm mod - the runtime of Humus
+hum.asm mul - the runtime of Humus
+hum.asm neg - the runtime of Humus
+hum.asm not - the runtime of Humus
+hum.asm or - the runtime of Humus
+hum.asm prepare_env - the runtime of Humus
+hum.asm return - the runtime of Humus
+hum.asm self_tail_call - the runtime of Humus
+hum.asm sub - the runtime of Humus
+hum.asm symbol_t - the runtime of Humus
+hum.asm tail_call - the runtime of Humus
+hum.asm test - the test of the module, which std/tests/ufork_tests.furca runs
+
+lib.asm sink_beh std.actors.sink
+lib.asm const_beh std.actors.constant
+lib.asm fwd_beh std.actors.forward
+lib.asm init_fwd_beh std.actors.init_forward
+lib.asm once_beh std.actors.once
+lib.asm label_beh std.actors.label
+lib.asm tag_beh std.actors.tag
+lib.asm once_tag_beh std.actors.once_tag
+lib.asm relay_beh std.actors.relay
+lib.asm tee_beh std.actors.tee
+lib.asm broadcast_beh std.actors.broadcast
+lib.asm race_beh std.actors.race
+
+line_buffer.asm boot - a demonstration
+line_buffer.asm in_beh std.line.line_reader
+line_buffer.asm out_beh std.line.line_writer
+
+list.asm len std.list.length
+list.asm nth std.list.nth
+list.asm rev std.list.reverse
+list.asm rev_onto std.list.reverse_onto
+list.asm test - the test of the module, which std/tests/ufork_tests.furca runs
+list.asm boot - a demonstration
+
+rq/bind.asm beh std.requestor.bind
+rq/bind.asm boot - a demonstration
+rq/bind.asm test - the test of the module, which std/tests/ufork_tests.furca runs
+
+rq/canceller.asm beh std.requestor.canceller
+rq/canceller.asm boot - a demonstration
+rq/canceller.asm test - the test of the module, which std/tests/ufork_tests.furca runs
+
+rq/delay.asm beh std.requestor.delay
+rq/delay.asm boot - a demonstration
+rq/delay.asm test - the test of the module, which std/tests/ufork_tests.furca runs
+
+rq/race.asm beh std.requestor.race
+rq/race.asm boot - a demonstration
+rq/race.asm test - the test of the module, which std/tests/ufork_tests.furca runs
+
+rq/sequence.asm beh std.requestor.sequence
+rq/sequence.asm boot - a demonstration
+rq/sequence.asm test - the test of the module, which std/tests/ufork_tests.furca runs
+
+rq/thru.asm beh std.requestor.thru
+rq/thru.asm boot - a demonstration
+rq/thru.asm test - the test of the module, which std/tests/ufork_tests.furca runs
+
+rq/timeout.asm beh std.requestor.timeout
+rq/timeout.asm boot - a demonstration
+rq/timeout.asm test - the test of the module, which std/tests/ufork_tests.furca runs
+
+rq/unwrap_result.asm beh std.requestor.unwrap_result
+rq/unwrap_result.asm proc std.requestor.unwrap
+
+scm.asm beh_2 - the runtime of Scheme
+scm.asm beh_3 - the runtime of Scheme
+scm.asm new_2 - the runtime of Scheme
+scm.asm new_3 - the runtime of Scheme
+scm.asm symbol_t - the runtime of Scheme
+scm.asm closure_t - the runtime of Scheme
+scm.asm behavior_t - the runtime of Scheme
+scm.asm empty_env - the runtime of Scheme
+scm.asm stack_bottom - the runtime of Scheme
+scm.asm gather - the runtime of Scheme
+scm.asm spread - the runtime of Scheme
+scm.asm continuation - the runtime of Scheme
+scm.asm imm_actor - the runtime of Scheme
+scm.asm mut_actor - the runtime of Scheme
+scm.asm boot - a demonstration
+scm.asm test - the test of the module, which std/tests/ufork_tests.furca runs
+
+serial.asm beh std.serial.serializer
+serial.asm boot - a demonstration
+
+std.asm E_OK std.error.E_OK
+std.asm E_FAIL std.error.E_FAIL
+std.asm E_BOUNDS std.error.E_BOUNDS
+std.asm E_NO_MEM std.error.E_NO_MEM
+std.asm E_NOT_FIX std.error.E_NOT_FIX
+std.asm E_NOT_CAP std.error.E_NOT_CAP
+std.asm E_NOT_PTR std.error.E_NOT_PTR
+std.asm E_NOT_ROM std.error.E_NOT_ROM
+std.asm E_NOT_RAM std.error.E_NOT_RAM
+std.asm E_NOT_EXE std.error.E_NOT_EXE
+std.asm E_NO_TYPE std.error.E_NO_TYPE
+std.asm E_MEM_LIM std.error.E_MEM_LIM
+std.asm E_CPU_LIM std.error.E_CPU_LIM
+std.asm E_MSG_LIM std.error.E_MSG_LIM
+std.asm E_ASSERT std.error.E_ASSERT
+std.asm E_STOP std.error.E_STOP
+std.asm cust_send - a sequence of instructions to jump to; it does not return
+std.asm send_msg - a sequence of instructions to jump to; it does not return
+std.asm sink_beh std.actors.sink
+std.asm commit - a sequence of instructions to jump to; it does not return
+std.asm become - a sequence of instructions to jump to; it does not return
+std.asm resend - a sequence of instructions to jump to; it does not return
+std.asm self_send - a sequence of instructions to jump to; it does not return
+std.asm abort - a sequence of instructions to jump to; it does not return
+std.asm event_abort - a sequence of instructions to jump to; it does not return
+std.asm reason_abort - a sequence of instructions to jump to; it does not return
+std.asm stop - a sequence of instructions to jump to; it does not return
+std.asm rv_self - a sequence of instructions to jump to; it does not return
+std.asm rv_undef - a sequence of instructions to jump to; it does not return
+std.asm rv_nil - a sequence of instructions to jump to; it does not return
+std.asm rv_false - a sequence of instructions to jump to; it does not return
+std.asm rv_true - a sequence of instructions to jump to; it does not return
+std.asm rv_zero - a sequence of instructions to jump to; it does not return
+std.asm rv_one - a sequence of instructions to jump to; it does not return
+std.asm return_value - a sequence of instructions to jump to; it does not return
+std.asm return_undef - a sequence of instructions to jump to; it does not return
+std.asm return_nil - a sequence of instructions to jump to; it does not return
+std.asm return_false - a sequence of instructions to jump to; it does not return
+std.asm return_true - a sequence of instructions to jump to; it does not return
+std.asm return_zero - a sequence of instructions to jump to; it does not return
+std.asm return_one - a sequence of instructions to jump to; it does not return
+
+testing/assert_eq.asm beh std.testing.assert_equal
+testing/assert_eq.asm boot - a demonstration
+
+testing/is_eq.asm beh std.testing.is_equal
+testing/is_eq.asm boot - a demonstration
+testing/is_eq.asm test - the test of the module, which std/tests/ufork_tests.furca runs
+
+testing/referee.asm beh std.testing.referee
+testing/referee.asm boot - a demonstration
+testing/referee.asm test - the test of the module, which std/tests/ufork_tests.furca runs
+
+testing/test.asm failed std.testing.failed
+testing/test.asm success std.testing.success
+testing/test.asm mock_eq std.testing.mock_equal
+testing/test.asm assert_ok std.testing.assert_ok
+testing/test.asm boot - a demonstration
+
+timer.asm beh - a demonstration; the timer device does the same
+timer.asm boot - a demonstration

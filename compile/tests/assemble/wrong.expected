@@ -1,0 +1,5 @@
+../src/wrong.asm:7:10: error: undeclared name 'foo'
+    push foo
+         ^~~
+no file wrong/https/ufork.org/lib/wrong.asm.o
+exit status 1

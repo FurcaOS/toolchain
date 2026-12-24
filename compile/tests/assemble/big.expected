@@ -1,0 +1,4 @@
+../src/big.asm:2:9: error: 40000 does not fit a fixnum of the target fpga
+    ref 40000
+        ^~~~~
+exit status 1

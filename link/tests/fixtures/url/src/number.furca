@@ -1,0 +1,8 @@
+// Calls a number of an assembly module: an error at link time.
+import { timer_key: fn() -> Any } from "https://example.org/lib/dev.asm"
+
+boot(caps) {
+    let key = timer_key()
+    let debug is Actor = caps[0]
+    send key to debug
+}

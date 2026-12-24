@@ -59,7 +59,7 @@ A request is UTF-8 text with one directive per line; `#` starts a comment.
 | `profile debug\|release` | debug by default; a debug build also gets `.symtab`, and the DWARF of the objects that have it |
 | `root MODULE` | the module whose `boot` is the root of an image or program |
 | `module MODULE` | repeatable: the modules that a library exports |
-| `search DIR` | repeatable: where to look for the object `a/b/c.o` of the module `a.b.c` |
+| `search DIR` | repeatable: where to look for the object `a/b/c.o` of the module `a.b.c`, and for `https/ufork.org/lib/list.asm.o` of the module `https://ufork.org/lib/list.asm` |
 | `library PATH` | repeatable: a shared object to link a program or library against |
 | `devices KEY...` | the device keys of the note `NT_FURCA_DEVICES` |
 | `rom QUADS` | the ROM capacity of the target, checked for images |
@@ -92,6 +92,8 @@ devices 0
 
 Run the program with `furca-emu run shared/cell_user.elf --lib-path shared`.
 
+Modules that are imported by their URL are in uFork's assembly language; `compile/furca-assemble` writes their objects. When there is no object for such a module, that is an error only if the program reaches something that needs it.
+
 ## The map
 
 The map is text with three headings, in layout order. Addresses and sizes are decimal numbers of quads.
@@ -115,12 +117,13 @@ tag blocks: base, size, name
 link/run-tests.sh [--slow] [NAME...]
 ```
 
-`tests/tests.txt` lists the steps, and the comment at the top of `run-tests.sh` explains them. The tests check five things:
+`tests/tests.txt` lists the steps, and the comment at the top of `run-tests.sh` explains them. The tests check six things:
 
 - **Library tests** (`tests/lib/*_test.furca`): Furca programs that print what a module computes, compared with `.expected` files.
 - **Images**: the Furca linker must write the same bytes as stage 0 for the example programs, and the images in `tests/fixtures/images`.
 - **Shared objects**: they must match the golden program of addendum §12, for 64-bit and 32-bit words.
 - **Running shared objects**: programs and libraries are run in the operating-system mode of `furca-emu`.
+- **Modules imported by their URL**: a program that calls uFork assembly, from the objects in `tests/fixtures/url`.
 - **Refusals**: requests that the linker must refuse, such as a stale interface, a module in two libraries, or a shared object for `fpga`.
 
 The linker's DWARF is tested with the compiler that writes it, in `compile/tests/dwarf_link.sh`.

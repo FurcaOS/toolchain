@@ -1,0 +1,6 @@
+output shared/url.elf
+kind program
+target os
+root main
+search fixtures/url
+devices 0

@@ -1,0 +1,41 @@
+import std https://ufork.org/lib/std.asm
+import dev https://ufork.org/lib/dev.asm
+import thru https://ufork.org/lib/rq/thru.asm
+import unwrap_result https://ufork.org/lib/rq/unwrap_result.asm
+beh:
+    bind_beh
+bind_beh:
+    state 1
+    msg 2
+    msg 1
+    pair 2
+    state -1
+    std.send_msg
+boot:
+    push 42
+    msg 0
+    push dev.debug_key
+    dict get
+    suite
+test:
+    push #t
+    state 0
+    push unwrap_result.beh
+    actor create
+    suite
+suite:
+    push 1729
+    roll 2
+    push #?
+    pair 2
+    push #?
+    push thru.beh
+    actor create
+    roll 3
+    pair 1
+    push bind_beh
+    actor create
+    std.send_msg
+export beh
+export boot
+export test

@@ -19,7 +19,7 @@ import { Map, empty as map_empty, insert as map_insert, lookup as map_lookup } f
 import { IntMap, int_empty, int_insert, int_lookup, int_keys } from furca.compile.intmap
 import { Range } from furca.compile.ast
 import { IRValue, IRType, Lit, Op, Link, Instruction, IRModule, Definition, TagBlock, ImportEntry, ir_type_name,
-    op_name, dict_op_name, alu_op_name, cmp_op_name, actor_op_name, end_op_name, imports_of, definitions_of,
+    op_name, dict_op_name, alu_op_name, cmp_op_name, actor_op_name, deque_op_name, sponsor_op_name, end_op_name, imports_of, definitions_of,
     exports_of, tag_blocks_of, instr_at, v_undef, v_string } from furca.compile.ir
 
 // MARK: JSON values and printing
@@ -350,8 +350,11 @@ fn immediate(w: W, op: Op) -> JV = match op {
     Op.Cmp(x) => JV.Str(cmp_op_name(x)),
     Op.Actor(x) => JV.Str(actor_op_name(x)),
     Op.End(x) => JV.Str(end_op_name(x)),
+    Op.Deque(x) => JV.Str(deque_op_name(x)),
+    Op.Sponsor(x) => JV.Str(sponsor_op_name(x)),
     Op.If => JV.Null,
-    Op.Jump => JV.Null
+    Op.Jump => JV.Null,
+    Op.Debug => JV.Null
 }
 
 fn debug_entries(w: W, d: Range?) -> [JE] {
@@ -375,6 +378,7 @@ fn instr(w: W, index: Fixnum) -> JV {
         Op.If => [JE("t", link(w, i.k)), JE("f", link(w, i.f))],
         Op.Jump => [],
         Op.End(x) => [JE("imm", JV.Str(end_op_name(x)))],
+        Op.Debug => [JE("k", link(w, i.k))],
         _ => [JE("imm", immediate(w, i.op)), JE("k", link(w, i.k))]
     }
     return JV.Obj(append_entries(head, append_entries(body, debug_entries(w, i.debug))))

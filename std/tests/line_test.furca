@@ -1,0 +1,34 @@
+// Tests of std.line, with line_test.input as standard input.
+import { io_key, timer_key } from std.dev
+import { Line, line_of, line_reader, line_writer, text_of } from std.line
+import { delay } from std.requestor
+import { inbox, report } from check
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let timer is Actor = caps[timer_key]
+    let t = create report(io)
+    let pausing: Behavior<Requestor<Any, Any>> = delay(20, timer)
+    let pause = create pausing
+    await t.check("text_of", (text_of(line_of("abc")), text_of((['a'], ['b'])), text_of(([], ['\n', 'a'])), text_of(([], []))),
+        ("abc", "ab", "a", ""))
+
+    let box = create inbox()
+    let reading = create line_reader(box, io)
+    send (undef, reading, undef) to io
+    await pause(undef)
+    var texts: [String] = []
+    let got = await box(#messages)
+    for line in got {
+        if line is Line { texts = [text_of(line), ...texts] }
+    }
+    await t.check("line_reader", texts, ["", "first line"])
+
+    // The report shows these lines, in order.
+    let writing = create line_writer(io)
+    send line_of("one line") to writing
+    send line_of("and another") to writing
+    send line_of("") to writing
+    await pause(undef)
+    await t.done()
+}

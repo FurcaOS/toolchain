@@ -1,0 +1,1 @@
+../src/same_names.furca --target os --output same_names --emit-ir --profile release --module same_names -I ..

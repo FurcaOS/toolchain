@@ -1,0 +1,7 @@
+// Calls procedures of an assembly module, which imports another one.
+import { twice: fn(Fixnum) -> Fixnum, debug_key: fn() -> Fixnum } from "https://example.org/lib/num.asm"
+
+boot(caps) {
+    let debug is Actor = caps[debug_key()]
+    send twice(21) to debug
+}

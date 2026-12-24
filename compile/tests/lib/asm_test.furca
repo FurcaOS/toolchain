@@ -1,0 +1,106 @@
+// Tests of the assembler: the quads that each production of the grammar in
+// uFork's `docs/asm.md` gives, the errors with their places, and the words
+// of the instructions that the compiler itself never writes. The library
+// of uFork as a whole is compared in std/run-tests.sh.
+import { io_key } from ufork.dev
+import { concat, hex, join } from furca.link.text
+import { utf8, Console } from furca.link.io
+import { Bytes, Order, finish, read_u64, byte_count } from furca.link.bytes
+import { Result } from furca.link.result
+import { Elf, read_elf } from furca.link.elf
+import { Map, empty } from furca.link.map
+import { source_of } from furca.compile.source
+import { engine, has_errors, rendered } from furca.compile.diag
+import { Interface } from furca.compile.interface_print
+import { ObjImport, ObjOptions, WordFormat, Written, write_object } from furca.compile.object_write
+import { assemble } from furca.compile.asm
+import { module_text } from furca.compile.asm_text
+
+const url = "https://ufork.org/lib/rq/test.asm"
+
+record Case(name: String, text: String, bits: Fixnum)
+
+fn case_of(name: String, text: String) -> Case = Case(name, text, 63)
+
+fn good() -> [Case] = [
+    case_of("imports", ".import\n    std: \"../std.asm\" ; a comment\n    \"my dev\": \"./dev.asm\"\n    b: \"https://b.org/c.asm\"\n\nx:\n    ref \"my dev\".\"a key\"\ny:\n    ref std.commit\n.export\n    x\n    y\n"),
+    case_of("labels", "a:\nb:\n\"c d\":\n    ref 1\ne:\n    ref \"c d\"\n.export\n    a\n    e\n"),
+    case_of("fixnums", "a:\n    pair_t 0\n    pair_t -7\n    pair_t 16#F0a1\n    pair_t 2#1011\n    pair_t 36#zZ\n    pair_t 4611686018427387903\n    pair_t -4611686018427387904\n    ref #nil\n.export\n    a\n"),
+    case_of("characters", "a:\n    pair_t 'A'\n    pair_t ' '\n    pair_t ';'\n    pair_t '\"'\n    pair_t '\\''\n    pair_t '\\\\'\n    pair_t '\\b'\n    pair_t '\\t'\n    pair_t '\\n'\n    pair_t '\\r'\n    pair_t '\u{1F600}'\n    ref #nil\n.export\n    a\n"),
+    case_of("literals", "a:\n    quad_4 #type_t #fixnum_t #pair_t #dict_t\nb:\n    quad_4 #instr_t #actor_t #sponsor_t #?\nc:\n    quad_3 #nil #t #f\n.export\n    a\n    b\n    c\n"),
+    case_of("data", "t0:\n    type_t 0\nt3:\n    type_t 3\nq1:\n    quad_1 t0\nq2:\n    quad_2 t3 1\nq3:\n    quad_3 t3 1 2\nq4:\n    quad_4 t3 1 2 3\np:\n    pair_t 1 2\nd:\n    dict_t 1 2\n    dict_t 3 4 #nil\nq:\n    quad_2 t3\n    pair_t 1\n    ref 5\nl:\n    pair_t 1\nm:\n    ref l\n.export\n    q\n"),
+    case_of("operations", "a:\n    typeq #pair_t\n    typeq t\n    quad 3\n    quad -4\n    pair 2\n    part 1\n    nth -2\n    push #?\n    push b\n    drop 1\n    dup 2\n    pick -1\n    roll -3\n    eq 5\n    assert #t\n    msg 0\n    state -1\n    debug\n    jump\nb:\n    return\nt:\n    type_t 1\n.export\n    a\n"),
+    case_of("sub-operations", "a:\n    alu not\n    alu and\n    alu or\n    alu xor\n    alu add\n    alu sub\n    alu mul\n    alu div\n    alu lsl\n    alu lsr\n    alu asr\n    alu rol\n    alu ror\n    cmp eq\n    cmp ge\n    cmp gt\n    cmp lt\n    cmp le\n    cmp ne\n    dict has\n    dict get\n    dict add\n    dict set\n    dict del\n    deque new\n    deque empty\n    deque push\n    deque pop\n    deque put\n    deque pull\n    deque len\n    actor send\n    actor post\n    actor create\n    actor become\n    actor self\n    sponsor new\n    sponsor memory\n    sponsor events\n    sponsor cycles\n    sponsor reclaim\n    sponsor start\n    sponsor stop\n    end commit\nb:\n    end stop\nc:\n    end abort\n.export\n    a\n"),
+    case_of("continuations", ".import\n    std: \"../std.asm\"\na:\n    push 1 b\nb:\n    push 2 std.commit\nc:\n    push 3\nd:\n    push 4\n    ref std.commit\ne:\n    push 5 \"g h\"\n\"g h\":\n    push 6\n    ref e\n.export\n    a\n"),
+    case_of("branches", ".import\n    std: \"../std.asm\"\na:\n    if b c\nb:\n    if_not a c\nc:\n    if std.commit\n    push 1\n    if_not b\n    push 2\n    ref std.abort\n.export\n    a\n"),
+    case_of("calls", ".import\n    std: \"../std.asm\"\na:\n    call std.f\n    push 1\n    call b\n    return\nb:\n    call a std.commit\nc:\n    call b\nd:\n    call b a\n.export\n    a\n"),
+    case_of("no line break at the end", "a:\n    ref 1\n.export\n    a"),
+    case_of("carriage returns", "a:\r\n    ref 1\r\n.export\r\n    a\r\n"),
+]
+
+fn bad() -> [Case] = [
+    case_of("undeclared label", ".import\n    std: \"../std.asm\"\n\nboot:\n    push 1\n    push 2\n    push foo\n    ref std.commit\n.export\n    boot\n"),
+    case_of("operators", "a:\n    psh 1\n    \"push\" 1\n    16 1\n    alu plus\n    alu 1\n    pick add\n    end now\n    typeq 1\n    typeq #t\n    actor \"send\"\n    return\n.export\n    a\n"),
+    case_of("operands", "a:\n    push\n    push 1 2 3\n    jump a\nb:\n    end\nc:\n    ref 1 2\nd:\n    quad_4 1 2\n    ref 3\ne:\n    push#t\n    push .\n    push #foo\n    jump\n.export\n    a\n"),
+    case_of("ranges", "a:\n    quad 5\n    quad -5\n    drop -1\n    dup -1\n    pair -1\n    part -1\n    return\nb:\n    type_t 4\nc:\n    type_t #t\n.export\n    a\n"),
+    case_of("labels", "a:\n    ref 1\na:\n    ref 2\nb:\n    ref c\nc:\nd:\n    ref b\n\"#e\":\n    ref 1\nf:\n.export\n    a\n    zz\n"),
+    case_of("last statement", "a:\n    push 1\n.export\n    a\n"),
+    case_of("unreachable statement", "a:\n    jump\n    push 1\nb:\n    push 1 a\n    jump\n.export\n    a\n"),
+    case_of("statement without a label", "    push 1\na:\n    jump\n.export\n    a\n"),
+    case_of("data as code", "a:\n    push 1\n    pair_t 1 2\nb:\n    push 1 c\nc:\n    pair_t 1 2\nd:\n    if 1 2\ne:\n    push 1\nf:\n    ref 2\ng:\n    call c a\nt:\n    typeq c a\n.export\n    a\n"),
+    case_of("imports", ".import\n    std: \"../std.asm\"\n    std: \"../dev.asm\"\n    up: \"../../../x.asm\"\n    bad \"./x.asm\"\n    odd: \"./a b.asm\"\na:\n    ref dev.key\n.import\n    x: \"./x.asm\"\n.export\n    a\n"),
+    case_of("exports", "a:\n    ref 1\n.export\n    a\n    a\n    1\n.export\n    a\nb:\n    ref 1\n"),
+    case_of("no exports", "a:\n    ref 1\n"),
+    case_of("lines", "a:\n    ref 1\nb\n.other\nc: d\n.export\n    a\n"),
+    case_of("tokens", "a:\n    push 007\n    push -0\n    push -8#7\n    push 2#12\n    push 4611686018427387904\n    push \"open\n    push ''\n    push 'ab'\n\tpush 1\n    push a--b\n    push #1\n    push \"\"\n"),
+    Case("fixnum of 15 bits", "a:\n    pair_t 16383\n    pair_t -16384\n    pair_t 40000\n    pair_t -16385\n    ref 16384\n.export\n    a\n", 15),
+]
+
+fn debug_ops() -> String = "a:\n    debug\n    deque new\n    deque empty\n    deque push\n    deque pop\n    deque put\n    deque pull\n    deque len\n    sponsor new\n    sponsor memory\n    sponsor events\n    sponsor cycles\n    sponsor reclaim\n    sponsor start\n    sponsor stop\n    jump\n.export\n    a\n"
+
+// The words of the first executable section, a quad on a line.
+fn words(b: Bytes) -> [String] {
+    let e = match read_elf(b) { Result.Ok(x) => x, _ => { return ["no ELF file"] } }
+    var out: [String] = []  // reversed
+    for s in e.sections {
+        if out == [] && (s.flags & 4) != 0 {
+            var at0 = 0
+            while at0 < byte_count(s.data) {
+                var quad: [String] = []  // reversed
+                for i in [24, 16, 8, 0] {
+                    let w = read_u64(s.data, at0 + i, Order.Little)
+                    quad = [concat(hex(w.hi, 8), hex(w.lo, 8)), ...quad]
+                }
+                out = [join(quad, " "), ...out]
+                at0 += 32
+            }
+        }
+    }
+    var ordered: [String] = []
+    for l in out { ordered = [l, ...ordered] }
+    ordered
+}
+
+fn joined(xs: [Case], ys: [Case]) -> [Case] = match xs { [] => ys, [x, ...rest] => [x, ...joined(rest, ys)] }
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let console = create Console(io)
+    for c in joined(good(), bad()) {
+        let src = source_of("test.asm", utf8(c.text))
+        let a = assemble(src, url, c.bits, "fpga", engine())
+        await console.print(join(["== ", c.name], ""))
+        let text = if has_errors(a.diag) { rendered(a.diag, [src]) } else { module_text(a.module) }
+        for x in text { await io(x) }
+    }
+
+    await console.print("== words")
+    let src = source_of("test.asm", utf8(debug_ops()))
+    let a = assemble(src, url, 63, "os", engine())
+    let no_imports: Map<ObjImport> = empty()
+    let options = ObjOptions(url, "asm", WordFormat.W64, false, src.text, no_imports, [], Interface("", [], []), undef)
+    match write_object(a.module, options) {
+        Written.Failed(message) => { await console.print(message) },
+        Written.Object(b) => { for l in words(finish(b)) { await console.print(l) } },
+    }
+}

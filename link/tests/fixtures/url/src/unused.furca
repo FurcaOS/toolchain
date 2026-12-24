@@ -1,0 +1,8 @@
+// Calls a procedure of a module whose demo needs a module that has no
+// object: no error, since the program does not reach the demo.
+import { triple: fn(Fixnum) -> Fixnum } from "https://example.org/lib/demo.asm"
+
+boot(caps) {
+    let debug is Actor = caps[0]
+    send triple(14) to debug
+}

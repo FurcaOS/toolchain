@@ -1,0 +1,2 @@
+../src/nothing.asm: error: cannot read the file
+exit status 1

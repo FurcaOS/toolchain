@@ -1,0 +1,271 @@
+file foreign/foreign.ir.json
+{
+  "lang": "uFork",
+  "ast": {
+    "kind": "module",
+    "import": {
+      "list": "https://ufork.org/lib/list.asm"
+    },
+    "define": {
+      "list#len.closure": {
+        "kind": "pair",
+        "head": {
+          "kind": "ref",
+          "name": "#i0"
+        },
+        "tail": {
+          "kind": "literal",
+          "value": "nil"
+        }
+      },
+      "measure": {
+        "kind": "ref",
+        "name": "list#len.closure"
+      },
+      "apply": {
+        "kind": "instr",
+        "op": "pick",
+        "imm": 2,
+        "k": {
+          "kind": "instr",
+          "op": "push",
+          "imm": {
+            "kind": "ref",
+            "name": "#i6"
+          },
+          "k": {
+            "kind": "instr",
+            "op": "pick",
+            "imm": 5,
+            "k": {
+              "kind": "instr",
+              "op": "part",
+              "imm": 1,
+              "k": {
+                "kind": "instr",
+                "op": "jump"
+              }
+            }
+          }
+        }
+      },
+      "one": {
+        "kind": "instr",
+        "op": "pick",
+        "imm": 2,
+        "k": {
+          "kind": "instr",
+          "op": "push",
+          "imm": {
+            "kind": "ref",
+            "name": "#i12"
+          },
+          "k": {
+            "kind": "ref",
+            "module": "list",
+            "name": "len"
+          }
+        }
+      },
+      "two": {
+        "kind": "instr",
+        "op": "pick",
+        "imm": 2,
+        "k": {
+          "kind": "instr",
+          "op": "push",
+          "imm": 2,
+          "k": {
+            "kind": "instr",
+            "op": "push",
+            "imm": {
+              "kind": "ref",
+              "name": "#i19"
+            },
+            "k": {
+              "kind": "ref",
+              "module": "list",
+              "name": "nth"
+            }
+          }
+        }
+      },
+      "none": {
+        "kind": "instr",
+        "op": "push",
+        "imm": {
+          "kind": "ref",
+          "name": "#i24"
+        },
+        "k": {
+          "kind": "ref",
+          "module": "list",
+          "name": "now"
+        }
+      },
+      "value": {
+        "kind": "instr",
+        "op": "push",
+        "imm": {
+          "kind": "ref",
+          "name": "list#len.closure"
+        },
+        "k": {
+          "kind": "instr",
+          "op": "pick",
+          "imm": 3,
+          "k": {
+            "kind": "instr",
+            "op": "push",
+            "imm": {
+              "kind": "ref",
+              "name": "#i29"
+            },
+            "k": {
+              "kind": "ref",
+              "name": "apply"
+            }
+          }
+        }
+      },
+      "own": {
+        "kind": "instr",
+        "op": "pick",
+        "imm": 2,
+        "k": {
+          "kind": "instr",
+          "op": "push",
+          "imm": {
+            "kind": "ref",
+            "name": "#i35"
+          },
+          "k": {
+            "kind": "ref",
+            "name": "one"
+          }
+        }
+      },
+      "#i0": {
+        "kind": "instr",
+        "op": "drop",
+        "imm": 1,
+        "k": {
+          "kind": "ref",
+          "module": "list",
+          "name": "len"
+        }
+      },
+      "#i6": {
+        "kind": "instr",
+        "op": "roll",
+        "imm": -4,
+        "k": {
+          "kind": "instr",
+          "op": "roll",
+          "imm": -3,
+          "k": {
+            "kind": "instr",
+            "op": "drop",
+            "imm": 2,
+            "k": {
+              "kind": "instr",
+              "op": "jump"
+            }
+          }
+        }
+      },
+      "#i12": {
+        "kind": "instr",
+        "op": "roll",
+        "imm": -3,
+        "k": {
+          "kind": "instr",
+          "op": "roll",
+          "imm": -2,
+          "k": {
+            "kind": "instr",
+            "op": "drop",
+            "imm": 1,
+            "k": {
+              "kind": "instr",
+              "op": "jump"
+            }
+          }
+        }
+      },
+      "#i19": {
+        "kind": "instr",
+        "op": "roll",
+        "imm": -3,
+        "k": {
+          "kind": "instr",
+          "op": "roll",
+          "imm": -2,
+          "k": {
+            "kind": "instr",
+            "op": "drop",
+            "imm": 1,
+            "k": {
+              "kind": "instr",
+              "op": "jump"
+            }
+          }
+        }
+      },
+      "#i24": {
+        "kind": "instr",
+        "op": "roll",
+        "imm": -2,
+        "k": {
+          "kind": "instr",
+          "op": "jump"
+        }
+      },
+      "#i29": {
+        "kind": "instr",
+        "op": "roll",
+        "imm": -3,
+        "k": {
+          "kind": "instr",
+          "op": "roll",
+          "imm": -2,
+          "k": {
+            "kind": "instr",
+            "op": "drop",
+            "imm": 1,
+            "k": {
+              "kind": "instr",
+              "op": "jump"
+            }
+          }
+        }
+      },
+      "#i35": {
+        "kind": "instr",
+        "op": "roll",
+        "imm": -3,
+        "k": {
+          "kind": "instr",
+          "op": "roll",
+          "imm": -2,
+          "k": {
+            "kind": "instr",
+            "op": "drop",
+            "imm": 1,
+            "k": {
+              "kind": "instr",
+              "op": "jump"
+            }
+          }
+        }
+      }
+    },
+    "export": ["measure", "one", "two", "none", "value", "own"]
+  },
+  "furca": {
+    "version": "0.1.0",
+    "tags": "placed for this module alone, from 0 upward unless 'at' fixes a block",
+    "atoms": "private definitions; the linker makes one per name for a program",
+    "blocks": {}
+  }
+}

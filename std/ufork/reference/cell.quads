@@ -1,0 +1,152 @@
+import dev https://ufork.org/lib/dev.asm
+import std https://ufork.org/lib/std.asm
+import lib https://ufork.org/lib/lib.asm
+read_op:
+    0
+write_op:
+    1
+CAS_op:
+    2
+op_table:
+    (dict_t read_op read (dict_t write_op write (dict_t CAS_op CAS #nil)))
+beh:
+    cell_beh
+cell_beh:
+    push op_table
+    msg 2
+    dict get
+    dup 1
+    typeq #instr_t
+    if t
+        jump
+    f
+        std.abort
+read:
+    state 0
+    std.cust_send
+write:
+    msg -2
+    push cell_beh
+    actor become
+    actor self
+    std.cust_send
+CAS:
+    msg 3
+    state 0
+    cmp eq
+    if t
+        msg -3
+        push cell_beh
+        actor become
+        read
+    f
+        read
+cas_add:
+    state 1
+    msg 0
+    cmp eq
+    if t
+        std.commit
+    f
+        state 0
+        part 2
+        drop 1
+        msg 0
+        dup 2
+        alu add
+        pick 2
+        push CAS_op
+        actor self
+        pair 3
+        state -2
+        actor send
+        pair 2
+        push cas_add
+        actor become
+        std.commit
+boot:
+    msg 0
+    push dev.debug_key
+    dict get
+    push lib.once_beh
+    actor create
+    push test
+    actor become
+    msg 0
+    actor self
+    std.send_msg
+test:
+    state 0
+    msg 0
+    pair 1
+    push test2
+    actor become
+    push 0
+    push cell_beh
+    actor create
+    push #?
+    push read_op
+    state 0
+    push 1234
+    pair 1
+    push validate
+    actor create
+    pair 2
+    pick 2
+    push 100
+    pair 2
+    msg 0
+    push dev.timer_key
+    dict get
+    actor send
+    push 1000
+    push write_op
+    actor self
+    pair 2
+    roll 2
+    std.send_msg
+test2:
+    push 0
+    msg 0
+    push 200
+    push #?
+    pair 2
+    push cas_add
+    actor create
+    actor send
+    push 0
+    msg 0
+    push 30
+    push #?
+    pair 2
+    push cas_add
+    actor create
+    actor send
+    push 0
+    msg 0
+    push 4
+    push #?
+    pair 2
+    push cas_add
+    actor create
+    actor send
+    push #f
+    state -1
+    push 200
+    pair 2
+    state 1
+    push dev.timer_key
+    dict get
+    std.send_msg
+validate:
+    state 1
+    msg 0
+    cmp eq
+    state -1
+    std.send_msg
+export beh
+export read_op
+export write_op
+export CAS_op
+export boot
+export test

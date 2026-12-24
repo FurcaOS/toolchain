@@ -89,7 +89,7 @@ boot(caps) {
                                             let ok = await stages.dump_text(concat(base, ".ir.json"), ir_json(ir, debug, "0.1.0"))
                                             json_ok = ok
                                         }
-                                        let options = ObjOptions(dotted(path), format_of(target), debug, src.text,
+                                        let options = ObjOptions(dotted(path), "furca", format_of(target), debug, src.text,
                                             object_imports(ir, loaded.imports), typed_imports(parsed.module, canonical),
                                             interface_of(parsed.module, canonical), undef)
                                         let written = write_object(ir, options)

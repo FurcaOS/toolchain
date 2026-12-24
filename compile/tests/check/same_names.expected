@@ -1,0 +1,106 @@
+file same_names/same_names.ir.json
+{
+  "lang": "uFork",
+  "ast": {
+    "kind": "module",
+    "import": {
+      "bytes": "furca.link.bytes",
+      "elf_write": "furca.compile.elf_write"
+    },
+    "define": {
+      "describe": {
+        "kind": "instr",
+        "op": "pick",
+        "imm": 2,
+        "k": {
+          "kind": "instr",
+          "op": "roll",
+          "imm": -3,
+          "k": {
+            "kind": "instr",
+            "op": "roll",
+            "imm": -2,
+            "k": {
+              "kind": "instr",
+              "op": "drop",
+              "imm": 1,
+              "k": {
+                "kind": "instr",
+                "op": "jump"
+              }
+            }
+          }
+        }
+      },
+      "values": {
+        "kind": "instr",
+        "op": "drop",
+        "imm": 1,
+        "k": {
+          "kind": "ref",
+          "module": "bytes",
+          "name": "byte_count"
+        }
+      },
+      "byte_count.closure": {
+        "kind": "pair",
+        "head": {
+          "kind": "ref",
+          "name": "values"
+        },
+        "tail": {
+          "kind": "literal",
+          "value": "nil"
+        }
+      },
+      "elf_write#byte_count.closure": {
+        "kind": "pair",
+        "head": {
+          "kind": "ref",
+          "name": "#i7"
+        },
+        "tail": {
+          "kind": "literal",
+          "value": "nil"
+        }
+      },
+      "describe.closure": {
+        "kind": "pair",
+        "head": {
+          "kind": "ref",
+          "name": "#i9"
+        },
+        "tail": {
+          "kind": "literal",
+          "value": "nil"
+        }
+      },
+      "#i7": {
+        "kind": "instr",
+        "op": "drop",
+        "imm": 1,
+        "k": {
+          "kind": "ref",
+          "module": "elf_write",
+          "name": "byte_count"
+        }
+      },
+      "#i9": {
+        "kind": "instr",
+        "op": "drop",
+        "imm": 1,
+        "k": {
+          "kind": "ref",
+          "name": "describe"
+        }
+      }
+    },
+    "export": ["values"]
+  },
+  "furca": {
+    "version": "0.1.0",
+    "tags": "placed for this module alone, from 0 upward unless 'at' fixes a block",
+    "atoms": "private definitions; the linker makes one per name for a program",
+    "blocks": {}
+  }
+}

@@ -1,0 +1,183 @@
+// Ordered maps: AVL trees with a comparison of the keys that is given when
+// the map is made, such as `compare` of `std.text` or `std.math`. Finding,
+// inserting and removing a key takes time in proportion to the logarithm of
+// the size. A change gives a new map; the old one stays as it was.
+import { reverse } from std.list
+
+// `compare(a, b)` is negative, zero or positive as `a` sorts before, with
+// or after `b`.
+export record Map<K, V>(compare: fn(K, K) -> Fixnum, tree: Tree<K, V>)
+
+export enum Tree<K, V> {
+    case Empty
+    case Node(left: Tree<K, V>, key: K, value: V, right: Tree<K, V>, height: Fixnum)
+}
+
+// The map without keys. The type of its values comes from where it is
+// used: `let ages: Map<String, Fixnum> = empty(compare)`.
+export fn empty<K, V>(compare: fn(K, K) -> Fixnum) -> Map<K, V> = Map(compare, Tree.Empty)
+
+export fn is_empty<K, V>(m: Map<K, V>) -> Bool = match m.tree {
+    Tree.Empty => true
+    _ => false
+}
+
+// The number of keys, counted one by one.
+export fn size<K, V>(m: Map<K, V>) -> Fixnum = count(m.tree)
+
+// The value of `key`, or `undef` when `m` does not have it.
+export fn lookup<K, V>(m: Map<K, V>, key: K) -> V? {
+    let compare = m.compare
+    var current = m.tree
+    while let Tree.Node(l, k, v, r, _) = current {
+        let c = compare(key, k)
+        if c == 0 { return v }
+        current = if c < 0 { l } else { r }
+    }
+    undef
+}
+
+// Whether `m` has `key`, also with the value `undef`.
+export fn contains<K, V>(m: Map<K, V>, key: K) -> Bool {
+    let compare = m.compare
+    var current = m.tree
+    while let Tree.Node(l, k, _, r, _) = current {
+        let c = compare(key, k)
+        if c == 0 { return true }
+        current = if c < 0 { l } else { r }
+    }
+    false
+}
+
+// `m` with `value` for `key`, in place of an earlier one.
+export fn insert<K, V>(m: Map<K, V>, key: K, value: V) -> Map<K, V> =
+    Map(m.compare, inserted(m.tree, key, value, m.compare))
+
+// `m` without `key`.
+export fn remove<K, V>(m: Map<K, V>, key: K) -> Map<K, V> =
+    if contains(m, key) { Map(m.compare, removed(m.tree, key, m.compare)) } else { m }
+
+// `m` with `f` of the value of `key`, or of `undef` when it has none.
+export fn update<K, V>(m: Map<K, V>, key: K, f: fn(V?) -> V) -> Map<K, V> = insert(m, key, f(lookup(m, key)))
+
+// `f(…f(f(initial, k1, v1), k2, v2)…, kn, vn)`, in the order of the keys.
+export fn fold<K, V, A>(m: Map<K, V>, initial: A, f: fn(A, K, V) -> A) -> A = folded(m.tree, initial, f)
+
+// The keys in order.
+export fn keys<K, V>(m: Map<K, V>) -> [K] =
+    reverse(fold(m, [], fn (r: [K], k: K, _v: V) -> [K] => [k, ...r]))
+
+// The values in the order of their keys.
+export fn values<K, V>(m: Map<K, V>) -> [V] =
+    reverse(fold(m, [], fn (r: [V], _k: K, v: V) -> [V] => [v, ...r]))
+
+// The keys with their values, in order.
+export fn entries<K, V>(m: Map<K, V>) -> [(K, V)] =
+    reverse(fold(m, [], fn (r: [(K, V)], k: K, v: V) -> [(K, V)] => [(k, v), ...r]))
+
+fn count<K, V>(t: Tree<K, V>) -> Fixnum = match t {
+    Tree.Empty => 0
+    Tree.Node(l, _, _, r, _) => count(l) + 1 + count(r)
+}
+
+fn folded<K, V, A>(t: Tree<K, V>, initial: A, f: fn(A, K, V) -> A) -> A = match t {
+    Tree.Empty => initial
+    Tree.Node(l, k, v, r, _) => folded(r, f(folded(l, initial, f), k, v), f)
+}
+
+fn height<K, V>(t: Tree<K, V>) -> Fixnum = match t {
+    Tree.Empty => 0
+    Tree.Node(_, _, _, _, h) => h
+}
+
+fn node<K, V>(left: Tree<K, V>, key: K, value: V, right: Tree<K, V>) -> Tree<K, V> {
+    let hl = height(left)
+    let hr = height(right)
+    Tree.Node(left, key, value, right, if hl > hr { hl + 1 } else { hr + 1 })
+}
+
+fn rotate_right<K, V>(t: Tree<K, V>) -> Tree<K, V> = match t {
+    Tree.Node(Tree.Node(a, k1, v1, b, _), k2, v2, c, _) => node(a, k1, v1, node(b, k2, v2, c))
+    _ => t
+}
+
+fn rotate_left<K, V>(t: Tree<K, V>) -> Tree<K, V> = match t {
+    Tree.Node(a, k1, v1, Tree.Node(b, k2, v2, c, _), _) => node(node(a, k1, v1, b), k2, v2, c)
+    _ => t
+}
+
+// A node whose subtrees differ in height by at most two, in balance.
+fn balance<K, V>(left: Tree<K, V>, key: K, value: V, right: Tree<K, V>) -> Tree<K, V> {
+    let hl = height(left)
+    let hr = height(right)
+    if hl > hr + 1 {
+        let l = match left {
+            Tree.Node(ll, _, _, lr, _) if height(lr) > height(ll) => rotate_left(left)
+            _ => left
+        }
+        return rotate_right(node(l, key, value, right))
+    }
+    if hr > hl + 1 {
+        let r = match right {
+            Tree.Node(rl, _, _, rr, _) if height(rl) > height(rr) => rotate_right(right)
+            _ => right
+        }
+        return rotate_left(node(left, key, value, r))
+    }
+    node(left, key, value, right)
+}
+
+fn inserted<K, V>(t: Tree<K, V>, key: K, value: V, compare: fn(K, K) -> Fixnum) -> Tree<K, V> = match t {
+    Tree.Empty => node(Tree.Empty, key, value, Tree.Empty)
+    Tree.Node(l, k, v, r, h) => {
+        let c = compare(key, k)
+        if c < 0 {
+            balance(inserted(l, key, value, compare), k, v, r)
+        } else if c > 0 {
+            balance(l, k, v, inserted(r, key, value, compare))
+        } else {
+            Tree.Node(l, key, value, r, h)
+        }
+    }
+}
+
+fn removed<K, V>(t: Tree<K, V>, key: K, compare: fn(K, K) -> Fixnum) -> Tree<K, V> = match t {
+    Tree.Empty => t
+    Tree.Node(l, k, v, r, _) => {
+        let c = compare(key, k)
+        if c < 0 {
+            balance(removed(l, key, compare), k, v, r)
+        } else if c > 0 {
+            balance(l, k, v, removed(r, key, compare))
+        } else {
+            joined(l, r)
+        }
+    }
+}
+
+// The keys of `left`, then those of `right`; their heights differ by at
+// most one.
+fn joined<K, V>(left: Tree<K, V>, right: Tree<K, V>) -> Tree<K, V> {
+    match first(right) {
+        Tree.Node(_, k, v, _, _) => balance(left, k, v, without_first(right))
+        Tree.Empty => left
+    }
+}
+
+// The node with the first key.
+fn first<K, V>(t: Tree<K, V>) -> Tree<K, V> {
+    var current = t
+    while let Tree.Node(l, _, _, _, _) = current {
+        match l {
+            Tree.Empty => { return current }
+            _ => { current = l }
+        }
+    }
+    current
+}
+
+fn without_first<K, V>(t: Tree<K, V>) -> Tree<K, V> = match t {
+    Tree.Empty => t
+    Tree.Node(Tree.Empty, _, _, r, _) => r
+    Tree.Node(l, k, v, r, _) => balance(without_first(l), k, v, r)
+}

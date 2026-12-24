@@ -1,0 +1,9 @@
+// The length of a list through the library, sent to the debug device. The
+// step `pay` of run-tests.sh compares it with pay_direct.furca.
+import { debug_key } from std.dev
+import { length } from std.list
+
+boot(caps) {
+    let debug is Actor = caps[debug_key]
+    send length([1, 2, 3]) to debug
+}

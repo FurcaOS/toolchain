@@ -3,7 +3,7 @@
 
 import { join, concat, decimal } from furca.link.text
 import { IRValue, IRType, Lit, Op, Link, Instruction, IRModule, ImportEntry, TagBlock, Definition, ir_type_name,
-    op_name, dict_op_name, alu_op_name, cmp_op_name, actor_op_name, end_op_name, imports_of, tag_blocks_of,
+    op_name, dict_op_name, alu_op_name, cmp_op_name, actor_op_name, deque_op_name, sponsor_op_name, end_op_name, imports_of, tag_blocks_of,
     definitions_of, instructions_of, is_exported } from furca.compile.ir
 
 fn cat(parts: [String]) -> String = join(parts, "")
@@ -73,8 +73,11 @@ fn immediate(op: Op) -> String? = match op {
     Op.Cmp(c) => cmp_op_name(c),
     Op.Actor(a) => actor_op_name(a),
     Op.End(e) => end_op_name(e),
+    Op.Deque(d) => deque_op_name(d),
+    Op.Sponsor(s) => sponsor_op_name(s),
     Op.If => undef,
-    Op.Jump => undef
+    Op.Jump => undef,
+    Op.Debug => undef
 }
 
 fn describe_all(vs: [IRValue]) -> [String] = match vs {

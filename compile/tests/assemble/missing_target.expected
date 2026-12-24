@@ -1,0 +1,4 @@
+error: a target is required: --target js|rust|fpga|os
+usage: furca-assemble FILE --module URL --target js|rust|fpga|os [--profile debug|release]
+       [--output DIR] [--emit-quads] [--assembler IMAGE]
+exit status 2

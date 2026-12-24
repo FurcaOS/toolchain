@@ -1,0 +1,44 @@
+import std https://ufork.org/lib/std.asm
+import dev https://ufork.org/lib/dev.asm
+beh:
+    delay_beh
+delay_beh:
+    msg -2
+    push #t
+    pair 1
+    state 1
+    msg 2
+    msg 1
+    pair 3
+    state -1
+    std.send_msg
+boot:
+    push 42
+    msg 0
+    push dev.debug_key
+    dict get
+    suite
+unwrap_beh:
+    msg 1
+    state 0
+    std.send_msg
+test:
+    push #t
+    state 0
+    push unwrap_beh
+    actor create
+    suite
+suite:
+    push #?
+    pair 2
+    msg 0
+    push dev.timer_key
+    dict get
+    push 1000
+    pair 1
+    push delay_beh
+    actor create
+    std.send_msg
+export beh
+export boot
+export test

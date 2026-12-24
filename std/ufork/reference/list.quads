@@ -1,0 +1,213 @@
+import dev https://ufork.org/lib/dev.asm
+import std https://ufork.org/lib/std.asm
+len:
+    roll -2
+    push 0
+    len_loop
+len_loop:
+    pick 2
+    typeq #pair_t
+    if t
+        push 1
+        alu add
+        roll 2
+        nth -1
+        roll 2
+        len_loop
+    f
+        len_end
+len_end:
+    roll 2
+    drop 1
+    std.return_value
+nth:
+    roll -3
+    dup 1
+    typeq #fixnum_t
+    if t
+        dup 1
+        eq 0
+        if t
+            nth_rest
+        f
+            dup 1
+            push 0
+            cmp lt
+            if t
+                nth_neg
+            f
+                nth_pos
+    f
+        nth_fail
+nth_pos:
+    roll 2
+    part 1
+    roll 3
+    push 1
+    alu sub
+    dup 1
+    eq 0
+    if t
+        nth_first
+    f
+        roll 2
+        drop 1
+        nth_pos
+nth_first:
+    roll 3
+    drop 2
+    std.return_value
+nth_neg:
+    roll 2
+    nth -1
+    roll 2
+    push 1
+    alu add
+    dup 1
+    eq 0
+    if t
+        nth_rest
+    f
+        nth_neg
+nth_rest:
+    drop 1
+    std.return_value
+nth_fail:
+    drop 2
+    std.return_undef
+rev:
+    roll -2
+    push #nil
+    rev_loop
+rev_onto:
+    roll -3
+    rev_loop
+rev_loop:
+    roll 2
+    dup 1
+    typeq #pair_t
+    if t
+        part 1
+        roll 3
+        roll 2
+        pair 1
+        rev_loop
+    f
+        rev_done
+rev_done:
+    drop 1
+    std.return_value
+list_1_2_3:
+    (pair_t 1 list_2_3)
+list_2_3:
+    (pair_t 2 list_3)
+list_3:
+    (pair_t 3 #nil)
+test_len:
+    push #nil
+    push
+        assert 0
+        push list_3
+        push
+            assert 1
+            push list_2_3
+            push
+                assert 2
+                push list_1_2_3
+                push
+                    assert 3
+                    push #?
+                    push
+                        assert 0
+                        jump
+                    at
+                    len
+                at
+                len
+            at
+            len
+        at
+        len
+    at
+    len
+test_nth:
+    push list_1_2_3
+    push 0
+    push
+        assert list_1_2_3
+        push list_1_2_3
+        push 1
+        push
+            assert 1
+            push list_1_2_3
+            push -1
+            push
+                assert list_2_3
+                push list_1_2_3
+                push 2
+                push
+                    assert 2
+                    push list_1_2_3
+                    push -2
+                    push
+                        assert list_3
+                        push list_1_2_3
+                        push 3
+                        push
+                            assert 3
+                            push list_1_2_3
+                            push -3
+                            push
+                                assert #nil
+                                push list_1_2_3
+                                push 4
+                                push
+                                    assert #?
+                                    push list_1_2_3
+                                    push -4
+                                    push
+                                        assert #?
+                                        jump
+                                    at
+                                    nth
+                                at
+                                nth
+                            at
+                            nth
+                        at
+                        nth
+                    at
+                    nth
+                at
+                nth
+            at
+            nth
+        at
+        nth
+    at
+    nth
+test:
+    push
+        push
+            push #t
+            state 0
+            actor send
+            std.commit
+        at
+        test_nth
+    at
+    test_len
+boot:
+    msg 0
+    dup 1
+    push dev.debug_key
+    dict get
+    push test
+    actor create
+    std.send_msg
+export len
+export nth
+export rev
+export rev_onto
+export test
+export boot

@@ -1,0 +1,25 @@
+// Blobs, sequences of bytes outside the memory of the program, from
+// uFork's lib/blob.asm. A blob is an actor: `await b()` gives its size,
+// `await b(i)` the byte at `i`, counted from 0, or `undef` past the end, and
+// `await b(i, byte)` changes that byte and tells whether there is one. The
+// blob device, `caps[blob_key]`, makes blobs of zeros: `await blobs(size)`.
+import {
+    init as init_beh, slice as slice_beh, pair as pair_beh,
+} from "https://ufork.org/lib/blob.asm"
+import { behavior } from std.assembly
+
+export type Blob = Actor
+
+// A service that makes a blob of the bytes that it gets, with the blob
+// device `blobs`: `let make = create init(blobs)`, then
+// `let b = await make(to_utf8("text"))`. It does not answer when the device
+// has no room.
+export fn init(blobs: Actor) -> Behavior<Service<[Fixnum], Blob>> = behavior(init_beh, blobs)
+
+// The `length` bytes of `blob` from `base` on, as a blob. A change of one
+// changes the other.
+export fn slice(base: Fixnum, length: Fixnum, blob: Blob) -> Behavior<Blob> =
+    behavior(slice_beh, (base, length, blob))
+
+// The bytes of `head`, then those of `tail`, as a blob.
+export fn pair(head: Blob, tail: Blob) -> Behavior<Blob> = behavior(pair_beh, (head, tail))

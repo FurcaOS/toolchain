@@ -1,7 +1,9 @@
 // Collecting the objects of a program (object format §6 steps 1 and 2):
 // from the root module through `.furca.imports`, each module `a.b.c` read
-// as `a/b/c.o` from the first search directory that has it. The result is
-// in layout order, the depth-first post-order of the imports.
+// as `a/b/c.o` from the first search directory that has it. A module that
+// is imported by its URL is in another language, such as uFork's assembly;
+// its object is found by the URL (`furca.link.url`). The result is in
+// layout order, the depth-first post-order of the imports.
 //
 // Reading needs `await`, so it happens first, in `Loader`, which reads
 // every object that the imports reach. `collect` then walks them as stage 0
@@ -11,6 +13,7 @@ import { Result, fail } from furca.link.result
 import { Map, empty, insert, lookup, contains } from furca.link.map
 import { Format, Import, Object, format_name, read_object, reverse_list } from furca.link.objects
 import { Files } from furca.link.io
+import { is_module_url, url_path } from furca.link.url
 import { Library, LibraryModule, read_library } from furca.link.library
 
 // What reading the object of a module gave.
@@ -28,11 +31,16 @@ export record Needed(module: String, library: Fixnum, hash: [Fixnum])
 // The objects in layout order, the root last, and the position of each
 // module among them; for a shared object, the libraries that it imports
 // from, as positions among the request's libraries in the order of the
-// imports, and the modules that it needs from them.
-export record Collected(objects: [Object], index: Map<Fixnum>, libraries: [Fixnum], needed: [Needed])
+// imports, and the modules that it needs from them. `absent` has the
+// modules imported by a URL that have no object, with the message for it:
+// an error only when something that is kept refers to one of them. The demos
+// in uFork's modules import more than a program needs.
+export record Collected(objects: [Object], index: Map<Fixnum>, libraries: [Fixnum], needed: [Needed],
+                        absent: Map<String>)
 
 // The path of the object of `module` relative to a search directory.
 export fn relative_path(module: String) -> String {
+    if is_module_url(module) { return concat(url_path(module), ".o") }
     var reversed = ""
     for c in module { reversed = [if c == '.' { '/' } else { c }, ...reversed] }
     var result = ".o"
@@ -109,7 +117,7 @@ export actor Loader(files: Files) {
                 loaded = insert(loaded, module, result)
                 if let Loaded.Found(_, o) = result {
                     for i in reverse_list(o.imports) {
-                        if !i.is_src { stack = [i.name, ...stack] }
+                        if !i.is_src || is_module_url(i.name) { stack = [i.name, ...stack] }
                     }
                 }
             }
@@ -119,21 +127,27 @@ export actor Loader(files: Files) {
 }
 
 // The walk of stage 0's collector. Lists are kept with the last first.
-record Walk(objects: [Object], count: Fixnum, index: Map<Fixnum>, errors: [String], path: [String], failed: Map<Bool>)
+record Walk(objects: [Object], count: Fixnum, index: Map<Fixnum>, errors: [String], path: [String], failed: Map<Bool>,
+            absent: Map<String>)
 
 fn module_of(o: Object) -> String = o.note.name
 
 fn same_format(a: Format, b: Format) -> Bool = equal(format_name(a), format_name(b))
 
 fn add_error(w: Walk, message: String) -> Walk =
-    Walk(w.objects, w.count, w.index, [message, ...w.errors], w.path, w.failed)
+    Walk(w.objects, w.count, w.index, [message, ...w.errors], w.path, w.failed, w.absent)
+
+fn add_absent(w: Walk, module: String, message: String) -> Walk =
+    Walk(w.objects, w.count, w.index, w.errors, w.path, w.failed, insert(w.absent, module, message))
 
 // The object of `module`, or the walk with its error.
 fn load(w: Walk, module: String, importer: String?, loaded: Map<Loaded>, format: Format) -> (Object?, Walk) {
     let by = match importer { undef => "", i => concat(concat(", imported by ", i), ",") }
+    let missing = join(["no object ", relative_path(module), " for the module ", module, by, " in the search directories"], "")
     let result: (Object?, Walk) = match lookup(loaded, module) {
-        undef => (undef, add_error(w, join(["no object for the module ", module, by, " in the search directories"], ""))),
-        Loaded.Missing => (undef, add_error(w, join(["no object for the module ", module, by, " in the search directories"], ""))),
+        undef => (undef, add_error(w, missing)),
+        Loaded.Missing if is_module_url(module) => (undef, add_absent(w, module, missing)),
+        Loaded.Missing => (undef, add_error(w, missing)),
         Loaded.Bad(message) => (undef, add_error(w, message)),
         Loaded.Found(path, o) => {
             if !same_format(o.format, format) {
@@ -172,20 +186,20 @@ fn visit(walk: Walk, module: String, importer: String?, loaded: Map<Loaded>, for
     w = after
     match object {
         undef => {
-            return Walk(w.objects, w.count, w.index, w.errors, w.path, insert(w.failed, module, true))
+            return Walk(w.objects, w.count, w.index, w.errors, w.path, insert(w.failed, module, true), w.absent)
         },
         o => {
-            w = Walk(w.objects, w.count, w.index, w.errors, [module, ...w.path], w.failed)
+            w = Walk(w.objects, w.count, w.index, w.errors, [module, ...w.path], w.failed, w.absent)
             for i in o.imports {
-                if i.is_src {
-                    w = add_error(w, join(["no object for '", i.name, "', imported by ", module,
-                                           ": modules imported by src string are not linked"], ""))
+                if i.is_src && !is_module_url(i.name) {
+                    w = add_error(w, join(["'", i.name, "', imported by ", module, ", is not the URL of a module"], ""))
                 } else {
                     w = visit(w, i.name, module, loaded, format, stop)
                 }
             }
             let path = match w.path { [_, ...rest] => rest, [] => [] }
-            Walk([o, ...w.objects], w.count + 1, insert(w.index, module, w.count), w.errors, path, w.failed)
+            Walk([o, ...w.objects], w.count + 1, insert(w.index, module, w.count), w.errors, path, w.failed,
+                 w.absent)
         },
     }
 }
@@ -218,12 +232,12 @@ fn check_interfaces(objects: [Object], index: Map<Fixnum>) -> [String] {
 // The objects from `root` in layout order, or the errors of stage 0.
 export fn collect(root: String, loaded: Map<Loaded>, format: Format) -> Result<Collected> {
     let stop: Map<Fixnum> = empty()
-    let w = visit(Walk([], 0, empty(), [], [], empty()), root, undef, loaded, format, stop)
+    let w = visit(Walk([], 0, empty(), [], [], empty(), empty()), root, undef, loaded, format, stop)
     if w.errors != [] { return Result.Failed(reverse_list(w.errors)) }
     let objects = reverse_list(w.objects)
     let stale = check_interfaces(objects, w.index)
     if stale != [] { return Result.Failed(reverse_list(stale)) }
-    Result.Ok(Collected(objects, w.index, [], []))
+    Result.Ok(Collected(objects, w.index, [], [], w.absent))
 }
 
 // The objects of a shared object (addendum A §9 step 1): from each of
@@ -259,7 +273,7 @@ export fn collect_shared(roots: [String], loaded: Map<Loaded>, format: Format, l
     }
     if errors != [] { return Result.Failed(reverse_list(errors)) }
 
-    var w = Walk([], 0, empty(), [], [], empty())
+    var w = Walk([], 0, empty(), [], [], empty(), empty())
     for root in roots { w = visit(w, root, undef, loaded, format, stop) }
     if w.errors != [] { return Result.Failed(reverse_list(w.errors)) }
     let objects = reverse_list(w.objects)
@@ -298,7 +312,7 @@ export fn collect_shared(roots: [String], loaded: Map<Loaded>, format: Format, l
         }
     }
     if errors != [] { return Result.Failed(reverse_list(errors)) }
-    Result.Ok(Collected(objects, w.index, reverse_list(order), reverse_list(needed)))
+    Result.Ok(Collected(objects, w.index, reverse_list(order), reverse_list(needed), w.absent))
 }
 
 fn count_of<T>(xs: [T]) -> Fixnum {

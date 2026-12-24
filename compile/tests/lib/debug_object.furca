@@ -29,8 +29,8 @@ export fn debug_object(module: Module, src: Source, loaded: Loaded, name: String
     let imports = object_imports(ir, loaded.imports)
     let typed = typed_imports(module, canonical)
     let interface = interface_of(module, canonical)
-    let plain = ObjOptions(name, format_of(target), true, src.text, imports, typed, interface, undef)
+    let plain = ObjOptions(name, "furca", format_of(target), true, src.text, imports, typed, interface, undef)
     let input = DebugInput(lowered, module, src, undef, name, package_path(name))
-    let whole = ObjOptions(name, format_of(target), true, src.text, imports, typed, interface, input)
+    let whole = ObjOptions(name, "furca", format_of(target), true, src.text, imports, typed, interface, input)
     Made(lowered, code_sections(ir, plain), write_object(ir, whole), write_object(ir, plain))
 }

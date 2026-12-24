@@ -8,7 +8,7 @@ import { Map, empty, insert, lookup as find, contains } from furca.link.map
 import { array_size, elements, get } from furca.link.array
 import { Relocation } from furca.link.elf
 import { Object, reverse_list } from furca.link.objects
-import { SymbolTable, SectionRef, Resolved, ref_key, lookup, resolve, is_atom_name, stb_global, stb_weak, stt_tags } from furca.link.symbols
+import { SymbolTable, SectionRef, Resolved, absent_module, ref_key, lookup, resolve, is_atom_name, stb_global, stb_weak, stt_tags } from furca.link.symbols
 import { shn_undef } from furca.link.elf
 
 // The kept sections in layout order (by object, then section), the kept
@@ -85,15 +85,26 @@ fn keep_from(t: SymbolTable, roots: [SectionRef], root_offset: Fixnum) -> Result
         }
     }
     var errors: [String] = []
+    var reported = none  // the messages for absent modules
     while let [section, ...rest] = work {
         work = rest
         let o = match get(t.objects, section.object) { undef => { return Result.Failed(["no object"]) }, x => x }
         for r in relocations_of(o, section.section) {
             match resolve(t, section.object, r.symbol) {
                 undef => {
-                    errors = [join([o.path, ": a relocation of ", section_name(o, section.section),
-                                    " refers to the symbol ", decimal(r.symbol), ", which does not resolve"], ""),
-                              ...errors]
+                    match absent_module(t, section.object, r.symbol) {
+                        undef => {
+                            errors = [join([o.path, ": a relocation of ", section_name(o, section.section),
+                                            " refers to the symbol ", decimal(r.symbol), ", which does not resolve"],
+                                           ""), ...errors]
+                        },
+                        message => {
+                            if !contains(reported, message) {
+                                reported = insert(reported, message, true)
+                                errors = [message, ...errors]
+                            }
+                        },
+                    }
                 },
                 Resolved.Quad(ref, _) => {
                     let k = ref_key(ref)

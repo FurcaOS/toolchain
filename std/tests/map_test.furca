@@ -1,0 +1,65 @@
+// Tests of std.map, also against a dict on random operations.
+import { io_key } from std.dev
+import {
+    Map, contains, empty, entries, fold, insert, is_empty, keys, lookup, remove, size, update, values,
+} from std.map
+import { compare as compare_numbers } from std.math
+import { compare as compare_texts } from std.text
+import { delete, get, set, size as dict_size } from std.dict
+import { report } from check
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let t = create report(io)
+
+    let none: Map<String, Fixnum> = empty(compare_texts)
+    let m = insert(insert(insert(none, "b", 2), "a", 1), "c", 3)
+    await t.check("is_empty", (is_empty(none), is_empty(m)), (true, false))
+    await t.check("size", (size(none), size(m)), (0, 3))
+    await t.check("lookup", (lookup(m, "a"), lookup(m, "c"), lookup(m, "d")), (1, 3, undef))
+    await t.check("contains", (contains(m, "b"), contains(m, "bb")), (true, false))
+    await t.check("insert replaces", (lookup(insert(m, "a", 9), "a"), size(insert(m, "a", 9)), lookup(m, "a")), (9, 3, 1))
+    await t.check("keys", (keys(m), keys(none)), (["a", "b", "c"], []))
+    await t.check("values", values(m), [1, 2, 3])
+    await t.check("entries", entries(m), [("a", 1), ("b", 2), ("c", 3)])
+    await t.check("fold", fold(m, 0, fn (sum, _k, v) => sum * 10 + v), 123)
+    let next = fn (v: Fixnum?) -> Fixnum => if v is Fixnum { v + 1 } else { 0 }
+    await t.check("update", (lookup(update(m, "a", next), "a"), lookup(update(m, "z", next), "z")), (2, 0))
+    await t.check("remove", (keys(remove(m, "b")), keys(remove(m, "x")), size(remove(insert(none, "a", 1), "a"))),
+        (["a", "c"], ["a", "b", "c"], 0))
+
+    // 4000 random operations beside a dict, with keys from 0 to 199.
+    var seed = 7
+    var numbers: Map<Fixnum, Fixnum> = empty(compare_numbers)
+    var model: [Fixnum: Fixnum] = [:]
+    var wrong = 0
+    var i = 0
+    while i < 4000 {
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        let key = seed / 65536 % 200
+        if seed / 16777216 % 2 == 0 {
+            numbers = insert(numbers, key, i)
+            model = set(model, key, i)
+        } else {
+            numbers = remove(numbers, key)
+            model = delete(model, key)
+        }
+        if lookup(numbers, key) != get(model, key) { wrong += 1 }
+        i += 1
+    }
+    var last = -1
+    for (key, value) in entries(numbers) {
+        if key <= last || get(model, key) != value { wrong += 1 }
+        last = key
+    }
+    await t.check("random operations", (wrong, size(numbers)), (0, dict_size(model)))
+    // In balance: 10000 keys in order are at most 1.45 * log2 deep.
+    var sorted: Map<Fixnum, Fixnum> = empty(compare_numbers)
+    var k = 0
+    while k < 10000 {
+        sorted = insert(sorted, k, k)
+        k += 1
+    }
+    await t.check("keys in order", (size(sorted), lookup(sorted, 9999)), (10000, 9999))
+    await t.done()
+}

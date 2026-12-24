@@ -2,7 +2,7 @@
 // aliases, duplicates, undefined symbols and COMDAT groups, as stage 0
 // does, with its messages.
 import { Word64 } from furca.link.bytes
-import { concat, decimal, equal, join } from furca.link.text
+import { concat, decimal, equal, join, reverse } from furca.link.text
 import { Result } from furca.link.result
 import { Map, empty, insert, lookup as find, contains, keys } from furca.link.map
 import { Array, array_of, get, array_size } from furca.link.array
@@ -44,10 +44,11 @@ export record TagBlock(name: String, object: Fixnum, size: Fixnum, base: Fixnum,
 // `symbols` holds the symbol table of each object; `block_of` the tag block
 // of each tag symbol, and `discarded` the sections of discarded COMDAT
 // copies, both by `object:index`; `groups` the object that keeps each
-// group.
+// group; `absent` the message for each module without an object, whose
+// symbols do not resolve.
 export record SymbolTable(objects: Array<Object>, symbols: Array<Array<Symbol>>, definitions: Map<Resolved>,
                           aliases: Map<String>, blocks: Array<TagBlock>, block_of: Map<Fixnum>,
-                          discarded: Map<Bool>, groups: Map<Fixnum>)
+                          discarded: Map<Bool>, groups: Map<Fixnum>, absent: Map<String>)
 
 fn key(a: Fixnum, b: Fixnum) -> String = join([decimal(a), ":", decimal(b)], "")
 
@@ -81,6 +82,27 @@ fn lookup_in(definitions: Map<Resolved>, aliases: Map<String>, name: String) -> 
         }
     }
     undef
+}
+
+// The module of a symbol: the part before the last `::`.
+export fn module_part(symbol: String) -> String {
+    var rest = reverse(symbol)
+    while let [c, ...more] = rest {
+        rest = more
+        match more {
+            [':', ...before] if c == ':' => { return reverse(before) },
+            _ => {},
+        }
+    }
+    ""
+}
+
+// The message for the absent module of the symbol `symbol` of object
+// `object`, or `undef` when its module is there.
+export fn absent_module(t: SymbolTable, object: Fixnum, symbol: Fixnum) -> String? {
+    let table = match get(t.symbols, object) { undef => { return undef }, x => x }
+    let s = match get(table, symbol) { undef => { return undef }, x => x }
+    find(t.absent, module_part(s.name))
 }
 
 // The symbol `symbol` of object `object`, as a relocation refers to it.
@@ -158,12 +180,14 @@ fn build_table_with(c: Collected, imports: Map<Resolved>) -> Result<SymbolTable>
     }
     b = Building(definitions, b.defined_in, b.aliases, b.blocks, b.count, b.block_of, b.errors)
 
-    // Every undefined symbol must resolve.
+    // Every undefined symbol must resolve, but those of absent modules: the
+    // garbage collector reports them when a kept section refers to them.
     var undefined: Map<[String]> = empty()  // the referring modules, the last first
     for o in c.objects {
         var i = 0
         for s in o.elf.symbols {
-            if i > 0 && s.shndx == shn_undef && s.name != [] && lookup_in(b.definitions, b.aliases, s.name) == undef {
+            if i > 0 && s.shndx == shn_undef && s.name != [] && lookup_in(b.definitions, b.aliases, s.name) == undef
+               && find(c.absent, module_part(s.name)) == undef {
                 let before = match find(undefined, s.name) { undef => [], l => l }
                 undefined = insert(undefined, s.name, [o.note.name, ...before])
             }
@@ -177,7 +201,7 @@ fn build_table_with(c: Collected, imports: Map<Resolved>) -> Result<SymbolTable>
     }
     if errors != [] { return Result.Failed(reverse_list(errors)) }
     Result.Ok(SymbolTable(objects, symbols, b.definitions, b.aliases, array_of(reverse_list(b.blocks)), b.block_of,
-                          discarded, groups))
+                          discarded, groups, c.absent))
 }
 
 // One symbol `i` of object `o` at position `index`.
@@ -242,7 +266,8 @@ export fn shared_table(c: Collected, libraries: [Library]) -> Result<SymbolTable
     for name in keys(t.definitions) {
         if is_atom_name(name) { definitions = insert(definitions, name, Resolved.Atom(name)) }
     }
-    Result.Ok(SymbolTable(t.objects, t.symbols, definitions, t.aliases, t.blocks, t.block_of, t.discarded, t.groups))
+    Result.Ok(SymbolTable(t.objects, t.symbols, definitions, t.aliases, t.blocks, t.block_of, t.discarded, t.groups,
+                          t.absent))
 }
 
 // Whether `name` is that of an atom or of `#:symbol_t` (object format §5.4).

@@ -1,0 +1,152 @@
+// Tests of std.requestor: outputs, errors and cancellation.
+import { clock_key, io_key, timer_key } from std.dev
+import {
+    bind, canceller, delay, fallback, race, sequence, then, thru, timeout, unwrap, unwrap_result,
+} from std.requestor
+import { any } from std.list
+import { inbox, report } from check
+
+// Requestors for the tests; the compiler does not support conformance to
+// `Requestor` yet, so they answer the message of the protocol.
+actor Plus(n: Fixnum, log: Actor) {
+    on (_, callback is Actor, input is Fixnum) {
+        send input to log
+        send (true, input + n) to callback
+    }
+}
+
+actor Refuse(reason: Any) {
+    on (_, callback is Actor, _) { send (false, reason) to callback }
+}
+
+// Never answers, and tells `log` when it is cancelled.
+actor Never(log: Actor) {
+    on (to_cancel, _, _) {
+        if to_cancel is Actor {
+            let cancel = create Cancelled(log)
+            send cancel to to_cancel
+        }
+    }
+}
+
+actor Cancelled(log: Actor) {
+    on _ { send #cancelled to log }
+}
+
+fn requestor(b: Any) -> Behavior<Requestor<Fixnum, Fixnum>> {
+    if b is Behavior<Requestor<Fixnum, Fixnum>> { return b }
+    abort #no_behavior
+}
+
+actor Describe() {
+    on (_, callback is Actor, n is Fixnum) { send (true, if n == 5 { "five" } else { "other" }) to callback }
+}
+
+fn describing(b: Any) -> Behavior<Requestor<Fixnum, String>> {
+    if b is Behavior<Requestor<Fixnum, String>> { return b }
+    abort #no_behavior
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let timer is Actor = caps[timer_key]
+    let t = create report(io)
+    let log = create inbox()
+    let add1 = create requestor(Plus(1, log))
+    let add10 = create requestor(Plus(10, log))
+    let refuse = create requestor(Refuse(#refused))
+    let never = create requestor(Never(log))
+    let pausing: Behavior<Requestor<Any, Any>> = delay(10, timer)
+    let pause = create pausing
+
+    let passing: Behavior<Requestor<Fixnum, Fixnum>> = thru()
+    let same = create passing
+    let a = await same(5)
+    await t.check("thru", a, 5)
+    let bound = create bind(7, add1)
+    let b = await bound(#ignored)
+    await t.check("bind", b, 8)
+    let delayed = await pause(#later)
+    await t.check("delay", delayed, #later)
+
+    let chain = create sequence([add1, add10, add1])
+    let c = await chain(0)
+    await t.check("sequence", c, 12)
+
+    // Failures: sent rather than awaited, so that the callback shows them.
+    let results = create inbox()
+    let broken = create sequence([add1, refuse, add10])
+    send (undef, results, 0) to broken
+    await pause(undef)
+    let lost = create race([refuse, refuse], undef)
+    send (undef, results, 0) to lost
+    await pause(undef)
+    let first_lost = create race([refuse, add1], undef)
+    send (undef, results, 0) to first_lost
+    await pause(undef)
+    let second_try = create fallback([refuse, add10, never])
+    send (undef, results, 0) to second_try
+    await pause(undef)
+    let got = await results(#messages)
+    await t.check("sequence, race and fallback with failures", got,
+        [(false, #refused), (false, #refused), (true, 1), (true, 10)])
+
+    let describer = create describing(Describe())
+    let word: Behavior<Requestor<Fixnum, String>> = then(add1, describer)
+    let named = create word
+    let text = await named(4)
+    await t.check("then", text, "five")
+
+    // The loser of a race is cancelled, and so is one that is too late.
+    let losers = create inbox()
+    let hanging = create requestor(Never(losers))
+    let raced = create race([hanging, add1], undef)
+    let e = await raced(1)
+    await pause(undef)
+    let one_cancelled = await losers(#messages)
+    await t.check("race cancels", (e, one_cancelled), (2, [#cancelled]))
+    let throttled = create race([hanging, add1], 1)
+    let waiting = create inbox()
+    send (undef, waiting, 1) to throttled
+    await pause(undef)
+    let nothing_yet = await waiting(#messages)
+    await t.check("race with a throttle", nothing_yet, [])
+
+    // Cancelled by the customer.
+    let stop = create canceller()
+    let ignored = create inbox()
+    send (stop, ignored, 1) to hanging
+    send undef to stop
+    await pause(undef)
+    let both_cancelled = await losers(#messages)
+    await t.check("canceller", both_cancelled, [#cancelled, #cancelled])
+
+    let values = create inbox()
+    let unwrapping = create unwrap_result(values)
+    send (true, 5) to unwrapping
+    await pause(undef)
+    send (false, #wrong) to unwrapping
+    await pause(undef)
+    let unwrapped = await values(#messages)
+    await t.check("unwrap_result", unwrapped, [5, undef])
+    await t.check("unwrap", (unwrap((true, 5)), unwrap((false, #wrong))), (5, undef))
+
+    let quick = create timeout(add1, 100, timer)
+    let f = await quick(1)
+    await t.check("timeout in time", f, 2)
+    // The clock counts microseconds.
+    let clock is Service<Undef, Fixnum> = caps[clock_key]
+    let slow = create timeout(never, 100, timer)
+    let start = await clock()
+    let g = await slow(1) else reason {
+        let end = await clock()
+        await t.check("timeout", (reason == slow, end - start >= 100000, end - start < 150000), (true, true, true))
+        await pause(undef)
+        let logged = await log(#messages)
+        await t.check("timeout cancels", any(logged, fn (m) => m == #cancelled), true)
+        await t.done()
+        return
+    }
+    await t.check("timeout", g, #no_output)
+    await t.done()
+}

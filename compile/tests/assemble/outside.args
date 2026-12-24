@@ -1,0 +1,1 @@
+../src/small.asm --module https://ufork.org/../../x.asm --target os --output outside

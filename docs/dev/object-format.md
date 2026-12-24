@@ -1,6 +1,6 @@
 # Furca object format
 
-Status: draft 1.5 (2026-12-22). Draft 1.2 resolved the gaps that the first compiler found; draft 1.3 adds the encodings of RAM pointers and capabilities, which the emulator needs (§4.1, §11); draft 1.4 names the linker's implementations and records what implementing them made precise (§6, §11); draft 1.5 does the same for the debug information, which the Furca compiler writes (§6, §8, §10.3, §11). Written against the uFork sources and documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>, draft 1.2 of the [Furca grammar](grammar.md), the [ELF specification][elf] of the System V gABI and version 5 of [DWARF][dwarf].
+Status: draft 1.6 (2026-12-24). Draft 1.2 resolved the gaps that the first compiler found; draft 1.3 adds the encodings of RAM pointers and capabilities, which the emulator needs (§4.1, §11); draft 1.4 names the linker's implementations and records what implementing them made precise (§6, §11); draft 1.5 does the same for the debug information, which the Furca compiler writes (§6, §8, §10.3, §11); draft 1.6 adds the objects of modules that are imported by their URL (§5.8, §6, §11). Written against the uFork sources and documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>, draft 1.2 of the [Furca grammar](grammar.md), the [ELF specification][elf] of the System V gABI and version 5 of [DWARF][dwarf].
 
 This document defines the files that the Furca toolchain writes: the object file that the compiler makes from one module, and the image that the linker makes from the objects of a program and that a uFork virtual machine boots. Both are ELF files, and their debug information is DWARF. The document specifies what is particular to uFork: the values in the ELF headers, the encoding of quads, the relocations, the sections and symbols, what the linker does, what DWARF means on a machine of actors and linked stacks, and how debug and release builds differ. How the compiler chooses instructions is out of scope, except for the conventions that the debug information has to describe. §11 records the decisions.
 
@@ -358,7 +358,10 @@ The build tool compiles a module in assembly, Scheme or Humus to IR with uFork's
 - op names and qualifiers become fixnums, literals and built-in types the pointers to the reserved quads, references to definitions relocations, and references to imports relocations against undefined symbols, such as `https://ufork.org/lib/std.asm::cust_send`;
 - the exports of the IR become global symbols, absolute for fixnums and literals; an export that refers to an import becomes an alias;
 - the object has no tag blocks and no atoms, and the text of its interface is empty, so that its names are `Any` to Furca unless an import item gives them a type (grammar §4.1);
+- a module whose URL is `https://ufork.org/lib/list.asm` is the object `https/ufork.org/lib/list.asm.o` in a search directory: the URL with `://` replaced by `/` and `.o` added. Relative imports are resolved against the URL of the module, so that every symbol has the full URL of its module. The parts of such a URL after `://` are not empty, not `.` or `..`, and made of letters, digits, `.`, `_` and `-`, so that the path stays in the search directory;
 - in a debug build, the `debug` objects of the IR become rows of the line table, with the length of their range as extent (§8.3), their labels become local symbols, the source text goes into the line table's file entry, and the compilation unit has the language code of the source language (§8.2).
+
+**Implementation.** For assembly, `compile/furca-assemble` of the Furca repository writes these objects from the source, without uFork's tools. It is written in Furca and makes the same quads as uFork's assembler, which `std/run-tests.sh` checks for uFork's library. It does not write debug information yet, also not in a debug build. No tool converts modules in Scheme or Humus yet.
 
 ## 6. Linking
 
@@ -380,7 +383,7 @@ The linker never merges equal quads, although ROM is immutable: neither sections
 
 The linker reports these errors: an object for another target, a cycle of imports, an object that is out of date, an undefined or doubly defined symbol, fixed tag blocks that overlap, a value out of range, a constant of the wrong type, an image too large for the ROM of the target, and a missing `boot`.
 
-**Implementations.** The linker is written in Furca, in `link/` of the Furca repository (the modules `furca.link.*`), and runs as a uFork program in `furca-emu`. It links images for all three word formats and the shared objects of [addendum A](object-format-dynamic.md); `link/README.md` describes how to build and run it. It is built by an earlier image of itself, kept in `seed/`, and links itself into the same image, byte for byte. It does not link a module imported by a src string, such as [dev.asm]: that needs an object converted from uFork IR (§5.8), which no tool writes yet. Programs take the device keys from `ufork.dev` in `link/ufork/dev.furca` instead, a module of absolute symbols that step 5 drops from every image.
+**Implementations.** The linker is written in Furca, in `link/` of the Furca repository (the modules `furca.link.*`), and runs as a uFork program in `furca-emu`. It links images for all three word formats and the shared objects of [addendum A](object-format-dynamic.md); `link/README.md` describes how to build and run it. It is built by an earlier image of itself, kept in `seed/`, and links itself into the same image, byte for byte. A module imported by a src string, such as [dev.asm], is linked when its object (§5.8) is in a search directory. When there is none, that is an error only if step 5 keeps a section that refers to the module: the demos in uFork's library import modules that a program may not need. The programs of the toolchain take the device keys from `ufork.dev` in `link/ufork/dev.furca`, a module of absolute symbols that step 5 drops from every image, so that the bootstrap needs no assembly.
 
 ## 7. Images
 
@@ -826,7 +829,7 @@ The decisions were taken on 2026-12-18: the approach and the open questions of d
 | Captured variables (draft 1.5) | Described where the compiled code keeps them, on the stack, instead of in the closure | §8.5 |
 | Fault kind 5 (draft 1.5) | `#await`, for the end of an `else` block of an `await` | §8.7 |
 | Linker (draft 1.4) | Written in Furca and run in `furca-emu`; an earlier image of it, in `seed/`, links it, and it reaches a fixed point when it links itself | §6 |
-| Imports by src string (draft 1.4) | Not linked until a tool converts uFork IR into objects (§5.8); device keys come from the Furca module `ufork.dev` | §6 |
+| Imports by src string (draft 1.6) | The object lies at the path that the URL gives; `furca-assemble` writes it for assembly; a missing one is an error only when something kept needs it | §5.8, §6 |
 | RAM pointers and capabilities (draft 1.3) | `0x4…` and `0x6…` with the offset in the low 60, 28 or 12 bits, as uFork's `MUT_RAW` and `OPQ_RAW` and the FPGA's `cap` bit, so that debuggers read RAM of 64-bit machines as the emulator writes it | §4.1 |
 | Qualifiers (draft 1.2) | The numbers of uFork's `ufork.js` | §4.1 |
 | Symbols of enum cases (draft 1.2) | `E.C.type` for the custom type, `E.C` for the value of a case without fields | §5.2 |

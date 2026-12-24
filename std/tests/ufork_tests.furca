@@ -1,0 +1,81 @@
+// Runs the tests that uFork's library has for itself: the behavior `test` of
+// a module, `judge <- {caps}`, sends its verdict to the judge, `#t` when
+// all is well. The tests run one after the other; one that gives no verdict
+// within a minute, for example after an abort, counts as failed.
+import { io_key, timer_key } from std.dev
+import { report } from check
+import { `test` as cell_test } from "https://ufork.org/lib/cell.asm"
+import { `test` as deque_test } from "https://ufork.org/lib/deque.asm"
+import { `test` as dict_test } from "https://ufork.org/lib/dict.asm"
+import { `test` as div_mod_test } from "https://ufork.org/lib/div_mod.asm"
+import { `test` as eq_test } from "https://ufork.org/lib/eq.asm"
+import { `test` as hum_test } from "https://ufork.org/lib/hum.asm"
+import { `test` as list_test } from "https://ufork.org/lib/list.asm"
+import { `test` as bind_test } from "https://ufork.org/lib/rq/bind.asm"
+import { `test` as canceller_test } from "https://ufork.org/lib/rq/canceller.asm"
+import { `test` as delay_test } from "https://ufork.org/lib/rq/delay.asm"
+import { `test` as race_test } from "https://ufork.org/lib/rq/race.asm"
+import { `test` as sequence_test } from "https://ufork.org/lib/rq/sequence.asm"
+import { `test` as thru_test } from "https://ufork.org/lib/rq/thru.asm"
+import { `test` as timeout_test } from "https://ufork.org/lib/rq/timeout.asm"
+import { `test` as scm_test } from "https://ufork.org/lib/scm.asm"
+import { `test` as is_eq_test } from "https://ufork.org/lib/testing/is_eq.asm"
+import { `test` as referee_test } from "https://ufork.org/lib/testing/referee.asm"
+
+// Passes on the first message only: the verdict, or `#none` from the timer.
+actor First(customer: Actor) {
+    on verdict {
+        send verdict to customer
+        become Done()
+    }
+}
+
+actor Done() {
+    on _ { }
+}
+
+// Answers a request that holds a `test` behavior with its verdict.
+actor Runner(caps: Any, timer: Actor) {
+    on (customer is Actor, behavior) {
+        let judge = create First(customer)
+        let b: Any = (behavior, judge)
+        if b is Behavior<Actor> {
+            let t = create b
+            send caps to t
+        }
+        send (60000, judge, #none) to timer
+    }
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let timer is Actor = caps[timer_key]
+    let t = create report(io)
+    let runner: Any = create Runner(caps, timer)
+    let tests: [(String, Any)] = [
+        ("cell.asm", cell_test),
+        ("deque.asm", deque_test),
+        ("dict.asm", dict_test),
+        ("div_mod.asm", div_mod_test),
+        ("eq.asm", eq_test),
+        ("hum.asm", hum_test),
+        ("list.asm", list_test),
+        ("rq/bind.asm", bind_test),
+        ("rq/canceller.asm", canceller_test),
+        ("rq/delay.asm", delay_test),
+        ("rq/race.asm", race_test),
+        ("rq/sequence.asm", sequence_test),
+        ("rq/thru.asm", thru_test),
+        ("rq/timeout.asm", timeout_test),
+        ("scm.asm", scm_test),
+        ("testing/is_eq.asm", is_eq_test),
+        ("testing/referee.asm", referee_test),
+    ]
+    if runner is Service<Any, Any> {
+        for (name, behavior) in tests {
+            let verdict = await runner(behavior)
+            await t.check(name, verdict, true)
+        }
+        await t.done()
+    }
+}

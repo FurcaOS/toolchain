@@ -13,7 +13,7 @@ import { TypedImport } from furca.compile.canonical
 import { Interface, interface_section } from furca.compile.interface_print
 import { IRValue, IRType, Lit, Op, Link, Instruction, IRModule, Definition, TagBlock, ImportEntry, op_name,
     imports_of, definitions_of, exports_of, tag_blocks_of, instr_at, dict_op_name, alu_op_name, cmp_op_name,
-    actor_op_name, end_op_name, DictOp, AluOp, CmpOp, ActorOp, EndOp } from furca.compile.ir
+    actor_op_name, end_op_name, DictOp, AluOp, CmpOp, ActorOp, DequeOp, SponsorOp, EndOp } from furca.compile.ir
 import { EHeader, ERel, ENote, Content, ESection, ESym, EW, EWI, elf_writer, w64, add_section, replace_section,
     section_at, add_symbol, section_symbol, set_size, byte_count, write_elf, sht_progbits, sht_rela, sht_note,
     sht_group, shf_alloc, shf_execinstr, shf_info_link, shf_group, grp_comdat, shn_undef, shn_abs, stb_local,
@@ -115,8 +115,9 @@ export record ObjImport(name: String, is_src: Bool, hash: [Fixnum])
 // Everything that an object holds besides the IR. `imports`: by the import
 // key that the IR uses. `source`: the source text, whose digest goes into
 // the module note. `dwarf`: what the DWARF is made from, or `undef` to
-// write none.
-export record ObjOptions(module_name: String, format: WordFormat, debug: Bool, source: [Fixnum],
+// write none. `language`: the one that the module note names, `furca` or
+// `asm`.
+export record ObjOptions(module_name: String, language: String, format: WordFormat, debug: Bool, source: [Fixnum],
     imports: Map<ObjImport>, typed: [TypedImport], interface: Interface, dwarf: DebugInput?)
 
 export fn zero_hash() -> [Fixnum] {
@@ -461,14 +462,17 @@ fn link_word(o: O, l: Link?) -> OW = match l {
 }
 
 fn opcode(op: Op) -> Fixnum = match op {
+    Op.Debug => 0,
     Op.Jump => 1,
     Op.Push(_) => 2,
     Op.If => 3,
     Op.Typeq(_) => 5,
     Op.Eq(_) => 6,
     Op.Assert(_) => 7,
+    Op.Sponsor(_) => 8,
     Op.Actor(_) => 9,
     Op.Dict(_) => 10,
+    Op.Deque(_) => 11,
     Op.Alu(_) => 13,
     Op.Cmp(_) => 14,
     Op.End(_) => 15,
@@ -495,6 +499,16 @@ fn cmp_code(c: CmpOp) -> Fixnum = match c { CmpOp.Eq => 0, CmpOp.Ge => 1, CmpOp.
 
 fn actor_code(a: ActorOp) -> Fixnum = match a {
     ActorOp.Send => 0, ActorOp.Post => 1, ActorOp.Create => 2, ActorOp.Become => 3, ActorOp.Self => 4
+}
+
+fn deque_code(d: DequeOp) -> Fixnum = match d {
+    DequeOp.New => 0, DequeOp.Empty => 1, DequeOp.Push => 2, DequeOp.Pop => 3, DequeOp.Put => 4, DequeOp.Pull => 5,
+    DequeOp.Len => 6
+}
+
+fn sponsor_code(s: SponsorOp) -> Fixnum = match s {
+    SponsorOp.New => 0, SponsorOp.Memory => 1, SponsorOp.Events => 2, SponsorOp.Cycles => 3, SponsorOp.Reclaim => 4,
+    SponsorOp.Start => 5, SponsorOp.Stop => 6
 }
 
 fn end_code(e: EndOp) -> Fixnum = match e { EndOp.Abort => -1, EndOp.Stop => 0, EndOp.Commit => 1 }
@@ -530,6 +544,13 @@ fn encode_one(o0: O, i: Instruction) -> OQ {
             Op.Roll(n) => qualified(o0, n, i.k),
             Op.Msg(n) => qualified(o0, n, i.k),
             Op.State(n) => qualified(o0, n, i.k),
+            Op.Deque(d) => qualified(o0, deque_code(d), i.k),
+            Op.Sponsor(s) => qualified(o0, sponsor_code(s), i.k),
+            // The immediate of `debug` is not used.
+            Op.Debug => {
+                let k = link_word(o0, i.k)
+                OQ(k.o, [w_undef, k.w])
+            },
             _ => OQ(o0, [w_undef, w_undef])
         },
         v => {
@@ -673,7 +694,7 @@ fn str_field(s: String) -> [Fixnum] {
 fn module_note(o: O) -> [Fixnum] {
     let digest = sha256(from_list(utf8(o.opts.source)))
     return append_ids([if o.opts.debug { 0 } else { 1 }], append_ids(str_field(o.opts.module_name),
-        append_ids(str_field("furca"), append_ids(str_field(producer), digest))))
+        append_ids(str_field(o.opts.language), append_ids(str_field(producer), digest))))
 }
 
 fn is_src(name: String) -> Bool {

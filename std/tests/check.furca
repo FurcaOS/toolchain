@@ -1,0 +1,67 @@
+// What the tests of the library share: a report on standard output that
+// compares values by their contents and counts the failures.
+import { concat, decimal, join } from std.text
+import { reverse } from std.list
+import { deep_equal } from std.equal
+
+// The report that writes to `io`. An actor with fields is created in its own
+// module: another one does not know their initial values.
+export fn report(io: Requestor<Fixnum?, Fixnum?>) -> Behavior<Report> = Report(io)
+
+// `await report.check(name, value, expected)` prints a line when the two
+// differ; `await report.done()` prints the counts.
+export actor Report(io: Requestor<Fixnum?, Fixnum?>) {
+    var passed = 0
+    var failed = 0
+
+    on check(name: String, value: Any, expected: Any) -> Bool {
+        if deep_equal(value, expected) {
+            passed += 1
+            true
+        } else {
+            failed += 1
+            await self.print(join(["FAILED ", name, ": ", show(value), " instead of ", show(expected)], ""))
+            false
+        }
+    }
+
+    on done() -> Bool {
+        await self.print(join([decimal(passed), " passed, ", decimal(failed), " failed"], ""))
+        true
+    }
+
+    on print(line: String) -> Bool {
+        for c in line { await io(c) }
+        await io('\n')
+        true
+    }
+}
+
+// Keeps every message; the request `#messages` gives them in order.
+actor Inbox() {
+    var messages: [Any] = []
+
+    on (customer is Actor, #messages) { send reverse(messages) to customer }
+    on message { messages = [message, ...messages] }
+}
+
+export fn inbox() -> Behavior<Service<Symbol, [Any]>> {
+    let b: Any = Inbox()
+    if b is Behavior<Service<Symbol, [Any]>> { return b }
+    abort #no_behavior
+}
+
+// A value as text: numbers, truth values, `undef`, `nil` and pairs of these.
+export fn show(value: Any) -> String {
+    if value is Fixnum { return decimal(value) }
+    if value == true { return "true" }
+    if value == false { return "false" }
+    if value == undef { return "undef" }
+    if value == nil { return "nil" }
+    if value is Pair<Any, Any> {
+        let (head, tail) = value
+        return join(["(", show(head), " . ", show(tail), ")"], "")
+    }
+    if value is Actor { return "an actor" }
+    "a value"
+}

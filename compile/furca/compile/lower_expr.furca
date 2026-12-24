@@ -22,12 +22,13 @@ import { Model, Symbol, SymbolDecl, AwaitKind, await_reply, sym, declared_of, fi
     k_record, k_actor, k_record_field, k_constant, k_imported, k_handler, k_event, k_module } from furca.compile.symbols
 import { type_of } from furca.compile.type_system
 import { block_awaits } from furca.compile.check
+import { ConstValue } from furca.compile.const_value
 import { IRValue, IRType, IRRef, TagRef, Op, AluOp, CmpOp, DictOp, ActorOp, EndOp, IRModule, v_undef, v_nil, v_true,
     v_false, add_export, is_exported, has_definition, definition_count } from furca.compile.ir
 import { B, Flow, BState } from furca.compile.ir_build
 import { L, LI, LIf, Local, FrameKind, Loop, Pending, lowering, lw_b, lw_scopes, lw_kind, lw_loops, lw_entries,
     lw_receiver, lw_assigned, lw_self_slot, em, em_id, ldepth, name_of, has_name, ref, type_name, type_ref,
-    import_key_of, lower_imports, assign_names, queue_function, push_scope, pop_scope, bind, bind_quiet, mark_local, mark_locals, local, load,
+    import_key_of, lower_imports, assign_names, name_imported, queue_function, push_scope, pop_scope, bind, bind_quiet, mark_local, mark_locals, local, load,
     load_or_ref, store, drop_under, l_if, l_flow, l_reachable, l_resume, l_merge, l_link, l_link_value, l_next_id,
     l_define, l_begin, l_begin_return, l_state, l_restore, l_pack, l_unpack, l_enter, l_leave,
     l_params, l_stmt, l_prologue, l_await } from furca.compile.lower
@@ -37,7 +38,7 @@ import { has_id, ids_length, params_length, index_of_param, literal, constant, b
     lower_abort, lower_return, lower_list_walk, is_trivial_test, lower_type_test, reversed_flows,
     check_parameter_type, takes_receiver, lifted_captures, fn_params, tag_value, handler_tags, selector_params,
     has_reply, declare_tag_blocks, state_symbols, handler_decls, assigns_fields, lower_store_fields, lower_commit,
-    store_field } from furca.compile.lower_data
+    store_field, foreign_arity, foreign_closure_name } from furca.compile.lower_data
 
 // MARK: Small helpers
 
@@ -198,6 +199,8 @@ fn lower_name(l: L, e: Expr) -> L {
                             slot => select_field(load(l, slot, range), x.index, x.count, range)
                         }
                     }
+                } else if foreign_arity(l.model, id) != undef {
+                    lower_foreign_value(l, id, range)
                 } else {
                     em(l, Op.Push(ref(l, id)), range)
                 }
@@ -718,9 +721,27 @@ fn lower_call(l0: L, e: Expr, callee: Expr, args: [Argument]) -> L {
             }
         }
     }
-    // A function value: a closure `code,env`.
     let l = lower_arguments(l0, e, args, [])
+    match foreign_callee(l.model, callee) {
+        undef => {},
+        // A procedure of a module in another language: the code itself.
+        target => {
+            let pushed = em_id(l, Op.Push(v_undef), e.range)
+            let d = ldepth(pushed.l) - 1 - args_length(args)
+            return l_begin_return(l_link_value(pushed.l, ref(l, target)), d + 1, [pushed.id])
+        }
+    }
+    // A function value: a closure `code,env`.
     return lower_closure_call(l, callee, args_length(args), e.range)
+}
+
+// The foreign procedure that `callee` names, if it does.
+fn foreign_callee(m: Model, callee: Expr) -> Fixnum? = match callee.kind {
+    ExprKind.Name(_) => match target_of(m, callee.id) {
+        undef => undef,
+        id => if foreign_arity(m, id) == undef { undef } else { id }
+    },
+    _ => undef
 }
 
 // Calls the closure that `callee` evaluates to, with `arguments` already
@@ -780,8 +801,8 @@ fn lower_function_value(l0: L, id: Fixnum, range: Range?) -> L {
             return em(l, Op.Pair(1), range)
         }
     }
-    let name = concat(name_of(l0, id), ".closure")
-    var l = l0
+    var l = name_imported(l0, id)
+    let name = concat(name_of(l, id), ".closure")
     if !has_definition(l.b.module, name) {
         let saved = l_state(l)
         l = l_begin(l, arity + 2)
@@ -792,6 +813,41 @@ fn lower_function_value(l0: L, id: Fixnum, range: Range?) -> L {
         l = l_restore(l, saved)
     }
     return em(l, Op.Push(IRValue.Ref(IRRef(undef, name))), range)
+}
+
+// A foreign procedure as a value: a closure as for a named function.
+fn lower_foreign_value(l: L, id: Fixnum, range: Range?) -> L =
+    em(define_foreign_closure(l, id, range), Op.Push(IRValue.Ref(IRRef(undef, foreign_closure_name(l, id)))), range)
+
+fn define_foreign_closure(l0: L, id: Fixnum, range: Range?) -> L {
+    let name = foreign_closure_name(l0, id)
+    if has_definition(l0.b.module, name) { return l0 }
+    let arity = match foreign_arity(l0.model, id) { undef => 0, n => n }
+    let saved = l_state(l0)
+    var l = l_begin(l0, arity + 2)
+    l = l_enter(l, BodyKind.Thunk, sym(l.model, id).name, name, range_or(l, range), arity, id, [])
+    let entry = em_id(l, Op.Drop(1), range)
+    l = l_leave(l_link_value(entry.l, ref(entry.l, id)))
+    l = l_define(l, name, IRValue.Pair(IRValue.Instr(entry.id), v_nil), undef)
+    return l_restore(l, saved)
+}
+
+// Defines the closures of the foreign procedures that a constant holds.
+fn define_foreign_closures(l0: L, v: ConstValue, range: Range?) -> L = match v {
+    ConstValue.Reference(id) => if foreign_arity(l0.model, id) == undef { l0 } else { define_foreign_closure(l0, id, range) },
+    ConstValue.Tuple(elements) => define_all_foreign(l0, elements, range),
+    ConstValue.List(elements, rest) => match rest {
+        undef => define_all_foreign(l0, elements, range),
+        r => define_foreign_closures(define_all_foreign(l0, elements, range), r, range)
+    },
+    ConstValue.Dict(keys, values) => define_all_foreign(define_all_foreign(l0, keys, range), values, range),
+    ConstValue.Record(_, fields) => define_all_foreign(l0, fields, range),
+    _ => l0
+}
+
+fn define_all_foreign(l: L, vs: [ConstValue], range: Range?) -> L = match vs {
+    [] => l,
+    [v, ...rest] => define_all_foreign(define_foreign_closures(l, v, range), rest, range)
 }
 
 fn lower_lambda(l0: L, e: Expr, params: [Param], body: FnBody) -> L {
@@ -1610,8 +1666,13 @@ fn lower_declaration(l0: L, d: Decl) -> L {
         DeclKind.Const(c) => match declared {
             undef => l0,
             id => {
-                let value = match constant_value(l0.model, id) { undef => v_undef, v => constant(l0, v) }
-                l_define(l0, name_of(l0, id), value, c.value.range)
+                match constant_value(l0.model, id) {
+                    undef => l_define(l0, name_of(l0, id), v_undef, c.value.range),
+                    v => {
+                        let l = define_foreign_closures(l0, v, c.value.range)
+                        l_define(l, name_of(l, id), constant(l, v), c.value.range)
+                    }
+                }
             }
         },
         DeclKind.Record(r) => match declared {

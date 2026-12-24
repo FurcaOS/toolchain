@@ -41,6 +41,9 @@
 #                          directory; tests/check/NAME.env, if there is
 #                          one, holds VARIABLE=VALUE words for its
 #                          environment
+#   assemble NAME          the same with compile/furca-assemble, the files
+#                          tests/assemble/NAME.* and the image that a
+#                          `link furca.compile.asm_main` step wrote
 #   script NAME            run tests/NAME.sh with that image and the
 #                          directory build/tests/NAME; it passes when the
 #                          script exits with status 0: tests/matrix.sh
@@ -148,6 +151,8 @@ done < "$steps"
 
 # The image of the compiler, which a `link furca.compile.main` step makes.
 compiler_image=$build/furca/compile/main.elf
+# That of the assembler, which a `link furca.compile.asm_main` step makes.
+assembler_image=$build/furca/compile/asm_main.elf
 # The RAM limit of the runs, in quads: the stage tests hold every fixture
 # of a module at once, and near the emulator's default limit of 4 M quads
 # it spends most of its time collecting garbage.
@@ -247,18 +252,25 @@ stage_shards() (
         END { print a + 0 " of " b + 0 " " what; exit counts != n }'
 )
 
-# check_case NAME: runs compile/furca-compile with the arguments of
-# tests/check/NAME.args, and the environment variables of
-# tests/check/NAME.env if there is one, then prints the files of
-# tests/check/NAME.files: an object as its size, any other file whole.
+# check_case KIND NAME: runs compile/furca-compile, or furca-assemble for
+# the kind `assemble`, with the arguments of tests/KIND/NAME.args, and the
+# environment variables of tests/KIND/NAME.env if there is one, then
+# prints the files of tests/KIND/NAME.files: an object as its size, any
+# other file whole.
 check_case() (
     cd "$build/work"
     status=0
     variables=
-    [ ! -f "$here/tests/check/$1.env" ] || variables=$(cat "$here/tests/check/$1.env")
+    if [ "$1" = assemble ]; then
+        command="$here/furca-assemble --assembler $assembler_image"
+    else
+        command="$here/furca-compile --compiler $compiler_image"
+    fi
+    case=$here/tests/$1/$2
+    [ ! -f "$case.env" ] || variables=$(cat "$case.env")
     # shellcheck disable=SC2046,SC2086 # the arguments are words
-    env $variables "$here/furca-compile" --compiler "$compiler_image" $(cat "$here/tests/check/$1.args") || status=$?
-    if [ -f "$here/tests/check/$1.files" ]; then
+    env $variables $command $(cat "$case.args") || status=$?
+    if [ -f "$case.files" ]; then
         while read -r file; do
             if [ ! -f "$file" ]; then
                 echo "no file $file"
@@ -268,7 +280,7 @@ check_case() (
                 echo "file $file"
                 cat "$file"
             fi
-        done < "$here/tests/check/$1.files"
+        done < "$case.files"
     fi
     exit $status
 )
@@ -296,9 +308,9 @@ while read -r step module words; do
             path=$(echo "$module" | tr . /)
             check "$module" "$path" "$here/tests/$path.expected" stage_shards "$path"
             ;;
-        check)
+        check | assemble)
             wanted "$module" "$@" || continue
-            check "check $module" "check/$module" "$here/tests/check/$module.expected" check_case "$module"
+            check "$step $module" "$step/$module" "$here/tests/$step/$module.expected" check_case "$step" "$module"
             ;;
         script)
             wanted "$module" "$@" || continue

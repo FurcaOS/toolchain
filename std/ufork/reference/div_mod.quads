@@ -1,0 +1,191 @@
+import std https://ufork.org/lib/std.asm
+import dev https://ufork.org/lib/dev.asm
+udivmod:
+    roll -3
+    div_pos
+divmod:
+    roll -3
+    dup 1
+    eq 0
+    if t
+        div_err
+    f
+        dup 1
+        typeq #fixnum_t
+        if t
+            pick 2
+            typeq #fixnum_t
+            if t
+                dup 1
+                push 0
+                cmp lt
+                if t
+                    div_neg_d
+                f
+                    pick 2
+                    push 0
+                    cmp lt
+                    if t
+                        div_neg_n
+                    f
+                        div_pos
+            f
+                div_err
+        f
+            div_err
+div_pos:
+    push 0
+    pick 3
+    div_loop
+div_loop:
+    dup 1
+    pick 4
+    cmp lt
+    if t
+        div_done
+    f
+        roll 2
+        push 1
+        alu add
+        roll 2
+        pick 3
+        alu sub
+        div_loop
+div_done:
+    roll 3
+    roll 4
+    drop 2
+    return_2
+div_neg_d:
+    push 0
+    roll 2
+    alu sub
+    push
+        push 0
+        roll 3
+        alu sub
+        roll 2
+        return_2
+    at
+    divmod
+div_neg_n:
+    push 0
+    roll 3
+    alu sub
+    pick 2
+    push
+        dup 1
+        eq 0
+        if t
+            div_r_0
+        f
+            roll 3
+            roll 2
+            alu sub
+            push -1
+            roll 3
+            alu sub
+            roll 2
+            return_2
+    at
+    divmod
+div_r_0:
+    roll 3
+    drop 1
+    push 0
+    roll 3
+    alu sub
+    roll 2
+    return_2
+div_err:
+    drop 2
+    push #?
+    push #?
+    return_2
+return_2:
+    roll 3
+    jump
+test_udiv:
+    push 17
+    push 5
+    push
+        assert 2
+        assert 3
+        push 12
+        push 3
+        push
+            assert 0
+            assert 4
+            push 0
+            push 7
+            push
+                assert 0
+                assert 0
+                push 1
+                push 0
+                push
+                    assert #?
+                    assert #?
+                    jump
+                at
+                divmod
+            at
+            divmod
+        at
+        divmod
+    at
+    divmod
+test_div:
+    push -17
+    push 5
+    push
+        assert 3
+        assert -4
+        push 17
+        push -5
+        push
+            assert 2
+            assert -3
+            push -17
+            push -5
+            push
+                assert 3
+                assert 4
+                push -12
+                push 4
+                push
+                    assert 0
+                    assert -3
+                    jump
+                at
+                divmod
+            at
+            divmod
+        at
+        divmod
+    at
+    divmod
+test:
+    push
+        push
+            push #t
+            state 0
+            actor send
+            std.commit
+        at
+        test_div
+    at
+    test_udiv
+boot:
+    msg 0
+    push dev.debug_key
+    dict get
+    push test
+    actor create
+    msg 0
+    roll 2
+    std.send_msg
+export divmod
+export udivmod
+export test
+export boot

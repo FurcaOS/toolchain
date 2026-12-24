@@ -1,0 +1,45 @@
+// Tests of std.dev: the numbers that uFork documents, and those of dev.asm.
+import {
+    awp_key, blob_key, clock_key, debug_key, fs_begin, fs_file, fs_key, fs_meta, fs_size, host_key, intro_tag, io_key,
+    listen_tag, random_key, svg_key, tcp_key, timer_key,
+} from std.dev
+import { report } from check
+import {
+    debug_key as asm_debug_key: Fixnum,
+    clock_key as asm_clock_key: Fixnum,
+    timer_key as asm_timer_key: Fixnum,
+    io_key as asm_io_key: Fixnum,
+    blob_key as asm_blob_key: Fixnum,
+    random_key as asm_random_key: Fixnum,
+    host_key as asm_host_key: Fixnum,
+    awp_key as asm_awp_key: Fixnum,
+    svg_key as asm_svg_key: Fixnum,
+    tcp_key as asm_tcp_key: Fixnum,
+    fs_key as asm_fs_key: Fixnum,
+    intro_tag as asm_intro_tag: Fixnum,
+    listen_tag as asm_listen_tag: Fixnum,
+    fs_file as asm_fs_file: Fixnum,
+    fs_meta as asm_fs_meta: Fixnum,
+    fs_begin as asm_fs_begin: Fixnum,
+    fs_size as asm_fs_size: Fixnum,
+} from "https://ufork.org/lib/dev.asm"
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let t = create report(io)
+
+    await t.check("core devices", (debug_key, clock_key, timer_key, io_key, blob_key, random_key, host_key),
+        (0, 1, 2, 3, 4, 5, 11))
+    await t.check("dynamic devices", (awp_key, svg_key, tcp_key, fs_key), (100, 101, 102, 103))
+    await t.check("AWP requests", (intro_tag, listen_tag), (0, 1))
+    await t.check("file requests", (fs_file, fs_meta, fs_begin, fs_size), (0, 1, 0, 0))
+    await t.check("core devices of dev.asm",
+        (asm_debug_key, asm_clock_key, asm_timer_key, asm_io_key, asm_blob_key, asm_random_key, asm_host_key),
+        (debug_key, clock_key, timer_key, io_key, blob_key, random_key, host_key))
+    await t.check("dynamic devices of dev.asm", (asm_awp_key, asm_svg_key, asm_tcp_key, asm_fs_key),
+        (awp_key, svg_key, tcp_key, fs_key))
+    await t.check("AWP requests of dev.asm", (asm_intro_tag, asm_listen_tag), (intro_tag, listen_tag))
+    await t.check("file requests of dev.asm", (asm_fs_file, asm_fs_meta, asm_fs_begin, asm_fs_size),
+        (fs_file, fs_meta, fs_begin, fs_size))
+    await t.done()
+}

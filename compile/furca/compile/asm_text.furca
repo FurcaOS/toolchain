@@ -1,0 +1,126 @@
+// The quads of an assembled module as plain text, to compare them with
+// those of uFork's assembler (`std/ufork/reference/`):
+//
+//     import dev https://ufork.org/lib/dev.asm
+//     len:
+//         roll -2
+//         push 0
+//         len_loop
+//     export len
+//
+// Each definition is followed by its instructions, one per line, up to one
+// that does not continue or up to a value. The branches of an `if` that
+// are more than a name are indented below `t` and `f`.
+import { concat, decimal, join } from furca.link.text
+import { IRValue, IRType, IRModule, Lit, Link, Op, op_name, ir_type_name, dict_op_name, alu_op_name, cmp_op_name,
+    actor_op_name, deque_op_name, sponsor_op_name, end_op_name, imports_of, definitions_of, exports_of,
+    instr_at } from furca.compile.ir
+
+fn reversed(xs: [String]) -> [String] {
+    var out: [String] = []
+    for x in xs { out = [x, ...out] }
+    out
+}
+
+fn list(name: String, parts: [IRValue]) -> String {
+    var out = [name]  // reversed
+    for p in parts { out = [value(p), ...out] }
+    join(["(", join(reversed(out), " "), ")"], "")
+}
+
+// A value on one line. An instruction inside data has no name; its text
+// follows in brackets, so that nothing is left out.
+fn value(v: IRValue) -> String = match v {
+    IRValue.Lit(l) => match l { Lit.Undef => "#?", Lit.Nil => "#nil", Lit.True => "#t", Lit.False => "#f" },
+    IRValue.Fix(n) => decimal(n),
+    IRValue.Ty(t) => match t {
+        IRType.Custom(arity) => join(["(type_t ", decimal(arity), ")"], ""),
+        _ => match ir_type_name(t) { undef => "", name => join(["#", name, "_t"], "") },
+    },
+    IRValue.Pair(h, t) => list("pair_t", [h, t]),
+    IRValue.Dict(k, x, n) => list("dict_t", [k, x, n]),
+    IRValue.Quad(t, fields) => list("quad", [t, ...fields]),
+    IRValue.Ref(r) => match r.module { undef => r.name, m => join([m, r.name], ".") },
+    IRValue.Instr(_) => "code",
+    _ => "?",
+}
+
+fn number(op: Op, n: Fixnum) -> String = join([op_name(op), decimal(n)], " ")
+fn named(op: Op, name: String) -> String = join([op_name(op), name], " ")
+
+fn is_code(v: IRValue) -> Bool = match v { IRValue.Instr(_) => true, _ => false }
+
+fn as_value(l: Link?) -> IRValue? = match l {
+    undef => undef,
+    Link.Instr(id) => IRValue.Instr(id),
+    Link.Value(v) => v,
+}
+
+// The lines of the code at `v0`, the last first, in front of `out0`.
+fn code(m: IRModule, v0: IRValue?, indent: String, out0: [String]) -> [String] {
+    var out = out0
+    var v = v0
+    let deeper = concat(indent, "    ")
+    while true {
+        let id = match v {
+            undef => { return out },
+            IRValue.Instr(i) => i,
+            x => { return [concat(indent, value(x)), ...out] },
+        }
+        let i = instr_at(m, id)
+        match i.op {
+            Op.If => {
+                out = [concat(indent, "if t"), ...out]
+                out = code(m, as_value(i.k), deeper, out)
+                out = [concat(indent, "f"), ...out]
+                return code(m, as_value(i.f), deeper, out)
+            },
+            Op.Push(x) if is_code(x) => {
+                out = [concat(indent, "push"), ...out]
+                out = code(m, x, deeper, out)
+                out = [concat(indent, "at"), ...out]
+            },
+            _ => { out = [concat(indent, line(i.op)), ...out] },
+        }
+        v = as_value(i.k)
+    }
+    out
+}
+
+fn line(op: Op) -> String = match op {
+    Op.Typeq(v) => named(op, value(v)),
+    Op.Push(v) => named(op, value(v)),
+    Op.Eq(v) => named(op, value(v)),
+    Op.Assert(v) => named(op, value(v)),
+    Op.Quad(n) => number(op, n),
+    Op.Pair(n) => number(op, n),
+    Op.Part(n) => number(op, n),
+    Op.Nth(n) => number(op, n),
+    Op.Drop(n) => number(op, n),
+    Op.Pick(n) => number(op, n),
+    Op.Dup(n) => number(op, n),
+    Op.Roll(n) => number(op, n),
+    Op.Msg(n) => number(op, n),
+    Op.State(n) => number(op, n),
+    Op.Dict(x) => named(op, dict_op_name(x)),
+    Op.Alu(x) => named(op, alu_op_name(x)),
+    Op.Cmp(x) => named(op, cmp_op_name(x)),
+    Op.Actor(x) => named(op, actor_op_name(x)),
+    Op.Deque(x) => named(op, deque_op_name(x)),
+    Op.Sponsor(x) => named(op, sponsor_op_name(x)),
+    Op.End(x) => named(op, end_op_name(x)),
+    _ => op_name(op),
+}
+
+export fn module_text(m: IRModule) -> String {
+    var out: [String] = [""]  // reversed; ends with a line break
+    var lines: [String] = []  // reversed
+    for i in imports_of(m) { lines = [join(["import", i.name, i.src], " "), ...lines] }
+    for d in definitions_of(m) {
+        lines = [concat(d.name, ":"), ...lines]
+        lines = code(m, d.value, "    ", lines)
+    }
+    for e in exports_of(m) { lines = [concat("export ", e), ...lines] }
+    for l in lines { out = [l, ...out] }
+    join(out, "\n")
+}

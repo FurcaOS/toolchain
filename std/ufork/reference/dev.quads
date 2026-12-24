@@ -1,0 +1,104 @@
+import std https://ufork.org/lib/std.asm
+debug_key:
+    0
+clock_key:
+    1
+timer_key:
+    2
+io_key:
+    3
+blob_key:
+    4
+random_key:
+    5
+host_key:
+    11
+awp_key:
+    100
+intro_tag:
+    0
+listen_tag:
+    1
+svg_key:
+    101
+tcp_key:
+    102
+fs_key:
+    103
+fs_file:
+    0
+fs_begin:
+    0
+fs_meta:
+    1
+fs_size:
+    0
+boot:
+    push #nil
+    push -3
+    push -2
+    push -1
+    pair 3
+    msg 0
+    push debug_key
+    dict get
+    actor send
+    push 42
+    msg 0
+    push debug_key
+    dict get
+    push 1000
+    pair 2
+    msg 0
+    push timer_key
+    dict get
+    actor send
+    push 128512
+    push #?
+    push std.sink_beh
+    actor create
+    push #?
+    pair 2
+    msg 0
+    push io_key
+    dict get
+    actor send
+    push #?
+    msg 0
+    push debug_key
+    dict get
+    push #?
+    pair 2
+    msg 0
+    push io_key
+    dict get
+    actor send
+    push 40
+    push -40
+    msg 0
+    push debug_key
+    dict get
+    pair 2
+    msg 0
+    push random_key
+    dict get
+    actor send
+    std.commit
+export debug_key
+export clock_key
+export timer_key
+export io_key
+export blob_key
+export random_key
+export host_key
+export awp_key
+export intro_tag
+export listen_tag
+export svg_key
+export tcp_key
+export fs_key
+export fs_file
+export fs_begin
+export fs_meta
+export fs_size
+export boot

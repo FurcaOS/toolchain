@@ -1,0 +1,14 @@
+file out/https/ufork.org/lib/rq/small.asm.o: 1456 bytes
+file out/https/ufork.org/lib/rq/small.asm.quads
+import std https://ufork.org/lib/std.asm
+two:
+    2
+sink_beh:
+    std.sink_beh
+start:
+    push two
+    debug
+    std.commit
+export two
+export sink_beh
+export start

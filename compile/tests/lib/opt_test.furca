@@ -5,7 +5,7 @@ import { io_key } from ufork.dev
 import { concat, join, lines } from furca.link.text
 import { Console } from furca.link.io
 import { Range } from furca.compile.ast
-import { IRValue, Op, AluOp, CmpOp, EndOp, Link, Instruction, Definition, IRModule, empty_module, put_instr,
+import { IRValue, Op, AluOp, CmpOp, DequeOp, SponsorOp, EndOp, Link, Instruction, Definition, IRModule, empty_module, put_instr,
     add_definition, stack_effect, has_continuation, v_true } from furca.compile.ir
 import { dump } from furca.compile.ir_dump
 import { Optimized, optimize } from furca.compile.opt
@@ -112,6 +112,10 @@ boot(caps) {
         result_text("thread a jump to known code", module_of([s(Op.Push(IRValue.Instr(2))), s(Op.Jump), commit]), false, 63),
         result_text("share aborts of different ranges", two_aborts(), false, 63),
         result_text("share aborts of different ranges", two_aborts(), true, 63),
+        result_text("keep what only assembly uses", module_of([s(Op.Debug), s(Op.Deque(DequeOp.New)), s(Op.Push(fix(1))),
+            s(Op.Deque(DequeOp.Put)), s(Op.Deque(DequeOp.Pull)), s(Op.Drop(1)), s(Op.Deque(DequeOp.Len)), s(Op.Drop(1)),
+            s(Op.Sponsor(SponsorOp.New)), s(Op.Push(fix(9))), s(Op.Sponsor(SponsorOp.Memory)),
+            s(Op.Sponsor(SponsorOp.Reclaim)), s(Op.Sponsor(SponsorOp.Stop)), commit]), false, 63),
         result_text("a loop of one roll", self_loop(), false, 63),
         result_text("a link to a missing instruction", broken(), false, 63),
     ]

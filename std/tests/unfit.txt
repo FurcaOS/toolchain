@@ -1,0 +1,7 @@
+# TARGET MODULE: the assembly modules that std/build.sh leaves out for a
+# target, because a number in them does not fit its fixnums.
+#
+# An emoji in the demo at the end:
+fpga dev.asm
+# 70847 in a test of the module, a runtime of another language:
+fpga hum.asm

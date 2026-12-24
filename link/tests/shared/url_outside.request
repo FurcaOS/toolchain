@@ -1,0 +1,6 @@
+output shared/url_outside.elf
+kind program
+target os
+root outside
+search fixtures/url
+devices 0

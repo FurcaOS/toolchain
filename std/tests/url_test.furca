@@ -1,0 +1,25 @@
+// A module of uFork's library without a wrapper, imported by its URL: its
+// procedure is a value like any other. Also what the readme of std/ shows.
+import { io_key, timer_key } from std.dev
+import { udivmod: fn(Fixnum, Fixnum) -> Fixnum } from "https://ufork.org/lib/div_mod.asm"
+import { delay } from std.requestor
+import { inbox, report } from check
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let timer is Actor = caps[timer_key]
+    let t = create report(io)
+    let pausing: Behavior<Requestor<Any, Any>> = delay(10, timer)
+    let pause = create pausing
+    let box = create inbox()
+    send udivmod to box
+    await pause(undef)
+    let got = await box(#messages)
+    // Not called: it returns two values, which Furca cannot take.
+    let is_function = match got {
+        [f] => f is fn(Fixnum, Fixnum) -> Fixnum
+        _ => false
+    }
+    await t.check("procedure as a value", is_function, true)
+    await t.done()
+}

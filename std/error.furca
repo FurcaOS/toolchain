@@ -1,0 +1,38 @@
+// The error codes of the uFork machine, from uFork's lib/std.asm. A
+// sponsor gets one when a computation fails or reaches a limit.
+import {
+    E_OK as asm_E_OK: Fixnum,
+    E_FAIL as asm_E_FAIL: Fixnum,
+    E_BOUNDS as asm_E_BOUNDS: Fixnum,
+    E_NO_MEM as asm_E_NO_MEM: Fixnum,
+    E_NOT_FIX as asm_E_NOT_FIX: Fixnum,
+    E_NOT_CAP as asm_E_NOT_CAP: Fixnum,
+    E_NOT_PTR as asm_E_NOT_PTR: Fixnum,
+    E_NOT_ROM as asm_E_NOT_ROM: Fixnum,
+    E_NOT_RAM as asm_E_NOT_RAM: Fixnum,
+    E_NOT_EXE as asm_E_NOT_EXE: Fixnum,
+    E_NO_TYPE as asm_E_NO_TYPE: Fixnum,
+    E_MEM_LIM as asm_E_MEM_LIM: Fixnum,
+    E_CPU_LIM as asm_E_CPU_LIM: Fixnum,
+    E_MSG_LIM as asm_E_MSG_LIM: Fixnum,
+    E_ASSERT as asm_E_ASSERT: Fixnum,
+    E_STOP as asm_E_STOP: Fixnum,
+} from "https://ufork.org/lib/std.asm"
+
+export const E_OK: Fixnum = asm_E_OK            // not an error
+export const E_FAIL: Fixnum = asm_E_FAIL        // general failure
+export const E_BOUNDS: Fixnum = asm_E_BOUNDS    // out of bounds
+export const E_NO_MEM: Fixnum = asm_E_NO_MEM    // no memory available
+export const E_NOT_FIX: Fixnum = asm_E_NOT_FIX  // fixnum required
+export const E_NOT_CAP: Fixnum = asm_E_NOT_CAP  // capability required
+export const E_NOT_PTR: Fixnum = asm_E_NOT_PTR  // memory pointer required
+export const E_NOT_ROM: Fixnum = asm_E_NOT_ROM  // ROM pointer required
+export const E_NOT_RAM: Fixnum = asm_E_NOT_RAM  // RAM pointer required
+export const E_NOT_EXE: Fixnum = asm_E_NOT_EXE  // instruction required
+export const E_NO_TYPE: Fixnum = asm_E_NO_TYPE  // type required
+export const E_MEM_LIM: Fixnum = asm_E_MEM_LIM  // Sponsor memory limit reached
+export const E_CPU_LIM: Fixnum = asm_E_CPU_LIM  // Sponsor instruction limit reached
+export const E_MSG_LIM: Fixnum = asm_E_MSG_LIM  // Sponsor event limit reached
+export const E_ASSERT: Fixnum = asm_E_ASSERT    // assertion failed
+export const E_STOP: Fixnum = asm_E_STOP        // actor stopped
+export const E_ABORT: Fixnum = -16             // actor transaction aborted; lib/std.asm does not export it

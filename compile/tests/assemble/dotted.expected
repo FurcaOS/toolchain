@@ -1,0 +1,2 @@
+../src/small.asm: error: 'lib.small' is not the URL of a module
+exit status 1

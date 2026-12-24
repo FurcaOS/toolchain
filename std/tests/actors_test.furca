@@ -1,0 +1,97 @@
+// Tests of std.actors and std.assembly.
+import { io_key, timer_key } from std.dev
+import {
+    broadcast, constant, forward, init_forward, label, once, once_tag, race, relay, sink, tag, tee,
+} from std.actors
+import { behavior } from std.assembly
+import { fwd_beh } from "https://ufork.org/lib/lib.asm"
+import { inbox, report } from check
+
+actor Doubler() {
+    on (customer is Actor, n is Fixnum) { send n * 2 to customer }
+}
+
+fn doubler() -> Behavior<Service<Fixnum, Fixnum>> {
+    let b: Any = Doubler()
+    if b is Behavior<Service<Fixnum, Fixnum>> { return b }
+    abort #no_behavior
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let timer is Requestor<(Fixnum, Bool, Any), Any> = caps[timer_key]
+    let t = create report(io)
+
+    let box = create inbox()
+
+    let nothing = create sink()
+    send 1 to nothing
+    let five = create constant(5)
+    let reply = await five(#any)
+    await t.check("constant", reply, 5)
+
+    // Messages through different actors may overtake one another, so each
+    // waits for the one before.
+    let f = create forward(box)
+    send 10 to f
+    await timer(1, true, undef)
+    send 11 to f
+    await timer(1, true, undef)
+    let first_only = create once(box)
+    send 20 to first_only
+    await timer(1, true, undef)
+    send 21 to first_only
+    await timer(1, true, undef)
+    let labelled = create label(box, #name)
+    send 30 to labelled
+    await timer(1, true, undef)
+    let relaying = create relay(box, #fixed)
+    send 40 to relaying
+    await timer(1, true, undef)
+    let same: Behavior<Actor> = behavior(fwd_beh, box)
+    let direct = create same
+    send 50 to direct
+    await timer(1, true, undef)
+    let messages = await box(#messages)
+    await t.check("forward, once, label, relay and behavior", messages, [10, 11, 20, (#name, 30), #fixed, 50])
+
+    let tagged_box = create inbox()
+    let tagging = create tag(tagged_box)
+    send 1 to tagging
+    await timer(1, true, undef)
+    send 2 to tagging
+    await timer(1, true, undef)
+    let tagging_once = create once_tag(tagged_box)
+    send 3 to tagging_once
+    await timer(1, true, undef)
+    send 4 to tagging_once
+    await timer(1, true, undef)
+    let tagged = await tagged_box(#messages)
+    await t.check("tag and once_tag", tagged, [(tagging, 1), (tagging, 2), (tagging_once, 3)])
+
+    let left = create inbox()
+    let right = create inbox()
+    let both = create tee(left, right)
+    send 1 to both
+    await timer(1, true, undef)
+    let everyone = create broadcast(#hello)
+    send [left, right] to everyone
+    await timer(1, true, undef)
+    let later = create init_forward()
+    send right to later
+    await timer(1, true, undef)
+    send 2 to later
+    await timer(1, true, undef)
+    let left_got = await left(#messages)
+    let right_got = await right(#messages)
+    await t.check("tee, broadcast and init_forward", (left_got, right_got), ([1, #hello], [1, #hello, 2]))
+
+    // The service that never answers loses; the later answer is ignored.
+    let silent: Behavior<Service<Fixnum, Fixnum>> = behavior(fwd_beh, nothing)
+    let never = create silent
+    let quick = create doubler()
+    let winner = create race([never, quick, quick])
+    let n = await winner(21)
+    await t.check("race", n, 42)
+    await t.done()
+}

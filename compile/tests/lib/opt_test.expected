@@ -77,6 +77,22 @@ i2 [0] push (atom(pattern), site(i2)) → i3
 i3 [1] end abort
 i4 [0] push (atom(pattern), site(i4)) → i5
 i5 [1] end abort
+== keep what only assembly uses (release)
+define main = @i0
+i0 [0] debug → i1
+i1 [0] deque new → i2
+i2 [1] push 1 → i3
+i3 [2] deque put → i4
+i4 [1] deque pull → i5
+i5 [2] drop 1 → i6
+i6 [1] deque len → i7
+i7 [1] drop 1 → i8
+i8 [0] sponsor new → i9
+i9 [1] push 9 → i10
+i10 [2] sponsor memory → i11
+i11 [1] sponsor reclaim → i12
+i12 [1] sponsor stop → i13
+i13 [0] end commit
 == a loop of one roll (release)
 define main = @i0
 i0 [0] msg 0 → i1

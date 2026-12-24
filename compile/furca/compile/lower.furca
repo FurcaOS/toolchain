@@ -106,6 +106,20 @@ export fn has_name(l: L, id: Fixnum) -> Bool = int_lookup(l.names, id) != undef
 
 export fn set_name(l: L, id: Fixnum, name: String) -> L = lw_names(l, int_insert(l.names, id, name))
 
+// Names an imported function for the definitions that this module makes for
+// it, such as its closure: with its own name, or with that of its module in
+// front, as in `std.math#compare`, when another function has the name.
+export fn name_imported(l: L, id: Fixnum) -> L {
+    if has_name(l, id) || origin_key(l, id) == undef { return l }
+    let name = sym(l.model, id).name
+    let taken = int_fold(l.names, false, fn (found: Bool, _k: Fixnum, other: String) -> Bool => found || equal(other, name))
+    if !taken { return set_name(l, id, name) }
+    return match ref(l, id) {
+        IRValue.Ref(r) => set_name(l, id, join([match r.module { undef => "", key => key }, "#", r.name], "")),
+        _ => l
+    }
+}
+
 fn ends_with(s: String, suffix: String) -> Bool = starts(reverse(s), reverse(suffix))
 
 fn starts(s: String, prefix: String) -> Bool = match prefix {

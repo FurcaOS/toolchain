@@ -1,0 +1,1 @@
+../src/wrong.asm --module https://ufork.org/lib/wrong.asm --target os --output wrong

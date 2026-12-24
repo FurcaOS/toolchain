@@ -1,0 +1,185 @@
+#!/bin/sh
+# Assembles a module in uFork's assembly language (ufork-assembler spec):
+# the assembler image in furca-emu.
+#
+#   compile/furca-assemble FILE --module URL --target js|rust|fpga|os
+#       [--profile debug|release] [--output DIR] [--emit-quads]
+#       [--assembler IMAGE]
+#
+# The URL names the module, and relative imports are resolved against it.
+# The object of https://ufork.org/lib/list.asm is written to
+# https/ufork.org/lib/list.asm.o in the output directory. --emit-quads also
+# writes the quads as text, to https/ufork.org/lib/list.asm.quads.
+# --assembler names the image, by default $FURCA_ASSEMBLER or
+# compile/build/furca-assemble.elf, which compile/bootstrap.sh makes.
+#
+# The script writes the request on the assembler's standard input (see
+# furca/compile/request.furca) and runs furca-emu with the file-system
+# device at the deepest directory that holds the input and the output
+# directory. It creates the output directory, and removes what it created
+# when the assembler fails. Paths with spaces or `#` are refused, because
+# the request is made of words.
+#
+# FURCA_EMU names the emulator, by default the release build in
+# emu/build/release, or the dev build when there is no release build.
+# FURCA_ASSEMBLE_OPTIONS adds furca-emu options, such as --stats.
+#
+# Exit status: 0 when the assembler wrote its outputs; 1 when the module
+# has errors, which go to standard error; 2 for a usage error; otherwise
+# the status of furca-emu, after everything it and the assembler printed
+# (an internal error).
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(dirname "$here")
+if [ -z "${FURCA_EMU:-}" ]; then
+    FURCA_EMU=$root/emu/build/release/furca-emu
+    [ -x "$FURCA_EMU" ] || FURCA_EMU=$root/emu/build/dev/furca-emu
+fi
+assembler=${FURCA_ASSEMBLER:-$here/build/furca-assemble.elf}
+
+usage() {
+    [ $# -eq 0 ] || echo "error: $*" >&2
+    echo "usage: furca-assemble FILE --module URL --target js|rust|fpga|os [--profile debug|release]" >&2
+    echo "       [--output DIR] [--emit-quads] [--assembler IMAGE]" >&2
+    exit 2
+}
+
+# need OPTION COUNT: refuses OPTION when no value follows it.
+need() {
+    [ "$2" -ge 2 ] || usage "missing value for '$1'"
+}
+
+file=
+target=
+profile=debug
+output=.
+module=
+emit_quads=no
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --target) need "$1" $#; target=$2; shift 2 ;;
+        --target=*) target=${1#*=}; shift ;;
+        --profile) need "$1" $#; profile=$2; shift 2 ;;
+        --profile=*) profile=${1#*=}; shift ;;
+        --output) need "$1" $#; output=$2; shift 2 ;;
+        --output=*) output=${1#*=}; shift ;;
+        --module) need "$1" $#; module=$2; shift 2 ;;
+        --module=*) module=${1#*=}; shift ;;
+        --assembler) need "$1" $#; assembler=$2; shift 2 ;;
+        --assembler=*) assembler=${1#*=}; shift ;;
+        --emit-quads) emit_quads=yes; shift ;;
+        --help | -h) usage ;;
+        --) shift; [ $# -eq 1 ] && [ -z "$file" ] || usage; file=$1; shift ;;
+        -?*) usage "unknown option '$1'" ;;
+        *) [ -z "$file" ] || usage "unexpected argument '$1'"; file=$1; shift ;;
+    esac
+done
+[ -n "$file" ] || usage "missing expected argument '<file>'"
+[ -n "$module" ] || usage "a module is required: --module URL"
+[ -n "$target" ] || usage "a target is required: --target js|rust|fpga|os"
+case "$target" in js | rust | fpga | os) ;; *) usage "the value '$target' is invalid for '--target'" ;; esac
+case "$profile" in debug | release) ;; *) usage "the value '$profile' is invalid for '--profile'" ;; esac
+[ -f "$assembler" ] || { echo "furca-assemble: no assembler image $assembler; run compile/bootstrap.sh" >&2; exit 2; }
+[ -x "$FURCA_EMU" ] || { echo "furca-assemble: $FURCA_EMU is not built" >&2; exit 2; }
+
+# plain WORD: refuses a path or name that the request cannot hold.
+plain() {
+    case "$1" in
+        *[[:space:]#]* | '') echo "furca-assemble: paths and names with spaces or '#' are not supported: '$1'" >&2; exit 2 ;;
+    esac
+}
+
+# absolute PATH: PATH from the physical working directory, with `.` and
+# `..` resolved by name.
+absolute() {
+    case "$1" in
+        /*) p=$1 ;;
+        *) p=$(pwd -P)/$1 ;;
+    esac
+    printf '%s\n' "$p" | awk -F/ '{
+        n = 0
+        for (i = 1; i <= NF; i++) {
+            if ($i == "" || $i == ".") continue
+            if ($i == "..") { if (n > 0) n--; continue }
+            part[++n] = $i
+        }
+        out = ""
+        for (i = 1; i <= n; i++) out = out "/" part[i]
+        print (out == "" ? "/" : out)
+    }'
+}
+
+# common A B: the deepest directory that holds both directories.
+common() {
+    awk -v a="$1" -v b="$2" 'BEGIN {
+        na = split(a, x, "/"); nb = split(b, y, "/")
+        out = ""
+        for (i = 2; i <= na && i <= nb && x[i] == y[i] && x[i] != ""; i++) out = out "/" x[i]
+        print (out == "" ? "/" : out)
+    }'
+}
+
+# below ROOT PATH: PATH relative to ROOT, which holds it; `.` for ROOT.
+below() {
+    if [ "$2" = "$1" ]; then
+        echo .
+    elif [ "$1" = / ]; then
+        echo "${2#/}"
+    else
+        echo "${2#"$1"/}"
+    fi
+}
+
+plain "$file"
+plain "$output"
+plain "$module"
+input=$(absolute "$file")
+out_dir=$(absolute "$output")
+fs_root=$(common "$(dirname "$input")" "$out_dir")
+
+# Creates the directory of the object, noting the directories it made,
+# from the deepest up. The assembler checks the name of the module; for one
+# that it refuses, only the output directory is made.
+object_dir=$out_dir
+case "$module" in
+    *..* | *//*//*) ;;
+    *://*) object_dir=$out_dir/$(dirname "$(echo "$module" | sed 's,://,/,')") ;;
+esac
+made=
+missing=$object_dir
+while [ ! -d "$missing" ]; do
+    made="$made $missing"
+    missing=$(dirname "$missing")
+done
+mkdir -p "$object_dir" 2>/dev/null || true
+
+request() {
+    echo "file $file"
+    echo "path $(below "$fs_root" "$input")"
+    echo "target $target"
+    echo "profile $profile"
+    echo "module $module"
+    echo "output $(below "$fs_root" "$out_dir")"
+    [ $emit_quads = no ] || echo "emit-ir"
+    echo "end"
+}
+
+scratch=$(mktemp -d "${TMPDIR:-/tmp}/furca-assemble.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+status=0
+# shellcheck disable=SC2086 # the options are words
+request | "$FURCA_EMU" run "$assembler" --fs "$fs_root" --fail-on-abort --quota 17179869184,67108864,4398046511104 \
+    ${FURCA_ASSEMBLE_OPTIONS:-} > "$scratch/out" 2> "$scratch/err" || status=$?
+
+if [ $status -ne 0 ]; then
+    # Removes the directories made above, if they stayed empty.
+    for dir in $made; do rmdir "$dir" 2>/dev/null || break; done
+fi
+# The diagnostics, which the assembler prints on its standard output.
+cat "$scratch/out" >&2
+if [ $status -eq 4 ] && [ "$(cat "$scratch/err")" = "abort: #compile_failed" ]; then
+    exit 1
+fi
+cat "$scratch/err" >&2
+exit $status

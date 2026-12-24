@@ -23,6 +23,7 @@ link furca.link.elf
 link furca.link.objects
 link furca.link.request
 link furca.link.library
+link furca.link.url
 link furca.link.collect
 link furca.link.array
 link furca.link.symbols
@@ -120,3 +121,8 @@ compile furca.compile.opt
 compile furca.compile.driver
 compile furca.compile.main
 compile furca.compile.dwarf_dump
+compile furca.compile.asm_lex
+compile furca.compile.asm
+compile furca.compile.asm_text
+compile furca.compile.asm_driver
+compile furca.compile.asm_main

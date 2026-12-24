@@ -1,0 +1,18 @@
+// Tests of std.error: the codes count down from 0.
+import { io_key } from std.dev
+import {
+    E_ABORT, E_ASSERT, E_BOUNDS, E_CPU_LIM, E_FAIL, E_MEM_LIM, E_MSG_LIM, E_NOT_CAP, E_NOT_EXE, E_NOT_FIX, E_NOT_PTR,
+    E_NOT_RAM, E_NOT_ROM, E_NO_MEM, E_NO_TYPE, E_OK, E_STOP,
+} from std.error
+import { report } from check
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let t = create report(io)
+
+    await t.check("codes",
+        [E_OK, E_FAIL, E_BOUNDS, E_NO_MEM, E_NOT_FIX, E_NOT_CAP, E_NOT_PTR, E_NOT_ROM, E_NOT_RAM, E_NOT_EXE,
+         E_NO_TYPE, E_MEM_LIM, E_CPU_LIM, E_MSG_LIM, E_ASSERT, E_STOP, E_ABORT],
+        [0, -1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11, -12, -13, -14, -15, -16])
+    await t.done()
+}

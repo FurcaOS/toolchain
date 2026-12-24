@@ -1,0 +1,344 @@
+import canceller https://ufork.org/lib/rq/canceller.asm
+import dev https://ufork.org/lib/dev.asm
+import lib https://ufork.org/lib/lib.asm
+import referee https://ufork.org/lib/testing/referee.asm
+import std https://ufork.org/lib/std.asm
+import unwrap_result https://ufork.org/lib/rq/unwrap_result.asm
+cancel_tag:
+    0
+start_tag:
+    1
+beh:
+    race_beh
+race_beh:
+    msg -2
+    msg 2
+    state 1
+    push #nil
+    pair 3
+    push runner_beh
+    actor create
+    state -1
+    push start_tag
+    pair 1
+    pick 2
+    actor send
+    msg 1
+    typeq #actor_t
+    if t
+        push cancel_tag
+        roll 2
+        pair 1
+        push lib.label_beh
+        actor create
+        msg 1
+        actor send
+        std.commit
+    f
+        std.commit
+runner_beh:
+    msg 1
+    eq start_tag
+    if t
+        start
+    f
+        state 1
+        msg -1
+        msg 1
+        eq cancel_tag
+        if t
+            cancel
+        f
+            drop 2
+            push #nil
+            state 1
+            loop
+loop:
+    pick 1
+    if t
+        part 1
+        msg 1
+        pick 2
+        cmp eq
+        if t
+            skip
+        f
+            roll 3
+            roll 2
+            pair 1
+            roll 2
+            loop
+    f
+        check_result
+skip:
+    drop 1
+    loop
+check_result:
+    drop 1
+    msg 2
+    if t
+        finish
+    f
+        state 2
+        if t
+            start_one
+        f
+            dup 1
+            if t
+                become
+            f
+                finish
+become:
+    state -3
+    state 3
+    state 2
+    roll 4
+    pair 3
+    push runner_beh
+    actor become
+    std.commit
+start_one:
+    push 1
+    push start_tag
+    pair 1
+    actor self
+    actor send
+    become
+finish:
+    msg -1
+    state 3
+    actor send
+    push #?
+    cancel
+start:
+    state 1
+    msg -1
+    state 2
+    pick 1
+    if t
+        part 1
+        pick 3
+        typeq #fixnum_t
+        if t
+            roll 3
+            push 1
+            alu sub
+            roll -3
+            pick 3
+            push 0
+            cmp lt
+            if t
+                std.commit
+            f
+                pop
+        f
+            pop
+    f
+        std.commit
+pop:
+    push #?
+    push canceller.beh
+    actor create
+    state -3
+    pick 2
+    actor self
+    pair 1
+    push lib.label_beh
+    actor create
+    pick 3
+    pair 2
+    roll 3
+    actor send
+    roll 3
+    push start_tag
+    pair 1
+    actor self
+    actor send
+    state -3
+    state 3
+    roll 4
+    roll 5
+    roll 5
+    pair 1
+    pair 3
+    push runner_beh
+    actor become
+    std.commit
+cancel:
+    push #?
+    roll 2
+    pair 1
+    push lib.broadcast_beh
+    actor create
+    actor send
+    push #?
+    push std.sink_beh
+    actor become
+    std.commit
+boot:
+    msg 0
+    push dev.debug_key
+    dict get
+    suite
+test:
+    push #nil
+    push 5000
+    push 3000
+    push #?
+    push 1000
+    push 50
+    msg 0
+    push dev.timer_key
+    dict get
+    state 0
+    pair 7
+    push referee.beh
+    actor create
+    push unwrap_result.beh
+    actor create
+    suite
+suite:
+    msg 0
+    push dev.timer_key
+    dict get
+    dup 2
+    push #?
+    push #?
+    push #nil
+    push 5
+    push 666
+    push #f
+    push 10
+    push 666
+    push #f
+    push 15
+    push 1000
+    push #t
+    push 20
+    push 666
+    push #f
+    pair 12
+    push
+        dup 2
+        push #?
+        push #?
+        push #nil
+        push 25
+        push 666
+        push #f
+        push 30
+        push 666
+        push #f
+        pair 6
+        push
+            dup 2
+            push #?
+            push #?
+            push #nil
+            push 35
+            push 3000
+            push #t
+            push 40
+            push -3000
+            push #t
+            pair 6
+            push
+                dup 2
+                push #?
+                push 50
+                push #nil
+                push 45
+                push 666
+                push #f
+                push 55
+                push 4000
+                push #t
+                pair 6
+                push
+                    dup 2
+                    push 1
+                    push #?
+                    push #nil
+                    push 30
+                    push 666
+                    push #f
+                    push 15
+                    push 5000
+                    push #t
+                    push 5
+                    push -5000
+                    push #t
+                    pair 9
+                    push std.commit
+                    run_test
+                at
+                run_test
+            at
+            run_test
+        at
+        run_test
+    at
+    run_test
+run_test:
+    roll -6
+    push #nil
+    consume_spec
+consume_spec:
+    roll 2
+    dup 1
+    if t
+        part 3
+        pair 1
+        pick 7
+        pair 2
+        push mock_beh
+        actor create
+        roll 3
+        roll 2
+        pair 1
+        consume_spec
+    f
+        make_request
+make_request:
+    drop 1
+    push #?
+    roll 6
+    push #?
+    pick 5
+    eq #?
+    if t
+        make_race
+    f
+        drop 1
+        push #?
+        push canceller.beh
+        actor create
+        push #?
+        pick 2
+        pick 7
+        pair 2
+        pick 8
+        actor send
+        make_race
+make_race:
+    pair 2
+    roll 4
+    roll 3
+    pair 1
+    push race_beh
+    actor create
+    actor send
+    drop 2
+    jump
+mock_beh:
+    state 2
+    state -2
+    msg 2
+    msg 1
+    pair 3
+    state 1
+    actor send
+    std.commit
+export beh
+export boot
+export test

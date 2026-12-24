@@ -2,7 +2,8 @@ order: ok lib2 lib1 main
 cycle: import cycle: a -> b -> a
 stale: examples.user is out of date with respect to examples.cell: recompile it
 format: fixtures/collect/format/lib.o: compiled for 32-bit words, but the target needs 64-bit words
-format: no object for the module gone, imported by main, in the search directories
+format: no object gone.o for the module gone, imported by main, in the search directories
 golden: ok ufork.dev examples.hello
-src: no object for 'https://ufork.org/lib/dev.asm', imported by examples.hello: modules imported by src string are not linked
+src: ok examples.hello
+src: absent: no object https/ufork.org/lib/dev.asm.o for the module https://ufork.org/lib/dev.asm, imported by examples.hello, in the search directories
 fib: ok ufork.dev examples.fib examples.program

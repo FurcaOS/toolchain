@@ -9,7 +9,7 @@
 // instruction that several ways reach takes what the first of them finds;
 // the lowering keeps variables at the same place on all of them.
 import { IntMap, int_empty, int_insert, int_lookup, int_contains, int_floor, int_fold_range } from furca.compile.intmap
-import { IRModule, IRValue, Op, AluOp, DictOp, ActorOp, Link, Instruction, Definition, definitions_of,
+import { IRModule, IRValue, Op, AluOp, DictOp, ActorOp, DequeOp, SponsorOp, Link, Instruction, Definition, definitions_of,
     stack_effect } from furca.compile.ir
 import { Dbg, Body, BodyKind, StmtMark, BindMark, return_symbol, scope_key, body_of } from furca.compile.debug
 
@@ -143,6 +143,8 @@ fn taken(op: Op) -> Fixnum = match op {
     Op.Cmp(_) => 2,
     Op.Drop(n) => n,
     Op.Actor(a) => match a { ActorOp.Post => 3, ActorOp.Self => 0, _ => 2 },
+    Op.Deque(d) => match d { DequeOp.New => 0, DequeOp.Push => 2, DequeOp.Put => 2, _ => 1 },
+    Op.Sponsor(s) => match s { SponsorOp.New => 0, SponsorOp.Reclaim => 1, SponsorOp.Stop => 1, _ => 2 },
     _ => 0,
 }
 

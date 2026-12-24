@@ -1,0 +1,754 @@
+import dev https://ufork.org/lib/dev.asm
+import std https://ufork.org/lib/std.asm
+import blob https://ufork.org/lib/blob.asm
+reader_factory:
+    msg 0
+    push k_reader_init
+    actor create
+    msg -1
+    std.send_msg
+k_reader_init:
+    state -1
+    msg 0
+    push 0
+    pair 2
+    push reader
+    actor become
+    actor self
+    state 1
+    std.send_msg
+reader:
+    msg 0
+    typeq #pair_t
+    if t
+        msg 1
+        typeq #pair_t
+        if t
+            reader_grow
+        f
+            msg 1
+            typeq #fixnum_t
+            if t
+                reader_ok
+            f
+                msg 2
+                typeq #actor_t
+                if t
+                    msg -2
+                    eq #?
+                    if t
+                        reader_read
+                    f
+                        reader_fail
+                f
+                    std.abort
+    f
+        std.abort
+reader_fail:
+    push #?
+    push #f
+    pair 1
+    msg 2
+    std.send_msg
+reader_read:
+    state 1
+    state 2
+    cmp lt
+    if t
+        state 1
+        actor self
+        msg 2
+        pair 1
+        push k_blob_r
+        actor create
+        pair 1
+        state -2
+        std.send_msg
+    f
+        reader_end
+reader_end:
+    push #nil
+    push #t
+    pair 1
+    msg 2
+    std.send_msg
+reader_ok:
+    state 0
+    part 1
+    push 1
+    alu add
+    pair 1
+    push reader
+    actor become
+    msg 1
+    push #t
+    pair 1
+    msg -1
+    std.send_msg
+reader_grow:
+    state 0
+    part 2
+    msg 1
+    part 1
+    roll 2
+    roll 5
+    pair 1
+    push blob.pair
+    actor create
+    roll 2
+    roll 4
+    alu add
+    roll 3
+    pair 2
+    push reader
+    actor become
+    actor self
+    msg -1
+    std.send_msg
+k_blob_r:
+    msg 0
+    eq #?
+    if t
+        k_cb_fail
+    f
+        k_cb_ok
+k_blob_w:
+    msg 0
+    if t
+        k_cb_ok
+    f
+        k_cb_fail
+k_cb_ok:
+    state 1
+    msg 0
+    pair 1
+    state -1
+    std.send_msg
+k_cb_fail:
+    msg 0
+    push #f
+    pair 1
+    state 1
+    std.send_msg
+writer_factory:
+    msg -1
+    state 0
+    msg 0
+    part 1
+    pair 2
+    push k_writer_init
+    actor create
+    pair 1
+    state 0
+    std.send_msg
+k_writer_init:
+    msg 0
+    typeq #actor_t
+    if t
+        state -2
+        msg 0
+        push wr_blob
+        actor create
+        state 2
+        pick 2
+        push 0
+        pair 4
+        push writer
+        actor become
+        actor self
+        state 1
+        std.send_msg
+    f
+        writer_init_fail
+writer_init_fail:
+    push #?
+    state 1
+    std.send_msg
+wr_blob:
+    msg 1
+    typeq #actor_t
+    if t
+        msg -1
+        typeq #fixnum_t
+        if t
+            wr_slice
+        f
+            msg -1
+            typeq #actor_t
+            if t
+                wr_pair
+            f
+                msg -1
+                typeq #pair_t
+                if t
+                    wr_write
+                f
+                    std.abort
+    f
+        std.abort
+wr_write:
+    msg 0
+    state 0
+    std.send_msg
+wr_slice:
+    state 0
+    msg -1
+    push 0
+    pair 2
+    push blob.slice
+    actor become
+    actor self
+    msg 1
+    std.send_msg
+wr_pair:
+    msg -1
+    state 0
+    pair 1
+    push blob.pair
+    actor become
+    msg 0
+    part 1
+    std.send_msg
+writer:
+    msg 0
+    typeq #pair_t
+    if t
+        msg 1
+        typeq #pair_t
+        if t
+            writer_grown
+        f
+            msg -1
+            typeq #actor_t
+            if t
+                writer_done
+            f
+                msg -2
+                eq #?
+                if t
+                    writer_read
+                f
+                    msg -2
+                    typeq #fixnum_t
+                    if t
+                        writer_write
+                    f
+                        std.abort
+    f
+        std.abort
+writer_read:
+    state 1
+    state 4
+    msg 2
+    pair 1
+    push writer_stone
+    actor create
+    pair 1
+    state 2
+    std.send_msg
+writer_stone:
+    state -1
+    push #t
+    pair 1
+    state 1
+    std.send_msg
+writer_write:
+    state 1
+    state 3
+    cmp lt
+    if t
+        msg -2
+        state 1
+        actor self
+        msg 2
+        pair 1
+        push k_blob_w
+        actor create
+        pair 2
+        state 2
+        std.send_msg
+    f
+        writer_grow
+writer_done:
+    msg 1
+    if t
+        writer_ok
+    f
+        push #?
+        push #f
+        pair 1
+        msg -1
+        std.send_msg
+writer_ok:
+    state 0
+    part 1
+    push 1
+    alu add
+    pair 1
+    push writer
+    actor become
+    push #?
+    push #t
+    pair 1
+    msg -1
+    std.send_msg
+writer_grow:
+    state 3
+    state 0
+    msg 0
+    actor self
+    pair 2
+    push k_writer_grow
+    actor create
+    pair 1
+    state -4
+    std.send_msg
+k_writer_grow:
+    msg 0
+    push wr_blob
+    actor create
+    state 0
+    push k_writer_grow2
+    actor create
+    pair 1
+    state 4
+    std.send_msg
+k_writer_grow2:
+    state 0
+    part 2
+    msg 0
+    roll 3
+    pair 1
+    roll 2
+    std.send_msg
+writer_grown:
+    state -2
+    msg -1
+    push 0
+    pair 2
+    push writer
+    actor become
+    msg 1
+    actor self
+    std.send_msg
+stream_copy:
+    msg 1
+    if t
+        msg -1
+        eq #nil
+        if t
+            stream_end
+        f
+            msg -1
+            eq #?
+            if t
+                stream_read
+            f
+                stream_write
+    f
+        stream_end
+stream_write:
+    msg -1
+    actor self
+    push #?
+    pair 2
+    state 2
+    std.send_msg
+stream_read:
+    push #?
+    actor self
+    push #?
+    pair 2
+    state -2
+    std.send_msg
+stream_end:
+    msg 0
+    state 1
+    std.send_msg
+blobstr:
+    msg 1
+    eq #t
+    if t
+        blobstr_ok
+    f
+        msg 1
+        eq #f
+        if t
+            blobstr_done
+        f
+            msg 0
+            state 1
+            std.send_msg
+blobstr_ok:
+    msg -1
+    typeq #actor_t
+    if t
+        state 0
+        part 1
+        dup 1
+        typeq #actor_t
+        if t
+            blobstr_pair
+        f
+            drop 1
+            msg -1
+            blobstr_update
+    f
+        blobstr_done
+blobstr_pair:
+    msg -1
+    roll 2
+    pair 1
+    push blob.pair
+    actor create
+    blobstr_update
+blobstr_update:
+    pair 1
+    push blobstr
+    actor become
+    state -2
+    typeq #actor_t
+    if t
+        push #?
+        state -2
+        actor send
+        blobstr_read
+    f
+        blobstr_read
+blobstr_read:
+    push #?
+    actor self
+    push #?
+    pair 2
+    state 2
+    std.send_msg
+blobstr_done:
+    state -2
+    typeq #actor_t
+    if t
+        msg 0
+        state -2
+        std.send_msg
+    f
+        std.commit
+strsource:
+    msg 1
+    typeq #pair_t
+    if t
+        strsource_result
+    f
+        state 0
+        part 2
+        actor self
+        msg 2
+        pair 1
+        push k_strsource
+        actor create
+        roll -3
+        pair 2
+        roll 2
+        std.send_msg
+strsource_result:
+    msg 1
+    nth 2
+    eq 0
+    if t
+        strsource_done
+    f
+        state 0
+        part 1
+        msg 1
+        nth 2
+        alu add
+        pair 1
+        push strsource
+        actor become
+        msg 1
+        push blob.slice
+        actor create
+        strsource_send
+strsource_send:
+    push #t
+    pair 1
+    msg -1
+    std.send_msg
+strsource_done:
+    push #nil
+    strsource_send
+k_strsource:
+    state 1
+    msg 0
+    pair 1
+    state -1
+    std.send_msg
+http_request:
+    (pair_t 71 (pair_t 69 (pair_t 84 (pair_t 32 (pair_t 47 (pair_t 105 (pair_t 110 (pair_t 100 (pair_t 101 (pair_t 120 (pair_t 46 (pair_t 104 (pair_t 116 (pair_t 109 (pair_t 108 (pair_t 32 (pair_t 72 (pair_t 84 (pair_t 84 (pair_t 80 (pair_t 47 (pair_t 49 (pair_t 46 (pair_t 48 (pair_t 13 (pair_t 10 #nil))))))))))))))))))))))))))
+http_req_hdrs:
+    (pair_t 72 (pair_t 111 (pair_t 115 (pair_t 116 (pair_t 58 (pair_t 32 (pair_t 108 (pair_t 111 (pair_t 99 (pair_t 97 (pair_t 108 (pair_t 104 (pair_t 111 (pair_t 115 (pair_t 116 blankln)))))))))))))))
+blankln:
+    (pair_t 13 (pair_t 10 crlf))
+crlf:
+    (pair_t 13 (pair_t 10 #nil))
+demo_blobstr:
+    state 0
+    msg 0
+    pair 1
+    push k_demo_blobstr
+    actor become
+    push http_req_hdrs
+    actor self
+    pair 1
+    state 0
+    push dev.blob_key
+    dict get
+    push blob.init
+    actor create
+    std.send_msg
+k_demo_blobstr:
+    state -1
+    push k_demo_blobstr1
+    actor become
+    msg 0
+    state 1
+    pair 1
+    push blob.pair
+    actor create
+    actor self
+    std.send_msg
+k_demo_blobstr1:
+    actor self
+    msg 0
+    push 10
+    push 0
+    pair 2
+    push strsource
+    actor create
+    pick -2
+    push #nil
+    pair 2
+    push blobstr
+    actor create
+    state 0
+    pick 2
+    pair 1
+    push k_demo_blobstr2
+    actor become
+    push #?
+    roll 2
+    push #?
+    pair 2
+    roll 2
+    std.send_msg
+k_demo_blobstr2:
+    msg 0
+    eq #?
+    if t
+        k_demo_blobstr3
+    f
+        msg 1
+        assert #t
+        state -1
+        push k_demo_blobstr9
+        actor become
+        state 1
+        actor self
+        std.send_msg
+k_demo_blobstr3:
+    state -1
+    push dev.debug_key
+    dict get
+    state 1
+    std.send_msg
+k_demo_blobstr9:
+    msg 0
+    state 0
+    push demo_print
+    actor create
+    std.send_msg
+demo_strsource:
+    state 0
+    msg 0
+    pair 1
+    push k_demo_strsource
+    actor become
+    push http_req_hdrs
+    actor self
+    pair 1
+    state 0
+    push dev.blob_key
+    dict get
+    push blob.init
+    actor create
+    std.send_msg
+k_demo_strsource:
+    state -1
+    push k_demo_strsource1
+    actor become
+    msg 0
+    state 1
+    pair 1
+    push blob.pair
+    actor create
+    actor self
+    std.send_msg
+k_demo_strsource1:
+    msg 0
+    push 10
+    push 0
+    pair 2
+    push strsource
+    actor create
+    push #?
+    state 0
+    pick 3
+    pair 1
+    push k_demo_strsource2
+    actor create
+    push #?
+    pair 2
+    roll 2
+    std.send_msg
+k_demo_strsource2:
+    msg 1
+    eq #t
+    if t
+        msg -1
+        typeq #actor_t
+        if t
+            push #?
+            actor self
+            push #?
+            pair 2
+            state 1
+            actor send
+            msg -1
+            state -1
+            push demo_source
+            actor create
+            std.send_msg
+        f
+            k_demo_strsource3
+    f
+        k_demo_strsource3
+k_demo_strsource3:
+    msg 0
+    state -1
+    push dev.debug_key
+    dict get
+    std.send_msg
+demo_writer:
+    msg 0
+    state 0
+    push k_demo_writer
+    actor create
+    pair 1
+    push #?
+    push reader_factory
+    actor create
+    std.send_msg
+k_demo_writer:
+    state 0
+    msg 0
+    pair 1
+    push k_demo_writer2
+    actor become
+    push 10
+    actor self
+    pair 1
+    state 0
+    push dev.blob_key
+    dict get
+    push writer_factory
+    actor create
+    std.send_msg
+k_demo_writer2:
+    state -1
+    msg 0
+    pair 1
+    push k_demo_writer3
+    actor become
+    state 1
+    msg 0
+    actor self
+    pair 2
+    push stream_copy
+    actor create
+    tgt_start
+k_demo_writer3:
+    state -1
+    push k_demo_writer4
+    actor become
+    push #?
+    actor self
+    push #?
+    pair 2
+    state 1
+    std.send_msg
+k_demo_writer4:
+    state 0
+    push demo_print
+    actor become
+    msg -1
+    actor self
+    std.send_msg
+demo_debug:
+    msg 0
+    state 0
+    push dev.debug_key
+    dict get
+    std.send_msg
+demo_print:
+    msg 0
+    state 0
+    push k_demo_print
+    actor create
+    pair 1
+    push #?
+    push reader_factory
+    actor create
+    std.send_msg
+k_demo_print:
+    msg 0
+    state 0
+    push dev.io_key
+    dict get
+    state 0
+    push dev.debug_key
+    dict get
+    pair 2
+    push stream_copy
+    actor create
+    tgt_start
+tgt_start:
+    push #?
+    push #t
+    pair 1
+    roll 2
+    std.send_msg
+demo_source:
+    state 0
+    push dev.debug_key
+    dict get
+    push 4096
+    push 0
+    pair 2
+    msg 0
+    std.send_msg
+boot:
+    push http_request
+    msg 0
+    push demo_blobstr
+    actor create
+    pair 1
+    msg 0
+    push dev.blob_key
+    dict get
+    push blob.init
+    actor create
+    std.send_msg
+export reader_factory
+export writer_factory
+export stream_copy
+export blobstr
+export strsource
+export boot

@@ -1,0 +1,1 @@
+../src/small.asm --module lib.small --target os --output dotted

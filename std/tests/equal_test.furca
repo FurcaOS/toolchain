@@ -1,0 +1,28 @@
+// Tests of std.equal.
+import { io_key } from std.dev
+import { deep_equal } from std.equal
+import { report } from check
+
+record Point(x: Fixnum, y: Fixnum)
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let t = create report(io)
+
+    // The report itself compares with deep_equal, so the results are
+    // truth values here.
+    let point = Point(1, 2)
+    await t.check("numbers", deep_equal(1, 1), true)
+    await t.check("other numbers", deep_equal(1, 2), false)
+    await t.check("a number and a list", deep_equal(1, [1]), false)
+    await t.check("a list and a number", deep_equal([1], 1), false)
+    await t.check("lists", deep_equal([1, 2, 3], [1, 2, 3]), true)
+    await t.check("lists of other lengths", deep_equal([1, 2, 3], [1, 2]), false)
+    await t.check("texts", deep_equal("abc", "abc"), true)
+    await t.check("nested", deep_equal(([1, [2]], "x"), ([1, [2]], "x")), true)
+    await t.check("nested and different", deep_equal(([1, [2]], "x"), ([1, [3]], "x")), false)
+    await t.check("no value", (deep_equal(undef, undef), deep_equal(undef, [])), (true, false))
+    await t.check("the same record", deep_equal(point, point), true)
+    await t.check("records with the same fields", deep_equal(Point(1, 2), Point(1, 2)), false)
+    await t.done()
+}

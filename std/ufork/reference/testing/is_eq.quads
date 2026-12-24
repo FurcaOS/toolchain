@@ -1,0 +1,59 @@
+import std https://ufork.org/lib/std.asm
+import dev https://ufork.org/lib/dev.asm
+import referee https://ufork.org/lib/testing/referee.asm
+beh:
+    is_eq_beh
+is_eq_beh:
+    state 2
+    msg 0
+    cmp eq
+    if t
+        state 3
+        send
+    f
+        no
+no:
+    state -3
+    send
+send:
+    state 1
+    std.send_msg
+boot:
+    msg 0
+    push dev.debug_key
+    dict get
+    suite
+test:
+    push #nil
+    push #t
+    push #t
+    push #?
+    push #?
+    state 0
+    pair 5
+    push referee.beh
+    actor create
+    suite
+suite:
+    push 42
+    push #f
+    push #t
+    push 42
+    pick 5
+    pair 3
+    push is_eq_beh
+    actor create
+    actor send
+    push 43
+    push #t
+    push #f
+    push 42
+    pick 5
+    pair 3
+    push is_eq_beh
+    actor create
+    actor send
+    std.commit
+export beh
+export boot
+export test

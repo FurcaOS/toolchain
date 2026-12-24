@@ -1,0 +1,17 @@
+// Procedures of a module in uFork's assembly language: their calls enter
+// the code directly, and a use as a value makes a function value of it.
+import { len: fn([Any]) -> Fixnum, nth: fn([Any], Fixnum) -> Any, now: fn() -> Fixnum } from "https://ufork.org/lib/list.asm"
+
+export const measure: fn([Any]) -> Fixnum = len
+
+fn apply(f: fn([Any]) -> Fixnum, xs: [Any]) -> Fixnum = f(xs)
+
+export fn one(xs: [Any]) -> Fixnum = len(xs)
+
+export fn two(xs: [Any]) -> Any = nth(xs, 2)
+
+export fn none() -> Fixnum = now()
+
+export fn value(xs: [Any]) -> Fixnum = apply(len, xs)
+
+export fn own(xs: [Any]) -> Fixnum = one(xs)

@@ -1,6 +1,6 @@
 # The Furca compiler in Furca
 
-This directory holds the Furca compiler, written in Furca: lexer, parser, semantic analysis, lowering, optimizer, and the writers of objects, DWARF and IR JSON.
+This directory holds the Furca compiler, written in Furca: lexer, parser, semantic analysis, lowering, optimizer, and the writers of objects, DWARF and IR JSON. It also holds an assembler for uFork's assembly language, which shares the writer of objects.
 
 It began as a port of a compiler in Swift, stage by stage, and wrote the same objects byte for byte before that compiler was removed. The branch `swift-compiler` keeps it. Comments in the sources that name a `.swift` file or "the Swift compiler" refer to that branch.
 
@@ -60,6 +60,19 @@ The wrapper makes the root of the file-system device the deepest directory that 
 
 `FURCA_EMU` names the emulator. `FURCA_COMPILE_OPTIONS` adds `furca-emu` options, for example `--stats`. `FURCA_COMPILE_QUOTA` replaces the quotas, `MEM,EVENTS,CYCLES`, and `FURCA_COMPILE_RAM_MAX` the RAM limit, 64 M quads by default: with a smaller limit, the emulator spends most of its time collecting garbage on modules with large tables.
 
+## The assembler
+
+`furca-assemble` turns a module in uFork's assembly language into an object that the Furca linker links:
+
+```sh
+compile/furca-assemble FILE --module URL --target js|rust|fpga|os [--profile debug|release]
+    [--output DIR] [--emit-quads] [--assembler IMAGE]
+```
+
+`--module` is the URL by which Furca modules import it. The object of `https://ufork.org/lib/list.asm` is `https/ufork.org/lib/list.asm.o` in the output directory; with `--emit-quads`, its quads as text are in `list.asm.quads` beside it. Relative imports in the module are resolved against its URL. The exit statuses are those of `furca-compile`. The object has no debug information.
+
+The assembler is a Furca program too, `furca.compile.asm_main`. `bootstrap.sh` compiles and links it with the compiler, as `build/furca-assemble.elf`. The standard library uses it for its copy of uFork's library ([`std/README.md`](../std/README.md)).
+
 ## The request
 
 The wrapper writes the request on the compiler's standard input: UTF-8 text with one directive per line, `#` starting a comment.
@@ -108,6 +121,7 @@ compile/run-tests.sh [--slow] [NAME...]
 
 - **Stages** (`tests/lib/*_test.furca`): the source decoder and the renderer, tokens, syntax trees, interfaces, and, with `--slow`, diagnostics, IR dumps, IR JSON and objects. The dumps must equal the committed ones in `tests/golden`, and the objects and IR JSON those that stage 0 writes. The sources are the examples of the specifications (`tests/spec`), those of `link/tests`, and the error cases of `tests/errors`.
 - **The wrapper** (`tests/check/`): its command line, outputs, an unreadable input, a file that cannot be written, an object that cannot be read, and an internal error.
+- **The assembler** (`tests/lib/asm_test.furca`, `tests/assemble/`): the quads of small modules, the command line and the errors. `std/run-tests.sh` compares the quads of uFork's library with those that uFork's assembler makes.
 - **The optimizer** (`tests/lib/opt_test.furca`): each pass on small IR inputs.
 - **The DWARF**: the dump of `examples.hello` against the one reviewed for object format §10.3, and, with `--slow`, for the debug object of every module that the stages read: that the DWARF only adds, that each instruction has the row of its source range, and that the frames follow the stack depths (`tests/lib/debug_test.furca`).
 - **The DWARF in linked files** (`tests/dwarf_link.sh`): images, a library and a program that uses it, linked by the Furca linker with and without DWARF. LLVM's tools must read them (`tests/verify_dwarf.sh`), complaining only about the vendor operation `DW_OP_UFORK_nth`, and they must run as without DWARF.
@@ -130,6 +144,6 @@ For a new version of Unicode, run the script with `UNICODE_VERSION` set to it, a
 | Path | Content |
 |---|---|
 | `furca/compile/` | the modules `furca.compile.*`, listed in the design of the OpenSpec change `add-self-hosted-compiler` |
-| `furca-compile`, `bootstrap.sh`, `run-tests.sh` | the scripts |
+| `furca-compile`, `furca-assemble`, `bootstrap.sh`, `run-tests.sh` | the scripts |
 | `tools/` | the generator of `furca/compile/unicode.furca` |
 | `tests/` | test programs, wrapper checks, the corpus list, the error cases and expected outputs |

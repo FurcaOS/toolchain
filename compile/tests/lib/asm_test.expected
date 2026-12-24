@@ -1,0 +1,473 @@
+== imports
+import std https://ufork.org/lib/std.asm
+import my dev https://ufork.org/lib/rq/dev.asm
+import b https://b.org/c.asm
+x:
+    my dev.a key
+y:
+    std.commit
+export x
+export y
+== labels
+a:
+    b
+b:
+    c d
+c d:
+    1
+e:
+    c d
+export a
+export e
+== fixnums
+a:
+    (pair_t 0 (pair_t -7 (pair_t 61601 (pair_t 11 (pair_t 1295 (pair_t 4611686018427387903 (pair_t -4611686018427387904 #nil)))))))
+export a
+== characters
+a:
+    (pair_t 65 (pair_t 32 (pair_t 59 (pair_t 34 (pair_t 39 (pair_t 92 (pair_t 8 (pair_t 9 (pair_t 10 (pair_t 13 (pair_t 128512 #nil)))))))))))
+export a
+== literals
+a:
+    (quad #type_t #fixnum_t #pair_t #dict_t)
+b:
+    (quad #instr_t #actor_t #sponsor_t #?)
+c:
+    (quad #nil #t #f)
+export a
+export b
+export c
+== data
+t0:
+    (type_t 0)
+t3:
+    (type_t 3)
+q1:
+    (quad t0)
+q2:
+    (quad t3 1)
+q3:
+    (quad t3 1 2)
+q4:
+    (quad t3 1 2 3)
+p:
+    (pair_t 1 2)
+d:
+    (dict_t 1 2 (dict_t 3 4 #nil))
+q:
+    (quad t3 (pair_t 1 5))
+l:
+    (pair_t 1 m)
+m:
+    l
+export q
+== operations
+a:
+    typeq #pair_t
+    typeq t
+    quad 3
+    quad -4
+    pair 2
+    part 1
+    nth -2
+    push #?
+    push b
+    drop 1
+    dup 2
+    pick -1
+    roll -3
+    eq 5
+    assert #t
+    msg 0
+    state -1
+    debug
+    jump
+b:
+    jump
+t:
+    (type_t 1)
+export a
+== sub-operations
+a:
+    alu not
+    alu and
+    alu or
+    alu xor
+    alu add
+    alu sub
+    alu mul
+    alu div
+    alu lsl
+    alu lsr
+    alu asr
+    alu rol
+    alu ror
+    cmp eq
+    cmp ge
+    cmp gt
+    cmp lt
+    cmp le
+    cmp ne
+    dict has
+    dict get
+    dict add
+    dict set
+    dict del
+    deque new
+    deque empty
+    deque push
+    deque pop
+    deque put
+    deque pull
+    deque len
+    actor send
+    actor post
+    actor create
+    actor become
+    actor self
+    sponsor new
+    sponsor memory
+    sponsor events
+    sponsor cycles
+    sponsor reclaim
+    sponsor start
+    sponsor stop
+    end commit
+b:
+    end stop
+c:
+    end abort
+export a
+== continuations
+import std https://ufork.org/lib/std.asm
+a:
+    push 1
+    b
+b:
+    push 2
+    std.commit
+c:
+    push 3
+    d
+d:
+    push 4
+    std.commit
+e:
+    push 5
+    g h
+g h:
+    push 6
+    e
+export a
+== branches
+import std https://ufork.org/lib/std.asm
+a:
+    if t
+        b
+    f
+        c
+b:
+    if t
+        c
+    f
+        a
+c:
+    if t
+        std.commit
+    f
+        push 1
+        if t
+            push 2
+            std.abort
+        f
+            b
+export a
+== calls
+import std https://ufork.org/lib/std.asm
+a:
+    push
+        push 1
+        push
+            jump
+        at
+        b
+    at
+    std.f
+b:
+    push std.commit
+    a
+c:
+    push d
+    b
+d:
+    push a
+    b
+export a
+== no line break at the end
+a:
+    1
+export a
+== carriage returns
+a:
+    1
+export a
+== undeclared label
+test.asm:7:10: error: undeclared name 'foo'
+    push foo
+         ^~~
+== operators
+test.asm:2:5: error: unknown operator 'psh'
+    psh 1
+    ^~~
+test.asm:3:5: error: expected an operator
+    "push" 1
+    ^~~~~~
+test.asm:4:5: error: expected an operator
+    16 1
+    ^~
+test.asm:5:9: error: 'alu' has no operation 'plus'
+    alu plus
+        ^~~~
+test.asm:6:9: error: expected the name of an operation
+    alu 1
+        ^
+test.asm:7:10: error: expected a number
+    pick add
+         ^~~
+test.asm:8:9: error: 'end' has no operation 'now'
+    end now
+        ^~~
+test.asm:9:5: error: nothing continues at this statement; it needs a label
+    typeq 1
+    ^~~~~~~
+test.asm:9:11: error: expected a type
+    typeq 1
+          ^
+test.asm:10:11: error: expected a type
+    typeq #t
+          ^~
+test.asm:11:11: error: expected the name of an operation
+    actor "send"
+          ^~~~~~
+== operands
+test.asm:2:5: error: 'push' takes 1 or 2 operands, not 0
+    push
+    ^~~~
+test.asm:3:5: error: 'push' takes 1 or 2 operands, not 3
+    push 1 2 3
+    ^~~~
+test.asm:4:5: error: 'jump' takes 0 operands, not 1
+    jump a
+    ^~~~
+test.asm:6:5: error: 'end' takes 1 operand, not 0
+    end
+    ^~~
+test.asm:8:5: error: 'ref' takes 1 operand, not 2
+    ref 1 2
+    ^~~
+test.asm:10:5: error: 'quad_4' takes 3 or 4 operands, not 2
+    quad_4 1 2
+    ^~~~~~
+test.asm:13:9: error: a space is missing before this
+    push#t
+        ^~
+test.asm:14:10: error: expected an operand
+    push .
+         ^
+test.asm:15:10: error: unknown literal '#foo'
+    push #foo
+         ^~~~
+== ranges
+test.asm:2:10: error: 'quad' takes a number from -4 to 4
+    quad 5
+         ^
+test.asm:3:10: error: 'quad' takes a number from -4 to 4
+    quad -5
+         ^~
+test.asm:4:10: error: 'drop' takes no negative number
+    drop -1
+         ^~
+test.asm:5:9: error: 'dup' takes no negative number
+    dup -1
+        ^~
+test.asm:6:10: error: 'pair' takes no negative number
+    pair -1
+         ^~
+test.asm:7:10: error: 'part' takes no negative number
+    part -1
+         ^~
+test.asm:10:12: error: 'type_t' takes a number from 0 to 3
+    type_t 4
+           ^
+test.asm:12:12: error: expected a number
+    type_t #t
+           ^~
+== labels
+test.asm:3:1: error: the label 'a' is already declared
+a:
+^
+test.asm:5:1: error: the label 'b' refers to itself
+b:
+^
+test.asm:7:1: error: the label 'c' refers to itself
+c:
+^
+test.asm:8:1: error: the label 'd' refers to itself
+d:
+^
+test.asm:10:1: error: the name of a label cannot start with '#'
+"#e":
+^~~~
+test.asm:12:1: error: the label 'f' has no statement
+f:
+^
+test.asm:15:5: error: undeclared name 'zz'
+    zz
+    ^~
+== last statement
+test.asm:2:5: error: the last statement continues nowhere
+    push 1
+    ^~~~
+== unreachable statement
+test.asm:3:5: error: nothing continues at this statement; it needs a label
+    push 1
+    ^~~~~~
+test.asm:6:5: error: nothing continues at this statement; it needs a label
+    jump
+    ^~~~
+== statement without a label
+test.asm:1:5: error: the first statement needs a label
+    push 1
+    ^~~~~~
+== data as code
+test.asm:2:5: error: expected an instruction, not data
+    push 1
+    ^~~~
+test.asm:5:12: error: 'c' is data, not an instruction
+    push 1 c
+           ^
+test.asm:9:8: error: expected an instruction, not data
+    if 1 2
+       ^
+test.asm:9:10: error: expected an instruction, not data
+    if 1 2
+         ^
+test.asm:11:5: error: 'f' is data, not an instruction
+    push 1
+    ^~~~
+test.asm:15:10: error: 'c' is data, not an instruction
+    call c a
+         ^
+test.asm:17:11: error: 'c' is not a type
+    typeq c a
+          ^
+== imports
+test.asm:3:5: error: the import 'std' is already declared
+    std: "../dev.asm"
+    ^~~
+test.asm:4:9: error: 'https://../x.asm' is not the URL of a module
+    up: "../../../x.asm"
+        ^~~~~~~~~~~~~~~~
+test.asm:5:5: error: expected an import, such as 'std: "./std.asm"'
+    bad "./x.asm"
+    ^~~~~~~~~~~~~
+test.asm:6:10: error: 'https://ufork.org/lib/rq/a b.asm' is not the URL of a module
+    odd: "./a b.asm"
+         ^~~~~~~~~~~
+test.asm:8:9: error: undeclared import 'dev'
+    ref dev.key
+        ^~~
+test.asm:9:1: error: '.import' stands once, at the start of the module
+.import
+^~~~~~~
+== exports
+test.asm:5:5: error: 'a' is already exported
+    a
+    ^
+test.asm:6:5: error: expected the name of a label
+    1
+    ^
+test.asm:7:1: error: '.export' stands once, at the end of the module
+.export
+^~~~~~~
+test.asm:8:5: error: 'a' is already exported
+    a
+    ^
+test.asm:9:1: error: labels stand before '.export'
+b:
+^~
+== no exports
+test.asm:3:1: error: the module exports nothing
+
+^
+== lines
+test.asm:3:1: error: expected a label, a directive or an indented statement
+b
+^
+test.asm:4:1: error: unknown directive '.other'
+.other
+^~~~~~
+test.asm:5:1: error: expected a label, a directive or an indented statement
+c: d
+^~~~
+== tokens
+test.asm:2:10: error: not a fixnum
+    push 007
+         ^~~
+test.asm:3:10: error: not a fixnum
+    push -0
+         ^~
+test.asm:4:10: error: not a fixnum
+    push -8#7
+         ^~~~
+test.asm:5:10: error: not a fixnum
+    push 2#12
+         ^~~~
+test.asm:6:10: error: not a fixnum
+    push 4611686018427387904
+         ^~~~~~~~~~~~~~~~~~~
+test.asm:7:10: error: the string has no end
+    push "open
+         ^~~~~
+test.asm:8:10: error: not a character
+    push ''
+         ^
+test.asm:9:10: error: not a character
+    push 'ab'
+         ^
+test.asm:10:1: error: a tab is not a space
+	push 1
+^
+test.asm:11:11: error: unexpected character
+    push a--b
+          ^
+test.asm:12:10: error: a name is missing after '#'
+    push #1
+         ^
+== fixnum of 15 bits
+test.asm:4:12: error: 40000 does not fit a fixnum of the target fpga
+    pair_t 40000
+           ^~~~~
+test.asm:5:12: error: -16385 does not fit a fixnum of the target fpga
+    pair_t -16385
+           ^~~~~~
+test.asm:6:9: error: 16384 does not fit a fixnum of the target fpga
+    ref 16384
+        ^~~~~
+== words
+000000000000000b 8000000000000000 0000000000000000 0000000000000000
+000000000000000b 800000000000000b 8000000000000000 0000000000000000
+000000000000000b 800000000000000b 8000000000000001 0000000000000000
+000000000000000b 800000000000000b 8000000000000002 0000000000000000
+000000000000000b 800000000000000b 8000000000000003 0000000000000000
+000000000000000b 800000000000000b 8000000000000004 0000000000000000
+000000000000000b 800000000000000b 8000000000000005 0000000000000000
+000000000000000b 800000000000000b 8000000000000006 0000000000000000
+000000000000000b 8000000000000008 8000000000000000 0000000000000000
+000000000000000b 8000000000000008 8000000000000001 0000000000000000
+000000000000000b 8000000000000008 8000000000000002 0000000000000000
+000000000000000b 8000000000000008 8000000000000003 0000000000000000
+000000000000000b 8000000000000008 8000000000000004 0000000000000000
+000000000000000b 8000000000000008 8000000000000005 0000000000000000
+000000000000000b 8000000000000008 8000000000000006 0000000000000000
+000000000000000b 8000000000000001 0000000000000000 0000000000000000

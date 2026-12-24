@@ -1,0 +1,128 @@
+import std https://ufork.org/lib/std.asm
+import lib https://ufork.org/lib/lib.asm
+import dev https://ufork.org/lib/dev.asm
+beh:
+    future_beh
+future_beh:
+    msg 1
+    state 1
+    cmp eq
+    if t
+        future_0
+    f
+        future_1
+future_0:
+    state 0
+    push #nil
+    msg -1
+    pair 1
+    pair 1
+    push wait_beh
+    actor become
+    std.commit
+future_1:
+    msg 1
+    state -1
+    cmp eq
+    if t
+        future_2
+    f
+        std.abort
+future_2:
+    msg -1
+    state 1
+    pair 1
+    push value_beh
+    actor become
+    std.commit
+wait_beh:
+    msg 1
+    state 2
+    cmp eq
+    if t
+        wait_0
+    f
+        wait_1
+wait_0:
+    state 0
+    part 1
+    msg -1
+    pair 1
+    pair 1
+    push wait_beh
+    actor become
+    std.commit
+wait_1:
+    msg 1
+    state -2
+    cmp eq
+    if t
+        state 1
+        wait_2
+    f
+        std.abort
+wait_2:
+    dup 1
+    typeq #pair_t
+    if t
+        wait_3
+    f
+        wait_4
+wait_3:
+    part 1
+    msg -1
+    roll 2
+    actor send
+    wait_2
+wait_4:
+    msg -1
+    state 2
+    pair 1
+    push value_beh
+    actor become
+    std.commit
+value_beh:
+    msg 1
+    state 1
+    cmp eq
+    if t
+        state -1
+        msg -1
+        std.send_msg
+    f
+        std.abort
+boot:
+    push 1
+    push 0
+    pair 1
+    push future_beh
+    actor create
+    msg 0
+    push dev.debug_key
+    dict get
+    push 42
+    push 1
+    pair 1
+    pick 3
+    actor send
+    push -1
+    pick 2
+    pair 1
+    push lib.label_beh
+    actor create
+    push 0
+    pair 1
+    pick 3
+    actor send
+    push -2
+    pick 2
+    pair 1
+    push lib.label_beh
+    actor create
+    push 0
+    pair 1
+    pick 3
+    actor send
+    std.commit
+export beh
+export boot

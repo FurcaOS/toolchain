@@ -1,0 +1,141 @@
+import std https://ufork.org/lib/std.asm
+import lib https://ufork.org/lib/lib.asm
+import cell https://ufork.org/lib/cell.asm
+import dev https://ufork.org/lib/dev.asm
+beh:
+    serial_beh
+serial_beh:
+    actor self
+    push lib.once_tag_beh
+    actor create
+    msg -1
+    pick 2
+    pair 1
+    state 0
+    actor send
+    state 0
+    msg 1
+    roll 3
+    deque new
+    pair 3
+    push busy_beh
+    actor become
+    std.commit
+busy_beh:
+    msg 1
+    state 2
+    cmp eq
+    if t
+        busy_1
+    f
+        state 0
+        part 3
+        msg 0
+        deque put
+        busy_3
+busy_1:
+    msg -1
+    state 3
+    actor send
+    state 1
+    deque pop
+    dup 1
+    eq #?
+    if t
+        state -3
+        push serial_beh
+        actor become
+        std.commit
+    f
+        busy_2
+busy_2:
+    part 1
+    actor self
+    push lib.once_tag_beh
+    actor create
+    roll 3
+    pick 2
+    pair 1
+    state -3
+    actor send
+    roll 3
+    state -3
+    roll -4
+    busy_3
+busy_3:
+    pair 3
+    push busy_beh
+    actor become
+    std.commit
+counter_init:
+    state 0
+    push cell.beh
+    actor create
+    push counter_svc
+    actor create
+    push serial_beh
+    actor become
+    msg 0
+    actor self
+    std.send_msg
+counter_svc:
+    push #?
+    actor self
+    push cell.read_op
+    pair 2
+    state 0
+    actor send
+    msg 0
+    state 0
+    pair 1
+    push counter_k1
+    actor become
+    std.commit
+counter_k1:
+    msg 0
+    state -2
+    alu add
+    dup 1
+    actor self
+    push cell.write_op
+    pair 2
+    state 1
+    actor send
+    state 2
+    pair 1
+    push counter_k2
+    actor become
+    std.commit
+counter_k2:
+    state -1
+    state 1
+    actor send
+    msg 0
+    push counter_svc
+    actor become
+    std.commit
+boot:
+    msg 0
+    push dev.debug_key
+    dict get
+    push 0
+    push counter_init
+    actor create
+    push 7
+    pick 3
+    pair 1
+    pick 2
+    actor send
+    push 70
+    pick 3
+    pair 1
+    pick 2
+    actor send
+    push 700
+    pick 3
+    pair 1
+    pick 2
+    actor send
+    std.commit
+export beh
+export boot

@@ -1,0 +1,4 @@
+../src/small.asm: error: 'https://ufork.org/../../x.asm' is not the URL of a module
+no file outside/x.asm.o
+no file ../x.asm.o
+exit status 1

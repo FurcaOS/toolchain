@@ -1,0 +1,88 @@
+// Patterns that match the bytes of blobs, from uFork's lib/blob_peg.asm:
+// the parts of a parsing expression grammar.
+//
+//     let digit = create pred_in([digit_range])
+//     let one = create match_one(digit)
+//     let number = one_or_more(one)
+//     let (base, length, _) = await number(0, blob)
+import {
+    digit_rng as asm_digit: Any,
+    upper_rng as asm_upper: Any,
+    lower_rng as asm_lower: Any,
+    print_rng as asm_print: Any,
+    ctrl_rng as asm_control: Any,
+    wsp as asm_wsp: Any,
+    blank as asm_blank: Any,
+    crlf as asm_crlf: Any,
+    nl as asm_nl: Any,
+    pred_any as any_beh,
+    pred_none as none_beh,
+    pred_eq as eq_beh,
+    pred_not as not_beh,
+    pred_in as in_beh,
+    match_one as one_beh,
+    match_seq as seq_beh,
+    match_star as star_beh,
+    new_plus_ptrn: fn(Any) -> Any,
+} from "https://ufork.org/lib/blob_peg.asm"
+import { behavior } from std.assembly
+import { Blob } from std.blob
+
+// Tells whether a byte is one of a set.
+export type Predicate = Service<Fixnum?, Bool>
+
+// The base and the length of what matched, and its blob; the base is
+// `undef` when nothing matched, and in place of the length comes the offset
+// that was tried.
+export type Match = (Fixnum?, Fixnum, Blob)
+
+// `await p(offset, blob)` matches from `offset` on.
+export type Pattern = Service<(Fixnum, Blob), Match>
+
+// Ranges of bytes for `pred_in`: the first and the last one.
+export const digit_range = asm_digit       // 0 to 9
+export const upper_range = asm_upper       // A to Z
+export const lower_range = asm_lower       // a to z
+export const print_range = asm_print       // visible ASCII characters
+export const control_range = asm_control   // 0 to 31
+
+// Lists for `pred_in`.
+export const space_or_tab = asm_wsp
+export const blank = asm_blank             // a space or a control character
+
+// Line ends, as lists of bytes.
+export const crlf = asm_crlf
+export const newline = asm_nl
+
+// Accepts every byte, also the `undef` past the end of a blob.
+export fn pred_any() -> Behavior<Predicate> = behavior(any_beh, undef)
+
+// Accepts no byte.
+export fn pred_none() -> Behavior<Predicate> = behavior(none_beh, undef)
+
+// Accepts `byte`.
+export fn pred_equal(byte: Fixnum) -> Behavior<Predicate> = behavior(eq_beh, byte)
+
+// Accepts what `predicate` does not.
+export fn pred_not(predicate: Predicate) -> Behavior<Predicate> = behavior(not_beh, predicate)
+
+// Accepts the bytes in `set`, a list of bytes and of ranges such as
+// `(48, 57)`.
+export fn pred_in(set: Any) -> Behavior<Predicate> = behavior(in_beh, set)
+
+// Matches one byte that `predicate` accepts.
+export fn match_one(predicate: Predicate) -> Behavior<Pattern> = behavior(one_beh, predicate)
+
+// Matches the `patterns` one after the other.
+export fn match_all(patterns: [Pattern]) -> Behavior<Pattern> = behavior(seq_beh, patterns)
+
+// Matches `pattern` as often as it can, which may be never.
+export fn zero_or_more(pattern: Pattern) -> Behavior<Pattern> = behavior(star_beh, pattern)
+
+// Matches `pattern` as often as it can, at least once. Unlike the others,
+// this gives the actor and not its behavior.
+export fn one_or_more(pattern: Pattern) -> Pattern {
+    let p = new_plus_ptrn(pattern)
+    if p is Pattern { return p }
+    abort #no_pattern
+}

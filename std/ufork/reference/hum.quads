@@ -1,0 +1,689 @@
+import div_mod https://ufork.org/lib/div_mod.asm
+import dev https://ufork.org/lib/dev.asm
+import eq https://ufork.org/lib/eq.asm
+import std https://ufork.org/lib/std.asm
+push_op:
+    2
+msg_op:
+    24
+make_closure:
+    roll -3
+    push push_op
+    push #instr_t
+    quad 4
+    std.return_value
+return:
+    roll -3
+    drop 1
+    jump
+tail_call:
+    roll -4
+    roll 2
+    drop 1
+    call
+call:
+    dup 1
+    typeq #instr_t
+    if t
+        jump
+    f
+        fail_call
+fail_call:
+    push #?
+    roll -4
+    drop 1
+    roll 2
+    drop 1
+    jump
+self_tail_call:
+    roll -5
+    roll 3
+    drop 1
+    jump
+block_t:
+    (type_t 2)
+make_block:
+    roll -3
+    push block_t
+    quad 3
+    std.return_value
+execute_block:
+    roll -2
+    quad -3
+    eq block_t
+    if t
+        execute_k
+    f
+        drop 2
+        execute_k
+execute_k:
+    jump
+beh:
+    push std.commit
+    msg 0
+    push beh_end
+    state 0
+    jump
+beh_end:
+    quad -3
+    eq block_t
+    if t
+        jump
+    f
+        std.abort
+symbol_t:
+    (type_t 1)
+system_code:
+    roll 3
+    dict get
+    std.return_value
+random_adapter_beh:
+    msg -1
+    push 1
+    alu sub
+    msg 1
+    pair 1
+    state 0
+    actor send
+    std.commit
+timer_adapter_beh:
+    msg 2
+    msg -2
+    msg 1
+    pair 2
+    state 0
+    actor send
+    std.commit
+prepare_env:
+    push #?
+    push system_code
+    msg 0
+    push
+        msg 0
+        push dev.debug_key
+        dict get
+        msg 0
+        push dev.timer_key
+        dict get
+        push timer_adapter_beh
+        actor create
+        msg 0
+        push dev.random_key
+        dict get
+        push random_adapter_beh
+        actor create
+        pair 3
+        pair 1
+        std.return_value
+    at
+    make_closure
+dreturn_f:
+    drop 1
+    std.return_false
+dreturn_t:
+    drop 1
+    std.return_true
+dreturn_undef:
+    drop 1
+    std.return_undef
+ddreturn_undef:
+    drop 2
+    std.return_undef
+is_bool_pair:
+    roll -2
+    part 1
+    push
+        if t
+            push std.return_value
+            is_boolean
+        f
+            dreturn_f
+    at
+    is_boolean
+eq:
+    roll -2
+    dup 1
+    typeq #pair_t
+    if t
+        part 1
+        push std.return_value
+        eq.proc
+    f
+        dreturn_undef
+list_of_3:
+    (pair_t 3 #nil)
+test_eq:
+    push #?
+    push #?
+    pair 1
+    push
+        assert #t
+        push list_of_3
+        push 2
+        push 1
+        pair 2
+        push list_of_3
+        push 2
+        push 1
+        pair 2
+        pair 1
+        push
+            assert #t
+            push 1
+            push 2
+            pair 1
+            push
+                assert #f
+                push 42
+                push
+                    assert #?
+                    jump
+                at
+                eq
+            at
+            eq
+        at
+        eq
+    at
+    eq
+not:
+    roll -2
+    dup 1
+    push
+        if t
+            if t
+                std.return_false
+            f
+                std.return_true
+        f
+            dreturn_undef
+    at
+    is_boolean
+test_not:
+    push #t
+    push
+        assert #f
+        push #f
+        push
+            assert #t
+            push 123
+            push
+                assert #?
+                jump
+            at
+            not
+        at
+        not
+    at
+    not
+and:
+    roll -2
+    dup 1
+    push
+        if t
+            part 1
+            if t
+                std.return_value
+            f
+                dreturn_f
+        f
+            dreturn_undef
+    at
+    is_bool_pair
+test_and_case:
+    roll -4
+    pair 1
+    push
+        cmp eq
+        assert #t
+        jump
+    at
+    and
+test_and:
+    push #t
+    push #t
+    push #t
+    push
+        push #f
+        push #t
+        push #f
+        push
+            push #f
+            push #f
+            push #t
+            push
+                push #f
+                push #f
+                push #f
+                push
+                    push #?
+                    push 42
+                    push #f
+                    push
+                        push #?
+                        push #f
+                        push 42
+                        push
+                            jump
+                        at
+                        test_and_case
+                    at
+                    test_and_case
+                at
+                test_and_case
+            at
+            test_and_case
+        at
+        test_and_case
+    at
+    test_and_case
+or:
+    roll -2
+    dup 1
+    push
+        if t
+            part 1
+            if t
+                dreturn_t
+            f
+                std.return_value
+        f
+            dreturn_undef
+    at
+    is_bool_pair
+test_or_case:
+    roll -4
+    pair 1
+    push
+        cmp eq
+        assert #t
+        jump
+    at
+    or
+test_or:
+    push #t
+    push #t
+    push #t
+    push
+        push #t
+        push #t
+        push #f
+        push
+            push #t
+            push #f
+            push #t
+            push
+                push #f
+                push #f
+                push #f
+                push
+                    push #?
+                    push 42
+                    push #t
+                    push
+                        push #?
+                        push #t
+                        push 42
+                        push
+                            jump
+                        at
+                        test_or_case
+                    at
+                    test_or_case
+                at
+                test_or_case
+            at
+            test_or_case
+        at
+        test_or_case
+    at
+    test_or_case
+is_boolean:
+    roll -2
+    dup 1
+    eq #t
+    if t
+        dreturn_t
+    f
+        eq #f
+        std.return_value
+is_number:
+    roll -2
+    typeq #fixnum_t
+    std.return_value
+is_function:
+    roll -2
+    typeq #instr_t
+    std.return_value
+is_actor:
+    roll -2
+    typeq #actor_t
+    std.return_value
+is_pair:
+    roll -2
+    typeq #pair_t
+    std.return_value
+test_predicates:
+    push #t
+    push
+        assert #t
+        push 42
+        push
+            assert #f
+            push 42
+            push
+                assert #t
+                push #t
+                push
+                    assert #f
+                    push is_function
+                    push
+                        assert #t
+                        push 42
+                        push
+                            assert #f
+                            push #?
+                            push std.sink_beh
+                            actor create
+                            push
+                                assert #t
+                                push is_actor
+                                push
+                                    assert #f
+                                    push list_of_3
+                                    push
+                                        assert #t
+                                        push #t
+                                        push
+                                            assert #f
+                                            jump
+                                        at
+                                        is_pair
+                                    at
+                                    is_pair
+                                at
+                                is_actor
+                            at
+                            is_actor
+                        at
+                        is_function
+                    at
+                    is_function
+                at
+                is_number
+            at
+            is_number
+        at
+        is_boolean
+    at
+    is_boolean
+neg:
+    roll -2
+    push -1
+    alu mul
+    std.return_value
+test_neg:
+    push #t
+    push
+        assert #?
+        push 5
+        push
+            assert -5
+            push -5
+            push
+                assert 5
+                jump
+            at
+            neg
+        at
+        neg
+    at
+    neg
+add:
+    roll -2
+    part 1
+    alu add
+    std.return_value
+sub:
+    roll -2
+    part 1
+    roll 2
+    alu sub
+    std.return_value
+mul:
+    roll -2
+    part 1
+    alu mul
+    std.return_value
+test_alu:
+    push 1729
+    push 42
+    pair 1
+    dup 1
+    push
+        roll 2
+        push
+            pair 1
+            push
+                assert 70847
+                jump
+            at
+            sub
+        at
+        mul
+    at
+    add
+div:
+    roll 2
+    part 1
+    roll 2
+    push
+        drop 1
+        std.return_value
+    at
+    div_mod.divmod
+test_div:
+    push 5
+    push 17
+    pair 1
+    push
+        assert 3
+        jump
+    at
+    div
+mod:
+    roll 2
+    part 1
+    roll 2
+    push
+        roll 2
+        drop 1
+        std.return_value
+    at
+    div_mod.divmod
+test_mod:
+    push 5
+    push 17
+    pair 1
+    push
+        assert 2
+        jump
+    at
+    mod
+compare:
+    roll -2
+    part 1
+    dup 2
+    cmp eq
+    if t
+        compare_eq
+    f
+        dup 2
+        cmp lt
+        if t
+            compare_gt
+        f
+            cmp gt
+            if t
+                compare_lt
+            f
+                std.return_undef
+compare_lt:
+    push -1
+    std.return_value
+compare_eq:
+    drop 2
+    std.return_zero
+compare_gt:
+    drop 2
+    std.return_one
+test_compare_case:
+    roll -4
+    pair 1
+    push
+        cmp eq
+        assert #t
+        jump
+    at
+    compare
+test_compare:
+    push -1
+    push 555
+    push 444
+    push
+        push 0
+        push 555
+        push 555
+        push
+            push 1
+            push 555
+            push 666
+            push
+                jump
+            at
+            test_compare_case
+        at
+        test_compare_case
+    at
+    test_compare_case
+less:
+    roll -2
+    part 1
+    cmp gt
+    std.return_value
+less_equal:
+    roll -2
+    part 1
+    cmp ge
+    std.return_value
+greater:
+    roll -2
+    part 1
+    cmp lt
+    std.return_value
+greater_equal:
+    roll -2
+    part 1
+    cmp le
+    std.return_value
+test_cmp:
+    push 1729
+    push 42
+    pair 1
+    push
+        assert #t
+        push 666
+        push 666
+        pair 1
+        push
+            assert #t
+            push 42
+            push #t
+            pair 1
+            push
+                assert #?
+                jump
+            at
+            greater
+        at
+        greater_equal
+    at
+    less
+boot:
+    msg 0
+    push dev.debug_key
+    dict get
+    suite
+test:
+    state 0
+    suite
+suite:
+    push
+        push
+            push
+                push
+                    push
+                        push
+                            push
+                                push
+                                    push
+                                        push
+                                            push
+                                                push #t
+                                                roll 2
+                                                std.send_msg
+                                            at
+                                            test_predicates
+                                        at
+                                        test_or
+                                    at
+                                    test_not
+                                at
+                                test_neg
+                            at
+                            test_mod
+                        at
+                        test_eq
+                    at
+                    test_div
+                at
+                test_compare
+            at
+            test_cmp
+        at
+        test_and
+    at
+    test_alu
+export add
+export and
+export beh
+export block_t
+export boot
+export call
+export compare
+export div
+export eq
+export execute_block
+export greater
+export greater_equal
+export is_actor
+export is_boolean
+export is_function
+export is_number
+export is_pair
+export less
+export less_equal
+export make_block
+export make_closure
+export mod
+export mul
+export neg
+export not
+export or
+export prepare_env
+export return
+export self_tail_call
+export sub
+export symbol_t
+export tail_call
+export test

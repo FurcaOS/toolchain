@@ -1,0 +1,1 @@
+../src/small.asm --module https://ufork.org/lib/rq/small.asm --target os --output out --emit-quads

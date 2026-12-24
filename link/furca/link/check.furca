@@ -2,11 +2,12 @@
 // as stage 0's ImageChecks makes them, with the same messages.
 
 import { Word64, Bytes, Order, finish, read_u16, read_u32, read_u64 } from furca.link.bytes
-import { concat, decimal, equal, join } from furca.link.text
+import { concat, decimal, equal, join, starts_with } from furca.link.text
+import { is_module_url } from furca.link.url
 import { lookup as find } from furca.link.map
 import { Array, array_of, get, set, elements } from furca.link.array
 import { Format, Object, reverse_list } from furca.link.objects
-import { SymbolTable, Resolved, ref_key, lookup } from furca.link.symbols
+import { SymbolTable, Resolved, module_part, ref_key, lookup } from furca.link.symbols
 import { quad_size, word_size } from furca.link.reloc
 import { Laid, first_section_quad } from furca.link.layout
 
@@ -21,6 +22,7 @@ enum Word {
 const undef_q = 0
 const nil_q = 1
 const type_t = 5
+const instr_t = 11
 const pair_t = 12
 const dict_t = 13
 
@@ -189,13 +191,18 @@ fn cycles(r: Rom, errors: [String]) -> [String] {
 }
 
 // An imported name with a type has a constant of that type (grammar §6
-// rule 19): `Fixnum` and `[Fixnum]` are checked, others taken on trust.
+// rule 19): `Fixnum` and `[Fixnum]` are checked, others taken on trust. A
+// function type of a name from a module in another language, which is
+// imported by its URL, says that the name is code. The compiler writes the
+// type's tokens with spaces between them, as in `fn ( ) -> Any`; no other
+// type starts with a small letter.
 fn typed_imports(r: Rom, laid: Laid, t: SymbolTable, errors: [String]) -> [String] {
     var out = errors
     for o in elements(t.objects) {
         for typed in o.typed {
             let wrong = fn (what: String) -> String =>
                 join([o.note.name, " imports ", typed.symbol, " as ", typed.typename, ", but it is ", what], "")
+            let code = starts_with(typed.typename, "fn") && is_module_url(module_part(typed.symbol))
             match lookup(t, typed.symbol) {
                 undef => {},
                 Resolved.Absolute(w) => {
@@ -203,6 +210,8 @@ fn typed_imports(r: Rom, laid: Laid, t: SymbolTable, errors: [String]) -> [Strin
                         if !is_fixnum(decode(r.format, w)) { out = [wrong("not a fixnum"), ...out] }
                     } else if equal(typed.typename, "[Fixnum]") {
                         if w.hi != 0 || w.lo != nil_q { out = [wrong("not a list of fixnums"), ...out] }
+                    } else if code {
+                        out = [wrong("not code"), ...out]
                     }
                 },
                 Resolved.Quad(ref, offset) => {
@@ -212,6 +221,12 @@ fn typed_imports(r: Rom, laid: Laid, t: SymbolTable, errors: [String]) -> [Strin
                         if let base is Fixnum = find(laid.address, ref_key(ref)) {
                             if !is_fixnum_list(r, base + offset / quad_size(r.format)) {
                                 out = [wrong("not a list of fixnums"), ...out]
+                            }
+                        }
+                    } else if code {
+                        if let base is Fixnum = find(laid.address, ref_key(ref)) {
+                            if !is_ptr(word(r, base + offset / quad_size(r.format), 0), instr_t) {
+                                out = [wrong("not code"), ...out]
                             }
                         }
                     }

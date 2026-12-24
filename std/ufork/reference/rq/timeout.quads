@@ -1,0 +1,174 @@
+import canceller https://ufork.org/lib/rq/canceller.asm
+import delay https://ufork.org/lib/rq/delay.asm
+import dev https://ufork.org/lib/dev.asm
+import lib https://ufork.org/lib/lib.asm
+import std https://ufork.org/lib/std.asm
+import thru https://ufork.org/lib/rq/thru.asm
+import referee https://ufork.org/lib/testing/referee.asm
+import unwrap_result https://ufork.org/lib/rq/unwrap_result.asm
+beh:
+    timeout_beh
+timeout_beh:
+    push #?
+    push canceller.beh
+    actor create
+    push #?
+    push canceller.beh
+    actor create
+    msg 1
+    typeq #actor_t
+    if t
+        push #nil
+        pick 3
+        pick 3
+        pair 2
+        push cancel_all_beh
+        actor create
+        msg 1
+        actor send
+        race
+    f
+        race
+race:
+    msg 2
+    push lib.once_beh
+    actor create
+    msg -2
+    pick 4
+    pick 3
+    pair 1
+    push win_beh
+    actor create
+    pick 4
+    pair 2
+    state 1
+    actor send
+    actor self
+    push #f
+    pair 1
+    state 2
+    pick 4
+    pick 4
+    pair 1
+    push win_beh
+    actor create
+    pick 6
+    pair 3
+    state -2
+    actor send
+    std.commit
+cancel_all_beh:
+    state 0
+    push #?
+    msg 0
+    pair 1
+    push lib.broadcast_beh
+    actor create
+    actor send
+    push std.sink_beh
+    actor become
+    std.commit
+win_beh:
+    push #?
+    state -1
+    actor send
+    msg 0
+    state 1
+    std.send_msg
+boot:
+    msg 0
+    push dev.timer_key
+    dict get
+    msg 0
+    push dev.debug_key
+    dict get
+    suite
+test:
+    msg 0
+    push dev.timer_key
+    dict get
+    push #nil
+    push 444
+    push 222
+    push #?
+    push 100
+    pick 6
+    state 0
+    pair 6
+    push referee.beh
+    actor create
+    push unwrap_result.beh
+    actor create
+    suite
+suite:
+    dup 2
+    push #?
+    push 50
+    push 100
+    push 111
+    push
+        dup 2
+        push #?
+        push 100
+        push 75
+        push 222
+        push
+            dup 2
+            push 25
+            push 50
+            push 50
+            push 333
+            push
+                dup 2
+                push 150
+                push 125
+                push 100
+                push 444
+                push std.commit
+                run_test
+            at
+            run_test
+        at
+        run_test
+    at
+    run_test
+run_test:
+    roll -7
+    pick 6
+    roll 3
+    pair 1
+    push delay.beh
+    actor create
+    pick 6
+    roll 4
+    roll 3
+    pair 2
+    push timeout_beh
+    actor create
+    push #?
+    push canceller.beh
+    actor create
+    roll 3
+    roll 5
+    pick 3
+    pair 2
+    roll 3
+    actor send
+    pick 2
+    typeq #fixnum_t
+    if t
+        push #?
+        roll 2
+        roll 3
+        pair 2
+        roll 2
+        actor send
+        jump
+    f
+        skip_cancel
+skip_cancel:
+    drop 3
+    jump
+export beh
+export boot
+export test

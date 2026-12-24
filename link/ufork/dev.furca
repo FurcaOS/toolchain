@@ -1,6 +1,6 @@
-// The device keys of uFork's lib/dev.asm, for programs that the linker
-// links. Importing dev.asm by its src would need an object converted from
-// uFork IR (object format §5.8), which the linker does not do.
+// The device keys of uFork's lib/dev.asm, for the linker, the compiler and
+// their tests, whose bootstrap needs neither an assembler nor the standard
+// library. Other programs use `std.dev`.
 // Each key is a fixnum, an absolute symbol, so no image keeps this module.
 
 export const debug_key: Fixnum = 0

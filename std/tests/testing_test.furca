@@ -1,0 +1,70 @@
+// Tests of std.testing.
+import { io_key, timer_key } from std.dev
+import { assert_equal, assert_ok, failed, is_equal, mock_equal, referee, success } from std.testing
+import { delay } from std.requestor
+import { inbox, report } from check
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let timer is Actor = caps[timer_key]
+    let t = create report(io)
+    let pausing: Behavior<Requestor<Any, Any>> = delay(20, timer)
+    let pause = create pausing
+    let box = create inbox()
+
+    let compare = create is_equal(box, 5, #yes, #no)
+    send 5 to compare
+    await pause(undef)
+    send 6 to compare
+    await pause(undef)
+    let compared = await box(#messages)
+    await t.check("is_equal", compared, [#yes, #no])
+
+    let verdicts = create inbox()
+    let good = create referee(verdicts, timer, 10, [1, 2])
+    send 1 to good
+    await pause(undef)
+    send 2 to good
+    await pause(undef)
+    let wrong = create referee(verdicts, undef, 0, [1, 2])
+    send 3 to wrong
+    await pause(undef)
+    let too_many = create referee(verdicts, timer, 1000, [1])
+    send 1 to too_many
+    await pause(undef)
+    send 1 to too_many
+    await pause(undef)
+    let judged = await verdicts(#messages)
+    await t.check("referee", judged, [true, false, false])
+
+    // The mocks answer the inbox, which is their control here.
+    let mocks = create inbox()
+    let unused = create mock_equal(mocks, 7)
+    send mocks to unused
+    await pause(undef)
+    let used = create mock_equal(mocks, 7)
+    send 7 to used
+    await pause(undef)
+    send mocks to used
+    await pause(undef)
+    let quiet = create success(mocks)
+    send mocks to quiet
+    await pause(undef)
+    send 1 to quiet
+    await pause(undef)
+    send mocks to quiet
+    await pause(undef)
+    let never = create failed(mocks)
+    send mocks to never
+    await pause(undef)
+    let answers = await mocks(#messages)
+    await t.check("mocks", answers, [false, true, true, false, false])
+
+    // Both abort on anything else, which would end this program.
+    let equal = create assert_equal([1, [2]])
+    send [1, [2]] to equal
+    let ok = create assert_ok()
+    send true to ok
+    await pause(undef)
+    await t.done()
+}

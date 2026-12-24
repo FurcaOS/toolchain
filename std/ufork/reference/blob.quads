@@ -1,0 +1,438 @@
+import dev https://ufork.org/lib/dev.asm
+import std https://ufork.org/lib/std.asm
+import list https://ufork.org/lib/list.asm
+init:
+    msg -1
+    push
+        msg 0
+        push init_blob
+        actor create
+        pair 1
+        state 0
+        std.send_msg
+    at
+    list.len
+init_blob:
+    state 0
+    part 1
+    msg 0
+    push 0
+    roll 4
+    pair 3
+    push init_copy
+    actor become
+    push #t
+    actor self
+    std.send_msg
+init_copy:
+    msg 0
+    if t
+        state 1
+        typeq #pair_t
+        if t
+            state 1
+            part 1
+            state 2
+            dup 1
+            push 1
+            alu add
+            roll -4
+            actor self
+            pair 2
+            state 3
+            actor send
+            state -2
+            roll -3
+            pair 2
+            push init_copy
+            actor become
+            std.commit
+        f
+            init_done
+    f
+        init_fail
+init_done:
+    state 3
+    state -3
+    std.send_msg
+init_fail:
+    push #?
+    state -3
+    std.send_msg
+slice:
+    msg 0
+    typeq #actor_t
+    if t
+        slice_size
+    f
+        msg -1
+        typeq #fixnum_t
+        if t
+            slice_read
+        f
+            msg 1
+            typeq #actor_t
+            if t
+                slice_write
+            f
+                msg 1
+                typeq #fixnum_t
+                if t
+                    slice_source
+                f
+                    std.abort
+slice_size:
+    state 2
+    msg 0
+    std.send_msg
+slice_read:
+    msg 0
+    part 1
+    pick 2
+    state 2
+    cmp lt
+    if t
+        state 1
+        roll 3
+        alu add
+        roll -2
+        pair 1
+        state -2
+        std.send_msg
+    f
+        slice_read_fail
+slice_read_fail:
+    push #?
+    roll 2
+    std.send_msg
+slice_write:
+    msg 0
+    part 2
+    pick 2
+    state 2
+    cmp lt
+    if t
+        state 1
+        roll 3
+        alu add
+        roll -2
+        pair 2
+        state -2
+        std.send_msg
+    f
+        slice_write_fail
+slice_write_fail:
+    push #f
+    roll 2
+    std.send_msg
+slice_source:
+    msg 0
+    part 2
+    state 1
+    alu add
+    state 2
+    msg 1
+    dup 2
+    cmp gt
+    if t
+        alu sub
+        pick 3
+        pick 2
+        cmp gt
+        if t
+            roll 2
+            roll 3
+            k_slice_fit
+        f
+            k_slice_fit
+    f
+        k_slice_zero
+k_slice_fit:
+    drop 1
+    pair 2
+    state -2
+    std.send_msg
+k_slice_zero:
+    drop 2
+    push 0
+    roll 2
+    roll 3
+    k_slice_fit
+pair:
+    msg 0
+    state 0
+    pair 1
+    msg 0
+    typeq #actor_t
+    if t
+        pair_size
+    f
+        msg -1
+        typeq #fixnum_t
+        if t
+            pair_read
+        f
+            msg 1
+            typeq #actor_t
+            if t
+                pair_write
+            f
+                msg 1
+                typeq #fixnum_t
+                if t
+                    pair_source
+                f
+                    std.abort
+pair_size:
+    push k_pair_size
+    pair_head
+pair_head:
+    actor create
+    state 1
+    std.send_msg
+pair_read:
+    push k_pair_read
+    pair_head
+pair_write:
+    push k_pair_write
+    pair_head
+pair_source:
+    push k_pair_source
+    pair_head
+k_pair_size:
+    state -1
+    msg 0
+    pair 1
+    push k_pair_size2
+    actor become
+    actor self
+    state 1
+    nth -1
+    std.send_msg
+k_pair_size2:
+    state 1
+    msg 0
+    alu add
+    state -1
+    std.send_msg
+k_pair_read:
+    state -2
+    msg 0
+    cmp lt
+    if t
+        state -1
+        state 1
+        nth 1
+        std.send_msg
+    f
+        k_pair_read2
+k_pair_read2:
+    state -2
+    msg 0
+    alu sub
+    state 2
+    pair 1
+    state 1
+    nth -1
+    std.send_msg
+k_pair_write:
+    state 3
+    msg 0
+    cmp lt
+    if t
+        state -1
+        state 1
+        nth 1
+        std.send_msg
+    f
+        k_pair_write2
+k_pair_write2:
+    state -2
+    part 1
+    msg 0
+    alu sub
+    state 2
+    pair 2
+    state 1
+    nth -1
+    std.send_msg
+k_pair_source:
+    state 2
+    msg 0
+    cmp lt
+    if t
+        state -1
+        part 2
+        msg 0
+        pick 2
+        alu sub
+        pick 3
+        pick 2
+        cmp gt
+        if t
+            roll 2
+            roll 3
+            k_pair_fit
+        f
+            k_pair_fit
+    f
+        k_pair_source2
+k_pair_fit:
+    drop 1
+    pair 2
+    state 1
+    nth 1
+    std.send_msg
+k_pair_source2:
+    state -1
+    part 2
+    msg 0
+    alu sub
+    pair 2
+    state 1
+    nth -1
+    std.send_msg
+http_request:
+    (pair_t 71 (pair_t 69 (pair_t 84 (pair_t 32 (pair_t 47 (pair_t 105 (pair_t 110 (pair_t 100 (pair_t 101 (pair_t 120 (pair_t 46 (pair_t 104 (pair_t 116 (pair_t 109 (pair_t 108 (pair_t 32 (pair_t 72 (pair_t 84 (pair_t 84 (pair_t 80 (pair_t 47 (pair_t 49 (pair_t 46 (pair_t 48 (pair_t 13 (pair_t 10 #nil))))))))))))))))))))))))))
+http_req_hdrs:
+    (pair_t 72 (pair_t 111 (pair_t 115 (pair_t 116 (pair_t 58 (pair_t 32 (pair_t 108 (pair_t 111 (pair_t 99 (pair_t 97 (pair_t 108 (pair_t 104 (pair_t 111 (pair_t 115 (pair_t 116 blankln)))))))))))))))
+blankln:
+    (pair_t 13 (pair_t 10 crlf))
+crlf:
+    (pair_t 13 (pair_t 10 #nil))
+demo_composite:
+    state 0
+    push k_demo_composite
+    actor become
+    msg 0
+    push 2
+    push 24
+    pair 2
+    push slice
+    actor create
+    msg 0
+    push 11
+    push 4
+    pair 2
+    push slice
+    actor create
+    pair 1
+    push pair
+    actor create
+    actor self
+    std.send_msg
+k_demo_composite:
+    state 0
+    push demo_source
+    actor become
+    msg 0
+    actor self
+    std.send_msg
+demo_pair:
+    state 0
+    msg 0
+    pair 1
+    push k_demo_pair
+    actor become
+    demo_pair_aliased
+demo_pair_aliased:
+    demo_pair_composed
+demo_pair_composed:
+    push http_req_hdrs
+    actor self
+    pair 1
+    state 0
+    push dev.blob_key
+    dict get
+    push init
+    actor create
+    std.send_msg
+k_demo_pair:
+    state -1
+    push k_demo_pair1
+    actor become
+    msg 0
+    state 1
+    pair 1
+    push pair
+    actor create
+    actor self
+    std.send_msg
+k_demo_pair1:
+    state 0
+    msg 0
+    pair 1
+    push k_demo_pair2
+    actor become
+    push 49
+    push 49
+    actor self
+    pair 2
+    msg 0
+    std.send_msg
+k_demo_pair2:
+    state 0
+    push k_demo_pair3
+    actor become
+    push 9
+    push 3
+    actor self
+    pair 2
+    state 1
+    std.send_msg
+k_demo_pair3:
+    state -1
+    push demo_source
+    actor become
+    state 1
+    actor self
+    std.send_msg
+demo_slice:
+    state 0
+    push demo_source
+    actor become
+    msg 0
+    push 11
+    push 4
+    pair 2
+    push slice
+    actor create
+    actor self
+    std.send_msg
+demo_debug:
+    msg 0
+    state 0
+    push dev.debug_key
+    dict get
+    std.send_msg
+demo_size:
+    state 0
+    push dev.debug_key
+    dict get
+    msg 0
+    std.send_msg
+demo_source:
+    state 0
+    push dev.debug_key
+    dict get
+    push 4096
+    push 0
+    pair 2
+    msg 0
+    std.send_msg
+boot:
+    push http_request
+    msg 0
+    push demo_pair
+    actor create
+    pair 1
+    msg 0
+    push dev.blob_key
+    dict get
+    push init
+    actor create
+    std.send_msg
+export init
+export slice
+export pair
+export boot

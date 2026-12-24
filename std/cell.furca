@@ -1,0 +1,40 @@
+// A value that several actors read and change, from uFork's lib/cell.asm.
+//
+//     let c = create cell(5)
+//     let old = await c(read())                      // 5
+//     let w = writer(c)
+//     await w(write(6))
+//     let before = await c(compare_and_set(6, 7))    // 6
+import {
+    beh as cell_beh,
+    read_op as asm_read_op: Fixnum,
+    write_op as asm_write_op: Fixnum,
+    CAS_op as asm_cas_op: Fixnum,
+} from "https://ufork.org/lib/cell.asm"
+import { behavior } from std.assembly
+
+// What `read`, `write` and `compare_and_set` make.
+export type Request = (Fixnum, Any)
+
+// Answers `read` and `compare_and_set` with a value.
+export type Cell<T> = Service<Request, T>
+
+export fn cell<T>(value: T) -> Behavior<Cell<T>> = behavior(cell_beh, value)
+
+// Asks for the value.
+export fn read() -> Request = (asm_read_op, undef)
+
+// Asks for `value` as the new value, of the type of the cell. Its reply is
+// the cell itself, so it goes to `writer(c)` instead of the cell `c`.
+export fn write(value: Any) -> Request = (asm_write_op, value)
+
+// The cell `c` for `write`: the same actor, with another type of reply.
+export fn writer<T>(c: Cell<T>) -> Service<Request, Actor> {
+    let same: Any = c
+    if same is Service<Request, Actor> { return same }
+    abort #no_cell
+}
+
+// Asks to replace the value by `new` if it is `old`, compared with `==`.
+// The reply is the value before: `old` when the change was made.
+export fn compare_and_set(old: Any, new: Any) -> Request = (asm_cas_op, (old, new))

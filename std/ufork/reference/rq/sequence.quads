@@ -1,0 +1,259 @@
+import canceller https://ufork.org/lib/rq/canceller.asm
+import dev https://ufork.org/lib/dev.asm
+import lib https://ufork.org/lib/lib.asm
+import referee https://ufork.org/lib/testing/referee.asm
+import std https://ufork.org/lib/std.asm
+import unwrap_result https://ufork.org/lib/rq/unwrap_result.asm
+start_tag:
+    0
+cancel_tag:
+    1
+result_tag:
+    2
+beh:
+    sequence_beh
+sequence_beh:
+    push #?
+    msg 2
+    state 0
+    pair 2
+    push runner_beh
+    actor create
+    msg -2
+    push start_tag
+    pair 1
+    pick 2
+    actor send
+    msg 1
+    typeq #actor_t
+    if t
+        push cancel_tag
+        roll 2
+        pair 1
+        push lib.label_beh
+        actor create
+        msg 1
+        actor send
+        std.commit
+    f
+        std.commit
+runner_beh:
+    msg 1
+    eq start_tag
+    if t
+        on_start
+    f
+        msg 1
+        eq cancel_tag
+        if t
+            on_cancel
+        f
+            msg 1
+            eq result_tag
+            if t
+                on_result
+            f
+                std.commit
+on_result:
+    msg 2
+    if t
+        msg -2
+        push start_tag
+        pair 1
+        actor self
+        actor send
+        std.commit
+    f
+        fail
+fail:
+    msg -1
+    state 2
+    actor send
+    done
+on_start:
+    state 1
+    if t
+        push #?
+        push canceller.beh
+        actor create
+        state 1
+        part 1
+        msg -1
+        push result_tag
+        actor self
+        pair 1
+        push lib.label_beh
+        actor create
+        pick 5
+        pair 2
+        roll 2
+        actor send
+        state 2
+        roll 2
+        pair 2
+        push runner_beh
+        actor become
+        std.commit
+    f
+        succeed
+succeed:
+    msg -1
+    push #t
+    pair 1
+    state 2
+    actor send
+    done
+on_cancel:
+    push #?
+    msg -1
+    pair 1
+    state -2
+    actor send
+    done
+done:
+    push #?
+    push std.sink_beh
+    actor become
+    std.commit
+boot:
+    msg 0
+    push dev.debug_key
+    dict get
+    suite
+test:
+    push #nil
+    push #?
+    push 4000
+    push 1000
+    push 50
+    msg 0
+    push dev.timer_key
+    dict get
+    state 0
+    pair 6
+    push referee.beh
+    actor create
+    push unwrap_result.beh
+    actor create
+    suite
+suite:
+    msg 0
+    push dev.timer_key
+    dict get
+    dup 2
+    push #?
+    push #nil
+    push
+        dup 2
+        push #?
+        push #nil
+        push #?
+        push 5
+        push #?
+        push 10
+        pair 4
+        push
+            dup 2
+            push 15
+            push #nil
+            push #?
+            push 10
+            push #?
+            push 10
+            push #?
+            push 10
+            pair 6
+            push
+                dup 2
+                push #?
+                push #nil
+                push #?
+                push 10
+                push 666
+                push 10
+                push #?
+                push 10
+                pair 6
+                push std.commit
+                run_test
+            at
+            run_test
+        at
+        run_test
+    at
+    run_test
+run_test:
+    roll -5
+    push #nil
+    consume_spec
+consume_spec:
+    roll 2
+    dup 1
+    if t
+        part 2
+        pick 6
+        pair 2
+        push mock_double_beh
+        actor create
+        roll 3
+        roll 2
+        pair 1
+        consume_spec
+    f
+        make_request
+make_request:
+    drop 1
+    push 1000
+    roll 5
+    push #?
+    pick 5
+    eq #?
+    if t
+        make_sequence
+    f
+        drop 1
+        push #?
+        push canceller.beh
+        actor create
+        push #?
+        pick 2
+        pick 7
+        pair 2
+        pick 7
+        actor send
+        make_sequence
+make_sequence:
+    pair 2
+    roll 2
+    push sequence_beh
+    actor create
+    actor send
+    drop 2
+    jump
+mock_double_beh:
+    state -2
+    if t
+        mock_double_fail
+    f
+        msg -2
+        push 2
+        alu mul
+        push #t
+        pair 1
+        mock_double_timer
+mock_double_fail:
+    state -2
+    push #f
+    pair 1
+    mock_double_timer
+mock_double_timer:
+    state 2
+    msg 2
+    msg 1
+    pair 3
+    state 1
+    actor send
+    std.commit
+export beh
+export boot
+export test

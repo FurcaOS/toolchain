@@ -1,0 +1,47 @@
+// The outcome of something that can fail: a value, or an error that says
+// why there is none.
+export enum Result<T, E> {
+    case Ok(value: T)
+    case Failed(error: E)
+}
+
+export fn is_ok<T, E>(r: Result<T, E>) -> Bool = match r {
+    Result.Ok(_) => true
+    Result.Failed(_) => false
+}
+
+// The value, or `other` when there is none.
+export fn value_or<T, E>(r: Result<T, E>, other: T) -> T = match r {
+    Result.Ok(value) => value
+    Result.Failed(_) => other
+}
+
+// The value, or `undef` when there is none.
+export fn to_optional<T, E>(r: Result<T, E>) -> T? = match r {
+    Result.Ok(value) => value
+    Result.Failed(_) => undef
+}
+
+// The value of `x`, or `error` when `x` is `undef`.
+export fn from_optional<T, E>(x: T?, error: E) -> Result<T, E> = match x {
+    undef => Result.Failed(error)
+    value => Result.Ok(value)
+}
+
+// `f` of the value; an error stays as it is.
+export fn map<T, U, E>(r: Result<T, E>, f: fn(T) -> U) -> Result<U, E> = match r {
+    Result.Ok(value) => Result.Ok(f(value))
+    Result.Failed(error) => Result.Failed(error)
+}
+
+// `f` of the error; a value stays as it is.
+export fn map_error<T, E, F>(r: Result<T, E>, f: fn(E) -> F) -> Result<T, F> = match r {
+    Result.Ok(value) => Result.Ok(value)
+    Result.Failed(error) => Result.Failed(f(error))
+}
+
+// The outcome of a second step `f` that needs the value of the first.
+export fn then<T, U, E>(r: Result<T, E>, f: fn(T) -> Result<U, E>) -> Result<U, E> = match r {
+    Result.Ok(value) => f(value)
+    Result.Failed(error) => Result.Failed(error)
+}

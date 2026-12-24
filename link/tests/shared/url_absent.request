@@ -1,0 +1,6 @@
+output shared/url_absent.elf
+kind program
+target os
+root absent
+search fixtures/url
+devices 0

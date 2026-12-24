@@ -1,0 +1,62 @@
+// Tests of std.peg.
+import { blob_key, io_key } from std.dev
+import { init } from std.blob
+import {
+    Pattern, blank, control_range, crlf, digit_range, lower_range, match_all, match_one, newline, one_or_more,
+    pred_any, pred_equal, pred_in, pred_none, pred_not, print_range, space_or_tab, upper_range, zero_or_more,
+} from std.peg
+import { to_utf8 } from std.text
+import { report } from check
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let blobs is Actor = caps[blob_key]
+    let t = create report(io)
+    let make = create init(blobs)
+    await t.check("ranges", (digit_range, upper_range, lower_range, print_range, control_range),
+        ((48, 57), (65, 90), (97, 122), (33, 126), (0, 31)))
+    await t.check("lists", (space_or_tab, blank, crlf, newline), ([32, 9], [32, (0, 31), 127], [13, 10], [10]))
+
+    let any = create pred_any()
+    let a1 = await any(1)
+    let none = create pred_none()
+    let a2 = await none(1)
+    let equal = create pred_equal(5)
+    let a3 = await equal(5)
+    let a4 = await equal(6)
+    await t.check("pred_any, pred_none and pred_equal", (a1, a2, a3, a4), (true, false, true, false))
+    let other = create pred_not(equal)
+    let b1 = await other(5)
+    let b2 = await other(6)
+    await t.check("pred_not", (b1, b2), (false, true))
+    let word = create pred_in([digit_range, lower_range, '_'])
+    let c1 = await word('7')
+    let c2 = await word('_')
+    let c3 = await word('A')
+    await t.check("pred_in", (c1, c2, c3), (true, true, false))
+
+    //                             0123456789
+    let text = await make(to_utf8("ab12 345;"))
+    let is_digit = create pred_in([digit_range])
+    let is_lower = create pred_in([lower_range])
+    let digit = create match_one(is_digit)
+    let lower = create match_one(is_lower)
+    let d1 = await digit(2, text)
+    let d2 = await digit(0, text)
+    await t.check("match_one", (d1, d2), ((2, 1, text), (undef, 0, text)))
+    let digits = one_or_more(digit)
+    let e1 = await digits(5, text)
+    let e2 = await digits(4, text)
+    await t.check("one_or_more", (e1, e2), ((5, 3, text), (undef, 4, text)))
+    let letters = create zero_or_more(lower)
+    let f1 = await letters(0, text)
+    let f2 = await letters(2, text)
+    await t.check("zero_or_more", (f1, f2), ((0, 2, text), (2, 0, text)))
+    let name = create match_all([letters, digits])
+    let g1 = await name(0, text)
+    let g2 = await name(4, text)
+    let empty = create match_all([])
+    let g3 = await empty(3, text)
+    await t.check("match_all", (g1, g2, g3), ((0, 4, text), (undef, 4, text), (3, 0, text)))
+    await t.done()
+}

@@ -1,0 +1,3 @@
+furca-link: 'https://example.org/../../secret.asm', imported by outside, is not the URL of a module
+abort: #link_failed
+exit status 4

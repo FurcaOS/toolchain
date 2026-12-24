@@ -1,0 +1,82 @@
+// Tests of std.blob and std.blob_io.
+import { blob_key, io_key, timer_key } from std.dev
+import { Blob, init, pair, slice } from std.blob
+import { Output, copy, from_stream, parts, reader, writer } from std.blob_io
+import { delay } from std.requestor
+import { inbox, report } from check
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let timer is Actor = caps[timer_key]
+    let blobs is Actor = caps[blob_key]
+    let t = create report(io)
+    let pausing: Behavior<Requestor<Any, Any>> = delay(20, timer)
+    let pause = create pausing
+    let make = create init(blobs)
+    let b = await make([10, 11, 12, 13])
+    let size = await b()
+    let first = await b(0)
+    let last = await b(3)
+    let past = await b(4)
+    await t.check("init", (size, first, last, past), (4, 10, 13, undef))
+    let none = await make([])
+    let nothing = await none()
+    await t.check("init without bytes", nothing, 0)
+
+    let middle = create slice(1, 2, b)
+    let middle_size = await middle()
+    let middle_last = await middle(1)
+    let middle_past = await middle(2)
+    let written = await middle(0, 99)
+    let changed = await b(1)
+    await t.check("slice", (middle_size, middle_last, middle_past, written, changed), (2, 12, undef, true, 99))
+
+    let both = create pair(middle, b)
+    let both_size = await both()
+    let from_head = await both(1)
+    let from_tail = await both(2)
+    let both_past = await both(6)
+    await t.check("pair", (both_size, from_head, from_tail, both_past), (6, 12, 10, undef))
+
+    let read = create reader()
+    let bytes = await read(middle)
+    let r0 = await bytes()
+    let r1 = await bytes()
+    let r2 = await bytes()
+    await t.check("reader", (r0, r1, r2), (99, 12, nil))
+
+    // Three bytes into blocks of two, so that the blob grows.
+    let new_blob = create writer(blobs)
+    let out is Output = await new_blob(2)
+    await out(1)
+    await out(2)
+    await out(3)
+    let result is Blob = await out()
+    let result_size = await result()
+    let result_last = await result(2)
+    await t.check("writer", (result_size, result_last), (3, 3))
+
+    let source = await read(b)
+    let target is Output = await new_blob(16)
+    let box = create inbox()
+    let copying = create copy(box, target, source)
+    send (true, undef) to copying
+    await pause(undef)
+    let copied = await box(#messages)
+    let copy_of is Blob = await target()
+    let copy_size = await copy_of()
+    let copy_last = await copy_of(3)
+    await t.check("copy", (copied, copy_size, copy_last), ([(true, nil)], 4, 13))
+
+    // b in parts of three bytes, and together again.
+    let pieces = create parts(0, 3, b)
+    let watcher = create inbox()
+    let joined = create from_stream(undef, pieces, watcher)
+    send (undef, joined, undef) to pieces
+    await pause(undef)
+    let seen = await watcher(#messages)
+    let joined_size = await joined()
+    let joined_last = await joined(3)
+    await t.check("parts and from_stream", (seen, joined_size, joined_last), ([undef, undef, (true, nil)], 4, 13))
+    await t.done()
+}

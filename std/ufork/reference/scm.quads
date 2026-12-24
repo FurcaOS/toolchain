@@ -1,0 +1,276 @@
+import std https://ufork.org/lib/std.asm
+import dev https://ufork.org/lib/dev.asm
+import referee https://ufork.org/lib/testing/referee.asm
+symbol_t:
+    (type_t 1)
+closure_t:
+    (type_t 2)
+behavior_t:
+    (type_t 3)
+empty_env:
+    (pair_t #nil #nil)
+act_2:
+    roll -2
+    quad -3
+    drop 1
+    roll 3
+    jump
+act_3:
+    roll -2
+    dup 1
+    quad -4
+    drop 3
+    roll 3
+    jump
+new_2:
+    roll -2
+    push new_return
+    act_2
+new_return:
+    actor create
+    roll 2
+    jump
+new_3:
+    roll -2
+    push new_return
+    act_3
+beh_2:
+    roll -2
+    push beh_return
+    act_2
+beh_return:
+    actor become
+    jump
+beh_3:
+    roll -2
+    push beh_return
+    act_3
+stack_bottom:
+    (pair_t #? #?)
+gather:
+    push #nil
+    roll -2
+    gather_loop
+gather_loop:
+    roll 3
+    dup 1
+    push stack_bottom
+    cmp eq
+    if t
+        gather_done
+    f
+        roll 3
+        roll 2
+        pair 1
+        roll -2
+        gather_loop
+gather_done:
+    drop 1
+    jump
+spread:
+    roll -2
+    push stack_bottom
+    roll -3
+    spread_loop
+spread_loop:
+    dup 1
+    typeq #pair_t
+    if t
+        part 1
+        roll -3
+        spread_loop
+    f
+        spread_done
+spread_done:
+    drop 1
+    jump
+continuation:
+    state 3
+    state -3
+    push
+        msg 0
+        push
+            pair 1
+            state 2
+            actor become
+            state 1
+            actor self
+            std.send_msg
+        at
+        gather
+    at
+    spread
+imm_actor:
+    msg 0
+    actor self
+    pair 1
+    state 0
+    push std.send_msg
+    new_2
+mut_actor:
+    state 0
+    deque new
+    msg 0
+    txn_actor
+txn_actor:
+    actor self
+    pair 1
+    pick 3
+    push
+        pick -3
+        actor send
+        pair 2
+        push bsy_actor
+        actor become
+        std.commit
+    at
+    new_2
+bsy_actor:
+    state 2
+    msg 1
+    cmp eq
+    if t
+        cmt_actor
+    f
+        state 0
+        part 1
+        msg 0
+        deque put
+        pair 1
+        push bsy_actor
+        actor become
+        std.commit
+cmt_actor:
+    msg -1
+    dup 1
+    typeq behavior_t
+    if t
+        nxt_actor
+    f
+        state -2
+        nxt_actor
+nxt_actor:
+    state 1
+    deque empty
+    if t
+        rdy_actor
+    f
+        dup 1
+        quad -4
+        drop 3
+        eq mut_actor
+        if t
+            state 1
+            deque pop
+            txn_actor
+        f
+            rst_actor
+rdy_actor:
+    push std.commit
+    beh_3
+rst_actor:
+    push
+        state 1
+        rst_msgs
+    at
+    beh_3
+rst_msgs:
+    dup 1
+    deque empty
+    if t
+        std.commit
+    f
+        deque pop
+        actor self
+        actor send
+        rst_msgs
+count_0:
+    (quad behavior_t count_code count_data mut_actor)
+count_data:
+    (pair_t #? (pair_t 0 #nil))
+count_code:
+    state 2
+    msg 2
+    actor send
+    push #nil
+    state 2
+    push 1
+    alu add
+    state 1
+    pair 2
+    push count_code
+    push mut_actor
+    roll -3
+    push behavior_t
+    quad 4
+    actor self
+    pair 1
+    msg 1
+    std.send_msg
+assert:
+    state 0
+    msg 0
+    cmp eq
+    assert #t
+    std.commit
+boot:
+    msg 0
+    push dev.debug_key
+    dict get
+    act
+test:
+    push #nil
+    push 1
+    push 0
+    push 10
+    msg 0
+    push dev.timer_key
+    dict get
+    state 0
+    pair 5
+    push referee.beh
+    actor create
+    act
+act:
+    push #nil
+    roll 2
+    pair 1
+    push count_0
+    push
+        dup 2
+        actor send
+        actor send
+        push stack_bottom
+        push 1
+        push 2
+        push 3
+        push
+            push
+                assert 3
+                assert 2
+                assert 1
+                assert stack_bottom
+                assert #?
+                std.commit
+            at
+            spread
+        at
+        gather
+    at
+    new_3
+export beh_2
+export beh_3
+export new_2
+export new_3
+export symbol_t
+export closure_t
+export behavior_t
+export empty_env
+export stack_bottom
+export gather
+export spread
+export continuation
+export imm_actor
+export mut_actor
+export boot
+export test

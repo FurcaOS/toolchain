@@ -1,0 +1,8 @@
+// Functions with one name from two modules and of this one, used as values:
+// each has a closure of its own.
+import { byte_count } from furca.link.bytes
+import { byte_count as size_of } from furca.compile.elf_write
+
+fn describe(n: Fixnum) -> Fixnum = n
+
+export fn values() -> [Any] = [byte_count, size_of, describe, size_of, byte_count]

@@ -1,0 +1,97 @@
+// The names of modules that are imported by a URL, and where their
+// objects are: `https://ufork.org/lib/dev.asm` is the object
+// `https/ufork.org/lib/dev.asm.o` below a search directory.
+import { concat, join, reverse } from furca.link.text
+
+// The parts of `s` between the slashes, empty ones too.
+fn split_slashes(s: String) -> [String] {
+    var parts: [String] = []  // reversed
+    var part = ""             // reversed
+    for c in s {
+        if c == '/' {
+            parts = [reverse(part), ...parts]
+            part = ""
+        } else {
+            part = [c, ...part]
+        }
+    }
+    reversed([reverse(part), ...parts])
+}
+
+fn reversed(parts: [String]) -> [String] {
+    var out: [String] = []
+    for p in parts { out = [p, ...out] }
+    out
+}
+
+fn is_letter(c: Fixnum) -> Bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+
+fn is_part_char(c: Fixnum) -> Bool = is_letter(c) || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-'
+
+fn is_part(p: String) -> Bool {
+    match p {
+        [] => { return false },
+        ['.'] => { return false },
+        ['.', '.'] => { return false },
+        _ => {},
+    }
+    for c in p {
+        if !is_part_char(c) { return false }
+    }
+    true
+}
+
+record Url(scheme: String, rest: String)
+
+// `scheme://rest`, or `undef` for another string.
+fn parse(s: String) -> Url? {
+    var scheme = ""  // reversed
+    var rest = s
+    while let [c, ...more] = rest {
+        if c == ':' {
+            return match (scheme, more) {
+                ([], _) => undef,
+                (_, ['/', '/', ...after]) => Url(reverse(scheme), after),
+                _ => undef,
+            }
+        }
+        if !is_letter(c) { return undef }
+        scheme = [c, ...scheme]
+        rest = more
+    }
+    undef
+}
+
+// Whether `s` is the name of a module by its URL: a scheme, `://` and
+// parts of letters, digits, `.`, `_` and `-`. No part is empty, `.` or
+// `..`, so that its object lies in the search directory.
+export fn is_module_url(s: String) -> Bool {
+    let url = match parse(s) { undef => { return false }, u => u }
+    for p in split_slashes(url.rest) {
+        if !is_part(p) { return false }
+    }
+    true
+}
+
+// The path of the object of a module, without `.o`.
+export fn url_path(s: String) -> String = match parse(s) {
+    undef => s,
+    u => join([u.scheme, u.rest], "/"),
+}
+
+// The name of the module that `src` means in the module `base`: `src`
+// itself when it is a URL, else `src` relative to the directory of `base`.
+// A result that leaves the host is no module URL.
+export fn resolve(base: String, src: String) -> String {
+    if parse(src) != undef { return src }
+    let url = match parse(base) { undef => { return src }, u => u }
+    var parts = match reversed(split_slashes(url.rest)) { [_, ...dirs] => dirs, [] => [] }  // the deepest first
+    for p in split_slashes(src) {
+        match p {
+            ['.'] => {},
+            ['.', '.'] => { parts = match parts { [_, ...up] if up != [] => up, _ => [p] } },
+            _ => { parts = [p, ...parts] },
+        }
+    }
+    concat(url.scheme, concat("://", join(reversed(parts), "/")))
+}

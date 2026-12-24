@@ -1,0 +1,255 @@
+// The tokens of uFork's assembly language (uFork `docs/asm.md`), line by
+// line: the language gives a meaning to the start of a line and to its
+// indentation, and to nothing that spans lines.
+import { concat } from furca.link.text
+import { Source } from furca.compile.source
+import { Engine, error } from furca.compile.diag
+
+export enum TokKind {
+    case Name
+    // A name in double quotes; `text` is what stands between them.
+    case Quoted
+    // `#?`, `#nil`, `#pair_t` and so on, with the `#`.
+    case Hash
+    // A fixnum or a character, with its value.
+    case Number(value: Fixnum)
+    case Dot
+    case Colon
+}
+
+// `spaced`: whether spaces stand before the token.
+export record Tok(kind: TokKind, text: String, start: Fixnum, end: Fixnum, spaced: Bool)
+
+// A line that has tokens. `end` is where its last token ends.
+export record AsmLine(toks: [Tok], end: Fixnum)
+
+export record Lexed(lines: [AsmLine], diag: Engine)
+
+fn is_letter(c: Fixnum) -> Bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+fn is_digit(c: Fixnum) -> Bool = c >= '0' && c <= '9'
+fn is_alnum(c: Fixnum) -> Bool = is_letter(c) || is_digit(c)
+fn is_hash_char(c: Fixnum) -> Bool = (c >= 'a' && c <= 'z') || c == '_' || c == '?'
+fn is_break(c: Fixnum) -> Bool = c == 10 || c == 13
+
+fn reversed(s: String) -> String {
+    var out = ""
+    for c in s { out = [c, ...out] }
+    out
+}
+
+fn reversed_toks(ts: [Tok]) -> [Tok] {
+    var out: [Tok] = []
+    for t in ts { out = [t, ...out] }
+    out
+}
+
+fn reversed_lines(ls: [AsmLine]) -> [AsmLine] {
+    var out: [AsmLine] = []
+    for l in ls { out = [l, ...out] }
+    out
+}
+
+// What was read from the text: `count` code points; `rest` is what follows.
+record Read(text: String, count: Fixnum, rest: [Fixnum])
+
+fn take_while(cs: [Fixnum], ok: fn(Fixnum) -> Bool) -> Read {
+    var out = ""  // reversed
+    var n = 0
+    var rest = cs
+    while let [c, ...more] = rest {
+        if !ok(c) { break }
+        out = [c, ...out]
+        n += 1
+        rest = more
+    }
+    Read(reversed(out), n, rest)
+}
+
+// Letters and digits, in groups that single `_` or `-` separate.
+fn take_name(cs: [Fixnum]) -> Read {
+    var out = ""  // reversed
+    var n = 0
+    var rest = cs
+    while true {
+        match rest {
+            [c, ...more] if is_alnum(c) => {
+                out = [c, ...out]
+                n += 1
+                rest = more
+            },
+            [s, c, ...more] if (s == '_' || s == '-') && is_alnum(c) => {
+                out = [c, s, ...out]
+                n += 2
+                rest = more
+            },
+            _ => { break },
+        }
+    }
+    Read(reversed(out), n, rest)
+}
+
+fn digit_value(c: Fixnum) -> Fixnum =
+    if is_digit(c) { c - '0' } else if c >= 'a' && c <= 'z' { c - 'a' + 10 } else { c - 'A' + 10 }
+
+// The largest fixnum of 64-bit words, 2^62 - 1.
+const largest: Fixnum = 4611686018427387903
+
+// The value of `digits` in `base`, negated if `negative`: `undef` when a
+// digit is none of the base, and more than any fixnum gives `undef` too.
+fn number_value(digits: String, base: Fixnum, negative: Bool) -> Fixnum? {
+    if base < 2 || base > 36 || digits == [] { return undef }
+    var v = 0  // not positive, since there is one negative fixnum more
+    for c in digits {
+        let d = digit_value(c)
+        if d >= base { return undef }
+        if v < (d - largest - 1) / base { return undef }
+        v = v * base - d
+        if v > 0 { return undef }
+    }
+    if negative { v } else if v < -largest { undef } else { -v }
+}
+
+record Number(tok: Tok?, count: Fixnum, rest: [Fixnum])
+
+// `0`, or an optional sign and digits without a leading zero, or a base and
+// `#` and digits of it.
+fn take_number(cs: [Fixnum], pos: Fixnum, spaced: Bool) -> Number {
+    let negative = match cs { ['-', ..._] => true, _ => false }
+    let after_sign = match cs { ['-', ...more] => more, _ => cs }
+    let sign = if negative { 1 } else { 0 }
+    let run = take_while(after_sign, is_alnum)
+    match run.rest {
+        ['#', ...more] => {
+            let digits = take_while(more, is_alnum)
+            let count = sign + run.count + 1 + digits.count
+            let base = if negative { undef } else { decimal_value(run.text, false) }
+            let v = match base { undef => undef, b => number_value(digits.text, b, false) }
+            return Number(match v { undef => undef, x => Tok(TokKind.Number(x), "", pos, pos + count, spaced) }, count, digits.rest)
+        },
+        _ => {},
+    }
+    let count = sign + run.count
+    Number(match decimal_value(run.text, negative) {
+        undef => undef,
+        x => Tok(TokKind.Number(x), "", pos, pos + count, spaced),
+    }, count, run.rest)
+}
+
+fn decimal_value(digits: String, negative: Bool) -> Fixnum? = match digits {
+    ['0'] => if negative { undef } else { 0 },
+    ['0', ..._] => undef,
+    _ => number_value(digits, 10, negative),
+}
+
+fn escape_value(c: Fixnum) -> Fixnum? =
+    if c == '\\' || c == 39 { c } else if c == 'b' { 8 } else if c == 't' { 9 } else if c == 'n' { 10 }
+    else if c == 'r' { 13 } else { undef }
+
+// The lines of `src` that have tokens. Text that is no token is reported,
+// and the rest of its line left out.
+export fn lex(src: Source, diag0: Engine) -> Lexed {
+    var diag = diag0
+    var lines: [AsmLine] = []  // reversed
+    var toks: [Tok] = []       // of this line, reversed
+    var last_end = 0
+    var pos = 0
+    var spaced = false
+    var skipping = false       // up to the end of the line
+    var rest = src.text
+    while let [c, ...more] = rest {
+        if is_break(c) {
+            if toks != [] { lines = [AsmLine(reversed_toks(toks), last_end), ...lines] }
+            toks = []
+            spaced = false
+            skipping = false
+            pos += 1
+            rest = more
+            continue
+        }
+        if skipping || c == ' ' {
+            if c == ' ' { spaced = true }
+            pos += 1
+            rest = more
+            continue
+        }
+        if c == ';' {
+            skipping = true
+            pos += 1
+            rest = more
+            continue
+        }
+        // One token from here: `tok`, or what is wrong with the text.
+        let start = pos
+        var tok: Tok? = undef
+        var message = ""
+        var count = 1
+        var after = more
+        if is_letter(c) {
+            let r = take_name(rest)
+            count = r.count
+            after = r.rest
+            tok = Tok(TokKind.Name, r.text, start, start + count, spaced)
+        } else if is_digit(c) || (c == '-' && match more { [d, ..._] => is_digit(d), _ => false }) {
+            let r = take_number(rest, start, spaced)
+            count = r.count
+            after = r.rest
+            tok = r.tok
+            message = "not a fixnum"
+        } else if c == '#' {
+            let r = take_while(more, is_hash_char)
+            count = r.count + 1
+            after = r.rest
+            if r.count > 0 { tok = Tok(TokKind.Hash, ['#', ...r.text], start, start + count, spaced) }
+            message = "a name is missing after '#'"
+        } else if c == '"' {
+            let r = take_while(more, fn (x: Fixnum) -> Bool => x != '"' && !is_break(x))
+            count = r.count + 1
+            after = r.rest
+            message = "the string has no end"
+            match r.rest {
+                ['"', ...x] => {
+                    count += 1
+                    after = x
+                    tok = Tok(TokKind.Quoted, r.text, start, start + count, spaced)
+                },
+                _ => {},
+            }
+        } else if c == 39 {
+            message = "not a character"
+            match more {
+                ['\\', e, 39, ...x] => {
+                    count = 4
+                    after = x
+                    if let v is Fixnum = escape_value(e) { tok = Tok(TokKind.Number(v), "", start, start + 4, spaced) }
+                },
+                [v, 39, ...x] if v != '\\' && v != 39 && !is_break(v) => {
+                    count = 3
+                    after = x
+                    tok = Tok(TokKind.Number(v), "", start, start + 3, spaced)
+                },
+                _ => {},
+            }
+        } else if c == '.' {
+            tok = Tok(TokKind.Dot, ".", start, start + 1, spaced)
+        } else if c == ':' {
+            tok = Tok(TokKind.Colon, ":", start, start + 1, spaced)
+        } else {
+            message = if c == 9 { "a tab is not a space" } else { "unexpected character" }
+        }
+        match tok {
+            undef => {
+                diag = error(diag, message, src, start, start + count)
+                skipping = true
+            },
+            t => {
+                toks = [t, ...toks]
+                last_end = start + count
+            },
+        }
+        spaced = false
+        pos += count
+        rest = after
+    }
+    if toks != [] { lines = [AsmLine(reversed_toks(toks), last_end), ...lines] }
+    Lexed(reversed_lines(lines), diag)
+}

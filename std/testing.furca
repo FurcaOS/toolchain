@@ -1,0 +1,39 @@
+// Actors for tests, from uFork's lib/testing.
+import { beh as assert_eq_beh } from "https://ufork.org/lib/testing/assert_eq.asm"
+import { beh as is_eq_beh } from "https://ufork.org/lib/testing/is_eq.asm"
+import { beh as referee_beh } from "https://ufork.org/lib/testing/referee.asm"
+import {
+    failed as failed_beh, success as success_beh, mock_eq as mock_eq_beh, assert_ok as assert_ok_beh,
+} from "https://ufork.org/lib/testing/test.asm"
+import { behavior } from std.assembly
+
+// Aborts on every message that is not deeply equal to `expected`.
+export fn assert_equal(expected: Any) -> Behavior<Actor> = behavior(assert_eq_beh, expected)
+
+// Sends `yes` to `receiver` for every message that is `expected`, compared
+// with `==`, and `no` for every other one.
+export fn is_equal(receiver: Actor, expected: Any, yes: Any, no: Any) -> Behavior<Actor> =
+    behavior(is_eq_beh, (receiver, expected, yes, no))
+
+// Compares its messages, in order and with `==`, with `expected`, and sends
+// `judge` the verdict: `false` as soon as one differs, `true` after the last.
+// With the timer device as `timer`, it waits another `probation`
+// milliseconds for a message too many, which makes the verdict `false`.
+export fn referee(judge: Actor, timer: Actor?, probation: Fixnum, expected: [Any]) -> Behavior<Actor> =
+    behavior(referee_beh, (judge, timer, probation, expected))
+
+// Stand-ins for an actor that a test expects to be used in some way. The
+// message `control`, an actor, asks for the verdict, which `control` gets.
+
+// Expects one message, `expected`, compared with `==`.
+export fn mock_equal(control: Actor, expected: Any) -> Behavior<Actor> = behavior(mock_eq_beh, (control, expected))
+
+// Expects no message: the verdict is `true` until one comes.
+export fn success(control: Actor) -> Behavior<Actor> = behavior(success_beh, control)
+
+// The verdict is always `false`.
+export fn failed(control: Actor) -> Behavior<Actor> = behavior(failed_beh, control)
+
+// Aborts on a verdict other than `true`. It has a `debug` instruction,
+// where a debugger stops.
+export fn assert_ok() -> Behavior<Actor> = behavior(assert_ok_beh, undef)

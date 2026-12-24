@@ -1,0 +1,6 @@
+output shared/url_unused.elf
+kind image
+target os
+root unused
+search fixtures/url
+devices 0

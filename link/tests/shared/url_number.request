@@ -1,0 +1,6 @@
+output shared/url_number.elf
+kind program
+target os
+root number
+search fixtures/url
+devices 0

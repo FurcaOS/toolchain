@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <sstream>
+#include <string>
 
 #include "support/quad_builder.hpp"
 #include "support/recorder.hpp"
@@ -108,6 +109,11 @@ TEST_CASE("a blob round trip", "[devices][blob]") {
     CHECK(r.ask1(blob, test::list(r.m, {REC}, fix(1))) == fix(0xFF));
     const Word src = r.ask1(blob, test::list(r.m, {fix(1), fix(10)}, REC));  // source
     CHECK(format_value(r.m, src) == "(+1 +3 . " + format_value(r.m, blob) + ")");
+    // Nothing is left at the end and behind it.
+    for (const int offset : {4, 9}) {
+        const Word end = r.ask1(blob, test::list(r.m, {fix(offset), fix(10)}, REC));
+        CHECK(format_value(r.m, end) == "(+" + std::to_string(offset) + " +0 . " + format_value(r.m, blob) + ")");
+    }
 }
 
 TEST_CASE("an allocation beyond the cap produces #?", "[devices][blob]") {

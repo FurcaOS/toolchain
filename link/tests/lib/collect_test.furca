@@ -5,6 +5,7 @@
 import { io_key, blob_key, fs_key } from ufork.dev
 import { concat, join } from furca.link.text
 import { Result } from furca.link.result
+import { keys, lookup } from furca.link.map
 import { Format, Object } from furca.link.objects
 import { Loader, collect } from furca.link.collect
 import { Console, Files } from furca.link.io
@@ -37,6 +38,11 @@ boot(caps) {
                 var ordered: [String] = []
                 for n in names { ordered = [n, ...ordered] }
                 await console.print(join([c.name, ": ok ", join(ordered, " ")], ""))
+                for m in keys(collected.absent) {
+                    if let message is String = lookup(collected.absent, m) {
+                        await console.print(join([c.name, ": absent: ", message], ""))
+                    }
+                }
             },
             Result.Failed(errors) => {
                 for e in errors { await console.print(join([c.name, ": ", e], "")) }

@@ -1,0 +1,97 @@
+import std https://ufork.org/lib/std.asm
+sink_beh:
+    std.sink_beh
+const_beh:
+    state 0
+    std.cust_send
+fwd_beh:
+    msg 0
+    state 0
+    std.send_msg
+init_fwd_beh:
+    msg 0
+    push fwd_beh
+    actor become
+    std.commit
+once_beh:
+    push #?
+    push sink_beh
+    actor become
+    fwd_beh
+label_beh:
+    msg 0
+    state -1
+    pair 1
+    state 1
+    std.send_msg
+tag_beh:
+    msg 0
+    actor self
+    pair 1
+    state 0
+    std.send_msg
+once_tag_beh:
+    push #?
+    push sink_beh
+    actor become
+    tag_beh
+relay_beh:
+    state -1
+    state 1
+    std.send_msg
+tee_beh:
+    msg 0
+    state 1
+    actor send
+    msg 0
+    state -1
+    std.send_msg
+broadcast_beh:
+    msg 0
+    typeq #pair_t
+    if t
+        msg 0
+        part 1
+        state 0
+        roll 2
+        actor send
+        actor self
+        std.send_msg
+    f
+        std.commit
+race_beh:
+    msg -1
+    msg 1
+    push once_beh
+    actor create
+    pair 1
+    state 0
+    send_to_all
+send_to_all:
+    dup 1
+    eq #nil
+    if t
+        std.commit
+    f
+        dup 1
+        typeq #pair_t
+        if t
+            part 1
+            pick 3
+            roll 2
+            actor send
+            send_to_all
+        f
+            std.send_msg
+export sink_beh
+export const_beh
+export fwd_beh
+export init_fwd_beh
+export once_beh
+export label_beh
+export tag_beh
+export once_tag_beh
+export relay_beh
+export tee_beh
+export broadcast_beh
+export race_beh

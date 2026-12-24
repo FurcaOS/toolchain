@@ -13,10 +13,10 @@ import { U64, op_plus, op_minus, op_star, op_slash, op_percent, op_ampersand, op
     op_shift_right } from furca.compile.token
 import { FType } from furca.compile.types
 import { ConstValue } from furca.compile.const_value
-import { Model, Symbol, SymbolDecl, sym, declared_of, member_order_of, captures_of, first_ref, k_actor, k_mixin,
-    k_record, k_enum, k_case, k_protocol, k_handler, k_event, k_state_param, k_actor_field } from furca.compile.symbols
+import { Model, Symbol, SymbolDecl, sym, declared_of, member_order_of, captures_of, first_ref, symbol_type, k_actor, k_mixin,
+    k_imported, k_record, k_enum, k_case, k_protocol, k_handler, k_event, k_state_param, k_actor_field } from furca.compile.symbols
 import { declared_supertypes } from furca.compile.type_system
-import { IRValue, IRType, TagRef, TagBlock, Op, AluOp, CmpOp, DictOp, ActorOp, EndOp, v_undef, v_nil, v_true,
+import { IRValue, IRType, IRRef, TagRef, TagBlock, Op, AluOp, CmpOp, DictOp, ActorOp, EndOp, v_undef, v_nil, v_true,
     v_false, v_bool, v_list, v_list_tail, v_string, add_tag_block, IRModule } from furca.compile.ir
 import { B, Flow } from furca.compile.ir_build
 import { L, LI, LIf, Local, FrameKind, lw_b, em, em_id, ldepth, name_of, ref, type_ref, origin_key, local, load,
@@ -72,7 +72,10 @@ export fn constant(l: L, v: ConstValue) -> IRValue = match v {
     } else {
         IRValue.Quad(type_ref(l, id), packed_fields(constants(l, fields)))
     },
-    ConstValue.Reference(id) => ref(l, id)
+    ConstValue.Reference(id) => match foreign_arity(l.model, id) {
+        undef => ref(l, id),
+        _ => IRValue.Ref(IRRef(undef, foreign_closure_name(l, id)))
+    }
 }
 
 fn constants(l: L, vs: [ConstValue]) -> [IRValue] = match vs {
@@ -386,6 +389,31 @@ export fn fn_params(m: Model, id: Fixnum) -> [Param] = match sym(m, id).decl {
     SymbolDecl.OfFn(f) => f.params,
     SymbolDecl.OfDecl(d) => match d.kind { DeclKind.Fn(f) => f.params, _ => [] },
     _ => []
+}
+
+// The number of arguments of a procedure from a module in another
+// language: an import item from a source string with a function type. Such
+// a name is the code itself, while a function value is a closure. `undef`
+// for every other symbol.
+export fn foreign_arity(m: Model, id: Fixnum) -> Fixnum? {
+    if sym(m, id).kind != k_imported { return undef }
+    return match symbol_type(m, id) {
+        undef => undef,
+        FType.Function(params, _) => types_length(params),
+        _ => undef
+    }
+}
+
+fn types_length(ts: [FType]) -> Fixnum = match ts {
+    [] => 0,
+    [_, ...rest] => 1 + types_length(rest)
+}
+
+// The definition of the closure that stands for a foreign procedure used
+// as a value, such as `list#len.closure`.
+export fn foreign_closure_name(l: L, id: Fixnum) -> String = match ref(l, id) {
+    IRValue.Ref(r) => join([match r.module { undef => "", key => key }, "#", r.name, ".closure"], ""),
+    _ => name_of(l, id)
 }
 
 // MARK: Tags

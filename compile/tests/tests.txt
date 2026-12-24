@@ -1,5 +1,6 @@
 # Steps of run-tests.sh: library MODULE | compile MODULE | link MODULE [KEY...]
-# | run MODULE [KEY...] [-- OPTION...] | stage MODULE [KEY...] | check NAME | script NAME
+# | run MODULE [KEY...] [-- OPTION...] | stage MODULE [KEY...] | check NAME
+# | assemble NAME | script NAME
 library furca.compile.request
 compile lib.request_test
 run lib.request_test 3
@@ -94,6 +95,28 @@ check missing_file
 check write_failure
 check import_failure
 check internal_error
+# Calls and function values of procedures in uFork's assembly language.
+check foreign
+check same_names
+# The assembler for that language, and compile/furca-assemble with it.
+library furca.compile.asm_lex
+library furca.compile.asm
+library furca.compile.asm_text
+library furca.compile.asm_driver
+compile lib.asm_test
+run lib.asm_test 3 -- --quota 268435456,1048576,4294967296
+library furca.compile.asm_main
+link furca.compile.asm_main 3 4 103
+assemble outputs
+assemble release
+assemble outside
+assemble dotted
+assemble wrong
+assemble big
+assemble big_js
+assemble missing_file
+assemble missing_module
+assemble missing_target
 # The DWARF, read back: of examples.hello, whose dump is that of object
 # format §10.3, and in tests/slow.txt of every module of the corpus.
 library furca.compile.dwarf_dump

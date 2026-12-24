@@ -1,0 +1,7 @@
+// Imports a module that has no object: an error at link time.
+import { secret } from "https://example.org/lib/secret.asm"
+
+boot(caps) {
+    let debug is Actor = caps[0]
+    send secret to debug
+}

@@ -1,0 +1,3 @@
+furca-link: no object https/example.org/lib/secret.asm.o for the module https://example.org/lib/secret.asm, imported by absent, in the search directories
+abort: #link_failed
+exit status 4

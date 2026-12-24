@@ -1,0 +1,64 @@
+// The assembler after its input was read: from the source to the outputs.
+import { concat, join } from furca.link.text
+import { is_module_url, url_path } from furca.link.url
+import { Map, empty } from furca.link.map
+import { Source, Issue, issue_message, issue_offset } from furca.compile.source
+import { Engine, engine, error, has_errors, rendered } from furca.compile.diag
+import { Request, Target, Profile } from furca.compile.request
+import { path_join } from furca.compile.imports
+import { Interface } from furca.compile.interface_print
+import { ObjImport, ObjOptions, Written, write_object } from furca.compile.object_write
+import { Output, Compiled, format_of, fixnum_bits } from furca.compile.driver
+import { Assembled, assemble } from furca.compile.asm
+import { module_text } from furca.compile.asm_text
+import { builder, put_bytes } from furca.link.bytes
+import { utf8 } from furca.link.io
+
+fn target_name(t: Target) -> String = match t {
+    Target.Os => "os",
+    Target.Fpga => "fpga",
+    Target.Js => "js",
+    Target.Rust => "rust",
+}
+
+// The assembler's own characters are ASCII; comments may hold any others,
+// so only text that is no UTF-8 is an error.
+fn report_utf8(e: Engine, s: Source) -> Engine {
+    var r = e
+    for issue in s.issues {
+        match issue {
+            Issue.InvalidUtf8(_, _, offset) => { r = error(r, issue_message(issue), s, offset, offset + 1) },
+            _ => {},
+        }
+    }
+    r
+}
+
+fn failed(r: Request, message: String) -> Compiled = Compiled.Failed(join([r.file, ": error: ", message, "\n"], ""))
+
+// Assembles `src` as the request says. The object of the module
+// `https://ufork.org/lib/dev.asm` is `https/ufork.org/lib/dev.asm.o` in the
+// output directory; with `emit-ir`, its quads as text are
+// `dev.asm.quads` beside it.
+export fn assemble_request(r: Request, src: Source) -> Compiled {
+    let name = match r.module {
+        undef => { return failed(r, "the URL of the module is missing") },
+        m => m,
+    }
+    if !is_module_url(name) { return failed(r, join(["'", name, "' is not the URL of a module"], "")) }
+    let a = assemble(src, name, fixnum_bits(r.target), target_name(r.target), report_utf8(engine(), src))
+    let diagnostics = rendered(a.diag, [src])
+    if has_errors(a.diag) { return Compiled.Failed(diagnostics) }
+    let debug = match r.profile { Profile.Debug => true, Profile.Release => false }
+    let no_imports: Map<ObjImport> = empty()
+    let options = ObjOptions(name, "asm", format_of(r.target), debug, src.text, no_imports, [], Interface("", [], []), undef)
+    match write_object(a.module, options) {
+        Written.Failed(message) => failed(r, message),
+        Written.Object(object) => {
+            let base = path_join(r.output, url_path(name))
+            let o = Output(concat(base, ".o"), object)
+            if !r.emit_ir { return Compiled.Done(diagnostics, [o]) }
+            Compiled.Done(diagnostics, [o, Output(concat(base, ".quads"), put_bytes(builder(), utf8(module_text(a.module))))])
+        },
+    }
+}

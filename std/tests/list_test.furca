@@ -1,0 +1,61 @@
+// Tests of std.list, for empty lists and lists of 100000 elements too.
+import { io_key } from std.dev
+import {
+    all, any, append, drop, filter, find, fold, length, map, nth, range, reverse, reverse_onto, sort, take, zip,
+} from std.list
+import { report } from check
+
+fn even(n: Fixnum) -> Bool = n % 2 == 0
+
+fn key(pair: (Fixnum, Fixnum)) -> Fixnum {
+    let (k, _) = pair
+    k
+}
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let t = create report(io)
+    let none: [Fixnum] = []
+    let xs = [5, 6, 7]
+
+    await t.check("length", (length(none), length(xs)), (0, 3))
+    await t.check("nth", (nth(xs, 1), nth(xs, 3), nth(xs, 4)), (5, 7, undef))
+    await t.check("nth out of range", (nth(xs, 0), nth(xs, -1), nth(none, 1)), (undef, undef, undef))
+    await t.check("reverse", (reverse(none), reverse(xs)), ([], [7, 6, 5]))
+    await t.check("reverse_onto", reverse_onto(xs, [1, 2]), [7, 6, 5, 1, 2])
+    await t.check("append", (append(xs, [1]), append(none, xs), append(xs, none)), ([5, 6, 7, 1], xs, xs))
+    await t.check("take", (take(xs, 2), take(xs, 0), take(xs, -1), take(xs, 9)), ([5, 6], [], [], xs))
+    await t.check("drop", (drop(xs, 2), drop(xs, 0), drop(xs, -1), drop(xs, 3)), ([7], xs, xs, []))
+    await t.check("drop more than all", (drop(xs, 9), drop(none, 1)), ([], []))
+    await t.check("map", (map(xs, fn (n) => n * 2), map(none, fn (n) => n * 2)), ([10, 12, 14], []))
+    await t.check("map to another type", map(xs, even), [false, true, false])
+    await t.check("filter", (filter(xs, even), filter(none, even)), ([6], []))
+    await t.check("fold", fold(map([1, 2, 3], fn (n) => n * 2), 0, fn (a, n) => a + n), 12)
+    await t.check("fold from the left", fold(xs, none, fn (a, n) => [n, ...a]), [7, 6, 5])
+    await t.check("any", (any(xs, even), any([1, 3], even), any(none, even)), (true, false, false))
+    await t.check("all", (all(xs, even), all([2, 4], even), all(none, even)), (false, true, true))
+    await t.check("find", (find(xs, even), find([1, 3], even)), (6, undef))
+    await t.check("zip", (zip(xs, [true, false]), zip(none, xs)), ([(5, true), (6, false)], []))
+    await t.check("range", (range(2, 5), range(3, 3), range(3, 1)), ([2, 3, 4], [], []))
+    let less = fn (a: Fixnum, b: Fixnum) -> Bool => a < b
+    await t.check("sort", (sort([3, 1, 2, 5, 4, 1], less), sort(none, less), sort([1], less)),
+        ([1, 1, 2, 3, 4, 5], [], [1]))
+    let pairs = [(2, 1), (1, 1), (2, 2), (1, 2), (0, 1), (2, 3), (1, 3)]
+    await t.check("sort is stable", sort(pairs, fn (a, b) => key(a) < key(b)),
+        [(0, 1), (1, 1), (1, 2), (1, 3), (2, 1), (2, 2), (2, 3)])
+
+    // Long lists: what recursion or quadratic time would not survive.
+    let count = 100000
+    let long = range(0, count)
+    await t.check("long length", length(long), count)
+    await t.check("long nth", nth(long, count), count - 1)
+    await t.check("long map", fold(map(long, fn (n) => n + 1), 0, fn (a, n) => a + n), count * (count + 1) / 2)
+    await t.check("long filter", length(filter(long, even)), count / 2)
+    await t.check("long append", length(append(long, long)), 2 * count)
+    await t.check("long zip", length(zip(long, long)), count)
+    await t.check("long take and drop", (length(take(long, count - 1)), drop(long, count - 1)), (count - 1, [count - 1]))
+    let mixed = map(long, fn (n) => n * 7919 % count)
+    await t.check("long sort", sort(mixed, less), long)
+    await t.check("long sort of a reversed list", sort(reverse(long), less), long)
+    await t.done()
+}

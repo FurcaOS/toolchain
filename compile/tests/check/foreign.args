@@ -1,0 +1,1 @@
+../src/foreign.furca --target os --output foreign --emit-ir --profile release --module foreign

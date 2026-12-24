@@ -142,7 +142,7 @@ export fn compile(r: Request, src: Source, module: Module, loaded: Loaded) -> Co
     }
     let canonical = canonical_of(src)
     let dwarf = if debug && r.dwarf { DebugInput(whole, module, src, origin, name, package_path(name)) } else { undef }
-    let options = ObjOptions(name, format_of(r.target), debug, src.text, object_imports(ir, loaded.imports),
+    let options = ObjOptions(name, "furca", format_of(r.target), debug, src.text, object_imports(ir, loaded.imports),
         typed_imports(module, canonical), interface_of(module, canonical), dwarf)
     match write_object(ir, options) {
         Written.Failed(message) => Compiled.Failed(join([r.file, ": error: ", message, "\n"], "")),

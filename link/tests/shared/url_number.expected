@@ -1,0 +1,3 @@
+furca-link: number imports https://example.org/lib/dev.asm::timer_key as fn ( ) -> Any, but it is not code
+abort: #link_failed
+exit status 4

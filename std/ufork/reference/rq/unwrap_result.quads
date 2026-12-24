@@ -1,0 +1,24 @@
+import std https://ufork.org/lib/std.asm
+import dev https://ufork.org/lib/dev.asm
+proc:
+    unwrap_result
+unwrap_result:
+    roll -2
+    part 1
+    if t
+        std.return_value
+    f
+        drop 1
+        push #?
+        std.return_value
+beh:
+    unwrap_result_beh
+unwrap_result_beh:
+    msg 0
+    push
+        state 0
+        std.send_msg
+    at
+    unwrap_result
+export beh
+export proc

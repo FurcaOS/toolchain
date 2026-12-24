@@ -1,0 +1,18 @@
+// Tests of std.math.
+import { io_key } from std.dev
+import { abs, clamp, compare, gcd, max, min, pow } from std.math
+import { report } from check
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let t = create report(io)
+
+    await t.check("min and max", (min(1, 2), min(2, -1), max(1, 2), max(-3, -4)), (1, -1, 2, -3))
+    await t.check("abs", (abs(5), abs(-5), abs(0)), (5, 5, 0))
+    await t.check("clamp", (clamp(5, 1, 3), clamp(0, 1, 3), clamp(2, 1, 3)), (3, 1, 2))
+    await t.check("compare", (compare(1, 2), compare(2, 2), compare(3, 2)), (-1, 0, 1))
+    await t.check("pow", (pow(2, 10), pow(-3, 3), pow(7, 0), pow(0, 0), pow(2, 61)),
+        (1024, -27, 1, 1, 2305843009213693952))
+    await t.check("gcd", (gcd(12, 18), gcd(-12, 18), gcd(7, 0), gcd(0, 0), gcd(17, 5)), (6, 6, 7, 0, 1))
+    await t.done()
+}

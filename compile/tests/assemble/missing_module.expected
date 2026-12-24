@@ -1,0 +1,4 @@
+error: a module is required: --module URL
+usage: furca-assemble FILE --module URL --target js|rust|fpga|os [--profile debug|release]
+       [--output DIR] [--emit-quads] [--assembler IMAGE]
+exit status 2

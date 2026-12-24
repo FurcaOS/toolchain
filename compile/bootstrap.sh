@@ -18,7 +18,9 @@
 #      the Furca linker links them into stage 2, which LLVM's tools must
 #      read (tests/verify_dwarf.sh) and which becomes
 #      compile/build/furca-compile.elf, the image that compile/furca-compile
-#      runs by default. A release build has no DWARF to read.
+#      runs by default. A release build has no DWARF to read. The assembler
+#      is linked from the same objects into
+#      compile/build/furca-assemble.elf, for compile/furca-assemble.
 # Every stage compiles a copy of the sources taken at the start.
 #
 #   compile/bootstrap.sh [--release] [--optimize-check]
@@ -70,7 +72,7 @@ mkdir -p "$build"
 # The modules: those of link/ that the compiler imports, then the
 # compiler's, in dependency order.
 shared="ufork.dev furca.link.text furca.link.map furca.link.bytes furca.link.sha256 furca.link.io
-    furca.link.result furca.link.elf furca.link.objects furca.link.array"
+    furca.link.result furca.link.elf furca.link.objects furca.link.array furca.link.url"
 own=$(awk '$1 == "compile" { print $2 }' "$here/tests/corpus.txt")
 
 # Both stages compile a copy of the sources, so that editing them while
@@ -159,15 +161,15 @@ compile_all() {
     done
 }
 
-# link_stage IMAGE OBJECTS: links the compiler from OBJECTS with the Furca
-# linker.
+# link_stage IMAGE OBJECTS [ROOT]: links the compiler, or the module ROOT,
+# from OBJECTS with the Furca linker.
 link_stage() {
     {
         echo "output $1"
         echo "kind image"
         echo "target os"
         echo "profile $profile"
-        echo "root furca.compile.main"
+        echo "root ${3:-furca.compile.main}"
         echo "search $2"
         echo "devices 3 4 103"
     } > "$build/$1.request"
@@ -255,6 +257,8 @@ link_stage stage2.elf c
     exit 1
 }
 cp "$build/stage2.elf" "$here/build/furca-compile.elf"
+link_stage assemble.elf c furca.compile.asm_main
+cp "$build/assemble.elf" "$here/build/furca-assemble.elf"
 size=$(wc -c < "$build/stage2.elf" | tr -d ' ')
 echo "bootstrap: compile/build/furca-compile.elf is stage 2, $size bytes"
 

@@ -1,0 +1,282 @@
+import std https://ufork.org/lib/std.asm
+has:
+    roll -3
+    roll 2
+    has_search
+has_search:
+    quad -4
+    eq #dict_t
+    if t
+        pick 4
+        cmp eq
+        if t
+            has_found
+        f
+            drop 1
+            has_search
+    f
+        has_none
+has_found:
+    drop 3
+    std.return_true
+has_none:
+    drop 4
+    std.return_false
+get:
+    roll -3
+    roll 2
+    get_search
+get_search:
+    quad -4
+    eq #dict_t
+    if t
+        pick 4
+        cmp eq
+        if t
+            get_found
+        f
+            drop 1
+            get_search
+    f
+        get_none
+get_found:
+    roll -4
+    drop 2
+    jump
+get_none:
+    drop 4
+    std.return_undef
+add:
+    roll -4
+    add_tail
+add_tail:
+    roll 2
+    push #dict_t
+    quad 4
+    std.return_value
+set:
+    roll -4
+    roll 3
+    pick 3
+    push
+        roll -3
+        add_tail
+    at
+    del
+del:
+    roll -3
+    push #nil
+    pick 3
+    del_rev
+del_rev:
+    quad -4
+    eq #dict_t
+    if t
+        dup 1
+        pick 6
+        cmp eq
+        if t
+            del_found
+        f
+            roll 4
+            roll -3
+            push #dict_t
+            quad 4
+            roll 2
+            del_rev
+    f
+        del_none
+del_found:
+    roll 6
+    drop 3
+    roll 2
+    del_copy
+del_copy:
+    quad -4
+    eq #dict_t
+    if t
+        roll 4
+        roll -3
+        push #dict_t
+        quad 4
+        roll 2
+        del_copy
+    f
+        del_done
+del_done:
+    drop 3
+    roll -3
+    drop 1
+    jump
+del_none:
+    drop 5
+    std.return_value
+len:
+    push 0
+    roll 3
+    len_iter
+len_iter:
+    quad -4
+    eq #dict_t
+    if t
+        drop 2
+        roll 2
+        push 1
+        alu add
+        roll 2
+        len_iter
+    f
+        len_done
+len_done:
+    drop 3
+    std.return_value
+example:
+    (dict_t 1 #nil (dict_t 2 #f (dict_t 3 #t #nil)))
+demo_del:
+    push example
+    push -1
+    push
+        push 2
+        push
+            drop 1
+            push example
+            push 1
+            push
+                drop 1
+                push example
+                push 3
+                push
+                    drop 1
+                    demo_len
+                at
+                del
+            at
+            del
+        at
+        del
+    at
+    del
+demo_len:
+    push #nil
+    push
+        assert 0
+        push example
+        push
+            assert 3
+            push #?
+            push
+                assert 0
+                jump
+            at
+            len
+        at
+        len
+    at
+    len
+demo:
+    push #?
+    push #?
+    demo_0
+demo_0:
+    push
+        assert #f
+        push #nil
+        push 0
+        dup 2
+        push
+            assert #f
+            push
+                assert #?
+                demo_1
+            at
+            get
+        at
+        has
+    at
+    has
+demo_1:
+    push #nil
+    push 0
+    push 42
+    push
+        pick 1
+        push 0
+        push
+            assert 42
+            demo_2
+        at
+        get
+    at
+    add
+demo_2:
+    push 1
+    push -1
+    push
+        dup 1
+        push 0
+        push
+            assert 42
+            demo_3
+        at
+        get
+    at
+    add
+demo_3:
+    push 0
+    push
+        dup 1
+        push 0
+        push
+            assert #?
+            demo_4
+        at
+        get
+    at
+    del
+demo_4:
+    push 1
+    push #f
+    push
+        dup 1
+        push 1
+        push #t
+        push
+            dup 1
+            push 1
+            push
+                push 1
+                push
+                    assert -1
+                    push 1
+                    dict get
+                    assert #t
+                    push 1
+                    dict get
+                    assert #f
+                    demo_del
+                at
+                get
+            at
+            del
+        at
+        set
+    at
+    add
+boot:
+    push std.commit
+    demo
+test:
+    push
+        push #t
+        state 0
+        std.send_msg
+    at
+    demo
+export has
+export get
+export add
+export set
+export del
+export len
+export boot
+export test
