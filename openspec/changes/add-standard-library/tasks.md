@@ -117,4 +117,4 @@ Each group is a chunk of at most ten minutes of work, without the time of long t
 
 - [x] 19.1 Both bootstraps, all test suites, and a bootstrap without `std/`
 - [x] 19.2 Add `std/build.sh` and `std/run-tests.sh` to `.github/workflows/compiler.yml`
-- [ ] 19.3 Push the branch, after approval, and see the workflows pass on Linux and macOS
+- [x] 19.3 Push the branch, after approval, and see the workflows pass on Linux and macOS
