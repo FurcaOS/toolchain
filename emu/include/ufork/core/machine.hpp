@@ -312,6 +312,13 @@ public:
     // Not while continuations are runnable.
     void set_native_compiler(std::unique_ptr<NativeCompiler> compiler) noexcept;
     [[nodiscard]] const NativeCompiler* native_compiler() const noexcept { return native_.get(); }
+    // Lets the machine begin with the native code of an earlier one; before it
+    // runs. Without a native compiler the cache is not used.
+    void set_native_cache(std::unique_ptr<NativeCache> cache) noexcept;
+    [[nodiscard]] const NativeCache* native_cache() const noexcept { return cache_.get(); }
+    // Offers the native code to the cache; after the run. Does nothing if the
+    // cache was not asked, or if native code was dropped since.
+    void save_native_code() noexcept;
     // The instructions that native code executed, a part of instructions().
     [[nodiscard]] std::int64_t native_instructions() const noexcept { return native_instructions_; }
     // Runs native code for the current continuation if there is any at its
@@ -364,6 +371,8 @@ private:
     [[nodiscard]] Result<void> abort_turn(Word kp, Word target, Word sponsor, Error e) noexcept;
     void suspend_turn(Word kp, Word target, Word signal) noexcept;
     void drop_native() noexcept;
+    void look_up_native() noexcept;
+    [[nodiscard]] bool take_native(const NativeSnapshot& s);
     [[nodiscard]] bool grow_free_list(Raw quads, Raw limit) noexcept;
     // The most quads of RAM: those used ahead of their turn do not count.
     [[nodiscard]] Raw ram_limit() const noexcept {
@@ -430,6 +439,10 @@ private:
     std::int64_t steps_ = 0;
     std::int64_t instructions_ = 0;
     std::unique_ptr<NativeCompiler> native_;
+    std::unique_ptr<NativeCache> cache_;
+    // The native code is all that was made or loaded since the cache was asked.
+    enum class CacheState : std::uint8_t { unasked, asked, dropped };
+    CacheState cache_state_ = CacheState::unasked;
     std::int64_t native_instructions_ = 0;
     LeadQueue leads_;  // as long as the continuation queue, with a native_ only
     std::vector<std::uint8_t> path_costs_;

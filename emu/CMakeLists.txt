@@ -65,7 +65,13 @@ else()
     add_library(ufork_jit STATIC src/jit/unsupported.cpp)
     set(UFORK_JIT_AVAILABLE 0)
 endif()
+target_sources(ufork_jit PRIVATE src/jit/cache.cpp src/jit/build_id.cpp)
 target_link_libraries(ufork_jit PUBLIC ufork_core)
+# The cache of native code names the build that made it. On macOS, the linker
+# always writes an id.
+if(NOT APPLE)
+    target_link_options(ufork_jit INTERFACE LINKER:--build-id=sha1)
+endif()
 
 # The static and the dynamic loader.
 add_library(ufork_loader STATIC

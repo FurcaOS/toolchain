@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <functional>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -1505,6 +1506,24 @@ public:
     }
 
     void clear() noexcept override { used_ = shared_size_; }
+
+    [[nodiscard]] std::span<const std::uint32_t> code() const noexcept override {
+        // NOLINTNEXTLINE(*-reinterpret-cast)
+        return {reinterpret_cast<const std::uint32_t*>(memory_.base()), used_};
+    }
+    [[nodiscard]] const void* take_over(std::span<const std::uint32_t> code) noexcept override {
+        const auto own = this->code();
+        if (broken_ || used_ != shared_size_ || code.size() < used_) return nullptr;
+        if (code.size_bytes() > memory_.size()) return nullptr;
+        // Units branch to the shared code.
+        if (!std::ranges::equal(own, code.first(used_))) return nullptr;
+        if (!memory_.write(shared_size_ * sizeof(Code), code.subspan(shared_size_))) {
+            broken_ = true;
+            return nullptr;
+        }
+        used_ = code.size();
+        return memory_.base();
+    }
     [[nodiscard]] std::int64_t units() const noexcept override { return units_; }
     [[nodiscard]] std::int64_t code_bytes() const noexcept override { return bytes_; }
 

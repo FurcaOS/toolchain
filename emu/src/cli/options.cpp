@@ -49,6 +49,7 @@ std::string usage() {
            "  --grant-all               grant every installed device\n"
            "  --trace                   print each instruction on standard error\n"
            "  --jit auto|on|off         run hot code as native code (default off)\n"
+           "  --jit-cache DIR           keep native code in DIR between runs; needs --jit\n"
            "  --stats                   print the steps and garbage collections of the run\n"
            "  --fail-on-abort           exit with 4 when a transaction aborts\n"
            "  --help                    print this text\n";
@@ -176,6 +177,14 @@ std::expected<Options, UsageError> parse_options(std::span<const std::string_vie
             } else {
                 return usage_error("--jit: '" + std::string(*v) + "' is not auto, on or off");
             }
+        } else if (name == "--jit-cache") {
+            const auto v = value();
+            if (!v) return std::unexpected(v.error());
+            std::error_code ec;
+            if (!std::filesystem::is_directory(std::filesystem::path{*v}, ec)) {
+                return usage_error("--jit-cache: '" + std::string(*v) + "' is not a directory");
+            }
+            o.jit_cache = *v;
         } else if (name == "--max-steps") {
             set(o.max_steps, 1, BIG);
         } else if (name == "--deterministic") {
@@ -205,6 +214,9 @@ std::expected<Options, UsageError> parse_options(std::span<const std::string_vie
     if (o.config.ram_init > o.config.ram_max) {
         return usage_error("--ram-init " + std::to_string(o.config.ram_init) +
                            " is larger than --ram-max " + std::to_string(o.config.ram_max));
+    }
+    if (!o.jit_cache.empty() && o.config.jit == Jit::off) {
+        return usage_error("--jit-cache needs --jit on or --jit auto");
     }
     if (o.config.jit == Jit::on && o.trace) {
         return usage_error("--jit on: --trace needs the interpreter");

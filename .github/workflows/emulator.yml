@@ -61,10 +61,11 @@ jobs:
       - run: sudo sysctl vm.mmap_rnd_bits=28
       - run: cmake --preset fuzz -DCMAKE_CXX_COMPILER=clang++-19
       - run: cmake --build --preset fuzz
-      - run: build/fuzz/fuzz/make_seeds build/corpus/load && mkdir -p build/corpus/run build/corpus/jit
+      - run: build/fuzz/fuzz/make_seeds build/corpus/load && mkdir -p build/corpus/run build/corpus/jit build/corpus/cache
       - run: build/fuzz/fuzz/load_fuzz build/corpus/load -max_total_time=60
       - run: build/fuzz/fuzz/run_fuzz build/corpus/run -max_total_time=60
       - run: build/fuzz/fuzz/jit_fuzz build/corpus/jit -max_len=1400 -len_control=0 -max_total_time=60
+      - run: build/fuzz/fuzz/cache_fuzz build/corpus/cache -max_len=200 -len_control=0 -max_total_time=60
 
   lint:
     name: Format and clang-tidy

@@ -19,6 +19,7 @@ struct Options {
     std::vector<std::string> files;
     std::vector<std::string> lib_path;
     std::vector<std::string> fs;  // the directories of the file-system device
+    std::string jit_cache;        // the directory for native code, or empty
     Config config;
     std::int64_t max_steps = 0;  // 0: unlimited
     bool grant_all = false;

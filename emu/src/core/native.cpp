@@ -56,7 +56,78 @@ void Machine::drop_native() noexcept {
         d.no_native = false;
     }
     native_->clear();
+    if (cache_state_ == CacheState::asked) cache_state_ = CacheState::dropped;
     if (ahead_ == 0) path_costs_.clear();  // no turn needs them any more
+}
+
+void Machine::set_native_cache(std::unique_ptr<NativeCache> cache) noexcept {
+    cache_ = std::move(cache);
+    cache_state_ = CacheState::unasked;
+}
+
+// Asks the cache for native code, before anything is compiled. The loader is
+// then done with everything that the program needs at its start.
+void Machine::look_up_native() noexcept {
+    cache_state_ = CacheState::asked;
+    try {
+        cache_->load(rom_, rom_ranges_, [this](const NativeSnapshot& s) { return take_native(s); });
+    } catch (...) {
+        return;  // out of host memory: compile as without a cache
+    }
+}
+
+// Makes the native code of `s` that of this machine, all of it or nothing.
+bool Machine::take_native(const NativeSnapshot& s) {
+    const NativeEntry* before = nullptr;
+    for (const NativeEntry& e : s.entries) {
+        const bool unit = e.code != 0;
+        if (e.quad >= rom_.size() || (before != nullptr && e.quad <= before->quad)) return false;
+        if (e.no_native > 1 || (unit && e.no_native != 0)) return false;
+        if (e.code >= s.code.size() && unit) return false;
+        if (unit ? e.min_steps == 0 || e.min_steps > NATIVE_PATH_STEPS : e.min_steps != 0) {
+            return false;
+        }
+        before = &e;
+    }
+    if (decoded_.size() < rom_.size()) decoded_.resize(rom_.size());
+    path_costs_.assign(s.costs.begin(), s.costs.end());
+    const void* base = native_->take_over(s.code);
+    if (base == nullptr) {
+        path_costs_.clear();
+        return false;
+    }
+    for (const NativeEntry& e : s.entries) {
+        DecodedInstr& d = decoded_[e.quad];
+        if (e.code != 0) d.native = static_cast<const std::uint32_t*>(base) + e.code;
+        d.min_steps = e.min_steps;
+        d.retreats = e.retreats;
+        d.no_native = e.no_native != 0;
+    }
+    return true;
+}
+
+void Machine::save_native_code() noexcept {
+    if (!native_ || !cache_ || cache_state_ != CacheState::asked) return;
+    try {
+        const std::span<const std::uint32_t> code = native_->code();
+        std::vector<NativeEntry> entries;
+        for (std::size_t q = 0; q < decoded_.size(); ++q) {
+            const DecodedInstr& d = decoded_[q];
+            if (d.native == nullptr && !d.no_native && d.retreats == 0) continue;
+            NativeEntry e{.quad = static_cast<std::uint32_t>(q)};
+            if (d.native != nullptr) {
+                e.code = static_cast<std::uint32_t>(static_cast<const std::uint32_t*>(d.native) -
+                                                    code.data());
+                e.min_steps = d.min_steps;
+            }
+            e.retreats = d.retreats;
+            e.no_native = d.no_native ? 1 : 0;
+            entries.push_back(e);
+        }
+        cache_->save(rom_, rom_ranges_, {.code = code, .entries = entries, .costs = path_costs_});
+    } catch (...) {
+        return;  // out of host memory: the cache stays as it is
+    }
 }
 
 bool Machine::work_pending() const {
@@ -73,6 +144,7 @@ const void* Machine::native_code(Raw q, bool entry) noexcept {
             return nullptr;
         }
     }
+    if (entry && cache_ && cache_state_ == CacheState::unasked) look_up_native();
     DecodedInstr& d = decoded_[q];
     if (d.native != nullptr || !entry || d.no_native) return d.native;
     if (++d.entries < config_.jit_threshold) return nullptr;

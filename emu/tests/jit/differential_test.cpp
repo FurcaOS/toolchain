@@ -13,6 +13,7 @@ namespace {
 // ctest can run them at the same time.
 void run_seeds(unsigned first) {
     std::int64_t native = 0;
+    std::int64_t loaded = 0;
     std::int64_t all = 0;
     const char* v = std::getenv("FURCA_JIT_SEEDS");
     const unsigned seeds = v != nullptr ? static_cast<unsigned>(std::atoi(v)) : 2000U;
@@ -21,14 +22,16 @@ void run_seeds(unsigned first) {
         std::vector<std::uint8_t> data(1200);
         for (std::uint8_t& b : data)
             b = static_cast<std::uint8_t>(rng());
-        const test::Pair p = test::run_generated(data);
+        const test::Pair p = test::run_generated(data, true);
         INFO("seed " << seed);
         if (p.difference) FAIL(*p.difference);
         native += p.jit->m.native_instructions();
         all += p.jit->m.instructions();
+        loaded += p.jit->m.native_cache()->report().units_loaded;
     }
     INFO(native << " of " << all << " instructions were native");
     CHECK(native > all / 4);  // otherwise this compares little
+    CHECK(loaded > seeds / 4);
 }
 
 }  // namespace

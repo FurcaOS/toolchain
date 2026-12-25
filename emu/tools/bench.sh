@@ -9,20 +9,31 @@
 # EMULATOR is a furca-emu, by default the release build; the options, such
 # as `--jit on`, are passed to it. Needs the bootstrapped toolchain
 # (link/bootstrap.sh and compile/bootstrap.sh). Prints for each task the
-# median time in seconds, the instructions, millions of them per second,
-# and the statistics of the JIT compiler if it was active.
+# median time and the median CPU time of the emulator in seconds, the
+# instructions, millions of them per second, and the statistics of the JIT
+# compiler and its cache if they were active.
+#
+# FURCA_BENCH_CACHE=cold gives each run an empty directory for
+# `--jit-cache`, and FURCA_BENCH_CACHE=warm one that an earlier run of the
+# same task has filled; both need `--jit on`.
 set -eu
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 emu=${1:-$root/emu/build/release/furca-emu}
 [ $# -eq 0 ] || shift
-work=$(cd "$(mktemp -d)" && pwd -P)  # the file-system device follows no links
-trap 'rm -rf "$work"' EXIT
+cache=${FURCA_BENCH_CACHE:-}
+case "$cache" in '' | cold | warm) ;; *) echo "FURCA_BENCH_CACHE is not cold or warm" >&2; exit 64 ;; esac
+# Within the repository, so that the directory which furca-compile opens to
+# the compiler is the repository and does not hold the cache.
+work=$(mktemp -d "$root/emu/build/bench.XXXXXX")
+cache_dir=$(mktemp -d)
+trap 'rm -rf "$work" "$cache_dir"' EXIT
 
 # The scripts of the toolchain take the emulator from FURCA_EMU, one word.
 cat > "$work/emu" <<END
-#!/bin/sh
-exec "$emu" "\$@" --stats $*
+#!/bin/bash
+TIMEFORMAT='cpu %U %S'
+time "$emu" "\$@" --stats $* ${cache:+--jit-cache "$cache_dir/native"}
 END
 chmod +x "$work/emu"
 export FURCA_EMU="$work/emu"
@@ -54,23 +65,39 @@ run_actors() {
 build_actors actors
 build_actors fib_actor
 
+empty_cache() {
+    rm -rf "$cache_dir/native"
+    mkdir "$cache_dir/native"
+}
+
+# median FILE
+median() {
+    sort -n "$1" | awk '{ t[NR] = $1 } END { print t[int((NR + 1) / 2)] }'
+}
+
 # measure NAME COMMAND...
 measure() {
     name=$1
     shift
     : > "$work/times"
+    : > "$work/cpu"
+    empty_cache
+    [ "$cache" != warm ] || "$@" > /dev/null 2>&1
     for _ in 1 2 3; do
+        [ "$cache" != cold ] || empty_cache
         # `time -p` writes `real S`; the emulator, its statistics.
         { time -p "$@" > /dev/null; } 2> "$work/log" || { cat "$work/log" >&2; exit 1; }
         awk '$1 == "real" { print $2 }' "$work/log" >> "$work/times"
+        awk '$1 == "cpu" { s += $2 + $3 } END { print s }' "$work/log" >> "$work/cpu"
         # The time of a long run varies little.
         [ "$(awk '$1 == "real" { print ($2 > 10) }' "$work/log")" = 0 ] || break
     done
-    median=$(sort -n "$work/times" | awk '{ t[NR] = $1 } END { print t[int((NR + 1) / 2)] }')
-    awk -v name="$name" -v t="$median" '
+    awk -v name="$name" -v t="$(median "$work/times")" -v cpu="$(median "$work/cpu")" '
         / instructions, / && / steps, / { n = $4 }
         / native instructions, / { jit = sprintf("  %4.1f %% native, %d units, %d KB", 100 * $2 / n, $5, $8 / 1024) }
-        END { printf "%-14s %6.2f s  %11d instructions  %6.1f M/s%s\n", name, t, n, n / t / 1e6, jit }
+        / units loaded / { jit = jit sprintf(", %d units loaded, %d KB written", $2, $8 / 1024) }
+        / cache not used: / { sub(/^furca-emu: /, ""); jit = jit ", " $0 }
+        END { printf "%-14s %6.2f s  %6.3f s CPU  %11d instructions  %6.1f M/s%s\n", name, t, cpu, n, n / t / 1e6, jit }
     ' "$work/log"
 }
 measure "text.furca" compile link/furca/link/text.furca

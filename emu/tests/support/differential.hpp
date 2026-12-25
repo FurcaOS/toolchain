@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "support/jit_defaults.hpp"
+#include "support/memory_cache.hpp"
 #include "ufork/core/instr.hpp"
 #include "ufork/core/machine.hpp"
 #include "ufork/devices/debug.hpp"
@@ -129,13 +130,16 @@ struct Pair {
 };
 
 // `setup` prepares a machine; both then run in slices of `slice` steps until
-// they stop by themselves or have run `limit` steps.
+// they stop by themselves or have run `limit` steps. The one with the JIT
+// compiler begins with the native code in `cache`, if given.
 template <typename Setup>
-Pair run_both(Config c, Setup&& setup, std::int64_t limit, std::int64_t slice = 0) {
+Pair run_both(Config c, Setup&& setup, std::int64_t limit, std::int64_t slice = 0,
+              std::unique_ptr<NativeCache> cache = nullptr) {
     Pair p;
     c.jit = Jit::on;
     p.jit = std::make_unique<Observed>(c);
     if (p.jit->m.native_compiler() == nullptr) p.jit->m.set_native_compiler(demand_compiler(c));
+    if (cache) p.jit->m.set_native_cache(std::move(cache));
     c.jit = Jit::off;
     p.plain = std::make_unique<Observed>(c);
     Machine& a = p.jit->m;
@@ -323,8 +327,9 @@ private:
     Raw quads_;
 };
 
-// Runs one generated program both ways.
-inline Pair run_generated(std::span<const std::uint8_t> data) {
+// Runs one generated program both ways; with `warm`, then once more with the
+// native code that the first run left.
+inline Pair run_generated(std::span<const std::uint8_t> data, bool warm = false) {
     Input in{data};
     Config c;
     c.ram_init = 256;
@@ -352,39 +357,45 @@ inline Pair run_generated(std::span<const std::uint8_t> data) {
     c.jit_lead = LEADS[in.byte() % LEADS.size()];
     const bool second_sponsor = in.below(3) == 0;
     const Num own_quota = in.below(2) == 0 ? 10 + 4 * in.byte() : 1 << 16;
-    return run_both(
-        c,
-        [&](Machine& m) {
-            if (m.rom_write(ROM_BASE_OFS, rom) != E_OK) throw std::runtime_error("ROM full");
-            // Messages with lists in lists, a capability, and a dictionary.
-            const auto cons = [&m](Word a, Word b) {
-                return m.reserve(Quad{PAIR_T, a, b, UNDEF}).value();
-            };
-            const Word dict = m.reserve(Quad{DICT_T, words[0], words[1], NIL}).value();
-            const Word inner = cons(words[2], cons(words[3], NIL));
-            Word msg = cons(device_cap(0), cons(inner, cons(words[4], cons(dict, words[5]))));
-            Word second = SPONSOR;
-            if (second_sponsor) {
-                const Word quota =
-                    m.reserve(Quad{fix(own_quota), fix(32), fix(own_quota), UNDEF}).value();
-                second = m.reserve(Quad{SPONSOR_T, quota, UNDEF, NIL}).value();
-                const Word controller =
-                    m.reserve(Quad{ACTOR_T, Word::rom(ROM_BASE_OFS), inner, UNDEF}).value();
-                m.set_sponsor_signal(
-                    second,
-                    m.reserve(Quad{SPONSOR, Machine::ptr_to_cap(controller), second, NIL}).value());
-                msg = cons(second, msg);
-            }
-            for (int i = 0; i < actors; ++i) {
-                const Word actor =
-                    m.reserve(Quad{ACTOR_T, Word::rom(ROM_BASE_OFS), inner, UNDEF}).value();
-                const Word ep = m.reserve(Quad{i % 2 == 0 ? SPONSOR : second,
-                                               Machine::ptr_to_cap(actor), msg, NIL})
-                                    .value();
-                m.event_enqueue(ep);
-            }
-        },
-        slice > 0 ? 25 * slice : 3000, slice);  // comparing RAM takes longest
+    const auto setup = [&](Machine& m) {
+        if (m.rom_write(ROM_BASE_OFS, rom) != E_OK) throw std::runtime_error("ROM full");
+        // Messages with lists in lists, a capability, and a dictionary.
+        const auto cons = [&m](Word a, Word b) {
+            return m.reserve(Quad{PAIR_T, a, b, UNDEF}).value();
+        };
+        const Word dict = m.reserve(Quad{DICT_T, words[0], words[1], NIL}).value();
+        const Word inner = cons(words[2], cons(words[3], NIL));
+        Word msg = cons(device_cap(0), cons(inner, cons(words[4], cons(dict, words[5]))));
+        Word second = SPONSOR;
+        if (second_sponsor) {
+            const Word quota =
+                m.reserve(Quad{fix(own_quota), fix(32), fix(own_quota), UNDEF}).value();
+            second = m.reserve(Quad{SPONSOR_T, quota, UNDEF, NIL}).value();
+            const Word controller =
+                m.reserve(Quad{ACTOR_T, Word::rom(ROM_BASE_OFS), inner, UNDEF}).value();
+            m.set_sponsor_signal(
+                second,
+                m.reserve(Quad{SPONSOR, Machine::ptr_to_cap(controller), second, NIL}).value());
+            msg = cons(second, msg);
+        }
+        for (int i = 0; i < actors; ++i) {
+            const Word actor =
+                m.reserve(Quad{ACTOR_T, Word::rom(ROM_BASE_OFS), inner, UNDEF}).value();
+            const Word ep =
+                m.reserve(Quad{i % 2 == 0 ? SPONSOR : second, Machine::ptr_to_cap(actor), msg, NIL})
+                    .value();
+            m.event_enqueue(ep);
+        }
+    };
+    const std::int64_t limit = slice > 0 ? 25 * slice : 3000;  // comparing RAM takes longest
+    if (!warm) return run_both(c, setup, limit, slice);
+    const auto stored = std::make_shared<Stored>();
+    Pair cold = run_both(c, setup, limit, slice, std::make_unique<MemoryCache>(stored));
+    if (cold.difference) return cold;
+    cold.jit->m.save_native_code();
+    Pair again = run_both(c, setup, limit, slice, std::make_unique<MemoryCache>(stored));
+    if (again.difference) again.difference = "with a warm cache: " + *again.difference;
+    return again;
 }
 
 }  // namespace test

@@ -294,7 +294,27 @@ On AArch64 a JIT compiler translates hot code. It exists because most instructio
 
 **Bounds.** Native code follows no word that it has not checked: a stack link must point to a pair within RAM, the next free quad to a quad of the type `#free_t` within RAM, and any other pointer into RAM or ROM. The machine alone never makes a wrong link, but a program can: `quad` makes a sponsor with any quota, and `sponsor cycles` writes a number into that quota. On a bad link the path retreats, and the interpreter gives the result.
 
-**Memory for code.** One region of 16 MiB, never writable and executable at once for a thread: on Linux `mmap` and `mprotect`, on macOS `MAP_JIT` and `pthread_jit_write_protect_np`; then `__builtin___clear_cache`. When it is full, all native code is dropped and compiled anew. The same happens whenever ROM changes, which is only when files are loaded or unloaded, since units may rest on constants of other files.
+**Memory for code.** One region of 32 MiB, never writable and executable at once for a thread: on Linux `mmap` and `mprotect`, on macOS `MAP_JIT` and `pthread_jit_write_protect_np`; then `__builtin___clear_cache`. When it is full, all native code is dropped and compiled anew. The same happens whenever ROM changes, which is only when files are loaded or unloaded, since units may rest on constants of other files.
+
+**Cache.** Every run of the toolchain compiles the same units again. With `--jit-cache DIR` (§10.2) native code is kept in a file between runs. It needs no relocation: units branch only relative to themselves and to the shared code at the start of the region, and find everything else through `NativeState`. So the file holds the used part of the region as it is, the entries of the cache table, with the instructions that native code leaves to the interpreter, and the table of costs.
+
+- *Loading.* The machine asks for a file once, at its first entry point, before it compiles anything; the loader is then done with everything that the program needs at its start. The file is taken over completely or not at all. After that, cached units run at once, without becoming hot first.
+- *Validity.* The file contains the ROM and the ranges of the loaded files, which are compared completely; a hash of them only names the file. It also names the build of the emulator, by the id that the linker makes from its content (`LC_UUID` on macOS, the GNU build id on Linux), and the limit of native code. A checksum over the whole file finds damage. Whatever does not fit is a miss, and the run writes a new file.
+- *Trust.* Native code from a file runs on the host, outside the machine, and a checksum says nothing about intentions. So the directory and the file must belong to the user, and their modes must let nobody else write; the file must be a regular one with a single link, reached without a symbolic link in the directory; and the directory must neither lie within a directory of `--fs` nor hold one, or a program could write native code for the next run. That is found out by walking up from each directory and comparing the directories themselves, so links and spellings do not matter. Access control lists are not looked at. When a condition fails, the program runs without the cache, and `--stats` says why.
+- *Writing.* At its end a run writes a file if there was none, or if the code grew by at least a sixteenth: a warm run still compiles a few dozen units, and not each run should write. It writes a temporary file and renames it. It does not write after native code was dropped, because ROM changed or the region was full, or when the code takes more than three quarters of the region. Then it deletes the files used least recently beyond 16.
+
+A cache helps short runs. On an Apple M3 Pro, in the release build, CPU seconds of the emulator on 2026-12-25, medians of 15 runs in turns for the first three tasks and of three runs for the others, while the desktop was in use:
+
+| Task | Without a cache | Cold cache | Warm cache | Less with a warm cache |
+|---|---|---|---|---|
+| compile `text.furca` | 0.182 | 0.186 | 0.118 | 35 % |
+| compile `token.furca` | 0.194 | 0.195 | 0.143 | 26 % |
+| compile `resolve.furca` | 1.511 | 1.508 | 1.397 | 7.5 % |
+| link the linker | 3.863 | 3.854 | 3.840 | 1 % |
+| run `actors` | 0.263 | 0.256 | 0.255 | within the noise |
+| run `fib_actor` | 0.803 | 0.801 | 0.804 | none |
+
+The checksum takes 0.9 ms for 20 MiB.
 
 **Speed.** `emu/tools/bench.sh` compiles three modules of the toolchain, links the linker, and runs two programs of `emu/tools/bench` whose actors work at the same time: `actors`, eight actors that compute, and `fib_actor`, the Fibonacci number of 26 with an actor for each call. On an Apple M3 Pro, in the release build, on 2026-12-24:
 
@@ -411,7 +431,8 @@ The boot message of a program is a dictionary from device key to capability. It 
 | `--grant-all` | off | §9.3 |
 | `--trace` | off | prints each instruction with its address, its disassembly and the top of the stack |
 | `--jit auto\|on\|off` | `off` | whether to run hot code as native code (§7.6): `auto` where the host supports it, `on` demands it, `off` uses the interpreter alone. `on` is a usage error on a host without a JIT compiler or executable memory, and together with `--trace`, which needs the interpreter |
-| `--stats` | off | after the run, prints the steps of the run loop, the instructions executed and the garbage collections on standard error; with the JIT compiler also a line `P native instructions, U units compiled, B bytes of native code` |
+| `--jit-cache DIR` | none | keeps native code in DIR between runs (§7.6, *Cache*). DIR must exist, and `--jit` must be `on` or `auto`; anything else is a usage error. **The files in DIR are code that runs on the host**, so DIR must belong to the user, be writable by nobody else, and be apart from every `--fs` directory; otherwise the program runs without the cache. `furca-compile` opens the deepest directory that holds its inputs and outputs to the compiler, so DIR must be outside of that. It takes up to 16 files of 10 to 25 MB for programs of the size of the toolchain, and can be deleted at any time |
+| `--stats` | off | after the run, prints the steps of the run loop, the instructions executed and the garbage collections on standard error; with the JIT compiler also a line `P native instructions, U units compiled, B bytes of native code`, and with `--jit-cache` a line `L units loaded from the cache, W bytes written to it`, or `cache not used: ` and the reason |
 | `--fail-on-abort` | off | an aborted transaction makes the exit status 4 |
 
 ### 10.3 Reports
@@ -434,6 +455,8 @@ Each instruction is tested in `ufork_core` with Catch2 and `ctest`, on quads wri
 
 The JIT compiler (§7.6) has tests of its own, whose encoder expects the words of the LLVM assembler, and runs the others again: `ctest` registers the tests of the core, the loader, the devices and the tool a second time with `FURCA_JIT=1`, when every entry point is compiled at its first execution and an instruction that cannot be encoded aborts the test. Three tests plant bad links in the stack, in the free list and in the continuation queue (§7.6, *Bounds*). The tests of running ahead compare each turn with the interpreter: with every step limit and every small quota, several sponsors, timers, errors, changes of ROM and little RAM. AddressSanitizer does not see into generated code.
 
+The cache of native code is tested with a second machine that takes over the code of the first, also for the generated programs, and with files: cut off at every length, with every byte changed, for another ROM, range, build or limit under the same name, with modes, links and directories that must not be trusted, and written by several runs at the same time.
+
 ### 11.2 Files
 
 `ufork_elf` has a writer for the files of the base format and addendum A, used only by tests until the linker exists. Golden tests write the examples of the specifications and check the documented bytes and values:
@@ -454,7 +477,8 @@ libFuzzer targets, built by the `fuzz` preset with AddressSanitizer and Undefine
 - `load_fuzz` loads its input as a static image and as a dynamic program, with a library that `DT_NEEDED` may name, runs what loads, and loads the program again after the collection, so that unloading is fuzzed too. `make_seeds` writes the files of §11.2 as its seed corpus.
 - `run_fuzz` builds a ROM of up to 64 quads from its input, mostly instructions whose words are fixnums, reserved quads and pointers into the ROM, and runs an actor at its first quad under small quotas, with and without the decoded-instruction cache.
 
-- `jit_fuzz` generates programs that mostly do not fail, with one to nine handlers under one or two sponsors, and runs each in two machines, one with the JIT compiler and one without. Output, audits, signals, steps and instructions must be equal, and so must everything that the reserved RAM reaches, up to addresses and to the stacks of handlers that are ahead.
+- `jit_fuzz` generates programs that mostly do not fail, with one to nine handlers under one or two sponsors, and runs each in two machines, one with the JIT compiler and one without. Output, audits, signals, steps and instructions must be equal, and so must everything that the reserved RAM reaches, up to addresses and to the stacks of handlers that are ahead. A quarter of its inputs runs once more with the native code of the first run.
+- `cache_fuzz` changes the header and the tables of a file of native code, corrects the checksum, and lets a machine load it, with a compiler that never executes native code.
 
 CI runs each target for a minute on every change.
 
@@ -509,6 +533,8 @@ Native code with several runnable handlers was decided with the OpenSpec change 
 | J12 | Costs | A table of the memory charge of each instruction of a path, not one charge for the whole path, because other handlers may use up the same quota in between | §7.6 |
 | J13 | RAM used ahead | RAM may exceed its maximum by the quads used ahead, up to an eighth of it | §8.1 |
 | J14 | Length of a lead | 64 instructions and 8 paths, the best of the measured values | §7.6 |
+| J15 | Cache | Off unless `--jit-cache` names a directory; the region is stored as it is, and the complete ROM and the build id decide whether it fits | §7.6 |
+| J16 | Trust in the cache | By who can write the files; signing them would protect nothing, because whoever can write them can read the key | §7.6 |
 
 One proposal is still open:
 

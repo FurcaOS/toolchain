@@ -22,6 +22,7 @@
 #include "ufork/devices/random.hpp"
 #include "ufork/devices/timer.hpp"
 #include "ufork/elf/byte_reader.hpp"
+#include "ufork/jit/cache.hpp"
 #include "ufork/jit/jit.hpp"
 #include "ufork/loader/loader.hpp"
 
@@ -83,6 +84,15 @@ bool is_shared_object(const std::vector<std::byte>& bytes) {
            elf::ByteReader::load_le<std::uint16_t>(std::span{bytes}.subspan(16, 2)) == elf::ET_DYN;
 }
 
+// What the cache of native code did, for --stats.
+std::string cache_line(const NativeCache::Report& r) {
+    if (r.units_loaded == 0 && !r.problem.empty()) return "cache not used: " + r.problem;
+    std::string line = std::to_string(r.units_loaded) + " units loaded from the cache, " +
+                       std::to_string(r.bytes_written) + " bytes written to it";
+    if (!r.problem.empty()) line += " (" + r.problem + ")";
+    return line;
+}
+
 // Loads the files, static or in operating-system mode, and runs the machine.
 int run_files(const Options& o, bool os, std::ostream& out, std::ostream& err) {
     Machine m{o.config};
@@ -94,6 +104,11 @@ int run_files(const Options& o, bool os, std::ostream& out, std::ostream& err) {
         auto compiler = jit::make_compiler(o.config);
         if (compiler) {
             m.set_native_compiler(std::move(*compiler));
+            if (!o.jit_cache.empty()) {
+                m.set_native_cache(jit::make_cache({.dir = o.jit_cache,
+                                                    .reachable = {o.fs.begin(), o.fs.end()},
+                                                    .code_limit = o.config.jit_code_limit}));
+            }
         } else if (o.config.jit == Jit::on) {
             err << "furca-emu: --jit on: " << compiler.error() << '\n' << usage();
             return EXIT_USAGE;
@@ -126,6 +141,7 @@ int run_files(const Options& o, bool os, std::ostream& out, std::ostream& err) {
         m.set_trace_fn([&](Word ip, Word sp) { err << trace_line(m, ip, sp) << '\n'; });
     }
     const Signal sig = m.run_loop(o.max_steps);
+    m.save_native_code();
     if (o.stats) {
         err << "furca-emu: " << m.last_steps() << " steps, " << m.instructions()
             << " instructions, " << m.gc_count() << " garbage collections\n";
@@ -133,6 +149,9 @@ int run_files(const Options& o, bool os, std::ostream& out, std::ostream& err) {
             err << "furca-emu: " << m.native_instructions() << " native instructions, "
                 << native->units() << " units compiled, " << native->code_bytes()
                 << " bytes of native code\n";
+            if (const NativeCache* cache = m.native_cache(); cache != nullptr) {
+                err << "furca-emu: " << cache_line(cache->report()) << '\n';
+            }
         }
     }
     if (m.last_stop() == Stop::limit) {

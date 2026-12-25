@@ -35,3 +35,4 @@
 - [ ] 6.6 If 6.2, 6.4, 6.5 and 6.8 meet decision J10, switch the default to `--jit auto` in the code, the usage text, its tests and `docs/dev/emulator.md`, and add a delta of the `emulator-cli` spec to this change; otherwise keep `off` and record why (was 17.3)
 - [ ] 6.7 If the default changed, rerun both bootstraps and both test suites with it, and check `openspec validate verify-emulator-platforms --strict` (was 17.4)
 - [ ] 6.8 Before 6.6, run `ctest --preset dev`, which includes the JIT tests, by hand on a Mac with Apple silicon, since CI has no macOS job; record the date, the macOS release and the compiler version in the PR description
+- [ ] 6.9 On the Raspberry Pi of group 4, run `emu/tools/bench.sh` with `--jit on` and `FURCA_BENCH_CACHE=cold` and `warm`, the latter also after a restart, when the files are not in the page cache, and record the numbers in `docs/dev/emulator.md` §7.6 (from `cache-jit-native-code`)

@@ -359,7 +359,9 @@ Result<Instr> Machine::fetch(Word ip) noexcept {
             return in;  // run without the cache
         }
     }
-    decoded_[q] = DecodedInstr{.in = *in, .native = nullptr, .valid = true};
+    // The rest of the entry stays: native code from a cache comes earlier.
+    decoded_[q].in = *in;
+    decoded_[q].valid = true;
     return in;
 }
 

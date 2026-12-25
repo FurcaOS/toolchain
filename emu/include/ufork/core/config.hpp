@@ -25,7 +25,7 @@ inline bool decoded_cache_default = true;
 inline Jit jit_default = Jit::off;
 inline std::uint32_t jit_threshold_default = 16;
 inline std::uint32_t jit_lead_default = 64;
-inline std::size_t jit_code_limit_default = std::size_t{16} << 20;
+inline std::size_t jit_code_limit_default = std::size_t{32} << 20;
 inline bool jit_checked_default = false;
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 

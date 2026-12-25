@@ -172,6 +172,27 @@ TEST_CASE("the option --jit", "[cli][options][jit]") {
     CHECK(parse({"run", "a.elf", "--jit", "auto", "--trace"}));
 }
 
+TEST_CASE("the option --jit-cache names an existing directory and needs --jit",
+          "[cli][options][jit]") {
+    namespace fs = std::filesystem;
+    const fs::path a =
+        fs::temp_directory_path() / ("furca-opt-cache-" + std::to_string(::getpid()));
+    fs::create_directories(a);
+    const std::string as = a.string();
+    CHECK(parse({"run", "a.elf"})->jit_cache.empty());
+    CHECK(parse({"run", "a.elf", "--jit", "on", "--jit-cache", as})->jit_cache == as);
+    CHECK(parse({"run", "a.elf", "--jit-cache=" + as, "--jit", "auto"})->jit_cache == as);
+    const std::string needs = "--jit-cache needs --jit on or --jit auto";
+    CHECK(error({"run", "a.elf", "--jit-cache", as}) == needs);
+    CHECK(error({"run", "a.elf", "--jit", "off", "--jit-cache", as}) == needs);
+    CHECK(error({"run", "a.elf", "--jit", "on", "--jit-cache"}) == "--jit-cache needs a value");
+    const std::string missing = (a / "missing").string();
+    CHECK(error({"run", "a.elf", "--jit", "on", "--jit-cache", missing}) ==
+          "--jit-cache: '" + missing + "' is not a directory");
+    CHECK_FALSE(fs::exists(missing));
+    fs::remove_all(a);
+}
+
 TEST_CASE("the host refuses executable memory", "[cli][jit]") {
     const auto bytes = elf::write_image(test::hello_image());
     const auto path = std::filesystem::temp_directory_path() /

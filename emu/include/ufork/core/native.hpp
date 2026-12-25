@@ -3,10 +3,13 @@
 // and when to run it, and a NativeCompiler does both.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <span>
+#include <string>
 #include <type_traits>
 #include <vector>
 
@@ -83,12 +86,69 @@ public:
     // Forgets all native code.
     virtual void clear() noexcept = 0;
 
+    // The used part of the memory for native code, from its start.
+    [[nodiscard]] virtual std::span<const std::uint32_t> code() const noexcept = 0;
+    // Takes over what code() of another compiler of the same build gave, while
+    // this one has compiled nothing. Returns where it starts now, or null if
+    // it does not fit or belongs to another build.
+    [[nodiscard]] virtual const void* take_over(std::span<const std::uint32_t> code) noexcept = 0;
+
     // Since the compiler was made.
     [[nodiscard]] virtual std::int64_t units() const noexcept = 0;
     [[nodiscard]] virtual std::int64_t code_bytes() const noexcept = 0;
 
 protected:
     NativeCompiler() = default;
+};
+
+struct RomRange;
+
+// What a machine has learned about an instruction: the unit that starts there,
+// and whether native code retreats because of it.
+struct NativeEntry {
+    std::uint32_t quad = 0;  // in ROM
+    std::uint32_t code = 0;  // the unit, in instructions from the start of code(); 0 for none
+    std::uint16_t min_steps = 0;
+    std::uint16_t retreats = 0;
+    std::uint8_t no_native = 0;
+    std::array<std::uint8_t, 3> unused{};
+};
+static_assert(sizeof(NativeEntry) == 16 && std::is_trivially_copyable_v<NativeEntry>);
+
+// All native code of a machine, for another one with the same ROM.
+struct NativeSnapshot {
+    std::span<const std::uint32_t> code;
+    std::span<const NativeEntry> entries;  // by ascending quads
+    std::span<const std::uint8_t> costs;
+};
+
+// Keeps native code between runs. A machine asks it once, before it compiles
+// anything, and may hand its native code over at the end.
+class NativeCache {
+public:
+    struct Report {
+        std::int64_t units_loaded = 0;
+        std::int64_t bytes_written = 0;
+        std::string problem;  // why the cache was not used, or not written
+    };
+
+    virtual ~NativeCache() = default;
+    NativeCache(const NativeCache&) = delete;
+    NativeCache& operator=(const NativeCache&) = delete;
+    NativeCache(NativeCache&&) = delete;
+    NativeCache& operator=(NativeCache&&) = delete;
+
+    // Calls `take` with the native code for exactly this ROM, if there is any;
+    // `take` returns whether the machine could use it.
+    virtual void load(std::span<const Quad> rom, std::span<const RomRange> ranges,
+                      const std::function<bool(const NativeSnapshot&)>& take) = 0;
+    // Offers the native code of a machine whose ROM did not change since load().
+    virtual void save(std::span<const Quad> rom, std::span<const RomRange> ranges,
+                      const NativeSnapshot& snapshot) = 0;
+    [[nodiscard]] virtual const Report& report() const noexcept = 0;
+
+protected:
+    NativeCache() = default;
 };
 
 // Tests only: makes the compiler of every machine whose configuration does

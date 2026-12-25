@@ -133,6 +133,67 @@ TEST_CASE("the option --jit changes only the time and the statistics", "[cli][e2
 #endif
 }
 
+TEST_CASE("the option --jit-cache keeps native code between runs", "[cli][e2e][jit]") {
+    if (UFORK_JIT_AVAILABLE == 0) SKIP("no JIT compiler");
+    const auto f = write("cache-loop.elf", loop_image());
+    const fs::path cache = work_dir() / "native";
+    fs::remove_all(cache);
+    fs::create_directory(cache);
+    fs::permissions(cache, fs::perms::owner_all);
+    const std::string command =
+        "run '" + f.string() + "' --max-steps 100001 --jit on --jit-cache '" + cache.string() + "'";
+    const auto files = [&] {
+        return std::distance(fs::directory_iterator{cache}, fs::directory_iterator{});
+    };
+    const auto first = run(command + " --stats");
+    CHECK(first.status == 3);
+    CHECK(first.err.find("furca-emu: 0 units loaded from the cache, ") != std::string::npos);
+    CHECK(files() == 1);
+    const auto second = run(command + " --stats");
+    CHECK(second.status == 3);
+    CHECK(second.err.find(", 0 units compiled, ") != std::string::npos);
+    CHECK(second.err.find(" units loaded from the cache, 0 bytes written to it\n") !=
+          std::string::npos);
+    CHECK(second.err.find("furca-emu: 0 units loaded") == std::string::npos);
+    // The same steps and instructions.
+    CHECK(second.err.substr(0, second.err.find('\n')) == first.err.substr(0, first.err.find('\n')));
+
+    const auto reachable = run(command + " --stats --fs '" + work_dir().string() + "'");
+    CHECK(reachable.status == 3);
+    CHECK(reachable.err.find("furca-emu: cache not used: the program can use ") !=
+          std::string::npos);
+    fs::permissions(cache, fs::perms::all);
+    const auto open = run(command + " --stats");
+    CHECK(open.err.find("furca-emu: cache not used: others can write to the directory\n") !=
+          std::string::npos);
+    CHECK(run(command).err == "furca-emu: stopped after 100001 steps\n");
+}
+
+TEST_CASE("runs at the same time leave one complete cache file", "[cli][e2e][jit]") {
+    if (UFORK_JIT_AVAILABLE == 0) SKIP("no JIT compiler");
+    const auto f = write("cache-many.elf", loop_image());
+    const fs::path cache = work_dir() / "native-many";
+    fs::remove_all(cache);
+    fs::create_directory(cache);
+    fs::permissions(cache, fs::perms::owner_all);
+    const std::string one = "'" + tool() + "' run '" + f.string() +
+                            "' --max-steps 100001 --jit on --jit-cache '" + cache.string() + "'";
+    std::string all;
+    for (int i = 0; i < 8; ++i) {
+        const std::string log = (cache.string() + "-" + std::to_string(i));
+        all += "(" + one + " 2>'" + log + "'; echo $? >>'" + log + "') & ";
+    }
+    REQUIRE(std::system((all + "wait").c_str()) == 0);
+    for (int i = 0; i < 8; ++i) {
+        CHECK(slurp(cache.string() + "-" + std::to_string(i)) ==
+              "furca-emu: stopped after 100001 steps\n3\n");
+    }
+    CHECK(std::distance(fs::directory_iterator{cache}, fs::directory_iterator{}) == 1);
+    const auto after = run("run '" + f.string() + "' --max-steps 100001 --stats --jit on " +
+                           "--jit-cache '" + cache.string() + "'");
+    CHECK(after.err.find(", 0 units compiled, ") != std::string::npos);
+}
+
 TEST_CASE("an abort is reported with its site and symbol", "[cli][e2e]") {
     const auto f = write("hello-nodebug.elf", elf::write_image(test::hello_image(false)));
     const auto r = run("run '" + f.string() + "'");
