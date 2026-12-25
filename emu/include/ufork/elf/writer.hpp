@@ -73,9 +73,9 @@ struct NeededSpec {
 };
 
 struct RelaSpec {
-    std::uint64_t offset;
-    std::uint32_t type;
-    std::uint32_t symbol;  // 1-based index into DynamicSpec::dynsyms
+    std::uint64_t offset = 0;
+    std::uint32_t type = 0;
+    std::uint32_t symbol = 0;  // 1-based index into DynamicSpec::dynsyms
     std::int64_t addend = 0;
 };
 

@@ -81,12 +81,18 @@ jobs:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v5
-      - run: sudo apt-get update && sudo apt-get install -y ninja-build clang-18 clang-format-18 clang-tidy-18
+      # With libc++, as for Clang 16: clang-tidy cannot check code that does not
+      # compile, and the libstdc++ of the system hides std::expected from
+      # Clang 18.
+      - run: >-
+          sudo apt-get update && sudo apt-get install -y ninja-build clang-18 clang-format-18
+          clang-tidy-18 libc++-18-dev libc++abi-18-dev
       - name: clang-format
         run: find include src tests fuzz -name '*.hpp' -o -name '*.cpp' | xargs clang-format-18 --dry-run --Werror
       - name: clang-tidy
         env:
           CXX: clang++-18
+          CXXFLAGS: -stdlib=libc++
         run: |
           cmake --preset release -DFURCA_EMU_TESTS=OFF
           find src -name '*.cpp' | xargs clang-tidy-18 -p build/release --warnings-as-errors='*' --quiet

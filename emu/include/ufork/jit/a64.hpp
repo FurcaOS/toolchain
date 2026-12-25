@@ -162,7 +162,7 @@ constexpr std::optional<std::uint32_t> bitmask(std::uint64_t v) noexcept {
 constexpr Code logic_imm(std::uint32_t op, Reg d, Reg n, std::uint64_t v) {
     const auto fields = bitmask(v);
     require(fields.has_value(), "bitmask immediate");
-    return op | *fields << 10 | n.n << 5 | d.n;
+    return op | fields.value_or(0) << 10 | n.n << 5 | d.n;
 }
 constexpr Code and_(Reg d, Reg n, std::uint64_t v) {
     return logic_imm(0x92000000U, d, n, v);

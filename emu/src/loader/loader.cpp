@@ -17,9 +17,9 @@ std::unexpected<LoadError> fail(LoadErrorKind kind, std::string message,
 }
 
 std::string hex(std::uint64_t v) {
-    char buf[24];
-    std::snprintf(buf, sizeof buf, "0x%llx", static_cast<unsigned long long>(v));
-    return buf;
+    std::array<char, 24> buf{};
+    std::snprintf(buf.data(), buf.size(), "0x%llx", static_cast<unsigned long long>(v));
+    return buf.data();
 }
 
 }  // namespace
@@ -85,8 +85,9 @@ std::expected<ImageLayout, LoadError> check_image(const Machine& m,
     const auto notes = elf::read_notes(reader, *note);
     if (!notes) return std::unexpected(notes.error());
     out.notes = *notes;
-    if (!notes->target) return fail(LoadErrorKind::note, "no NT_FURCA_TARGET note");
-    const auto& target = *notes->target;
+    const auto& found = notes->target;
+    if (!found) return fail(LoadErrorKind::note, "no NT_FURCA_TARGET note");
+    const auto& target = *found;
     if (target.machine != elf::MACHINE_OS) {
         return fail(LoadErrorKind::target, "the target note names the machine " +
                                                std::to_string(target.machine) +

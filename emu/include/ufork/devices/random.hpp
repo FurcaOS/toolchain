@@ -13,7 +13,12 @@ namespace ufork::devices {
 
 class RandomSource {
 public:
+    RandomSource() = default;
     virtual ~RandomSource() = default;
+    RandomSource(const RandomSource&) = delete;
+    RandomSource& operator=(const RandomSource&) = delete;
+    RandomSource(RandomSource&&) = delete;
+    RandomSource& operator=(RandomSource&&) = delete;
     [[nodiscard]] virtual std::uint64_t next() = 0;
 };
 

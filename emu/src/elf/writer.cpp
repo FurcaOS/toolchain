@@ -187,7 +187,7 @@ std::vector<std::byte> write_image(const ImageSpec& spec) {
 
     constexpr std::uint64_t phoff = EHDR_SIZE;
     constexpr std::uint64_t seg_off =
-        (phoff + 2 * PHDR_SIZE + QUAD_SIZE - 1) / QUAD_SIZE * QUAD_SIZE;
+        (phoff + std::uint64_t{2} * PHDR_SIZE + QUAD_SIZE - 1) / QUAD_SIZE * QUAD_SIZE;
     const std::uint64_t notes_off = seg_off + seg.size();
 
     ByteWriter w;
@@ -226,6 +226,9 @@ std::vector<std::byte> write_image(const ImageSpec& spec) {
     return std::move(w.bytes);
 }
 
+// The bytes that one bitmap of DT_RELR covers: 63 words.
+constexpr std::uint64_t RELR_SPAN = std::uint64_t{63} * 8;
+
 std::vector<std::uint64_t> encode_relr(std::span<const std::uint64_t> offsets) {
     std::vector<std::uint64_t> out;
     std::size_t i = 0;
@@ -233,14 +236,14 @@ std::vector<std::uint64_t> encode_relr(std::span<const std::uint64_t> offsets) {
         out.push_back(offsets[i]);
         std::uint64_t where = offsets[i] + 8;
         ++i;
-        while (i < offsets.size() && offsets[i] >= where && offsets[i] < where + 63 * 8) {
+        while (i < offsets.size() && offsets[i] >= where && offsets[i] < where + RELR_SPAN) {
             std::uint64_t bitmap = 1;
-            while (i < offsets.size() && offsets[i] >= where && offsets[i] < where + 63 * 8) {
+            while (i < offsets.size() && offsets[i] >= where && offsets[i] < where + RELR_SPAN) {
                 bitmap |= std::uint64_t{1} << ((offsets[i] - where) / 8 + 1);
                 ++i;
             }
             out.push_back(bitmap);
-            where += 63 * 8;
+            where += RELR_SPAN;
         }
     }
     return out;
@@ -265,6 +268,7 @@ std::vector<std::byte> write_shared_object(const DynamicSpec& spec) {
         return at;
     };
     std::vector<std::uint64_t> needed_names;
+    needed_names.reserve(spec.needed.size());
     for (const auto& n : spec.needed)
         needed_names.push_back(intern(n));
     const std::optional<std::uint64_t> soname =

@@ -164,9 +164,12 @@ private:
     std::size_t pos_ = 0;
 };
 
+// Declares `var` and returns from the function, which only a macro can do.
+// NOLINTBEGIN(cppcoreguidelines-macro-usage, bugprone-macro-parentheses)
 #define TRY(var, expr) \
     auto var = (expr); \
     if (!var) return std::unexpected(std::move(var).error())
+// NOLINTEND(cppcoreguidelines-macro-usage, bugprone-macro-parentheses)
 
 std::expected<Bytes, LoadError> table_bytes(const ByteReader& file, const Dynamic& d,
                                             const Table& t, std::uint64_t size,

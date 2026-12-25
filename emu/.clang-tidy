@@ -2,7 +2,14 @@
 # The C++ Core Guidelines checks, with the few that conflict with the design
 # switched off: the machine indexes fixed arrays by decoded fields, defines
 # its constants by the numbers of uFork's specification, and uses
-# `switch` over op-codes on the hot path.
+# `switch` over op-codes on the hot path. Its enums have the type of the
+# words that hold them. It walks native code, buffers and the costs of paths
+# by pointers. Text is formatted by snprintf, because GCC 12 has no
+# std::format, and strings are concatenated only for messages.
+#
+# Functions of the machine are noexcept although they allocate: without
+# memory of the host, the emulator ends. The check for exceptions that leave
+# such a function therefore ignores those of the containers.
 Checks: >
   -*,
   bugprone-*,
@@ -13,7 +20,14 @@ Checks: >
   -cppcoreguidelines-pro-bounds-constant-array-index,
   -cppcoreguidelines-avoid-do-while,
   -cppcoreguidelines-non-private-member-variables-in-classes,
-  -cppcoreguidelines-avoid-const-or-ref-data-members
+  -cppcoreguidelines-avoid-const-or-ref-data-members,
+  -cppcoreguidelines-pro-bounds-pointer-arithmetic,
+  -cppcoreguidelines-pro-type-vararg,
+  -performance-enum-size,
+  -performance-inefficient-string-concatenation
+CheckOptions:
+  bugprone-exception-escape.IgnoredExceptions: 'bad_alloc,length_error,bad_function_call,bad_array_new_length'
+  bugprone-unused-return-value.AllowCastToVoid: true
 WarningsAsErrors: ''
 HeaderFilterRegex: '.*/emu/(include|src)/.*'
 FormatStyle: file

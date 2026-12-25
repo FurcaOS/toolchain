@@ -93,6 +93,7 @@ void HostDevice::poll(DeviceContext& ctx) {
 
 std::vector<std::int64_t> HostDevice::served() const {
     std::vector<std::int64_t> keys;
+    keys.reserve(served_.size());
     for (const auto& [key, dev] : served_)
         keys.push_back(key);
     return keys;

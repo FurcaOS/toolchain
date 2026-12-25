@@ -103,7 +103,8 @@ bool Machine::is_device(Word target) const noexcept {
 }
 
 Result<void> Machine::device_event(Word target, Word ep) noexcept {
-    Device* dev = device(*device_id(target));
+    const auto id = device_id(target);
+    Device* dev = id ? device(*id) : nullptr;
     if (dev == nullptr) return {};  // core.rs ignores unavailable devices
     DeviceContext ctx{*this};
     const Quad e = get(ep);

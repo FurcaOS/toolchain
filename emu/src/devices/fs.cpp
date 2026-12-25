@@ -48,9 +48,10 @@ Status FsDevice::device_request(HostContext& ctx, const EventRef& e, Word callba
     if (!is_file) {
         const auto size = sandbox_.size(path);
         if (!size) return fail(ctx, e, callback);
-        if (!*size) return reply(ctx, e, callback, true, UNDEF);
+        const auto& bytes = *size;
+        if (!bytes) return reply(ctx, e, callback, true, UNDEF);
         const auto dict =
-            ctx.machine().reserve(Quad{DICT_T, fix(FS_SIZE), fix(static_cast<Num>(**size)), NIL});
+            ctx.machine().reserve(Quad{DICT_T, fix(FS_SIZE), fix(static_cast<Num>(*bytes)), NIL});
         if (!dict) return std::unexpected(E_NO_MEM);
         return reply(ctx, e, callback, true, *dict);
     }

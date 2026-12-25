@@ -1,6 +1,9 @@
 #include "ufork/devices/random.hpp"
 
 #include <algorithm>
+#include <array>
+#include <bit>
+#include <cstddef>
 #include <cstdlib>
 #include <limits>
 
@@ -14,20 +17,18 @@
 namespace ufork::devices {
 
 std::uint64_t SecureRandom::next() {
-    std::uint64_t v = 0;
+    std::array<std::byte, sizeof(std::uint64_t)> bytes{};
 #if defined(__linux__)
-    auto* p = reinterpret_cast<char*>(&v);
-    std::size_t left = sizeof v;
-    while (left > 0) {
-        const ssize_t got = ::getrandom(p, left, 0);
+    std::size_t done = 0;
+    while (done < bytes.size()) {
+        const ssize_t got = ::getrandom(bytes.data() + done, bytes.size() - done, 0);
         if (got < 0) continue;  // EINTR
-        p += got;
-        left -= static_cast<std::size_t>(got);
+        done += static_cast<std::size_t>(got);
     }
 #else
-    ::arc4random_buf(&v, sizeof v);
+    ::arc4random_buf(bytes.data(), bytes.size());
 #endif
-    return v;
+    return std::bit_cast<std::uint64_t>(bytes);
 }
 
 Num uniform(RandomSource& source, Num a, Num b) {

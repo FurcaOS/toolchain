@@ -68,6 +68,8 @@ static_assert(sizeof(Quad) == 1U << QUAD_SHIFT);
 // Native code finds an entry with two shifted additions.
 static_assert(sizeof(DecodedInstr) == 48);
 
+// offsetof takes the name of a field, which only a macro can pass on.
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
 #define UFORK_STATE(field) static_cast<std::uint32_t>(offsetof(NativeState, field))
 static_assert(std::is_standard_layout_v<NativeState>);
 static_assert(std::is_standard_layout_v<DecodedInstr>);
@@ -528,18 +530,20 @@ private:
         for (const int c : p_.pointer_to) {
             if (c < cell) from = std::max(from, c);
         }
-        Reg at = *known_pointer(from);
+        // `from` is 0 or a cell with a known pointer.
+        Reg at = *known_pointer(from);  // NOLINT(bugprone-unchecked-optional-access)
         pin(at);
         std::optional<Reg> own;  // a register that this walk may overwrite
         for (int c = from + 1; c <= cell; ++c) {
             // Keep the pointers on the way as long as registers are idle.
-            std::optional<Reg> to = idle();
-            if (!to) to = own ? own : std::optional{fresh()};
+            std::optional<Reg> spare = idle();
+            if (!spare) spare = own;
+            const Reg to = spare ? *spare : fresh();
             address(TMP0, at);
-            a_.emit(ldr(*to, TMP0, FIELD_Y));
-            p_.pointer_to[to->n] = c;
+            a_.emit(ldr(to, TMP0, FIELD_Y));
+            p_.pointer_to[to.n] = c;
             own = to;
-            at = *to;
+            at = to;
         }
         return at;
     }
@@ -658,7 +662,7 @@ private:
         a_.branch(b(Cond::hs, 0), not_ram);
         a_.emit(add(d, RAM, TMP0, QUAD_SHIFT));
         a_.bind(back);
-        stubs_.emplace_back([=, this] {
+        stubs_.emplace_back([this, d, v, no, unhandled, not_ram, back] {
             a_.bind(not_ram);
             const Label neither = a_.make_label();
             a_.emit(cmp(v, ROM_SIZE));
@@ -699,7 +703,7 @@ private:
             at = r;
         }
         a_.bind(done);
-        stubs_.emplace_back([=, this] {
+        stubs_.emplace_back([this, r, no, done] {
             a_.bind(no);
             a_.emit(movz(r, static_cast<std::uint32_t>(UNDEF.raw)));
             a_.branch(b(0), done);
@@ -826,7 +830,7 @@ private:
         a_.emit(cmp(TMP1, static_cast<std::uint32_t>(PAIR_T.raw)));
         a_.branch(b(Cond::ne, 0), rare);
         a_.bind(constant);
-        stubs_.emplace_back([=, this] {
+        stubs_.emplace_back([this, v, rare, constant, unhandled] {
             a_.bind(rare);
             a_.branch(tbz(v, RAM_BIT, 0), constant);  // ROM never changes
             a_.emit(cmp(TMP1, static_cast<std::uint32_t>(DICT_T.raw)));
@@ -1036,7 +1040,7 @@ private:
         a_.emit(cset(r, yes));
         a_.emit(add(r, r, static_cast<std::uint32_t>(FALSE.raw)));
         a_.bind(done);
-        stubs_.emplace_back([=, this] {
+        stubs_.emplace_back([this, r, no, done] {
             a_.bind(no);
             a_.emit(movz(r, static_cast<std::uint32_t>(FALSE.raw)));
             a_.branch(b(0), done);
@@ -1150,7 +1154,7 @@ private:
         a_.emit(ldr(TMP0, TMP0, static_cast<std::uint32_t>(offsetof(DecodedInstr, native))));
         a_.branch(cbz(TMP0, 0), out);
         a_.emit(br(TMP0));
-        stubs_.emplace_back([=, this, costs = record_costs()] {
+        stubs_.emplace_back([this, r, out, costs = record_costs()] {
             a_.bind(out);
             leave_costs(costs);
             a_.emit(mov(Reg{0}, r));

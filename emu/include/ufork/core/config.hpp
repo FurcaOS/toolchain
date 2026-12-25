@@ -17,6 +17,7 @@ enum class Jit : std::uint8_t {
     on,         // native code; the host must support it
 };
 
+// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables): tests set them
 // Tests only: the default of Config::decoded_cache, so that a test run can
 // turn the cache off for every machine it makes.
 inline bool decoded_cache_default = true;
@@ -26,6 +27,7 @@ inline std::uint32_t jit_threshold_default = 16;
 inline std::uint32_t jit_lead_default = 64;
 inline std::size_t jit_code_limit_default = std::size_t{16} << 20;
 inline bool jit_checked_default = false;
+// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
 struct Config {
     std::uint64_t rom_max = std::uint64_t{1} << 20;   // quads

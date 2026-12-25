@@ -1,5 +1,6 @@
 // Operating-system mode (emulator design §6, addendum A §10.1).
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -38,9 +39,9 @@ std::function<void()> restore(Map& map, const typename Map::key_type& key) {
 }
 
 std::string hex(std::uint64_t v) {
-    char buf[24];
-    std::snprintf(buf, sizeof buf, "0x%llx", static_cast<unsigned long long>(v));
-    return buf;
+    std::array<char, 24> buf{};
+    std::snprintf(buf.data(), buf.size(), "0x%llx", static_cast<unsigned long long>(v));
+    return buf.data();
 }
 
 // Step 1: the header, the program headers of addendum §4.1, the dynamic
@@ -315,7 +316,7 @@ std::expected<std::size_t, LoadError> Loader::load_shared(std::span<const std::b
 }
 
 std::expected<void, LoadError> Loader::load_program(std::span<const std::byte> file,
-                                                    std::string name) {
+                                                    const std::string& name) {
     if (std::any_of(map_.begin(), map_.end(), [](const LoadedFile& f) { return f.is_static; })) {
         return fail(LoadErrorKind::rom, "the machine holds a static image");
     }
@@ -344,7 +345,7 @@ std::expected<std::filesystem::path, LoadError> Loader::find_library(
     const std::string& name) const {
     std::string searched;
     for (const auto& dir : options_.lib_path) {
-        const auto path = dir / (name + ".so");
+        auto path = dir / (name + ".so");
         std::error_code ec;
         if (std::filesystem::is_regular_file(path, ec)) return path;
         searched += (searched.empty() ? "" : ", ") + dir.string();

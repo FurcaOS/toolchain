@@ -93,6 +93,7 @@ protected:
 
 // Tests only: makes the compiler of every machine whose configuration does
 // not switch the JIT compiler off.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 inline std::unique_ptr<NativeCompiler> (*native_compiler_default)(const Config&) = nullptr;
 
 }  // namespace ufork

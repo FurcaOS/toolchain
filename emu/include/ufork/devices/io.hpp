@@ -23,7 +23,12 @@ namespace ufork::devices {
 class Input {
 public:
     enum class Read { data, none, end };
+    Input() = default;
     virtual ~Input() = default;
+    Input(const Input&) = delete;
+    Input& operator=(const Input&) = delete;
+    Input(Input&&) = delete;
+    Input& operator=(Input&&) = delete;
     // Appends the bytes available now, without blocking.
     [[nodiscard]] virtual Read read_available(std::string& out) = 0;
 };

@@ -169,7 +169,7 @@ std::expected<void, LoadError> print_dynamic(const ByteReader& file,
     for (const auto& [tag, value] : d->entries) {
         std::string shown = fmt("0x%llx", ull(value));
         if (tag == DT_NEEDED && needed < d->needed.size()) shown = d->needed[needed++];
-        if (tag == DT_SONAME && d->soname) shown = *d->soname;
+        if (tag == DT_SONAME) shown = d->soname.value_or(shown);
         out << fmt("  %-20s %s\n", std::string(dynamic_tag_name(tag)).c_str(), shown.c_str());
     }
     out << "  kind                 " << (d->is_program() ? "program (DF_1_PIE)" : "library")
