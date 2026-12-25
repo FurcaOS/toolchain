@@ -98,6 +98,14 @@ check internal_error
 # Calls and function values of procedures in uFork's assembly language.
 check foreign
 check same_names
+# What a test tells about a variable, behaviors in constants, where the
+# fields of actors are assigned, and constructors as values.
+check narrowing
+check const_behavior
+check fields
+check constructors
+# Programs of several modules, through their interfaces.
+script modules
 # The assembler for that language, and compile/furca-assemble with it.
 library furca.compile.asm_lex
 library furca.compile.asm

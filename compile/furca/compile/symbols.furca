@@ -73,6 +73,9 @@ export fn is_type_kind(k: Fixnum) -> Bool =
     k == k_builtin || k == k_record || k == k_enum || k == k_protocol || k == k_projection || k == k_actor
     || k == k_mixin || k == k_alias || k == k_type_param
 
+// The pseudo-symbol of the receiver of a method, `self`.
+export const self_symbol: Fixnum = -2
+
 // Whether a closure that uses the name copies it (grammar §6 rule 7).
 export fn is_capturable(k: Fixnum) -> Bool =
     k == k_parameter || k == k_local || k == k_record_field || k == k_state_param || k == k_actor_field
@@ -130,9 +133,21 @@ export fn await_can_fail(a: AwaitKind) -> Bool = match a { AwaitKind.Requestor(_
 // expression or local function copies, in order of first use; members:
 // the members of a type by name, in order; member_order: the members in
 // reverse declaration order; prelude and top_level: names of the prelude
-// and of the module; then the tables of the type checker.
+// and of the module; then the tables of the type checker; effects: what
+// a function, lambda, loop, handler, guard or field does, by its node.
 
-export record Model(syms: IntMap<Symbol>, count: Fixnum, declared: IntMap<Fixnum>, references: IntMap<[Fixnum]>, captures: IntMap<[Fixnum]>, members: IntMap<Map<[Fixnum]>>, member_order: IntMap<[Fixnum]>, prelude: Map<Fixnum>, top_level: Map<[Fixnum]>, types: IntMap<FType>, symbol_types: IntMap<FType>, targets: IntMap<Fixnum>, argument_order: IntMap<[Fixnum?]>, type_arguments: IntMap<[FType]>, selector_messages: IntMap<Bool>, unwrapping_patterns: IntMap<Bool>, constant_values: IntMap<ConstValue>, awaits: IntMap<AwaitKind>)
+// What the code of a node does: the variables and fields that it assigns,
+// those of the methods it calls included, the local functions and methods
+// that it names, and whether it uses the receiver of a record or enum;
+// `range` is that of the code.
+export record Effects(assigned: [Fixnum], called: [Fixnum], uses_self: Bool, range: Range?)
+
+export fn ef_assigned(e: Effects, v: [Fixnum]) -> Effects = Effects(v, e.called, e.uses_self, e.range)
+export fn ef_called(e: Effects, v: [Fixnum]) -> Effects = Effects(e.assigned, v, e.uses_self, e.range)
+export fn ef_self(e: Effects) -> Effects = Effects(e.assigned, e.called, true, e.range)
+export fn ef_range(e: Effects, v: Range) -> Effects = Effects(e.assigned, e.called, e.uses_self, v)
+
+export record Model(syms: IntMap<Symbol>, count: Fixnum, declared: IntMap<Fixnum>, references: IntMap<[Fixnum]>, captures: IntMap<[Fixnum]>, members: IntMap<Map<[Fixnum]>>, member_order: IntMap<[Fixnum]>, prelude: Map<Fixnum>, top_level: Map<[Fixnum]>, types: IntMap<FType>, symbol_types: IntMap<FType>, targets: IntMap<Fixnum>, argument_order: IntMap<[Fixnum?]>, type_arguments: IntMap<[FType]>, selector_messages: IntMap<Bool>, unwrapping_patterns: IntMap<Bool>, constant_values: IntMap<ConstValue>, awaits: IntMap<AwaitKind>, effects: IntMap<Effects>)
 
 export fn empty_model() -> Model {
     let syms: IntMap<Symbol> = int_empty()
@@ -152,42 +167,45 @@ export fn empty_model() -> Model {
     let unwrapping_patterns: IntMap<Bool> = int_empty()
     let constant_values: IntMap<ConstValue> = int_empty()
     let awaits: IntMap<AwaitKind> = int_empty()
-    Model(syms, 0, declared, references, captures, members, member_order, prelude, top_level, types, symbol_types, targets, argument_order, type_arguments, selector_messages, unwrapping_patterns, constant_values, awaits)
+    let effects: IntMap<Effects> = int_empty()
+    Model(syms, 0, declared, references, captures, members, member_order, prelude, top_level, types, symbol_types, targets, argument_order, type_arguments, selector_messages, unwrapping_patterns, constant_values, awaits, effects)
 }
 
-export fn set_declared(m: Model, v: IntMap<Fixnum>) -> Model = Model(m.syms, m.count, v, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+export fn set_declared(m: Model, v: IntMap<Fixnum>) -> Model = Model(m.syms, m.count, v, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits, m.effects)
 
-export fn set_references(m: Model, v: IntMap<[Fixnum]>) -> Model = Model(m.syms, m.count, m.declared, v, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+export fn set_references(m: Model, v: IntMap<[Fixnum]>) -> Model = Model(m.syms, m.count, m.declared, v, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits, m.effects)
 
-export fn set_captures(m: Model, v: IntMap<[Fixnum]>) -> Model = Model(m.syms, m.count, m.declared, m.references, v, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+export fn set_captures(m: Model, v: IntMap<[Fixnum]>) -> Model = Model(m.syms, m.count, m.declared, m.references, v, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits, m.effects)
 
-export fn set_members(m: Model, v: IntMap<Map<[Fixnum]>>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, v, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+export fn set_members(m: Model, v: IntMap<Map<[Fixnum]>>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, v, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits, m.effects)
 
-export fn set_member_order(m: Model, v: IntMap<[Fixnum]>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, v, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+export fn set_member_order(m: Model, v: IntMap<[Fixnum]>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, v, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits, m.effects)
 
-export fn set_prelude(m: Model, v: Map<Fixnum>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, v, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+export fn set_prelude(m: Model, v: Map<Fixnum>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, v, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits, m.effects)
 
-export fn set_top_level(m: Model, v: Map<[Fixnum]>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, v, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+export fn set_top_level(m: Model, v: Map<[Fixnum]>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, v, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits, m.effects)
 
-export fn set_types(m: Model, v: IntMap<FType>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, v, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+export fn set_types(m: Model, v: IntMap<FType>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, v, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits, m.effects)
 
-export fn set_symbol_types(m: Model, v: IntMap<FType>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, v, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+export fn set_symbol_types(m: Model, v: IntMap<FType>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, v, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits, m.effects)
 
-export fn set_targets(m: Model, v: IntMap<Fixnum>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, v, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+export fn set_targets(m: Model, v: IntMap<Fixnum>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, v, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits, m.effects)
 
-export fn set_argument_order(m: Model, v: IntMap<[Fixnum?]>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, v, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+export fn set_argument_order(m: Model, v: IntMap<[Fixnum?]>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, v, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits, m.effects)
 
-export fn set_type_arguments(m: Model, v: IntMap<[FType]>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, v, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+export fn set_type_arguments(m: Model, v: IntMap<[FType]>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, v, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits, m.effects)
 
-export fn set_selector_messages(m: Model, v: IntMap<Bool>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, v, m.unwrapping_patterns, m.constant_values, m.awaits)
+export fn set_selector_messages(m: Model, v: IntMap<Bool>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, v, m.unwrapping_patterns, m.constant_values, m.awaits, m.effects)
 
-export fn set_unwrapping_patterns(m: Model, v: IntMap<Bool>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, v, m.constant_values, m.awaits)
+export fn set_unwrapping_patterns(m: Model, v: IntMap<Bool>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, v, m.constant_values, m.awaits, m.effects)
 
-export fn set_constant_values(m: Model, v: IntMap<ConstValue>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, v, m.awaits)
+export fn set_constant_values(m: Model, v: IntMap<ConstValue>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, v, m.awaits, m.effects)
 
-export fn set_awaits(m: Model, v: IntMap<AwaitKind>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, v)
+export fn set_awaits(m: Model, v: IntMap<AwaitKind>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, v, m.effects)
 
-fn set_syms(m: Model, s: IntMap<Symbol>, c: Fixnum) -> Model = Model(s, c, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits)
+fn set_effects(m: Model, v: IntMap<Effects>) -> Model = Model(m.syms, m.count, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits, v)
+
+fn set_syms(m: Model, s: IntMap<Symbol>, c: Fixnum) -> Model = Model(s, c, m.declared, m.references, m.captures, m.members, m.member_order, m.prelude, m.top_level, m.types, m.symbol_types, m.targets, m.argument_order, m.type_arguments, m.selector_messages, m.unwrapping_patterns, m.constant_values, m.awaits, m.effects)
 
 export fn sym(m: Model, id: Fixnum) -> Symbol = match int_lookup(m.syms, id) {
     undef => { abort "no such symbol" },
@@ -263,6 +281,42 @@ export fn first_ref(m: Model, node: Fixnum) -> Fixnum? = match int_lookup(m.refe
 export fn captures_of(m: Model, node: Fixnum) -> [Fixnum]? = int_lookup(m.captures, node)
 export fn set_capture_list(m: Model, node: Fixnum, ids: [Fixnum]) -> Model =
     set_captures(m, int_insert(m.captures, node, ids))
+
+export fn effects_of(m: Model, node: Fixnum) -> Effects = match int_lookup(m.effects, node) {
+    undef => Effects([], [], false, undef),
+    e => e,
+}
+export fn set_effects_of(m: Model, node: Fixnum, e: Effects) -> Model = set_effects(m, int_insert(m.effects, node, e))
+
+// Whether the symbol belongs to the state of an actor.
+export fn is_state(m: Model, id: Fixnum) -> Bool {
+    let kind = sym(m, id).kind
+    kind == k_state_param || kind == k_actor_field
+}
+
+// The method of an actor that the symbol denotes, or undef.
+export fn actor_method(m: Model, id: Fixnum) -> FnDecl? {
+    let s = sym(m, id)
+    let parent = match s.parent { undef => { return undef }, x => x }
+    let kind = sym(m, parent).kind
+    if kind != k_actor && kind != k_mixin { return undef }
+    match s.decl { SymbolDecl.OfFn(f) => f, _ => undef }
+}
+
+// The fields that a method of an actor assigns, itself or through other
+// methods: it returns their new values with its result.
+export fn assigned_fields(m: Model, id: Fixnum) -> [Fixnum] = match actor_method(m, id) {
+    undef => [],
+    f => state_assigned(m, f.id),
+}
+
+// The fields that a function, a handler or an initial value assigns.
+export fn state_assigned(m: Model, node: Fixnum) -> [Fixnum] = state_in(m, effects_of(m, node).assigned)
+
+fn state_in(m: Model, ids: [Fixnum]) -> [Fixnum] = match ids {
+    [] => [],
+    [x, ...rest] => if is_state(m, x) { [x, ...state_in(m, rest)] } else { state_in(m, rest) },
+}
 
 export fn node_type(m: Model, node: Fixnum) -> FType? = int_lookup(m.types, node)
 export fn set_node_type(m: Model, node: Fixnum, t: FType) -> Model = set_types(m, int_insert(m.types, node, t))

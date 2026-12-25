@@ -6,11 +6,11 @@ import {
 import { compare as compare_numbers } from std.math
 import { compare as compare_texts } from std.text
 import { delete, get, set, size as dict_size } from std.dict
-import { report } from check
+import { Report } from check
 
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
-    let t = create report(io)
+    let t = create Report(io)
 
     let none: Map<String, Fixnum> = empty(compare_texts)
     let m = insert(insert(insert(none, "b", 2), "a", 1), "c", 3)

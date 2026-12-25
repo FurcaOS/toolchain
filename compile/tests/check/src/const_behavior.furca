@@ -1,0 +1,11 @@
+actor Plain(x: Fixnum) {
+    on get() -> Fixnum { return x }
+}
+
+actor Counter(x: Fixnum) {
+    var n = x + 5
+    on get() -> Fixnum { return n }
+}
+
+const plain = Plain(1)
+const counter = Counter(1)

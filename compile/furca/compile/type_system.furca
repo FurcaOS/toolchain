@@ -2,13 +2,16 @@
 // the subtype relation of grammar §4.10, as the Swift compiler's
 // TypeSystem.swift. Errors of type expressions are collected as reports,
 // in reverse order, and the caller decides whether to report them.
-import { concat, join, decimal } from furca.link.text
-import { Range, TypeExpr, TypeKind, NamedType, TypeParam, DeclKind, Ident } from furca.compile.ast
+import { concat, join, decimal, equal } from furca.link.text
+import { Map, lookup, fold } from furca.link.map
+import { IntMap, int_empty, int_insert, int_lookup } from furca.compile.intmap
+import { keyword_map } from furca.compile.lex
+import { Range, TypeExpr, TypeKind, NamedType, TypeParam, DeclKind, Module, FnDecl, Ident } from furca.compile.ast
 import { FType, Subst, teq, teq_all, optional_of, unwrapped, substitute, zip_bindings } from furca.compile.types
-import { Model, Symbol, SymbolDecl, sym, declared_of, first_ref, builtin_arity, b_any, b_bool, b_fixnum, b_char,
-         b_string, b_symbol, b_pair, b_list, b_dict, b_actor, b_behavior, b_requestor, b_service, b_sponsor, b_type,
-         b_undef, k_builtin, k_type_param, k_alias, k_record, k_enum, k_protocol, k_projection, k_actor,
-         k_mixin } from furca.compile.symbols
+import { Model, Symbol, SymbolDecl, sym, declared_of, first_ref, symbol_type, builtin_arity, b_any, b_bool, b_fixnum,
+         b_char, b_string, b_symbol, b_pair, b_list, b_dict, b_actor, b_behavior, b_requestor, b_service, b_sponsor,
+         b_type, b_undef, k_builtin, k_module, k_type_param, k_alias, k_record, k_enum, k_protocol, k_projection,
+         k_actor, k_mixin } from furca.compile.symbols
 
 // MARK: Names of types
 
@@ -46,6 +49,169 @@ export fn describe_all(m: Model, ts: [FType]) -> String {
     var ordered: [String] = []
     for p in parts { ordered = [p, ...ordered] }
     join(ordered, ", ")
+}
+
+// MARK: Types as source text
+
+// What the names of a type are looked up in: the module, and the type
+// parameters in scope, which hide its names.
+record Naming(m: Model, params: [String], keywords: Map<Fixnum>)
+
+fn has_name(names: [String], name: String) -> Bool = match names {
+    [] => false,
+    [n, ...rest] => equal(n, name) || has_name(rest, name),
+}
+
+fn has_id(ids: [Fixnum], id: Fixnum) -> Bool = match ids {
+    [] => false,
+    [x, ...rest] => x == id || has_id(rest, id),
+}
+
+// Whether `name` is written without backticks. A name with characters
+// beyond ASCII counts as one that is not.
+fn is_plain(n: Naming, name: String) -> Bool {
+    if lookup(n.keywords, name) != undef { return false }
+    for c in name {
+        if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_') { return false }
+    }
+    true
+}
+
+fn name_token(n: Naming, name: String) -> String = if is_plain(n, name) { name } else { join(["`", name, "`"], "") }
+
+fn builtin_token(n: Naming, name: String) -> [String]? =
+    if has_name(n.params, name) || lookup(n.m.top_level, name) != undef { undef } else { [name] }
+
+// The name of a declared type in this module: its own, that of an import
+// item, or one of an imported module. `undef` when it has none.
+fn declared_token(n: Naming, id: Fixnum) -> [String]? {
+    let none: [String] = []
+    let m = n.m
+    let found = fold(m.top_level, none, fn (best: [String], name: String, ids: [Fixnum]) -> [String] =>
+        if has_name(n.params, name) { best }
+        else if has_id(ids, id) { [name_token(n, name)] }
+        else if best != [] { best }
+        else {
+            match ids {
+                [x] => if sym(m, x).kind == k_module {
+                    match member_name(m, x, id) { undef => best, member => [name_token(n, name), ".", name_token(n, member)] }
+                } else { best },
+                _ => best,
+            }
+        })
+    if found == [] { undef } else { found }
+}
+
+fn member_name(m: Model, module: Fixnum, id: Fixnum) -> String? {
+    let name = sym(m, id).name
+    match int_lookup(m.members, module) {
+        undef => undef,
+        members => match lookup(members, name) {
+            undef => undef,
+            ids => if has_id(ids, id) { name } else { undef },
+        },
+    }
+}
+
+fn append_tokens(a: [String], b: [String]) -> [String] = match a {
+    [] => b,
+    [x, ...rest] => [x, ...append_tokens(rest, b)],
+}
+
+// `before types… after`, with commas between the types.
+fn list_tokens(n: Naming, before: [String], ts: [FType], after: [String]) -> [String]? {
+    var result = before
+    var first = true
+    for t in ts {
+        let tokens = match type_tokens(n, t) { undef => { return undef }, x => x }
+        if !first { result = append_tokens(result, [","]) }
+        result = append_tokens(result, tokens)
+        first = false
+    }
+    append_tokens(result, after)
+}
+
+fn generic_tokens(n: Naming, name: [String]?, args: [FType]) -> [String]? = match name {
+    undef => undef,
+    tokens => if args == [] { tokens } else { list_tokens(n, append_tokens(tokens, ["<"]), args, [">"]) },
+}
+
+// The tokens of a type as this module writes it, or `undef` when it
+// cannot: the type has no name here, or no value at all.
+fn type_tokens(n: Naming, t: FType) -> [String]? = match t {
+    FType.Any => builtin_token(n, "Any"),
+    FType.Bool => builtin_token(n, "Bool"),
+    FType.Fixnum => builtin_token(n, "Fixnum"),
+    FType.Symbol => builtin_token(n, "Symbol"),
+    FType.Undef => builtin_token(n, "Undef"),
+    FType.Actor => builtin_token(n, "Actor"),
+    FType.Sponsor => builtin_token(n, "Sponsor"),
+    FType.Type => builtin_token(n, "Type"),
+    FType.Nominal(id, args) => generic_tokens(n, declared_token(n, id), args),
+    FType.Behavior(p) => generic_tokens(n, builtin_token(n, "Behavior"), [p]),
+    FType.Pair(h, tl) => generic_tokens(n, builtin_token(n, "Pair"), [h, tl]),
+    FType.Tuple(es) => list_tokens(n, ["("], es, [")"]),
+    FType.List(e) => list_tokens(n, ["["], [e], ["]"]),
+    FType.Dict(k, v) => match type_tokens(n, k) {
+        undef => undef,
+        key => list_tokens(n, ["[", ...append_tokens(key, [":"])], [v], ["]"]),
+    },
+    FType.Optional(inner) => match inner {
+        FType.Function(_, _) => list_tokens(n, ["("], [inner], [")", "?"]),
+        _ => list_tokens(n, [], [inner], ["?"]),
+    },
+    FType.Function(ps, r) => match type_tokens(n, r) {
+        undef => undef,
+        result => list_tokens(n, ["fn", "("], ps, [")", "->", ...result]),
+    },
+    FType.Requestor(i, o) => generic_tokens(n, builtin_token(n, "Requestor"), [i, o]),
+    FType.Service(a, r) => generic_tokens(n, builtin_token(n, "Service"), [a, r]),
+    FType.TypeParam(id) => [name_token(n, sym(n.m, id).name)],
+    FType.Never => undef,
+    FType.Error => undef,
+}
+
+fn param_names(params: [TypeParam], others: [String]) -> [String] = match params {
+    [] => others,
+    [p, ...rest] => [p.name.name, ...param_names(rest, others)],
+}
+
+// The return types that the functions, and the methods of records and
+// enums, of a checked module leave out, as tokens by the node of the
+// function: the interface gives them to other modules.
+export fn inferred_returns(m: Model, module: Module) -> IntMap<[String]> {
+    let keywords = keyword_map()
+    var result: IntMap<[String]> = int_empty()
+    for item in module.items {
+        match item.decl.kind {
+            DeclKind.Fn(f) => { result = add_return(result, Naming(m, param_names(f.type_params, []), keywords), f) },
+            DeclKind.Record(r) => { result = add_returns(result, m, keywords, r.type_params, r.methods) },
+            DeclKind.Enum(e) => { result = add_returns(result, m, keywords, e.type_params, e.methods) },
+            _ => {},
+        }
+    }
+    result
+}
+
+fn add_returns(found: IntMap<[String]>, m: Model, keywords: Map<Fixnum>, params: [TypeParam], methods: [FnDecl])
+    -> IntMap<[String]> {
+    var result = found
+    let outer = param_names(params, [])
+    for f in methods { result = add_return(result, Naming(m, param_names(f.type_params, outer), keywords), f) }
+    result
+}
+
+fn add_return(found: IntMap<[String]>, n: Naming, f: FnDecl) -> IntMap<[String]> {
+    if f.return_type != undef || f.body == undef { return found }
+    let id = match declared_of(n.m, f.id) { undef => { return found }, x => x }
+    let ty = match symbol_type(n.m, id) { undef => { return found }, x => x }
+    match ty {
+        FType.Function(_, result) => match type_tokens(n, result) {
+            undef => found,
+            tokens => int_insert(found, f.id, tokens),
+        },
+        _ => found,
+    }
 }
 
 // MARK: Declarations

@@ -1,7 +1,7 @@
 // Tests of std.result.
 import { io_key } from std.dev
 import { Result, from_optional, is_ok, map, map_error, then, to_optional, value_or } from std.result
-import { report } from check
+import { Report } from check
 
 fn half(n: Fixnum) -> Result<Fixnum, String> = if n % 2 == 0 { Result.Ok(n / 2) } else { Result.Failed("odd") }
 
@@ -12,7 +12,7 @@ fn error_of(r: Result<Fixnum, String>) -> String = match r {
 
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
-    let t = create report(io)
+    let t = create Report(io)
 
     let nothing: Fixnum? = undef
     await t.check("is_ok", (is_ok(half(4)), is_ok(half(3))), (true, false))

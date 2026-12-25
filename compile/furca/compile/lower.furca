@@ -8,12 +8,12 @@ import { concat, equal, decimal, join, reverse } from furca.link.text
 import { Map, empty as map_empty, insert as map_insert, lookup as map_lookup } from furca.link.map
 import { IntMap, int_empty, int_insert, int_lookup, int_fold } from furca.compile.intmap
 import { Dbg, BodyKind, BodyParam, ParamPlace, empty_dbg, enter_body, leave_body, set_params, mark_stmt, mark_bind,
-    mark_stop, mark_prologue, mark_fault, mark_await, fault_kind, self_symbol } from furca.compile.debug
+    mark_stop, mark_prologue, mark_fault, mark_await, fault_kind } from furca.compile.debug
 import { Range, Module, ImportDecl, ImportKind, ImportItem, ModuleRef, Ident, FnDecl } from furca.compile.ast
-import { Model, Symbol, SymbolDecl, sym, declared_of, member_order_of, k_imported, k_case, k_function,
-    k_module } from furca.compile.symbols
-import { IRValue, IRRef, IRModule, Op, Link, ImportEntry, empty_module, add_import, imports_of, instr_at, put_instr, set_op,
-    v_undef } from furca.compile.ir
+import { Model, Symbol, SymbolDecl, sym, declared_of, member_order_of, self_symbol, k_imported, k_case,
+    k_function, k_module } from furca.compile.symbols
+import { IRValue, IRRef, IRModule, Op, Link, ImportEntry, empty_module, add_import, imports_of, instr_at, put_instr,
+    set_op, v_undef } from furca.compile.ir
 import { B, Flow, BI, BState, builder, depth, emit_at, emit_if, is_reachable, resume, merge, link_to, link_value,
     next_id, define, begin, begin_return, state, restore, pack, unpack } from furca.compile.ir_build
 
@@ -31,6 +31,9 @@ export enum Local {
 // type; or an entry point.
 export enum FrameKind {
     case Function(arguments: Fixnum)
+    // A method of an actor that assigns the fields `assigned`: it returns
+    // the tuple of its value and their new values.
+    case Method(arguments: Fixnum, assigned: [Fixnum])
     case Handler(reply: Fixnum?)
     case Entry
 }
@@ -362,8 +365,10 @@ export fn pop_scope(l: L) -> L = match l.scopes {
     }
 }
 
-// Binds a name of the program, and marks where its value is.
-export fn bind(l: L, id: Fixnum, local: Local) -> L = mark_local(bind_quiet(l, id, local), id, local)
+// Binds a name of the program, or the receiver, and marks where its value
+// is.
+export fn bind(l: L, id: Fixnum, local: Local) -> L =
+    mark_local(if id == self_symbol { lw_receiver(l, local) } else { bind_quiet(l, id, local) }, id, local)
 
 // From the next instruction on, the value of `id` is at `local`.
 export fn mark_local(l: L, id: Fixnum, local: Local) -> L = match local {
@@ -404,11 +409,13 @@ export fn load(l: L, local: Local, range: Range?) -> L = match local {
     Local.State(index) => em(l, Op.State(index), range)
 }
 
-// Pushes the value of a local, or the reference to a top-level symbol.
-export fn load_or_ref(l: L, id: Fixnum, range: Range?) -> L = match local(l, id) {
-    undef => em(l, Op.Push(ref(l, id)), range),
-    found => load(l, found, range)
-}
+// Pushes the value of a local or of the receiver, or the reference to a
+// top-level symbol.
+export fn load_or_ref(l: L, id: Fixnum, range: Range?) -> L =
+    match if id == self_symbol { l.receiver } else { local(l, id) } {
+        undef => em(l, Op.Push(ref(l, id)), range),
+        found => load(l, found, range)
+    }
 
 // Replaces the local at `slot` by the value on top of the stack.
 export fn store(l0: L, slot: Fixnum, range: Range?) -> L {

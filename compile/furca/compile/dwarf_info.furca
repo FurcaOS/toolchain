@@ -12,27 +12,28 @@ import { Range, Module, Decl, DeclKind, Param, EnumCase, Handler, HandlerHead, P
     ActorDecl } from furca.compile.ast
 import { Source, location } from furca.compile.source
 import { FType } from furca.compile.types
-import { Model, Symbol, SymbolDecl, sym, declared_of, symbol_type, member_order_of, k_event, k_mixin } from furca.compile.symbols
+import { Model, Symbol, SymbolDecl, sym, declared_of, symbol_type, member_order_of, self_symbol, k_event,
+    k_mixin } from furca.compile.symbols
 import { describe, declared_supertypes } from furca.compile.type_system
 import { IRModule, IRValue, TagRef } from furca.compile.ir
 import { L, name_of, type_name } from furca.compile.lower
 import { tagged_members, tag_block_name, own_tagged, state_symbols, takes_receiver } from furca.compile.lower_data
-import { Dbg, Body, BodyKind, BodyParam, ParamPlace, FaultMark, body_of, self_symbol } from furca.compile.debug
+import { Dbg, Body, BodyKind, BodyParam, ParamPlace, FaultMark, body_of } from furca.compile.debug
 import { Flows, Point, Item, original } from furca.compile.debug_flow
 import { SlotRun, Lists, ListAt, no_lists, add_location_list, add_range_list, list_header_size, in_slot, in_message,
     in_state, whole_message, frame_cfa } from furca.compile.dwarf_loc
-import { DSec, DTarget, Layout, CodeSection, DefValue, Run, AttrForm, Abbrevs, abbrevs, abbrev, dsec, dsize, with_bytes,
-    d_u8, d_u16, d_u32, d_uleb, d_string, d_word, d_reloc, d_append, address_bytes, quad_bytes, dw_version, dw_ut_compile,
-    dw_tag_class_type, dw_tag_formal_parameter, dw_tag_member, dw_tag_compile_unit, dw_tag_structure_type,
-    dw_tag_inheritance, dw_tag_constant, dw_tag_subprogram, dw_tag_variable, dw_tag_interface_type, dw_tag_ufork_event,
-    dw_tag_ufork_fault, dw_at_location, dw_at_name, dw_at_stmt_list, dw_at_low_pc, dw_at_high_pc, dw_at_language,
-    dw_at_const_value, dw_at_producer, dw_at_artificial, dw_at_calling_convention, dw_at_decl_column, dw_at_decl_file,
-    dw_at_decl_line, dw_at_declaration, dw_at_frame_base, dw_at_type, dw_at_ranges, dw_at_linkage_name,
-    dw_at_rnglists_base, dw_at_loclists_base, dw_at_ufork_type, dw_at_ufork_behavior, dw_at_ufork_type_quad,
-    dw_at_ufork_tag, dw_at_ufork_fault_kind, dw_form_addr, dw_form_data1, dw_form_data2, dw_form_data4, dw_form_data8,
-    dw_form_string, dw_form_udata, dw_form_ref4, dw_form_sec_offset, dw_form_exprloc, dw_form_flag_present,
-    dw_form_loclistx, dw_form_rnglistx, dw_lang_ufork_furca, dw_cc_normal, dw_cc_ufork_message,
-    dw_cc_ufork_continuation } from furca.compile.dwarf
+import { DSec, DTarget, Layout, CodeSection, DefValue, Run, AttrForm, Abbrevs, abbrevs, abbrev, dsec, dsize,
+    with_bytes, d_u8, d_u16, d_u32, d_uleb, d_string, d_word, d_reloc, d_append, address_bytes, quad_bytes,
+    dw_version, dw_ut_compile, dw_tag_class_type, dw_tag_formal_parameter, dw_tag_member, dw_tag_compile_unit,
+    dw_tag_structure_type, dw_tag_inheritance, dw_tag_constant, dw_tag_subprogram, dw_tag_variable,
+    dw_tag_interface_type, dw_tag_ufork_event, dw_tag_ufork_fault, dw_at_location, dw_at_name, dw_at_stmt_list,
+    dw_at_low_pc, dw_at_high_pc, dw_at_language, dw_at_const_value, dw_at_producer, dw_at_artificial,
+    dw_at_calling_convention, dw_at_decl_column, dw_at_decl_file, dw_at_decl_line, dw_at_declaration,
+    dw_at_frame_base, dw_at_type, dw_at_ranges, dw_at_linkage_name, dw_at_rnglists_base, dw_at_loclists_base,
+    dw_at_ufork_type, dw_at_ufork_behavior, dw_at_ufork_type_quad, dw_at_ufork_tag, dw_at_ufork_fault_kind,
+    dw_form_addr, dw_form_data1, dw_form_data2, dw_form_data4, dw_form_data8, dw_form_string, dw_form_udata,
+    dw_form_ref4, dw_form_sec_offset, dw_form_exprloc, dw_form_flag_present, dw_form_loclistx, dw_form_rnglistx,
+    dw_lang_ufork_furca, dw_cc_normal, dw_cc_ufork_message, dw_cc_ufork_continuation } from furca.compile.dwarf
 
 // What the entries are made from. `lowered` knows the declarations and
 // their names; `origin` maps the instructions of an optimized module to

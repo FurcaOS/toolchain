@@ -1,0 +1,25 @@
+../src/fields.furca:8:56: error: after an 'await', fields are read-only copies; 'twice', which assigns the field 'x', cannot be called (rule 4)
+    on after() -> Fixnum { let v = await source.get(); twice(); v }
+                                                       ^~~~~
+../src/fields.furca:9:35: error: the closure copies the fields when it is created, so it cannot call 'bump', which assigns the field 'x' (rule 7)
+    on lambda() { let f = fn () { bump() } }
+                                  ^~~~
+../src/fields.furca:10:37: error: the closure copies 'x' when it is created, so it cannot assign it (rule 7)
+    on assigned() { let f = fn () { x = 1 } }
+                                    ^
+../src/fields.furca:12:22: error: the closure copies 'x' when it is created, so it cannot assign it (rule 7)
+        fn inner() { x = 1 }
+                     ^
+../src/fields.furca:15:26: error: 'bump' assigns the field 'x', so it is called, not used as a value (rule 7)
+    on value() { let f = bump }
+                         ^~~~
+../src/fields.furca:16:25: error: a guard cannot assign the field 'x', because its handler may not run
+    on (n is Fixnum) if { bump(); true } { }
+                        ^~~~~~~~~~~~~~~~
+../src/fields.furca:21:17: error: the initial value of 'first' uses the field 'second', which gets its value later
+    let first = second
+                ^~~~~~
+../src/fields.furca:23:17: error: the initial value of 'third' assigns the field 'x'; only handlers and functions of the actor do
+    let third = { var i = 0; i = 1; bump(); i }
+                ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+exit status 1

@@ -3,7 +3,7 @@
 // all is well. The tests run one after the other; one that gives no verdict
 // within a minute, for example after an abort, counts as failed.
 import { io_key, timer_key } from std.dev
-import { report } from check
+import { Report } from check
 import { `test` as cell_test } from "https://ufork.org/lib/cell.asm"
 import { `test` as deque_test } from "https://ufork.org/lib/deque.asm"
 import { `test` as dict_test } from "https://ufork.org/lib/dict.asm"
@@ -50,7 +50,7 @@ actor Runner(caps: Any, timer: Actor) {
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
     let timer is Actor = caps[timer_key]
-    let t = create report(io)
+    let t = create Report(io)
     let runner: Any = create Runner(caps, timer)
     let tests: [(String, Any)] = [
         ("cell.asm", cell_test),

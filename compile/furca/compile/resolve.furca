@@ -5,7 +5,7 @@
 // order, so that symbols get the same IDs and errors the same order.
 import { Map, empty as map_empty, insert as map_insert, lookup as map_lookup, keys as map_keys } from furca.link.map
 import { concat, join, compare, equal } from furca.link.text
-import { IntMap, int_lookup, int_insert, int_fold } from furca.compile.intmap
+import { IntMap, int_lookup, int_insert, int_fold, int_keys } from furca.compile.intmap
 import { Source } from furca.compile.source
 import { Engine, error, note } from furca.compile.diag
 import { Range, Ident, Module, ImportDecl, ImportKind, ImportItem, ModuleRef, PackagePath, TopItem, Decl, DeclKind,
@@ -13,20 +13,23 @@ import { Range, Ident, Module, ImportDecl, ImportKind, ImportItem, ModuleRef, Pa
          TypeExpr, TypeKind, NamedType, Block, Stmt, StmtKind, Condition, Expr, ExprKind, Argument, DictEntry,
          MatchArm, Pattern, PatternKind, PatternArg } from furca.compile.ast
 import { Imported } from furca.compile.interface_read
-import { Model, Symbol, SymbolDecl, Added, sym, add_symbol, set_exported, declare as model_declare, declared_of,
+import { Model, Effects, ef_assigned, ef_called, ef_self, ef_range, effects_of, set_effects_of, is_state,
+         self_symbol, Symbol, SymbolDecl, Added, sym, add_symbol, set_exported, declare as model_declare, declared_of,
          refer, first_ref, captures_of, set_capture_list, set_members, set_top_level, set_declared, member_order_of,
          is_type_kind, is_capturable, empty_model, k_constant, k_function, k_record, k_enum, k_case, k_protocol,
          k_projection, k_actor, k_mixin, k_alias, k_type_param, k_parameter, k_local, k_record_field,
          k_state_param, k_actor_field, k_handler, k_event, k_module, k_imported } from furca.compile.symbols
 import { install_prelude } from furca.compile.prelude
 
-// A closure being resolved: a lambda, behavior expression or local
-// function, and the number of scopes when it started.
-record Boundary(node: Fixnum, scope_depth: Fixnum)
+// Code being resolved whose effects the model notes: a function, lambda,
+// behavior expression, field, handler, guard or loop, and the number of
+// scopes when it started. `copies` tells that it captures the names of the
+// scopes around it.
+record Boundary(node: Fixnum, scope_depth: Fixnum, range: Range, copies: Bool)
 
 // The state: the scopes from the innermost outwards (each maps a name to
 // its symbols, several for an overload set of functions) and their
-// number; the closures being resolved, innermost first; the module of the
+// number; the boundaries of the code being resolved, innermost first; the module of the
 // declarations (undef for the compiled module); the exports of the
 // imported modules resolved so far.
 record R(model: Model, diag: Engine, src: Source, scopes: [Map<[Fixnum]>], depth: Fixnum, boundaries: [Boundary], origin: String?, interfaces: Map<Map<[Fixnum]>>, in_progress: [String], imported: Map<Imported>)
@@ -54,7 +57,7 @@ export fn resolve_module(m: Module, src: Source, imported: Map<Imported>, diag: 
     r = d.r
     r = r_model(r, set_top_level(r.model, top_scope(r)))
     r = resolve_bodies(r, m, d.symbols)
-    Resolved(r.model, r.diag)
+    Resolved(complete_effects(r.model), r.diag)
 }
 
 fn prelude_scope(m: Model) -> Map<[Fixnum]> {
@@ -176,24 +179,175 @@ fn resolve(r: R, name: Ident, node: Fixnum, want_type: Bool) -> R = match lookup
         var m = refer(r.model, node, found.ids)
         if count(found.ids) == 1 && is_capturable(sym(m, first).kind) {
             for b in r.boundaries {
-                if b.scope_depth > found.depth {
+                if b.copies && b.scope_depth > found.depth {
                     let known: [Fixnum] = match captures_of(m, b.node) { undef => [], x => x }
                     if !contains(known, first) { m = set_capture_list(m, b.node, append(known, first)) }
                 }
             }
         }
-        r_model(r, m)
+        note_use(r_model(r, m), found.ids)
     },
 }
 
-fn enter_boundary(r: R, node: Fixnum) -> R {
+fn enter_boundary(r: R, node: Fixnum, range: Range) -> R {
     let known: [Fixnum] = match captures_of(r.model, node) { undef => [], x => x }
-    r_model(r_boundaries(r, [Boundary(node, r.depth), ...r.boundaries]), set_capture_list(r.model, node, known))
+    r_model(r_boundaries(r, [Boundary(node, r.depth, range, true), ...r.boundaries]), set_capture_list(r.model, node, known))
 }
+
+// The boundary of a loop, handler or guard, which copies nothing.
+fn enter_region(r: R, node: Fixnum, range: Range) -> R =
+    r_boundaries(r, [Boundary(node, r.depth, range, false), ...r.boundaries])
 
 fn leave_boundary(r: R) -> R = match r.boundaries {
     [_, ...rest] => r_boundaries(r, rest),
     _ => r,
+}
+
+// MARK: Effects
+
+fn add_id(xs: [Fixnum], x: Fixnum) -> [Fixnum] = if contains(xs, x) { xs } else { append(xs, x) }
+
+// Changes the effects of all the code being resolved.
+fn note_effect(r: R, change: fn(Effects) -> Effects) -> R {
+    var m = r.model
+    for b in r.boundaries { m = set_effects_of(m, b.node, change(ef_range(effects_of(m, b.node), b.range))) }
+    r_model(r, m)
+}
+
+fn has_receiver(m: Model, id: Fixnum) -> Bool = match sym(m, id).parent {
+    undef => false,
+    p => sym(m, p).kind == k_record || sym(m, p).kind == k_enum,
+}
+
+fn note_self(r: R) -> R = note_effect(r, fn (e: Effects) -> Effects => ef_self(e))
+
+// Notes the use of a function that may need captured values, and that of
+// the receiver by the plain name of a field or method.
+fn note_use(r0: R, ids: [Fixnum]) -> R {
+    var r = r0
+    for id in ids {
+        let s = sym(r.model, id)
+        if s.kind == k_function {
+            match s.decl {
+                SymbolDecl.OfFn(_) => {
+                    r = note_effect(r, fn (e: Effects) -> Effects => ef_called(e, add_id(e.called, id)))
+                    if has_receiver(r.model, id) { r = note_self(r) }
+                },
+                _ => {},
+            }
+        } else if s.kind == k_record_field {
+            r = note_self(r)
+        }
+    }
+    r
+}
+
+fn note_assigned(r: R, node: Fixnum) -> R = match first_ref(r.model, node) {
+    undef => r,
+    id => note_effect(r, fn (e: Effects) -> Effects => ef_assigned(e, add_id(e.assigned, id))),
+}
+
+// `self` in a method of a record or enum; in an actor it is a capability.
+fn resolve_self(r: R) -> R {
+    for b in r.boundaries {
+        match declared_of(r.model, b.node) {
+            undef => {},
+            id => if has_receiver(r.model, id) { return note_self(r) },
+        }
+    }
+    r
+}
+
+// The node of a function that is declared in other code, whose captures
+// and effects its callers share.
+fn callee_node(m: Model, id: Fixnum) -> Fixnum? = match sym(m, id).decl { SymbolDecl.OfFn(f) => f.id, _ => undef }
+
+record Shared(model: Model, changed: Bool)
+
+// Adds what the functions that `node` calls capture and assign to its own
+// captures and effects.
+fn share_effects(m0: Model, node: Fixnum, e0: Effects) -> Shared {
+    var m = m0
+    var e = effects_of(m, node)
+    var changed = false
+    for id in e0.called {
+        match callee_node(m, id) {
+            undef => {},
+            callee => {
+                let c = effects_of(m, callee)
+                for field in c.assigned {
+                    if is_state(m, field) && !contains(e.assigned, field) {
+                        e = ef_assigned(e, append(e.assigned, field))
+                        changed = true
+                    }
+                }
+                if c.uses_self && !e.uses_self {
+                    e = ef_self(e)
+                    changed = true
+                }
+                match captures_of(m, node) {
+                    undef => {},
+                    own => {
+                        var all = own
+                        for id2 in match captures_of(m, callee) { undef => [], xs => xs } {
+                            if !contains(all, id2) && !declared_within(m, node, id2) {
+                                all = append(all, id2)
+                                changed = true
+                            }
+                        }
+                        m = set_capture_list(m, node, all)
+                    },
+                }
+            },
+        }
+    }
+    Shared(set_effects_of(m, node, e), changed)
+}
+
+// Whether the code of `node` declares the symbol: then it does not capture
+// it, although a local function in it may.
+fn declared_within(m: Model, node: Fixnum, id: Fixnum) -> Bool = match effects_of(m, node).range {
+    undef => false,
+    range => match sym(m, id).range { undef => false, x => x.start >= range.start && x.start < range.end },
+}
+
+// Completes the captures and effects over the calls of local functions and
+// methods, and lets closures in methods capture the receiver.
+fn complete_effects(m0: Model) -> Model {
+    var m = m0
+    var going = true
+    while going {
+        going = false
+        for node in int_keys(m.effects) {
+            let e = effects_of(m, node)
+            if e.called != [] {
+                let s = share_effects(m, node, e)
+                m = s.model
+                if s.changed { going = true }
+            }
+        }
+    }
+    for node in int_keys(m.effects) {
+        if effects_of(m, node).uses_self && is_closure(m, node) {
+            match captures_of(m, node) {
+                undef => {},
+                own => { m = set_capture_list(m, node, append(without_receiver_fields(m, own), self_symbol)) },
+            }
+        }
+    }
+    m
+}
+
+// A lambda or local function, rather than a method.
+fn is_closure(m: Model, node: Fixnum) -> Bool = match declared_of(m, node) {
+    undef => true,
+    id => sym(m, id).kind == k_function && sym(m, id).parent == undef,
+}
+
+fn without_receiver_fields(m: Model, ids: [Fixnum]) -> [Fixnum] = match ids {
+    [] => [],
+    [x, ...rest] => if sym(m, x).kind == k_record_field { without_receiver_fields(m, rest) }
+        else { [x, ...without_receiver_fields(m, rest)] },
 }
 
 // MARK: Rule 1
@@ -645,7 +799,7 @@ fn resolve_param(r: R, p: Param) -> R =
     declare_in(resolve_param_parts(r, p), p.name, k_parameter, p.id, SymbolDecl.OfParam(p))
 
 fn resolve_function(r0: R, f: FnDecl) -> R {
-    var r = declare_type_params(push(enter_boundary(r0, f.id)), f.type_params)
+    var r = declare_type_params(push(enter_boundary(r0, f.id, f.range)), f.type_params)
     for p in f.params { r = resolve_param(r, p) }
     match f.return_type { undef => {}, t => { r = resolve_type(r, t) } }
     match f.body {
@@ -664,7 +818,7 @@ fn resolve_actor_body(r0: R, body: ActorBody) -> R {
         match am {
             ActorMember.Field(f) => {
                 match f.ty { undef => {}, t => { r = resolve_type(r, t) } }
-                r = resolve_expr(r, f.value)
+                r = leave_boundary(resolve_expr(enter_boundary(r, f.id, f.range), f.value))
             },
             ActorMember.Method(fd) => { r = resolve_function(r, fd) },
             ActorMember.Handler(h) => { r = resolve_handler(r, h) },
@@ -674,7 +828,7 @@ fn resolve_actor_body(r0: R, body: ActorBody) -> R {
 }
 
 fn resolve_handler(r0: R, h: Handler) -> R {
-    var r = push(r0)
+    var r = push(enter_region(r0, h.id, h.range))
     match h.head {
         HandlerHead.Selector(_, params, return_type) => {
             for p in params { r = resolve_param(r, p) }
@@ -686,9 +840,9 @@ fn resolve_handler(r0: R, h: Handler) -> R {
         },
         HandlerHead.Pattern(p) => { r = declare_pattern(r, p) },
     }
-    match h.guard_expr { undef => {}, g => { r = resolve_expr(r, g) } }
+    match h.guard_expr { undef => {}, g => { r = leave_boundary(resolve_expr(enter_region(r, g.id, g.range), g)) } }
     match h.body { undef => {}, b => { r = resolve_block(r, b) } }
-    pop(r)
+    leave_boundary(pop(r))
 }
 
 // MARK: Types
@@ -756,7 +910,7 @@ fn resolve_statement(r: R, s: Stmt) -> R = match s.kind {
     StmtKind.Var(name, t, value) =>
         declare(resolve_opt_type(resolve_expr(r, value), t), name, k_local, s.id, SymbolDecl.OfStmt(s), undef, true,
                 true).r,
-    StmtKind.Assign(target, _, value) => resolve_expr(resolve(r, target, s.id, false), value),
+    StmtKind.Assign(target, _, value) => resolve_expr(note_assigned(resolve(r, target, s.id, false), s.id), value),
     StmtKind.ExprStmt(e) => resolve_expr(r, e),
     StmtKind.Become(e) => resolve_expr(r, e),
     StmtKind.Assert(e) => resolve_expr(r, e),
@@ -771,8 +925,12 @@ fn resolve_statement(r: R, s: Stmt) -> R = match s.kind {
         for a in args { x = resolve_expr(x, a.value) }
         x
     },
-    StmtKind.While(c, body) => pop(resolve_block(resolve_condition(push(r), c), body)),
-    StmtKind.For(p, sequence, body) => pop(resolve_block(declare_pattern(push(resolve_expr(r, sequence)), p), body)),
+    StmtKind.While(c, body) =>
+        leave_boundary(pop(resolve_block(resolve_condition(push(enter_region(r, s.id, s.range)), c), body))),
+    StmtKind.For(p, sequence, body) => {
+        let x = enter_region(resolve_expr(r, sequence), s.id, s.range)
+        leave_boundary(pop(resolve_block(declare_pattern(push(x), p), body)))
+    },
     StmtKind.Fn(f) => {
         let d = declare(r, f.name, k_function, s.id, SymbolDecl.OfFn(f), undef, false, true)
         let x = match declared_of(d.r.model, s.id) {
@@ -792,7 +950,7 @@ fn resolve_condition(r: R, c: Condition) -> R = match c {
 
 fn resolve_expr(r: R, e: Expr) -> R = match e.kind {
     ExprKind.Literal(_) => r,
-    ExprKind.SelfRef => r,
+    ExprKind.SelfRef => resolve_self(r),
     ExprKind.Error => r,
     ExprKind.Name(name) => resolve(r, name, e.id, false),
     ExprKind.Unary(_, operand) => resolve_expr(r, operand),
@@ -833,11 +991,11 @@ fn resolve_expr(r: R, e: Expr) -> R = match e.kind {
         x
     },
     ExprKind.Behavior(body) => {
-        let x = declare_members(push(enter_boundary(r, e.id)), body, undef)
+        let x = declare_members(push(enter_boundary(r, e.id, e.range)), body, undef)
         leave_boundary(pop(resolve_actor_body(x, body)))
     },
     ExprKind.Lambda(params, return_type, body) => {
-        var x = push(enter_boundary(r, e.id))
+        var x = push(enter_boundary(r, e.id, e.range))
         for p in params { x = resolve_param(x, p) }
         x = resolve_opt_type(x, return_type)
         x = match body { FnBody.Block(b) => resolve_block(x, b), FnBody.Expr(v) => resolve_expr(x, v) }

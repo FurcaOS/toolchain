@@ -248,6 +248,9 @@ fn fixnum_pushed(i: Instruction?) -> Fixnum? = match i {
     },
 }
 
+// The instruction that follows `i`.
+fn next_of(i: Instruction?) -> Fixnum? = match i { undef => undef, x => next_id(x.k) }
+
 // What `push a` followed by `second` (and `third`) folds to, with the
 // instruction whose continuation and range the result takes.
 record Folded(value: IRValue, last: Instruction)
@@ -268,7 +271,7 @@ fn fold_at(m: IRModule, i: Instruction, a: Fixnum, bits: Fixnum) -> Folded? {
     match fixnum_pushed(j) {
         undef => { return undef },
         b => {
-            let kid = next_id(j.k)
+            let kid = next_of(j)
             let k = match kid { undef => undef, x => instr(m, x) }
             match k {
                 undef => { return undef },

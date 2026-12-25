@@ -1,13 +1,13 @@
 // Tests of std.equal.
 import { io_key } from std.dev
 import { deep_equal } from std.equal
-import { report } from check
+import { Report } from check
 
 record Point(x: Fixnum, y: Fixnum)
 
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
-    let t = create report(io)
+    let t = create Report(io)
 
     // The report itself compares with deep_equal, so the results are
     // truth values here.

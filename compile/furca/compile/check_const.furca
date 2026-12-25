@@ -1,11 +1,12 @@
 // Grammar §6 rule 2: the value of a `const` is computed when the module is
 // compiled, as the Swift compiler's Checker+Constants.swift.
+import { join } from furca.link.text
 import { IntMap, int_lookup } from furca.compile.intmap
 import { U64 } from furca.compile.token
 import { Module, DeclKind, ConstDecl, Param, Literal, UnaryOp, Expr, ExprKind, Argument } from furca.compile.ast
 import { ConstValue } from furca.compile.const_value
-import { Model, SymbolDecl, sym, declared_of, target_of, first_ref, constant_value, set_constant_value, k_constant,
-         k_function, k_case, k_actor, k_imported, k_record } from furca.compile.symbols
+import { Model, SymbolDecl, sym, declared_of, target_of, first_ref, constant_value, set_constant_value,
+         member_order_of, k_constant, k_actor_field, k_function, k_case, k_actor, k_imported, k_record } from furca.compile.symbols
 import { K, kerr, ck_model, ck_in_progress } from furca.compile.check
 
 export fn evaluate_constants(k0: K, m: Module) -> K {
@@ -168,10 +169,16 @@ fn reference(k: K, e: Expr) -> KC {
         }
         return KC(k1, ConstValue.Reference(target))
     }
-    if s.kind == k_function || s.kind == k_case || s.kind == k_actor || s.kind == k_imported {
+    if s.kind == k_record && !has_field_list(m, target) { return KC(k, ConstValue.Record(target, [])) }
+    if s.kind == k_function || s.kind == k_case || s.kind == k_record || s.kind == k_actor || s.kind == k_imported {
         return KC(k, ConstValue.Reference(target))
     }
     not_constant(k, e)
+}
+
+fn has_field_list(m: Model, id: Fixnum) -> Bool = match sym(m, id).decl {
+    SymbolDecl.OfDecl(d) => match d.kind { DeclKind.Record(r) => r.fields != undef, _ => true },
+    _ => true
 }
 
 fn nth_arg(args: [Argument], i: Fixnum) -> Argument? = match args {
@@ -184,11 +191,21 @@ fn indices(args: [Argument], i: Fixnum) -> [Fixnum?] = match args {
     [_, ...rest] => [i, ...indices(rest, i + 1)],
 }
 
+fn declares_field(m: Model, members: [Fixnum]) -> Bool = match members {
+    [] => false,
+    [x, ...rest] => sym(m, x).kind == k_actor_field || declares_field(m, rest),
+}
+
 fn call(k: K, e: Expr, args: [Argument]) -> KC {
     let m = k.model
     let target = match target_of(m, e.id) { undef => { return not_constant(k, e) }, x => x }
     let kind = sym(m, target).kind
     if kind != k_record && kind != k_case && kind != k_actor { return not_constant(k, e) }
+    if kind == k_actor && declares_field(m, member_order_of(m, target)) {
+        return KC(kerr(k, join(["the behavior '", sym(m, target).name,
+                                "' is not a constant, because the initial values of its fields are computed when it is created (rule 2)"], ""),
+                       e.range), undef)
+    }
     let order: [Fixnum?] = match int_lookup(m.argument_order, e.id) { undef => indices(args, 0), x => x }
     var k1 = k
     var rev: [ConstValue] = []

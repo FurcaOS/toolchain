@@ -3,7 +3,7 @@ import { io_key, timer_key } from std.dev
 import { both, fork } from std.fork
 import { future, reader, setter } from std.future
 import { constant, label } from std.actors
-import { inbox, report } from check
+import { inbox, Report } from check
 
 actor Negate() {
     on (customer is Actor, n is Fixnum) { send -n to customer }
@@ -18,7 +18,7 @@ fn negate() -> Behavior<Service<Fixnum, Fixnum>> {
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
     let timer is Requestor<(Fixnum, Bool, Any), Any> = caps[timer_key]
-    let t = create report(io)
+    let t = create Report(io)
 
     let minus = create negate()
     let yes = create constant(true)

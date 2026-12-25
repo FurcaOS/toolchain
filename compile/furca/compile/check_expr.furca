@@ -7,18 +7,21 @@
 // with its result, in the order of Swift's visits.
 import { join, concat, equal, decimal } from furca.link.text
 import { IntMap, int_empty, int_lookup, int_insert, int_contains, int_fold } from furca.compile.intmap
-import { Range, Ident, Literal, UnaryOp, TypeExpr, NamedType, Param, FnDecl, FnBody, Module, Decl, DeclKind, ConstDecl,
-         FieldDecl, ActorBody, ActorMember, Handler, HandlerHead, ProtocolMember, Block, Stmt, StmtKind, Condition,
-         Expr, ExprKind, Argument, DictEntry, MatchArm, AwaitElse, Pattern, PatternKind, PatternArg } from furca.compile.ast
+import { Range, Ident, Literal, UnaryOp, TypeExpr, NamedType, Param, FnDecl, FnBody, Module, Decl, DeclKind,
+         ConstDecl, FieldDecl, ActorBody, ActorMember, Handler, HandlerHead, ProtocolMember, Block, Stmt, StmtKind,
+         Condition, Expr, ExprKind, Argument, DictEntry, MatchArm, AwaitElse, Pattern, PatternKind, PatternArg } from
+         furca.compile.ast
 import { U64, op_plus, op_minus, op_star, op_slash, op_percent, op_ampersand, op_bar, op_caret, op_shift_left,
          op_shift_right, op_shift_right_unsigned, op_and, op_or, op_pipe, op_equal, op_not_equal, op_less,
          op_less_equal, op_greater, op_greater_equal, op_assign } from furca.compile.token
-import { FType, Subst, teq, tin, optional_of, unwrapped, substitute, zip_bindings, lookup_binding } from furca.compile.types
+import { FType, Subst, teq, teq_all, tin, optional_of, unwrapped, substitute, substitute_all, zip_bindings,
+    lookup_binding } from furca.compile.types
 import { Model, Symbol, SymbolDecl, AwaitKind, await_reply, await_can_fail, sym, declared_of, refs, first_ref,
-         symbol_type, set_symbol_type, set_node_type, set_target, target_of, set_argument_list, set_type_argument_list,
-         is_selector_message, add_selector_message, add_unwrapping, set_await, captures_of, members_named,
-         k_parameter, k_record_field, k_state_param, k_actor_field, k_constant, k_function, k_imported, k_module,
-         k_local, k_record, k_enum, k_case, k_protocol, k_actor, k_handler } from furca.compile.symbols
+         symbol_type, set_symbol_type, node_type, set_node_type, set_target, target_of, set_argument_list,
+         set_type_argument_list, is_selector_message, add_selector_message, add_unwrapping, set_await, captures_of,
+         members_named, member_order_of, effects_of, assigned_fields, state_assigned, k_parameter, k_record_field,
+         k_state_param, k_actor_field, k_constant, k_function, k_imported, k_module, k_local, k_record, k_enum,
+         k_case, k_protocol, k_actor, k_handler } from furca.compile.symbols
 import { describe, type_of, type_params, bounds, is_subtype, type_join, subject } from furca.compile.type_system
 import { K, KT, KB, KTO, KTs, Ctx, ParamInfo, Ctor, KCtor, Method, Narrowing, LocalName, context, effects_allowed,
          returns_in_order, kd_pure, kd_actor_fn, kd_handler, kd_boot, kd_test, cx_kind, cx_reply, cx_actor_id,
@@ -137,7 +140,8 @@ fn field_type(k: K, f: FieldDecl, id: Fixnum) -> KT {
     let saved = declared.k.ctx
     let value = check_expr(ck_ctx(declared.k, context(kd_actor_fn, sym(k.model, id).parent)), f.value, declared.ty)
     let t = match declared.ty { undef => value.ty, d => d }
-    let k2 = ck_ctx(value.k, saved)
+    // A field without a type that uses itself was reported above.
+    let k2 = if is_error(t) { ck_ctx(value.k, saved) } else { check_field_order(ck_ctx(value.k, saved), f, id) }
     KT(note_symbol_type(ck_in_progress(k2, without(k2.in_progress, id)), id, t), t)
 }
 
@@ -170,6 +174,9 @@ export fn function_type(k: K, id: Fixnum) -> KT {
         },
     }
     if f.body == undef {
+        // The interface of another module: `check_result_known` reports it
+        // where this module uses the function.
+        if sym(k.model, id).origin != undef { return KT(ps.k, FType.Function(ps.tys, FType.Error)) }
         return KT(kerr(ps.k, join(["the protocol member '", f.name.name, "' needs a return type"], ""), f.name.range),
                   FType.Function(ps.tys, FType.Error))
     }
@@ -181,6 +188,19 @@ export fn function_type(k: K, id: Fixnum) -> KT {
     let t = FType.Function(ps.tys, body.ty)
     let k2 = ck_in_progress(body.k, without(body.k.in_progress, id))
     KT(note_symbol_type(k2, id, t), t)
+}
+
+// Another module gives the return type of a function in its interface,
+// unless it cannot name the type.
+fn check_result_known(k: K, id: Fixnum, range: Range) -> K {
+    let s = sym(k.model, id)
+    let f = match fn_decl_of(k.model, id) { undef => { return k }, x => x }
+    if f.return_type != undef || f.body != undef { return k }
+    match s.origin {
+        undef => k,
+        module => kerr(k, join(["the module '", module, "' does not give the return type of '", s.name,
+                                "'; declare it there"], ""), range),
+    }
 }
 
 fn block_ends_with_value(body: FnBody) -> Bool = match body {
@@ -378,8 +398,8 @@ fn check_hinted(k: K, e: Expr, expected: FType?) -> KT {
 
 // The value of a block: that of its last statement if it is an
 // expression, `Undef` otherwise, and `Never` when it does not complete.
+// The narrowings that an assignment in the block ended stay ended.
 fn check_block(k0: K, b: Block, expected: FType?) -> KT {
-    let saved = k0.ctx.narrowed
     var k = k0
     var value = FType.Undef
     var rest = b.statements
@@ -392,7 +412,27 @@ fn check_block(k0: K, b: Block, expected: FType?) -> KT {
         value = if is_last || is_never(r.ty) { r.ty } else { FType.Undef }
         if is_never(r.ty) && !is_last { rest = [] }
     }
-    KT(set_narrowed(k, saved), value)
+    KT(k, value)
+}
+
+// What is known after a branch: what was known before it, without the
+// variables that it assigned. A branch that does not complete takes
+// nothing away.
+fn after_branch(before: IntMap<FType>, branch: KT) -> IntMap<FType> {
+    if is_never(branch.ty) { return before }
+    let left = branch.k.ctx.narrowed
+    int_fold(before, before, fn (acc: IntMap<FType>, key: Fixnum, _v: FType) -> IntMap<FType> =>
+        if int_contains(left, key) { acc } else { without_key(acc, key) })
+}
+
+// Forgets the narrowings of the variables that a loop assigns: they do not
+// hold in its next iteration, nor after it.
+fn enter_loop(k: K, node: Fixnum) -> K {
+    var narrowed = k.ctx.narrowed
+    for id in effects_of(k.model, node).assigned {
+        if int_contains(narrowed, id) { narrowed = without_key(narrowed, id) }
+    }
+    set_narrowed(k, narrowed)
 }
 
 fn without_key(n: IntMap<FType>, id: Fixnum) -> IntMap<FType> {
@@ -437,8 +477,8 @@ fn check_statement(k: K, s: Stmt, expected: FType?) -> KT = match s.kind {
     StmtKind.Abort(reason) => KT(match reason { undef => k, r => check_expr(k, r, undef).k }, FType.Never),
     StmtKind.Assert(c) => KT(check_expr(k, c, undef).k, FType.Undef),
     StmtKind.While(c, body) => {
-        let saved = k.ctx.narrowed
-        var k1 = k
+        var k1 = enter_loop(k, s.id)
+        let saved = k1.ctx.narrowed
         // An `await` in the loop runs the next iteration, the condition
         // included, in its continuation (rule 4).
         if condition_awaits(c) || block_awaits(body) { k1 = set_awaited(k1) }
@@ -451,7 +491,8 @@ fn check_statement(k: K, s: Stmt, expected: FType?) -> KT = match s.kind {
     },
     StmtKind.For(p, sequence, body) => {
         let sq = check_expr(k, sequence, undef)
-        var k1 = sq.k
+        var k1 = enter_loop(sq.k, s.id)
+        let saved = k1.ctx.narrowed
         var element = FType.Error
         match sq.ty {
             FType.List(e) => { element = if is_never(e) { FType.Error } else { e } },
@@ -467,7 +508,8 @@ fn check_statement(k: K, s: Stmt, expected: FType?) -> KT = match s.kind {
         if block_awaits(body) { k1 = set_awaited(k1) }
         k1 = ck_ctx(k1, cx_loop_depth(k1.ctx, k1.ctx.loop_depth + 1))
         k1 = check_block(k1, body, undef).k
-        KT(ck_ctx(k1, cx_loop_depth(k1.ctx, k1.ctx.loop_depth - 1)), FType.Undef)
+        k1 = ck_ctx(k1, cx_loop_depth(k1.ctx, k1.ctx.loop_depth - 1))
+        KT(set_narrowed(k1, saved), FType.Undef)
     },
     StmtKind.Fn(f) => match declared_of(k.model, s.id) {
         undef => KT(k, FType.Undef),
@@ -529,7 +571,7 @@ fn check_assignment(k0: K, s: Stmt, target: Ident, op: Fixnum, value: Expr) -> K
         undef => {},
         closure => match captures_of(k.model, closure) {
             undef => {},
-            captured => if has_id(captured, id) && (symbol.kind == k_local || symbol.kind == k_parameter) {
+            captured => if has_id(captured, id) && !is_method_node(k.model, closure) {
                 k = kerr(k, join(["the closure copies '", target.name, "' when it is created, so it cannot assign it (rule 7)"], ""),
                          target.range)
             },
@@ -539,6 +581,60 @@ fn check_assignment(k0: K, s: Stmt, target: Ident, op: Fixnum, value: Expr) -> K
     if op == op_assign { return check_expr(k, value, target_type).k }
     if !is_error(target_type) { k = requires(k, target_type, FType.Fixnum, target.range) }
     check_expr(k, value, FType.Fixnum).k
+}
+
+// Whether the node is a method: it works on the fields themselves, while
+// a lambda or local function has copies.
+fn is_method_node(m: Model, node: Fixnum) -> Bool = match declared_of(m, node) {
+    undef => false,
+    id => sym(m, id).kind == k_function && sym(m, id).parent != undef,
+}
+
+// The call of a method that assigns fields is an assignment to them
+// (rules 4 and 7).
+fn check_method_effects(k: K, id: Fixnum, range: Range) -> K {
+    let field = match assigned_fields(k.model, id) { [x, ..._] => x, _ => { return k } }
+    let what = join(["'", sym(k.model, id).name, "', which assigns the field '", sym(k.model, field).name, "'"], "")
+    if k.ctx.awaited {
+        return kerr(k, join(["after an 'await', fields are read-only copies; ", what, ", cannot be called (rule 4)"], ""), range)
+    }
+    match k.ctx.closure {
+        undef => k,
+        closure => if is_method_node(k.model, closure) { k } else {
+            kerr(k, join(["the closure copies the fields when it is created, so it cannot call ", what, " (rule 7)"], ""), range)
+        },
+    }
+}
+
+// A method as a value is a closure too.
+fn check_method_value(k: K, id: Fixnum, range: Range) -> K = match assigned_fields(k.model, id) {
+    [] => k,
+    [field, ..._] => kerr(k, join(["'", sym(k.model, id).name, "' assigns the field '", sym(k.model, field).name,
+                                   "', so it is called, not used as a value (rule 7)"], ""), range),
+}
+
+// The initial values of the fields are computed in order, each from the
+// state parameters and the fields before it.
+fn check_field_order(k: K, f: FieldDecl, id: Fixnum) -> K {
+    let act = match sym(k.model, id).parent { undef => { return k }, x => x }
+    match state_assigned(k.model, f.id) {
+        [] => {},
+        [field, ..._] => {
+            return kerr(k, join(["the initial value of '", f.name.name, "' assigns the field '", sym(k.model, field).name,
+                                 "'; only handlers and functions of the actor do"], ""), f.value.range)
+        },
+    }
+    var later = false
+    for member in member_order_of(k.model, act) {
+        if member == id { later = true }
+        let captured = match captures_of(k.model, f.id) { undef => [], ids => ids }
+        if later && sym(k.model, member).kind == k_actor_field && has_id(captured, member) {
+            let name = sym(k.model, member).name
+            let why = if member == id { "itself" } else { join(["the field '", name, "', which gets its value later"], "") }
+            return kerr(k, join(["the initial value of '", f.name.name, "' uses ", why], ""), f.value.range)
+        }
+    }
+    k
 }
 
 // Grammar §6 rule 5.
@@ -636,7 +732,16 @@ fn check_handler(k0: K, h: Handler, act: Fixnum?, protocol_member: Bool) -> K {
         // The message of a pattern handler is an `Any` (§4.5).
         HandlerHead.Pattern(p) => { k = check_pattern(k, p, FType.Any).k },
     }
-    match h.guard_expr { undef => {}, g => { k = check_expr(k, g, undef).k } }
+    match h.guard_expr {
+        undef => {},
+        g => {
+            k = check_expr(k, g, undef).k
+            for field in state_assigned(k.model, g.id) {
+                k = kerr(k, join(["a guard cannot assign the field '", sym(k.model, field).name,
+                                  "', because its handler may not run"], ""), g.range)
+            }
+        },
+    }
     match h.body {
         undef => {},
         body => {
@@ -782,8 +887,8 @@ fn check_name(k: K, e: Expr, name: Ident, expected: FType?) -> KT {
                         let t = symbol_type_of(k1, id)
                         k1 = t.k
                         if is_subtype(k1.model, t.ty, x) {
-                            let t2 = symbol_type_of(note_target(k1, e.id, id), id)
-                            return t2
+                            let used = check_result_known(note_target(k1, e.id, id), id, name.range)
+                            return symbol_type_of(check_method_value(used, id, name.range), id)
                         }
                     }
                 },
@@ -805,23 +910,33 @@ fn check_name(k: K, e: Expr, name: Ident, expected: FType?) -> KT {
             return KT(kerr(k1, join(["the generic function '", name.name, "' is called, not used as a value"], ""), name.range),
                       FType.Error)
         }
-        return symbol_type_of(k1, first)
+        return symbol_type_of(check_method_value(check_result_known(k1, first, name.range), first, name.range), first)
     }
     if kind == k_constant || kind == k_imported { return symbol_type_of(k1, first) }
     if kind == k_record || kind == k_actor || kind == k_case {
-        let c = constructor(k1, first, undef)
-        let ctor = match c.ctor { undef => { return KT(c.k, FType.Error) }, x => x }
-        if kind == k_case && s.decl != undef && !case_has_fields(c.k.model, first) {
-            return KT(c.k, case_value_type(ctor.result))
-        }
-        if ctor.params == [] && kind == k_record && !record_has_field_list(c.k.model, first) { return KT(c.k, ctor.result) }
-        return KT(c.k, FType.Function(param_types(ctor.params), ctor.result))
+        return constructor_value(k1, first, name.range)
     }
     if kind == k_module {
         return KT(kerr(k1, join(["the module '", name.name, "' is not a value; use one of its names, as in '", name.name,
                                  ".name'"], ""), name.range), FType.Error)
     }
     KT(kerr(k1, join(["'", name.name, "' is a type, not a value"], ""), name.range), FType.Error)
+}
+
+// The type of a record, actor or enum case where its name is a value: its
+// constructor, or the one value of a type without a field list.
+fn constructor_value(k: K, id: Fixnum, range: Range) -> KT {
+    let s = sym(k.model, id)
+    let c = constructor(k, id, undef)
+    let ctor = match c.ctor { undef => { return KT(c.k, FType.Error) }, x => x }
+    if s.kind == k_case && s.decl != undef && !case_has_fields(c.k.model, id) { return KT(c.k, case_value_type(ctor.result)) }
+    let owner = if s.kind == k_case { match s.parent { undef => id, p => p } } else { id }
+    if type_params(c.k.model, owner) != [] {
+        return KT(kerr(c.k, join(["the constructor of the generic type '", sym(c.k.model, owner).name,
+                                  "' is called, not used as a value; use a lambda"], ""), range), FType.Error)
+    }
+    if s.kind == k_record && !record_has_field_list(c.k.model, id) { return KT(c.k, ctor.result) }
+    KT(c.k, FType.Function(param_types(ctor.params), ctor.result))
 }
 
 // MARK: Operators
@@ -907,6 +1022,21 @@ fn static_member(m: Model, target: Expr, name: Ident) -> Static? = match target.
         },
         _ => undef,
     },
+    // A type of a module, as in `shapes.Shape.Circle`.
+    ExprKind.Member(module, inner) => match static_member(m, module, inner) {
+        undef => undef,
+        st => if sym(m, st.owner).kind != k_module { undef } else {
+            match st.members {
+                [owner] => {
+                    let kind = sym(m, owner).kind
+                    if kind == k_enum || kind == k_protocol || kind == k_actor || kind == k_record {
+                        Static(owner, members_named(m, owner, name.name))
+                    } else { undef }
+                },
+                _ => undef,
+            }
+        },
+    },
     _ => undef,
 }
 
@@ -927,7 +1057,12 @@ fn check_member(k: K, e: Expr, target: Expr, name: Ident) -> KT {
                         if int_lookup(k1.model.members, owner) == undef { KT(k1, FType.Any) }
                         else { KT(kerr(k1, join(["the module '", owner_name, "' exports no '", name.name, "'"], ""), name.range),
                                   FType.Error) },
-                    member => symbol_type_of(note_target(k1, e.id, member), member),
+                    member => {
+                        let k2 = note_target(k1, e.id, member)
+                        let mk = sym(k2.model, member).kind
+                        if mk == k_record || mk == k_actor { constructor_value(k2, member, name.range) }
+                        else { symbol_type_of(check_result_known(k2, member, name.range), member) }
+                    },
                 }
             }
             if kind == k_enum {
@@ -938,12 +1073,7 @@ fn check_member(k: K, e: Expr, target: Expr, name: Ident) -> KT {
                     },
                     x => x,
                 }
-                let c = constructor(note_target(k1, e.id, member), member, undef)
-                return match c.ctor {
-                    undef => KT(c.k, FType.Error),
-                    ctor => if case_has_fields(c.k.model, member) { KT(c.k, FType.Function(param_types(ctor.params), ctor.result)) }
-                        else { KT(c.k, case_value_type(ctor.result)) },
-                }
+                return constructor_value(note_target(k1, e.id, member), member, name.range)
             }
             if kind == k_protocol || kind == k_actor {
                 // `Cell.read`: the tag of a member (§4.4).
@@ -1071,17 +1201,19 @@ fn check_dict(k0: K, entries: [DictEntry], expected: FType?) -> KT {
 // MARK: if and lambdas
 
 fn check_if(k0: K, c: Condition, then: Block, otherwise: Expr?, expected: FType?) -> KT {
-    let saved = k0.ctx
     let has_else = otherwise != undef
     let n = check_condition(k0, c)
+    let before = n.k.ctx.narrowed
+    let saved = cx_narrowed(k0.ctx, before)
     var k = ck_ctx(n.k, apply_narrowing(n.k.ctx, n.narrowing.when_true))
     let branch_expected = if has_else { expected } else { match expected { undef => undef, x => unwrapped(x) } }
     let t = check_block(k, then, branch_expected)
+    let after_then = after_branch(before, t)
     k = restore_keeping_returns(t.k, saved)
-    if !has_else { return KT(k, optional_of(if is_never(t.ty) { FType.Undef } else { t.ty })) }
+    if !has_else { return KT(set_narrowed(k, after_then), optional_of(if is_never(t.ty) { FType.Undef } else { t.ty })) }
     k = ck_ctx(k, apply_narrowing(k.ctx, n.narrowing.when_false))
     let o = match otherwise { undef => KT(k, FType.Undef), other => check_expr(k, other, expected) }
-    let k2 = restore_keeping_returns(o.k, saved)
+    let k2 = set_narrowed(restore_keeping_returns(o.k, saved), after_branch(after_then, o))
     KT(k2, type_join(k2.model, t.ty, o.ty))
 }
 
@@ -1311,8 +1443,7 @@ fn call_member(k: K, e: Expr, callee: Expr, target_type: FType, target: Expr, na
 }
 
 // How the parameters of the candidates of a call are found: those of a
-// selector handler, or those of a function with the substitution of its
-// receiver.
+// selector handler or of a function, with the substitution of its receiver.
 record Params(handler: Bool, receiver: [Subst])
 
 record KInfos(k: K, infos: [ParamInfo])
@@ -1321,7 +1452,7 @@ fn params_of(k: K, id: Fixnum, mode: Params) -> KInfos {
     if mode.handler {
         return match sym(k.model, id).decl {
             SymbolDecl.OfHandler(h) => match h.head {
-                HandlerHead.Selector(_, params, _) => infos_of(k, params, []),
+                HandlerHead.Selector(_, params, _) => infos_of(k, params, mode.receiver),
                 _ => KInfos(k, []),
             },
             _ => KInfos(k, []),
@@ -1355,13 +1486,13 @@ fn selector_message(k0: K, e: Expr, target_type: FType, target: Expr, name: Iden
         k = kerr(k, join(["a selector message such as '", name.name, "(…)' to an actor follows 'send' or 'await'"], ""), e.range)
     }
     let handlers = selector_handlers(k.model, target_type, name.name)
-    if handlers == [] {
+    if handlers.found == [] {
         let k1 = check_each(k, args)
         return KT(kerr(k1, join(["the type '", kdescribe(k1, target_type), "' has no handler '", name.name, "'"], ""), name.range),
                   FType.Error)
     }
     k = ck_model(k, add_selector_message(k.model, e.id))
-    let c = choose_overload(k, e, handlers, args, name.name, Params(true, []), false, undef)
+    let c = choose_overload(k, e, handlers.found, args, name.name, Params(true, handlers.map), false, undef)
     match c.chosen {
         undef => KT(c.k, FType.Error),
         chosen => KT(note_target(c.k, e.id, chosen), if sent { FType.Undef } else { FType.Error }),
@@ -1383,7 +1514,8 @@ fn call_functions(k: K, e: Expr, callee: Expr, ids: [Fixnum], args: [Argument], 
         k1 = c.k
         id = match c.chosen { undef => { return KT(k1, FType.Error) }, x => x }
     }
-    k1 = note_target(note_target(k1, callee.id, id), e.id, id)
+    k1 = check_method_effects(note_target(note_target(k1, callee.id, id), e.id, id), id, callee.range)
+    k1 = check_result_known(k1, id, callee.range)
     let ps = params_of(k1, id, mode)
     let ft = function_type(ps.k, id)
     let result = match ft.ty { FType.Function(_, r) => r, _ => { return KT(ft.k, FType.Error) } }
@@ -1460,6 +1592,13 @@ fn choose_overload(k0: K, e: Expr, ids: [Fixnum], args: [Argument], name: String
             order => if all_fit(k.model, order, arg_types, ps.infos) { fitting = append_fitting(fitting, Fitting(id, order)) },
         }
     }
+    // Protocols of an actor's type may declare the same handler: any of
+    // their tags serves, and the first declared is taken (§4.10).
+    if mode.handler && count_fitting(fitting) > 1 {
+        let first = first_of_each(k, fitting, [], mode.receiver)
+        k = first.k
+        fitting = first.fitting
+    }
     // The expected type picks among overloads that differ in results.
     if count_fitting(fitting) > 1 && by_result {
         var picked: [Fitting] = []
@@ -1512,6 +1651,38 @@ fn choose_overload(k0: K, e: Expr, ids: [Fixnum], args: [Argument], name: String
         _ => KChosen(kerr(k, join(["the call of '", name, "' is ambiguous: ", decimal(count_fitting(fitting)),
                                    " of its overloads fit these arguments"], ""), e.range), undef),
     }
+}
+
+record Handlers(k: K, fitting: [Fitting])
+
+// The handlers without those that have the signature of an earlier one;
+// `kept` are those before them.
+fn first_of_each(k: K, handlers: [Fitting], kept: [Fitting], map: [Subst]) -> Handlers = match handlers {
+    [] => Handlers(k, kept),
+    [f, ...rest] => {
+        var k1 = k
+        var again = false
+        for other in kept {
+            let a = handler_signature(k1, f.id, map)
+            let b = handler_signature(a.k, other.id, map)
+            k1 = b.k
+            if teq_all(a.tys, b.tys) { again = true }
+        }
+        first_of_each(k1, rest, if again { kept } else { append_fitting(kept, f) }, map)
+    },
+}
+
+// The types of the parameters and of the reply of a selector handler.
+fn handler_signature(k: K, id: Fixnum, map: [Subst]) -> KTs = match sym(k.model, id).decl {
+    SymbolDecl.OfHandler(h) => match h.head {
+        HandlerHead.Selector(_, params, reply) => {
+            let ps = declared_types(k, params, "parameter")
+            let r = opt_type_expr(ps.k, reply)
+            KTs(r.k, substitute_all([match r.ty { undef => FType.Never, t => t }, ...ps.tys], map))
+        },
+        _ => KTs(k, []),
+    },
+    _ => KTs(k, []),
 }
 
 fn append_fitting(xs: [Fitting], x: Fitting) -> [Fitting] = match xs {
@@ -2008,6 +2179,8 @@ fn check_match(k0: K, subject_expr: Expr, arms: [MatchArm], expected: FType?) ->
     var saved = k.ctx
     var arm_type = st.ty
     var unguarded: [Pattern] = []
+    // What the arms tell about the operand holds in the arms only.
+    var after = st.k.ctx.narrowed
     for arm in arms {
         k = check_pattern(k, arm.pattern, arm_type).k
         match arm.guard_expr { undef => {}, g => { k = check_expr(k, g, FType.Bool).k } }
@@ -2022,7 +2195,6 @@ fn check_match(k0: K, subject_expr: Expr, arms: [MatchArm], expected: FType?) ->
                             undef => {},
                             l => { saved = cx_narrowed(saved, int_insert(saved.narrowed, l.id, inner)) },
                         }
-                        k = set_narrowed(k, saved.narrowed)
                     },
                     _ => {},
                 },
@@ -2032,8 +2204,10 @@ fn check_match(k0: K, subject_expr: Expr, arms: [MatchArm], expected: FType?) ->
         let body = check_hinted(k, arm.body, expected)
         k = body.k
         result = type_join(k.model, result, body.ty)
+        after = after_branch(after, body)
         k = restore_keeping_returns(k, saved)
     }
+    k = set_narrowed(k, after)
     var patterns: [Pattern] = []
     for pt in unguarded { patterns = [pt, ...patterns] }
     k = check_exhaustive(k, patterns, st.ty, subject_expr.range)
@@ -2094,7 +2268,7 @@ fn await_kind(k: K, operand: Expr) -> KAwait {
         },
     }
     match parts.callee.kind {
-        ExprKind.Member(_, _) => {
+        ExprKind.Member(target, name) => {
             let r = check_expr(ck_pending(k, operand.id), operand, undef)
             let k1 = ck_pending(r.k, -1)
             let handler = match target_of(k1.model, operand.id) {
@@ -2113,8 +2287,13 @@ fn await_kind(k: K, operand: Expr) -> KAwait {
                     HandlerHead.Selector(_, _, reply_type) => match reply_type {
                         undef => { return KAwait(kerr(k1, no_reply, operand.range), undef) },
                         rt => {
-                            let reply = type_expr(k1, rt)
-                            return KAwait(note_type(reply.k, operand.id, reply.ty), AwaitKind.Selector(handler, reply.ty))
+                            let declared = type_expr(k1, rt)
+                            // A generic protocol: the arguments of the actor's type.
+                            let reply = match node_type(k1.model, target.id) {
+                                undef => declared.ty,
+                                t => substitute(declared.ty, selector_handlers(k1.model, t, name.name).map),
+                            }
+                            return KAwait(note_type(declared.k, operand.id, reply), AwaitKind.Selector(handler, reply))
                         },
                     },
                     _ => { return KAwait(kerr(k1, no_reply, operand.range), undef) },

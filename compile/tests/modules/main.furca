@@ -1,0 +1,47 @@
+// Creates actors of another module and calls its functions through
+// constants.
+import { Counter, Adder, Plain, Named, add, plus, table, named, minus, all_limits, hidden } from parts
+
+const own = add
+const again = plus
+
+// Becomes an actor of the other module at its first message.
+actor First(debug: Actor) {
+    on (n is Fixnum) {
+        send n to debug
+        become Adder(debug)
+    }
+}
+
+boot(caps) {
+    let debug is Actor = caps[0]
+    // 19, 7; 19, 9
+    let counter = create Counter(debug)
+    let a = await counter.get()
+    send a to debug
+    let b = await counter.get()
+    send b to debug
+    // 40, 10
+    let faster = create Counter(step: 5, debug: debug)
+    let c = await faster.get()
+    send c to debug
+    // 8
+    let plain = create Plain(8)
+    let d = await plain.get()
+    send d to debug
+    // 3, five times, then -1
+    send plus(1, 2) to debug
+    send match table { [_, f] => f(1, 2), _ => 0 } to debug
+    send match named { Named(f) => f(1, 2) } to debug
+    send own(1, 2) to debug
+    send again(1, 2) to debug
+    send minus(1, 2) to debug
+    // 30
+    send match all_limits { [[x, ..._], ..._] => x, _ => 0 } to debug
+    send hidden.b to debug
+    // 1, 102, 105
+    let first = create First(debug)
+    send 1 to first
+    send 2 to first
+    send 3 to first
+}

@@ -1,0 +1,30 @@
+// Where the functions of an actor may assign its fields, and what the
+// initial values of the fields may use.
+protocol Source { on get() -> Fixnum }
+
+actor Wrong(var x: Fixnum, source: Source) {
+    fn bump() { x = x + 1 }
+    fn twice() { bump(); bump() }
+    on after() -> Fixnum { let v = await source.get(); twice(); v }
+    on lambda() { let f = fn () { bump() } }
+    on assigned() { let f = fn () { x = 1 } }
+    on local() {
+        fn inner() { x = 1 }
+        inner()
+    }
+    on value() { let f = bump }
+    on (n is Fixnum) if { bump(); true } { }
+}
+
+actor Order(var x: Fixnum) {
+    fn bump() { x = x + 1 }
+    let first = second
+    let second = 1
+    let third = { var i = 0; i = 1; bump(); i }
+}
+
+// These are right: `i` and `j` belong to the functions.
+actor Right(var x: Fixnum) {
+    fn count(n: Fixnum) -> Fixnum { var i = 0; while i < n { i = i + 1 }; i }
+    on go() -> Fixnum { let f = count; f(3) }
+}

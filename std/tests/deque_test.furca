@@ -2,7 +2,7 @@
 import { io_key } from std.dev
 import { Deque, empty, is_empty, length, pop, pull, push, put } from std.deque
 import { append, reverse } from std.list
-import { report } from check
+import { Report } from check
 
 // The assembly procedures leave two values on the stack, which a call from
 // Furca cannot take, so the model is a list, front first.
@@ -13,7 +13,7 @@ fn contents(d: Deque<Fixnum>) -> [Fixnum] {
 
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
-    let t = create report(io)
+    let t = create Report(io)
 
     let none: Deque<Fixnum> = empty()
     await t.check("empty", (is_empty(none), length(none), contents(none)), (true, 0, []))

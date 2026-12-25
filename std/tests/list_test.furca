@@ -3,7 +3,7 @@ import { io_key } from std.dev
 import {
     all, any, append, drop, filter, find, fold, length, map, nth, range, reverse, reverse_onto, sort, take, zip,
 } from std.list
-import { report } from check
+import { Report } from check
 
 fn even(n: Fixnum) -> Bool = n % 2 == 0
 
@@ -14,7 +14,7 @@ fn key(pair: (Fixnum, Fixnum)) -> Fixnum {
 
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
-    let t = create report(io)
+    let t = create Report(io)
     let none: [Fixnum] = []
     let xs = [5, 6, 7]
 

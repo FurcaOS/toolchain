@@ -1,0 +1,7 @@
+// What modules/shapes.furca imports, and modules/uses.furca does not.
+export record Deep(value: Fixnum) { fn get() = value }
+export enum Color {
+    case Red
+    case Green
+}
+export fn first() = Color.Red

@@ -8,19 +8,21 @@
 import { join, concat, equal } from furca.link.text
 import { IntMap, int_empty, int_insert, int_lookup } from furca.compile.intmap
 import { Range, Literal, Module, Decl, DeclKind, Param, FnDecl, EnumCase, ActorDecl, ActorMember, Handler,
-    HandlerHead, Block, Stmt, StmtKind, Expr, ExprKind, MatchArm } from furca.compile.ast
+    HandlerHead, Expr, ExprKind } from furca.compile.ast
 import { U64, op_plus, op_minus, op_star, op_slash, op_percent, op_ampersand, op_bar, op_caret, op_shift_left,
     op_shift_right } from furca.compile.token
 import { FType } from furca.compile.types
 import { ConstValue } from furca.compile.const_value
-import { Model, Symbol, SymbolDecl, sym, declared_of, member_order_of, captures_of, first_ref, symbol_type, k_actor, k_mixin,
-    k_imported, k_record, k_enum, k_case, k_protocol, k_handler, k_event, k_state_param, k_actor_field } from furca.compile.symbols
+import { Model, Symbol, SymbolDecl, sym, declared_of, member_order_of, captures_of, symbol_type, actor_method,
+    k_actor, k_mixin, k_imported, k_function, k_record, k_enum, k_case, k_protocol, k_handler, k_event, k_state_param,
+    k_actor_field } from furca.compile.symbols
 import { declared_supertypes } from furca.compile.type_system
 import { IRValue, IRType, IRRef, TagRef, TagBlock, Op, AluOp, CmpOp, DictOp, ActorOp, EndOp, v_undef, v_nil, v_true,
     v_false, v_bool, v_list, v_list_tail, v_string, add_tag_block, IRModule } from furca.compile.ir
 import { B, Flow } from furca.compile.ir_build
-import { L, LI, LIf, Local, FrameKind, lw_b, em, em_id, ldepth, name_of, ref, type_ref, origin_key, local, load,
-    drop_under, reverse_top, l_if, l_flow, l_resume, l_merge, l_link, l_set_op, l_fault, l_next_id } from furca.compile.lower
+import { L, LI, LIf, Local, FrameKind, lw_b, lw_kind, em, em_id, ldepth, name_of, ref, type_ref, origin_key, local,
+    load, drop_under, reverse_top, l_if, l_flow, l_resume, l_merge, l_link, l_set_op, l_fault, l_next_id } from
+    furca.compile.lower
 
 // MARK: Small helpers
 
@@ -72,9 +74,17 @@ export fn constant(l: L, v: ConstValue) -> IRValue = match v {
     } else {
         IRValue.Quad(type_ref(l, id), packed_fields(constants(l, fields)))
     },
-    ConstValue.Reference(id) => match foreign_arity(l.model, id) {
-        undef => ref(l, id),
-        _ => IRValue.Ref(IRRef(undef, foreign_closure_name(l, id)))
+    // A function or constructor is the closure that `define_closures` made
+    // for it.
+    ConstValue.Reference(id) => if sym(l.model, id).kind == k_function {
+        IRValue.Ref(IRRef(undef, closure_name(l, id)))
+    } else if is_constructor(l.model, id) {
+        IRValue.Ref(IRRef(undef, constructor_closure_name(l, id)))
+    } else {
+        match foreign_arity(l.model, id) {
+            undef => ref(l, id),
+            _ => IRValue.Ref(IRRef(undef, foreign_closure_name(l, id)))
+        }
     }
 }
 
@@ -235,6 +245,14 @@ export fn lower_return(l0: L, range: Range?) -> L = match l0.kind {
         }
         em(l, Op.Jump, range)
     },
+    FrameKind.Method(arguments, assigned) => {
+        var l = l0
+        for id in assigned {
+            match local(l, id) { undef => {}, found => { l = load(l, found, range) } }
+        }
+        l = build_pairs(l, ids_length(assigned) + 1, range)
+        lw_kind(lower_return(lw_kind(l, FrameKind.Function(arguments)), range), l0.kind)
+    },
     _ => l0
 }
 
@@ -377,6 +395,11 @@ export fn takes_receiver(m: Model, id: Fixnum) -> Bool = match sym(m, id).parent
 // The variables that a local function captures: it takes them as
 // parameters after its own (lambda lifting).
 export fn lifted_captures(m: Model, id: Fixnum) -> [Fixnum] {
+    // A method of an actor gets the fields that it uses.
+    match actor_method(m, id) {
+        undef => {},
+        f => { return match captures_of(m, f.id) { undef => [], ids => ids } }
+    }
     let s = sym(m, id)
     if s.parent != undef { return [] }
     return match s.decl {
@@ -409,12 +432,33 @@ fn types_length(ts: [FType]) -> Fixnum = match ts {
     [_, ...rest] => 1 + types_length(rest)
 }
 
+// The definition of the closure that stands for a function used as a
+// value; `name_imported` has named an imported function.
+export fn closure_name(l: L, id: Fixnum) -> String = concat(name_of(l, id), ".closure")
+
 // The definition of the closure that stands for a foreign procedure used
 // as a value, such as `list#len.closure`.
 export fn foreign_closure_name(l: L, id: Fixnum) -> String = match ref(l, id) {
     IRValue.Ref(r) => join([match r.module { undef => "", key => key }, "#", r.name, ".closure"], ""),
     _ => name_of(l, id)
 }
+
+// Whether the symbol as a value is a constructor: that of an actor, or of
+// a record or enum case with fields.
+export fn is_constructor(m: Model, id: Fixnum) -> Bool = match sym(m, id).decl {
+    SymbolDecl.OfCase(c) => c.fields != undef,
+    SymbolDecl.OfDecl(d) => match d.kind {
+        DeclKind.Record(r) => r.fields != undef,
+        DeclKind.Actor(_) => true,
+        _ => false
+    },
+    _ => false
+}
+
+// The definition of the closure that stands for a constructor used as a
+// value, such as `Shape.Circle.closure`.
+export fn constructor_closure_name(l: L, id: Fixnum) -> String =
+    if sym(l.model, id).origin == undef { concat(name_of(l, id), ".closure") } else { foreign_closure_name(l, id) }
 
 // MARK: Tags
 
@@ -653,6 +697,16 @@ export fn state_symbols(m: Model, act: Fixnum) -> [Fixnum] {
     return result
 }
 
+// Whether the actor declares fields, apart from those of its mixins.
+export fn has_own_fields(m: Model, act: Fixnum) -> Bool = of_kind(m, member_order_of(m, act), k_actor_field) != []
+
+// The procedure that makes the behavior value of an exported actor with
+// fields (object format §5.2).
+export fn constructor_name(l: L, act: Fixnum) -> String = concat(name_of(l, act), "#new")
+
+export fn constructor_ref(l: L, act: Fixnum) -> IRValue =
+    IRValue.Ref(IRRef(origin_key(l, act), concat(sym(l.model, act).name, "#new")))
+
 fn handlers_in(members: [ActorMember]) -> [Handler] = match members {
     [] => [],
     [x, ...rest] => match x {
@@ -680,37 +734,6 @@ export fn handler_decls(m: Model, a: ActorDecl, id: Fixnum) -> [Handler] {
         }
     }
     return result
-}
-
-// Whether a handler body assigns one of the fields `state`.
-export fn assigns_fields(m: Model, b: Block, state: [Fixnum]) -> Bool = stmts_assign(m, b.statements, state)
-
-fn stmts_assign(m: Model, ss: [Stmt], state: [Fixnum]) -> Bool = match ss {
-    [] => false,
-    [s, ...rest] => stmt_assigns(m, s, state) || stmts_assign(m, rest, state)
-}
-
-fn stmt_assigns(m: Model, s: Stmt, state: [Fixnum]) -> Bool = match s.kind {
-    StmtKind.Assign(_, _, _) => match first_ref(m, s.id) { undef => false, id => has_id(state, id) },
-    StmtKind.While(_, b) => stmts_assign(m, b.statements, state),
-    StmtKind.For(_, _, b) => stmts_assign(m, b.statements, state),
-    StmtKind.ExprStmt(e) => expr_assigns(m, e, state),
-    StmtKind.Let(_, _, e) => expr_assigns(m, e, state),
-    StmtKind.Var(_, _, e) => expr_assigns(m, e, state),
-    _ => false
-}
-
-fn expr_assigns(m: Model, e: Expr, state: [Fixnum]) -> Bool = match e.kind {
-    ExprKind.Block(b) => stmts_assign(m, b.statements, state),
-    ExprKind.If(_, then, other) =>
-        stmts_assign(m, then.statements, state) || match other { undef => false, o => expr_assigns(m, o, state) },
-    ExprKind.Match(_, arms) => arms_assign(m, arms, state),
-    _ => false
-}
-
-fn arms_assign(m: Model, arms: [MatchArm], state: [Fixnum]) -> Bool = match arms {
-    [] => false,
-    [a, ...rest] => expr_assigns(m, a.body, state) || arms_assign(m, rest, state)
 }
 
 // MARK: Ending handlers

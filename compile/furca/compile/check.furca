@@ -472,25 +472,31 @@ fn append_method(ms: [Method], x: Method) -> [Method] = match ms {
 // parameter.
 export fn methods_of(m: Model, t: FType, name: String) -> [Method] = visit_methods(m, t, name, MethodWalk([], [])).found
 
-record HandlerWalk(found: [Fixnum], visited: [Fixnum])
+// Selector handlers, and the arguments for the type parameters of the
+// types that were visited.
+export record HandlerWalk(found: [Fixnum], map: [Subst], visited: [Fixnum])
 
-fn visit_handlers(m: Model, id: Fixnum, name: String, w: HandlerWalk) -> HandlerWalk {
-    if has_id(w.visited, id) { return w }
-    var found = w.found
-    for member in members_named(m, id, name) {
-        if sym(m, member).kind == k_handler { found = append_id(found, member) }
-    }
-    var walk = HandlerWalk(found, [id, ...w.visited])
-    for next in nominal_ids(declared_supertypes(m, id)) { walk = visit_handlers(m, next, name, walk) }
-    walk
+fn visit_handlers(m: Model, t: FType, name: String, w: HandlerWalk) -> HandlerWalk = match t {
+    FType.Nominal(id, args) => {
+        if has_id(w.visited, id) { return w }
+        var found = w.found
+        for member in members_named(m, id, name) {
+            if sym(m, member).kind == k_handler { found = append_id(found, member) }
+        }
+        let own = zip_bindings(type_params(m, id), args)
+        var map = w.map
+        for b in own { map = [b, ...map] }
+        var walk = HandlerWalk(found, map, [id, ...w.visited])
+        for s in declared_supertypes(m, id) { walk = visit_handlers(m, substitute(s, own), name, walk) }
+        walk
+    },
+    _ => w,
 }
 
 // The selector handlers named `name` that an act of type `t` answers:
 // its own, then those of the protocols in its type.
-export fn selector_handlers(m: Model, t: FType, name: String) -> [Fixnum] = match t {
-    FType.Nominal(id, _) => visit_handlers(m, id, name, HandlerWalk([], [])).found,
-    _ => [],
-}
+export fn selector_handlers(m: Model, t: FType, name: String) -> HandlerWalk =
+    visit_handlers(m, t, name, HandlerWalk([], [], []))
 
 // MARK: Generic calls
 

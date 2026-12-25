@@ -1,0 +1,10 @@
+../src/constructors.furca:8:47: error: the constructor of the generic type 'Maybe' is called, not used as a value; use a lambda
+fn generic() -> Maybe<Fixnum> { let f = Maybe.Some; f(1) }
+                                              ^~~~
+../src/constructors.furca:9:39: error: missing the argument argument 2
+fn wrong() -> Fixnum { let f = Pair2; f(1) }
+                                      ^~~~
+../src/constructors.furca:9:39: error: cannot use a value of type 'Pair2' where 'Fixnum' is expected
+fn wrong() -> Fixnum { let f = Pair2; f(1) }
+                                      ^~~~
+exit status 1

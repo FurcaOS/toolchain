@@ -1,0 +1,8 @@
+// Uses a function whose interface gives no return type.
+import { unnamed } from hides
+import hides
+
+fn called() { unnamed() }
+fn value() { let f = unnamed }
+fn called_through() { hides.unnamed() }
+fn value_through() { let f = hides.unnamed }

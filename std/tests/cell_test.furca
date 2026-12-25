@@ -2,7 +2,7 @@
 import { io_key, timer_key } from std.dev
 import { Cell, cell, compare_and_set, read, write, writer } from std.cell
 import { serializer } from std.serial
-import { inbox, report } from check
+import { inbox, Report } from check
 
 // Adds to the cell in two steps, which goes wrong when two requests are
 // served at the same time.
@@ -24,7 +24,7 @@ fn adder(c: Cell<Fixnum>) -> Behavior<Service<Fixnum, Fixnum>> {
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
     let timer is Requestor<(Fixnum, Bool, Any), Any> = caps[timer_key]
-    let t = create report(io)
+    let t = create Report(io)
 
     let c = create cell(5)
     let start = await c(read())

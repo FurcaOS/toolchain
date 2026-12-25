@@ -1024,6 +1024,11 @@ fn parse_field(p0: P) -> RField {
     match name.value {
         undef => RField(undef, name.p),
         n => {
+            if p0.bodies_optional && !is_at(name.p, op_assign) && !is_at(name.p, p_colon) {
+                // An interface has the names of the fields only.
+                let nothing = Expr(name.p.next_id, n.range, ExprKind.Literal(Literal.Undef))
+                return RField(FieldDecl(id, range_from(name.p, start), is_var, n, undef, nothing), bump(name.p))
+            }
             let ty = parse_annotation(name.p)
             let assign = expect(ty.p, op_assign, "'=' and the initial value of the field")
             if !assign.ok { return RField(undef, assign.p) }

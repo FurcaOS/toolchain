@@ -1,0 +1,73 @@
+// What an arm of a `match` tells about its operand holds in the arms after
+// the one of `undef`, not in that arm and not after the `match`.
+fn ok(x: Fixnum?) -> Fixnum = match x { undef => 0, _ => x + 1 }
+
+fn within(x: Fixnum?) -> Fixnum = match x { undef => x + 1, _ => x }
+
+fn after(x: Fixnum?) -> Fixnum {
+    let y = match x { undef => 1, _ => 2 }
+    x + y
+}
+
+fn outer(x: Fixnum?) -> Fixnum {
+    if x != undef {
+        let y = match x { 1 => 1, _ => 2 }
+        return x + y
+    }
+    0
+}
+
+// An assignment in a branch or a loop holds after it.
+fn branch(x: Fixnum?, c: Bool) -> Fixnum {
+    var y = x
+    if y != undef {
+        if c { y = undef }
+        return y + 1
+    }
+    0
+}
+
+fn arm(x: Fixnum?, c: Fixnum) -> Fixnum {
+    var y = x
+    if y != undef {
+        match c { 1 => { y = undef }, _ => {} }
+        return y + 1
+    }
+    0
+}
+
+fn loop(x: Fixnum?) -> Fixnum {
+    var y = x
+    var n = 0
+    if y != undef {
+        while n < 3 {
+            n = n + y
+            y = undef
+        }
+    }
+    n
+}
+
+// A branch that returns does not count.
+fn returns(x: Fixnum?, c: Bool) -> Fixnum {
+    var y = x
+    if y != undef {
+        if c { y = undef; return 0 }
+        return y + 1
+    }
+    0
+}
+
+// So does an assignment in a function of the actor.
+actor Narrowed(var o: Fixnum?) {
+    fn clear() { o = undef }
+    on go() -> Fixnum {
+        if o != undef { clear(); return o + 1 }
+        0
+    }
+    on lp() -> Fixnum {
+        var n = 0
+        if o != undef { while n < 3 { n = n + o; clear() } }
+        n
+    }
+}

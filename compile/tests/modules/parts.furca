@@ -1,0 +1,51 @@
+// What modules/main.furca imports: actors with fields, and constants that
+// name functions and private declarations.
+fn five() -> Fixnum = 5
+
+const seven = 7
+
+// Fields whose initial values use private declarations, other fields and
+// the state parameters.
+export actor Counter(debug: Actor, step: Fixnum = 2) {
+    var count = five()
+    let limit = count + seven * step
+    var next = fn(n: Fixnum) => n + step
+    on get() -> Fixnum {
+        send limit to debug
+        count = next(count)
+        return count
+    }
+}
+
+// Takes any message, so that an actor of another kind can become one.
+export actor Adder(debug: Actor) {
+    var sum = 100
+    on (n is Fixnum) {
+        sum += n
+        send sum to debug
+    }
+}
+
+// Without fields: its behavior needs no constructor.
+export actor Plain(value: Fixnum) {
+    on get() -> Fixnum { return value }
+}
+
+export fn add(a: Fixnum, b: Fixnum) -> Fixnum = a + b
+
+export record Named(op: fn(Fixnum, Fixnum) -> Fixnum)
+
+export const plus = add
+export const table = [add, plus]
+export const named = Named(add)
+
+fn difference(a: Fixnum, b: Fixnum) -> Fixnum = a - b
+
+const base = 30
+const limits = [base, 2]
+
+record Hidden(a: Fixnum, b: Fixnum)
+
+export const minus = difference
+export const all_limits = [limits, limits]
+export const hidden = Hidden(4, 5)

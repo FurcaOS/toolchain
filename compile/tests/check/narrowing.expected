@@ -1,0 +1,22 @@
+../src/narrowing.furca:5:54: error: a value of type 'Fixnum?' may be undef; test it before it is used as 'Fixnum'
+fn within(x: Fixnum?) -> Fixnum = match x { undef => x + 1, _ => x }
+                                                     ^
+../src/narrowing.furca:9:5: error: a value of type 'Fixnum?' may be undef; test it before it is used as 'Fixnum'
+    x + y
+    ^
+../src/narrowing.furca:25:16: error: a value of type 'Fixnum?' may be undef; test it before it is used as 'Fixnum'
+        return y + 1
+               ^
+../src/narrowing.furca:34:16: error: a value of type 'Fixnum?' may be undef; test it before it is used as 'Fixnum'
+        return y + 1
+               ^
+../src/narrowing.furca:44:21: error: a value of type 'Fixnum?' may be undef; test it before it is used as 'Fixnum'
+            n = n + y
+                    ^
+../src/narrowing.furca:65:41: error: a value of type 'Fixnum?' may be undef; test it before it is used as 'Fixnum'
+        if o != undef { clear(); return o + 1 }
+                                        ^
+../src/narrowing.furca:70:47: error: a value of type 'Fixnum?' may be undef; test it before it is used as 'Fixnum'
+        if o != undef { while n < 3 { n = n + o; clear() } }
+                                              ^
+exit status 1

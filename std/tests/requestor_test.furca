@@ -4,7 +4,7 @@ import {
     bind, canceller, delay, fallback, race, sequence, then, thru, timeout, unwrap, unwrap_result,
 } from std.requestor
 import { any } from std.list
-import { inbox, report } from check
+import { inbox, Report } from check
 
 // Requestors for the tests; the compiler does not support conformance to
 // `Requestor` yet, so they answer the message of the protocol.
@@ -50,7 +50,7 @@ fn describing(b: Any) -> Behavior<Requestor<Fixnum, String>> {
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
     let timer is Actor = caps[timer_key]
-    let t = create report(io)
+    let t = create Report(io)
     let log = create inbox()
     let add1 = create requestor(Plus(1, log))
     let add10 = create requestor(Plus(10, log))

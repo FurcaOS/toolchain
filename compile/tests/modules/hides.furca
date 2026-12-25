@@ -1,0 +1,6 @@
+// `color` and `red` of modules/shapes.furca give a type of a module that
+// this one imports and the next one does not, so that this interface
+// cannot name it.
+import { color } from shapes
+
+export fn unnamed() = color()

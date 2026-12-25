@@ -1,0 +1,12 @@
+wrong.furca:5:15: error: the module 'hides' does not give the return type of 'unnamed'; declare it there
+fn called() { unnamed() }
+              ^~~~~~~
+wrong.furca:6:22: error: the module 'hides' does not give the return type of 'unnamed'; declare it there
+fn value() { let f = unnamed }
+                     ^~~~~~~
+wrong.furca:7:23: error: the module 'hides' does not give the return type of 'unnamed'; declare it there
+fn called_through() { hides.unnamed() }
+                      ^~~~~~~~~~~~~
+wrong.furca:8:36: error: the module 'hides' does not give the return type of 'unnamed'; declare it there
+fn value_through() { let f = hides.unnamed }
+                                   ^~~~~~~

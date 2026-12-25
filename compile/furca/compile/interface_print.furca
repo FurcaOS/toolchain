@@ -1,15 +1,18 @@
 // The interface of a module (object format §5.7), as InterfacePrinter.swift:
 // its imports and exported declarations with complete signatures, the
 // bodies of mixins and of default protocol members verbatim, and the
-// signatures of the private declarations that those bodies use, which it
-// lists as hidden. Also the bytes of the `.furca.interface` section.
+// signatures of the private declarations that those bodies, the exported
+// constants and the signatures use, which it lists as hidden. Also the
+// bytes of the `.furca.interface` section.
 import { equal, length } from furca.link.text
 import { Bytes, builder, put_bytes, finish, from_list } from furca.link.bytes
 import { sha256 } from furca.link.sha256
 import { utf8 } from furca.link.io
 import { op_assign } from furca.compile.token
-import { Range, Module, TopItem, Decl, DeclKind, FnDecl, FnBody, ActorMember, ProtocolMember } from furca.compile.ast
-import { Canonical, print_range, start_of_token_before } from furca.compile.canonical
+import { Range, Module, TopItem, Decl, DeclKind, FnDecl, FnBody, ActorMember, ProtocolMember, Param, TypeParam,
+    NamedType, Handler, HandlerHead } from furca.compile.ast
+import { IntMap, int_empty, int_lookup } from furca.compile.intmap
+import { Canonical, Replacement, print_range, print_replacing, inside, start_of_token_before } from furca.compile.canonical
 
 // Where a verbatim body of the interface text comes from: `length` code
 // points at `start` of the text are the source's from `source_start`.
@@ -63,7 +66,8 @@ fn add_body(c: Canonical, ranges: [Range], f: FnDecl) -> [Range] = match body_ra
 }
 
 // The ranges that the interface leaves out of a declaration: the bodies of
-// functions, methods and handlers, and the fields of actors.
+// functions, methods and handlers, and all but the names of the fields of
+// actors, whose initial values the constructor of the actor computes.
 fn omitted(c: Canonical, d: Decl) -> [Range] {
     var result: [Range] = []  // reversed
     match d.kind {
@@ -73,7 +77,7 @@ fn omitted(c: Canonical, d: Decl) -> [Range] {
         DeclKind.Actor(a) => {
             for member in a.body.members {
                 match member {
-                    ActorMember.Field(f) => { result = [f.range, ...result] },
+                    ActorMember.Field(f) => { result = [Range(f.name.range.end, f.range.end), ...result] },
                     ActorMember.Method(m) => { result = add_body(c, result, m) },
                     ActorMember.Handler(h) => {
                         match h.body { undef => {}, b => { result = [b.range, ...result] } }
@@ -84,6 +88,30 @@ fn omitted(c: Canonical, d: Decl) -> [Range] {
         _ => {},
     }
     reversed(result)
+}
+
+// The functions and methods of a declaration that other modules can call.
+fn functions_of(d: Decl) -> [FnDecl] = match d.kind {
+    DeclKind.Fn(f) => [f],
+    DeclKind.Record(r) => r.methods,
+    DeclKind.Enum(e) => e.methods,
+    _ => [],
+}
+
+// The return types that a declaration leaves to the compiler, in place of
+// the bodies that they follow from.
+fn inferred(c: Canonical, d: Decl, returns: IntMap<[String]>) -> [Replacement] {
+    var result: [Replacement] = []
+    for f in functions_of(d) {
+        match int_lookup(returns, f.id) {
+            undef => {},
+            tokens => match body_range(c, f) {
+                undef => {},
+                body => { result = [Replacement(body.start, ["->", ...tokens]), ...result] },
+            },
+        }
+    }
+    result
 }
 
 // Whether the interface keeps a declaration's bodies verbatim.
@@ -103,7 +131,126 @@ fn keeps_bodies(d: Decl) -> Bool = match d.kind {
     _ => false,
 }
 
+fn is_const(d: Decl) -> Bool = match d.kind { DeclKind.Const(_) => true, _ => false }
+
+fn has_private(m: Module) -> Bool {
+    for item in m.items {
+        if !item.is_exported && decl_name(item.decl) != undef { return true }
+    }
+    false
+}
+
+fn add_named(ranges: [Range], named: [NamedType]) -> [Range] = match named {
+    [] => ranges,
+    [n, ...rest] => add_named([n.range, ...ranges], rest),
+}
+
+fn add_type_params(ranges: [Range], params: [TypeParam]) -> [Range] = match params {
+    [] => ranges,
+    [p, ...rest] => add_type_params(add_named(ranges, p.bounds), rest),
+}
+
+// The types and default values of parameters or fields.
+fn add_params(ranges: [Range], params: [Param]?) -> [Range] {
+    var result = ranges
+    match params {
+        undef => {},
+        ps => {
+            for p in ps {
+                match p.ty { undef => {}, t => { result = [t.range, ...result] } }
+                match p.default_value { undef => {}, v => { result = [v.range, ...result] } }
+            }
+        },
+    }
+    result
+}
+
+fn add_signature(ranges: [Range], f: FnDecl) -> [Range] {
+    let result = add_params(add_type_params(ranges, f.type_params), f.params)
+    match f.return_type { undef => result, t => [t.range, ...result] }
+}
+
+fn add_handler(ranges: [Range], h: Handler) -> [Range] {
+    var result = match h.head {
+        HandlerHead.Selector(_, params, return_type) => {
+            let r = add_params(ranges, params)
+            match return_type { undef => r, t => [t.range, ...r] }
+        },
+        HandlerHead.Event(_, _, params) => add_params(ranges, params),
+        HandlerHead.Pattern(p) => [p.range, ...ranges],
+    }
+    match h.guard_expr { undef => {}, g => { result = [g.range, ...result] } }
+    result
+}
+
+// The parts of a declaration without verbatim bodies that name other
+// declarations: its types, default values, patterns and guards.
+fn signature_ranges(d: Decl) -> [Range] = match d.kind {
+    DeclKind.Fn(f) => add_signature([], f),
+    DeclKind.TypeAlias(t) => add_type_params([t.ty.range], t.type_params),
+    DeclKind.Record(r) => {
+        var result = add_named(add_params(add_type_params([], r.type_params), r.fields), r.conformances)
+        for f in r.methods { result = add_signature(result, f) }
+        result
+    },
+    DeclKind.Enum(e) => {
+        var result = add_named(add_type_params([], e.type_params), e.conformances)
+        for x in e.cases { result = add_params(result, x.fields) }
+        for f in e.methods { result = add_signature(result, f) }
+        result
+    },
+    DeclKind.Protocol(p) => {
+        var result = add_named(add_type_params([], p.type_params), p.conformances)
+        for member in p.members {
+            result = match member {
+                ProtocolMember.Method(f) => add_signature(result, f),
+                ProtocolMember.Handler(h) => add_handler(result, h),
+                ProtocolMember.Event(e) => add_params(result, e.params),
+            }
+        }
+        result
+    },
+    DeclKind.Projection(p) => add_type_params([p.base.range], p.type_params),
+    DeclKind.Actor(a) => {
+        var result = add_params(add_type_params([], a.type_params), a.state_params)
+        result = add_named(add_named(result, a.conformances), a.mixins)
+        for member in a.body.members {
+            result = match member {
+                ActorMember.Field(_) => result,
+                ActorMember.Method(f) => add_signature(result, f),
+                ActorMember.Handler(h) => add_handler(result, h),
+            }
+        }
+        result
+    },
+    _ => [],
+}
+
+// The names in what the interface keeps of a declaration, without those
+// that a signature declares.
+fn names_used(c: Canonical, d: Decl, returns: IntMap<[String]>) -> [String] {
+    let whole = keeps_bodies(d) || is_const(d)
+    let ranges = if whole { omitted(c, d) } else { signature_ranges(d) }
+    var used: [String] = []
+    for t in c.tokens {
+        if t.start >= d.range.start && t.start < d.range.end && inside(ranges, t.start) != whole {
+            used = [t.text, ...used]
+        }
+    }
+    for r in inferred(c, d, returns) {
+        for token in r.tokens { used = [token, ...used] }
+    }
+    used
+}
+
 export fn interface_of(m: Module, c: Canonical) -> Interface {
+    let returns: IntMap<[String]> = int_empty()
+    interface_with(m, c, returns)
+}
+
+// The interface with the return types that functions leave out, as tokens
+// by the node of the function.
+export fn interface_with(m: Module, c: Canonical, returns: IntMap<[String]>) -> Interface {
     var exported_names: [String] = []
     var any_exported = false
     for item in m.items {
@@ -119,15 +266,18 @@ export fn interface_of(m: Module, c: Canonical) -> Interface {
     }
     if !any_exported { return Interface("", [], []) }
 
-    // The private declarations that verbatim bodies use.
+    // The private declarations that the exported ones use, and those that
+    // these use in turn.
     var hidden: [String] = []  // reversed
+    var users: [Decl] = []  // reversed
     for item in m.items {
-        if item.is_exported && decl_name(item.decl) != undef && keeps_bodies(item.decl) {
-            let range = item.decl.range
-            var used: [String] = []
-            for t in c.tokens {
-                if t.start >= range.start && t.start < range.end { used = [t.text, ...used] }
-            }
+        if item.is_exported && decl_name(item.decl) != undef { users = [item.decl, ...users] }
+    }
+    users = if has_private(m) { reversed(users) } else { [] }
+    while users != [] {
+        var found: [Decl] = []  // reversed
+        for user in users {
+            let used = names_used(c, user, returns)
             for p in m.items {
                 if !p.is_exported {
                     match decl_name(p.decl) {
@@ -135,12 +285,14 @@ export fn interface_of(m: Module, c: Canonical) -> Interface {
                         n => {
                             if contains(used, n) && !contains(exported_names, n) && !contains(hidden, n) {
                                 hidden = [n, ...hidden]
+                                found = [p.decl, ...found]
                             }
                         },
                     }
                 }
             }
         }
+        users = reversed(found)
     }
     let hidden_names = reversed(hidden)
 
@@ -158,7 +310,7 @@ export fn interface_of(m: Module, c: Canonical) -> Interface {
             undef => {},
             n => {
                 if item.is_exported || contains(hidden_names, n) {
-                    let printed = print_range(c, item.decl.range, omitted(c, item.decl))
+                    let printed = print_replacing(c, item.decl.range, omitted(c, item.decl), inferred(c, item.decl, returns))
                     let prefix = if item.is_exported { "export " } else { "" }
                     if keeps_bodies(item.decl) {
                         // The declaration's text maps to the source from its first token.

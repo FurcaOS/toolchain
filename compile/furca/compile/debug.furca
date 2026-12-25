@@ -80,9 +80,7 @@ export fn empty_dbg() -> Dbg {
     Dbg(bodies, 0, -1, ids, stmts, binds, ids, ids, faults, ids)
 }
 
-// The pseudo-symbol of the receiver of a method, `self`, and the mark of
-// the return address in the analysis of the stack.
-export const self_symbol: Fixnum = -2
+// The mark of the return address in the analysis of the stack.
 export const return_symbol: Fixnum = -1
 
 export fn body_of(d: Dbg, index: Fixnum) -> Body = match int_lookup(d.bodies, index) {

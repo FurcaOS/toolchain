@@ -1,11 +1,11 @@
 // Tests of std.dict.
 import { io_key } from std.dev
 import { add, delete, get, has, set, size } from std.dict
-import { report } from check
+import { Report } from check
 
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
-    let t = create report(io)
+    let t = create Report(io)
 
     let none: [Fixnum: String] = [:]
     let d = add(add(none, 1, "one"), 2, "two")

@@ -3,12 +3,12 @@
 import { io_key, timer_key } from std.dev
 import { udivmod: fn(Fixnum, Fixnum) -> Fixnum } from "https://ufork.org/lib/div_mod.asm"
 import { delay } from std.requestor
-import { inbox, report } from check
+import { inbox, Report } from check
 
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
     let timer is Actor = caps[timer_key]
-    let t = create report(io)
+    let t = create Report(io)
     let pausing: Behavior<Requestor<Any, Any>> = delay(10, timer)
     let pause = create pausing
     let box = create inbox()

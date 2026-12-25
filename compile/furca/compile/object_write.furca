@@ -765,7 +765,12 @@ fn section_of(p: Placed, loc: Loc) -> Fixnum = match int_lookup(if loc.text { p.
     s => s
 }
 
-fn hidden(o: O, name: String) -> Bool = contains_string(o.opts.interface.hidden, name)
+// Whether the interface lists the declaration, or the one whose member it
+// is, as hidden.
+fn hidden(o: O, name: String) -> Bool {
+    let names = o.opts.interface.hidden
+    return contains_string(names, name) || contains_string(names, declaration_name(name))
+}
 
 // The ELF object, or the message of the first error.
 export enum Written {

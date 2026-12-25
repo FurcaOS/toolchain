@@ -3,13 +3,13 @@ import { blob_key, io_key, timer_key } from std.dev
 import { Blob, init, pair, slice } from std.blob
 import { Output, copy, from_stream, parts, reader, writer } from std.blob_io
 import { delay } from std.requestor
-import { inbox, report } from check
+import { inbox, Report } from check
 
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
     let timer is Actor = caps[timer_key]
     let blobs is Actor = caps[blob_key]
-    let t = create report(io)
+    let t = create Report(io)
     let pausing: Behavior<Requestor<Any, Any>> = delay(20, timer)
     let pause = create pausing
     let make = create init(blobs)

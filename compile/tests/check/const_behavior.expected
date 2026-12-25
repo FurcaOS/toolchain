@@ -1,0 +1,4 @@
+../src/const_behavior.furca:11:17: error: the behavior 'Counter' is not a constant, because the initial values of its fields are computed when it is created (rule 2)
+const counter = Counter(1)
+                ^~~~~~~~~~
+exit status 1

@@ -18,8 +18,9 @@ import { U64, op_and, op_or, op_pipe, op_plus, op_minus, op_star, op_slash, op_p
     op_shift_right_assign } from furca.compile.token
 import { FType, unwrapped } from furca.compile.types
 import { Model, Symbol, SymbolDecl, AwaitKind, await_reply, sym, declared_of, first_ref, target_of, node_type,
-    symbol_type, is_selector_message, is_unwrapping, constant_value, await_of, captures_of, k_function, k_case,
-    k_record, k_actor, k_record_field, k_constant, k_imported, k_handler, k_event, k_module } from furca.compile.symbols
+    symbol_type, is_selector_message, is_unwrapping, constant_value, await_of, captures_of, state_assigned,
+    assigned_fields, self_symbol, k_function, k_case, k_record, k_actor, k_record_field, k_constant, k_imported,
+    k_handler, k_event, k_module } from furca.compile.symbols
 import { type_of } from furca.compile.type_system
 import { block_awaits } from furca.compile.check
 import { ConstValue } from furca.compile.const_value
@@ -28,17 +29,18 @@ import { IRValue, IRType, IRRef, TagRef, Op, AluOp, CmpOp, DictOp, ActorOp, EndO
 import { B, Flow, BState } from furca.compile.ir_build
 import { L, LI, LIf, Local, FrameKind, Loop, Pending, lowering, lw_b, lw_scopes, lw_kind, lw_loops, lw_entries,
     lw_receiver, lw_assigned, lw_self_slot, em, em_id, ldepth, name_of, has_name, ref, type_name, type_ref,
-    import_key_of, lower_imports, assign_names, name_imported, queue_function, push_scope, pop_scope, bind, bind_quiet, mark_local, mark_locals, local, load,
-    load_or_ref, store, drop_under, l_if, l_flow, l_reachable, l_resume, l_merge, l_link, l_link_value, l_next_id,
-    l_define, l_begin, l_begin_return, l_state, l_restore, l_pack, l_unpack, l_enter, l_leave,
-    l_params, l_stmt, l_prologue, l_await } from furca.compile.lower
-import { BodyKind, BodyParam, ParamPlace, self_symbol } from furca.compile.debug
-import { has_id, ids_length, params_length, index_of_param, literal, constant, build_pairs, build_quad,
-    select_field, constructor_params, case_has_no_fields, FieldIndex, field_index, emit_binary_operator,
-    lower_abort, lower_return, lower_list_walk, is_trivial_test, lower_type_test, reversed_flows,
-    check_parameter_type, takes_receiver, lifted_captures, fn_params, tag_value, handler_tags, selector_params,
-    has_reply, declare_tag_blocks, state_symbols, handler_decls, assigns_fields, lower_store_fields, lower_commit,
-    store_field, foreign_arity, foreign_closure_name } from furca.compile.lower_data
+    import_key_of, lower_imports, assign_names, name_imported, queue_function, push_scope, pop_scope, bind,
+    bind_quiet, mark_local, mark_locals, local, load, load_or_ref, store, drop_under, l_if, l_flow, l_reachable,
+    l_resume, l_merge, l_link, l_link_value, l_next_id, l_define, l_begin, l_begin_return, l_state, l_restore, l_pack,
+    l_unpack, l_enter, l_leave, l_params, l_stmt, l_prologue, l_await } from furca.compile.lower
+import { BodyKind, BodyParam, ParamPlace } from furca.compile.debug
+import { has_id, ids_length, params_length, index_of_param, literal, constant, build_pairs, build_quad, select_field,
+    constructor_params, case_has_no_fields, FieldIndex, field_index, emit_binary_operator, lower_abort, lower_return,
+    lower_list_walk, is_trivial_test, lower_type_test, reversed_flows, check_parameter_type, takes_receiver,
+    lifted_captures, fn_params, tag_value, handler_tags, selector_params, has_reply, declare_tag_blocks,
+    state_symbols, handler_decls, lower_store_fields, lower_commit, store_field, foreign_arity, foreign_closure_name,
+    closure_name, has_own_fields, is_constructor, constructor_closure_name, constructor_name, constructor_ref } from
+    furca.compile.lower_data
 
 // MARK: Small helpers
 
@@ -139,8 +141,11 @@ fn lower_expr(l: L, e: Expr) -> L {
     return match e.kind {
         ExprKind.Literal(lit) => em(l, Op.Push(literal(lit)), range),
         ExprKind.Name(_) => lower_name(l, e),
-        ExprKind.SelfRef => match l.self_slot {
-            undef => em(l, Op.Actor(ActorOp.Self), range),
+        ExprKind.SelfRef => match l.receiver {
+            undef => match l.self_slot {
+                undef => em(l, Op.Actor(ActorOp.Self), range),
+                slot => load(l, slot, range)
+            },
             slot => load(l, slot, range)
         },
         ExprKind.Unary(op, operand) => lower_unary(l, e, op, operand),
@@ -187,8 +192,8 @@ fn lower_name(l: L, e: Expr) -> L {
                 let k = sym(l.model, id).kind
                 if k == k_function {
                     lower_function_value(l, id, range)
-                } else if k == k_case {
-                    em(l, Op.Push(ref(l, id)), range)
+                } else if k == k_case || k == k_record || k == k_actor {
+                    lower_constructor_value(l, id, range)
                 } else if k == k_record_field {
                     // A field of the record whose method this is: from `self`.
                     let fi = match sym(l.model, id).parent { undef => undef, owner => field_index(l.model, owner, sym(l.model, id).name) }
@@ -271,7 +276,8 @@ fn lower_member(l: L, e: Expr, target: Expr, name: Ident) -> L {
                     }
                 }
             }
-            if k == k_case || k == k_constant || k == k_imported { return em(l, Op.Push(ref(l, id)), range) }
+            if k == k_case || k == k_record || k == k_actor { return lower_constructor_value(l, id, range) }
+            if k == k_constant || k == k_imported { return em(l, Op.Push(ref(l, id)), range) }
             if k == k_function { return lower_function_value(l, id, range) }
             // `Proto.name`: the tag of a member.
             if k == k_handler || k == k_event { return em(l, Op.Push(tag_value(l, id)), range) }
@@ -365,9 +371,20 @@ fn lower_arguments(l0: L, e: Expr, args: [Argument], params: [Param]) -> L {
 // the behavior of an actor.
 fn lower_construction(l0: L, e: Expr, target: Fixnum, args: [Argument]) -> L {
     let l = lower_arguments(l0, e, args, constructor_params(l0.model, target))
-    let count = order_length(argument_order(l0, e.id, args))
-    if sym(l.model, target).kind == k_actor { return lower_behavior_value(l, target, count, e.range) }
-    return build_quad(l, type_ref(l, target), count, e.range)
+    return construct(l, target, order_length(argument_order(l0, e.id, args)), e.range)
+}
+
+// The same, with the `count` arguments on the stack.
+fn construct(l: L, target: Fixnum, count: Fixnum, range: Range) -> L {
+    if sym(l.model, target).kind == k_actor {
+        // Another module does not know the initial values of the fields.
+        return if sym(l.model, target).origin != undef && has_own_fields(l.model, target) {
+            call_constructor(l, target, count, range)
+        } else {
+            lower_behavior_value(l, target, count, range)
+        }
+    }
+    return build_quad(l, type_ref(l, target), count, range)
 }
 
 // MARK: Blocks and statements
@@ -437,6 +454,7 @@ fn lower_statement(l0: L, s: Stmt) -> L {
             } else {
                 match l.kind {
                     FrameKind.Function(_) => lower_return(l, range),
+                    FrameKind.Method(_, _) => lower_return(l, range),
                     _ => lower_commit(l, range)
                 }
             }
@@ -491,14 +509,17 @@ fn lower_assignment(l0: L, s: Stmt, op: Fixnum, value: Expr) -> L {
                 } else {
                     emit_binary_operator(lower_expr(load(l0, target, range), value), compound_operator(op), range)
                 }
-                match target {
-                    // The stack moves while the value is stored.
-                    Local.Stack(slot) => mark_local(store(l, slot, range), id, target),
-                    Local.State(index) => store_field(l, index, range)
-                }
+                store_local(l, id, target, range)
             }
         }
     }
+}
+
+// Replaces the value of the local `id` by the one on top of the stack.
+fn store_local(l: L, id: Fixnum, target: Local, range: Range) -> L = match target {
+    // The stack moves while the value is stored.
+    Local.Stack(slot) => mark_local(store(l, slot, range), id, target),
+    Local.State(index) => store_field(l, index, range)
 }
 
 // MARK: Conditionals and loops
@@ -636,7 +657,10 @@ fn lower_function(l0: L, f: FnDecl, id: Fixnum) -> L = match f.body {
         let arguments = own + captured_count
         var l = fresh_scopes(l0)
         l = lw_receiver(l, if has_receiver { Local.Stack(0) } else { undef })
-        l = lw_loops(lw_kind(l, FrameKind.Function(arguments)), [])
+        l = lw_loops(lw_kind(l, match assigned_fields(l.model, id) {
+            [] => FrameKind.Function(arguments),
+            fields => FrameKind.Method(arguments, fields)
+        }), [])
         let shown = params_on_stack(l.model, f.params)
         l = l_enter(l, BodyKind.Function, sym(l.model, id).name, name_of(l, id), f.range, arguments, id,
             if has_receiver { [BodyParam(self_symbol, ParamPlace.OnStack), ...shown] } else { shown })
@@ -717,7 +741,7 @@ fn lower_call(l0: L, e: Expr, callee: Expr, args: [Argument]) -> L {
                 l = pushed.l
                 let d = ldepth(l) - 1 - params_length(params) - (if receives { 1 } else { 0 }) - ids_length(captured)
                 l = l_link_value(l, ref(l, target))
-                return l_begin_return(l, d + 1, [pushed.id])
+                return store_assigned(l_begin_return(l, d + 1, [pushed.id]), assigned_fields(l.model, target), e.range)
             }
         }
     }
@@ -733,6 +757,23 @@ fn lower_call(l0: L, e: Expr, callee: Expr, args: [Argument]) -> L {
     }
     // A function value: a closure `code,env`.
     return lower_closure_call(l, callee, args_length(args), e.range)
+}
+
+// With the tuple that a method returned on top, stores the new values of
+// the fields that it assigned and leaves its own value.
+fn store_assigned(l0: L, fields: [Fixnum], range: Range) -> L {
+    if fields == [] { return l0 }
+    let count = ids_length(fields)
+    var l = em(l0, Op.Part(count), range)  // the value, and the fields below it
+    l = em(l, Op.Roll(0 - (count + 1)), range)
+    for id in fields {
+        match local(l, id) {
+            // The checker rejects the calls where the fields have no copies.
+            undef => { l = em(l, Op.Drop(1), range) },
+            target => { l = store_local(l, id, target, range) }
+        }
+    }
+    return l
 }
 
 // The foreign procedure that `callee` names, if it does.
@@ -801,18 +842,23 @@ fn lower_function_value(l0: L, id: Fixnum, range: Range?) -> L {
             return em(l, Op.Pair(1), range)
         }
     }
+    let l = define_function_closure(l0, id, range)
+    return em(l, Op.Push(IRValue.Ref(IRRef(undef, closure_name(l, id)))), range)
+}
+
+// Defines the closure of a named function without captured values.
+fn define_function_closure(l0: L, id: Fixnum, range: Range?) -> L {
+    let arity = params_length(fn_params(l0.model, id))
     var l = name_imported(l0, id)
-    let name = concat(name_of(l, id), ".closure")
-    if !has_definition(l.b.module, name) {
-        let saved = l_state(l)
-        l = l_begin(l, arity + 2)
-        l = l_enter(l, BodyKind.Thunk, name_of(l, id), name, range_or(l, range), arity, id, [])
-        let entry = em_id(l, Op.Drop(1), range)
-        l = l_leave(l_link_value(entry.l, ref(entry.l, id)))
-        l = l_define(l, name, IRValue.Pair(IRValue.Instr(entry.id), v_nil), undef)
-        l = l_restore(l, saved)
-    }
-    return em(l, Op.Push(IRValue.Ref(IRRef(undef, name))), range)
+    let name = closure_name(l, id)
+    if has_definition(l.b.module, name) { return l }
+    let saved = l_state(l)
+    l = l_begin(l, arity + 2)
+    l = l_enter(l, BodyKind.Thunk, name_of(l, id), name, range_or(l, range), arity, id, [])
+    let entry = em_id(l, Op.Drop(1), range)
+    l = l_leave(l_link_value(entry.l, ref(entry.l, id)))
+    l = l_define(l, name, IRValue.Pair(IRValue.Instr(entry.id), v_nil), undef)
+    return l_restore(l, saved)
 }
 
 // A foreign procedure as a value: a closure as for a named function.
@@ -832,22 +878,65 @@ fn define_foreign_closure(l0: L, id: Fixnum, range: Range?) -> L {
     return l_restore(l, saved)
 }
 
-// Defines the closures of the foreign procedures that a constant holds.
-fn define_foreign_closures(l0: L, v: ConstValue, range: Range?) -> L = match v {
-    ConstValue.Reference(id) => if foreign_arity(l0.model, id) == undef { l0 } else { define_foreign_closure(l0, id, range) },
-    ConstValue.Tuple(elements) => define_all_foreign(l0, elements, range),
-    ConstValue.List(elements, rest) => match rest {
-        undef => define_all_foreign(l0, elements, range),
-        r => define_foreign_closures(define_all_foreign(l0, elements, range), r, range)
+// The name of a record, actor or enum case as a value: a closure that
+// calls the constructor, or the one value of a type without fields.
+fn lower_constructor_value(l: L, id: Fixnum, range: Range?) -> L =
+    if is_constructor(l.model, id) {
+        em(define_constructor_closure(l, id, range), Op.Push(IRValue.Ref(IRRef(undef, constructor_closure_name(l, id)))), range)
+    } else if sym(l.model, id).kind == k_record {
+        build_quad(l, type_ref(l, id), 0, range)
+    } else {
+        em(l, Op.Push(ref(l, id)), range)
+    }
+
+fn define_constructor_closure(l0: L, id: Fixnum, range: Range?) -> L {
+    let name = constructor_closure_name(l0, id)
+    if has_definition(l0.b.module, name) { return l0 }
+    let arity = params_length(constructor_params(l0.model, id))
+    let saved = save(l0)
+    let saved_self = l0.self_slot
+    let saved_assigned = l0.assigned
+    var l = lw_receiver(fresh_scopes(lw_assigned(lw_self_slot(l0, undef), undef)), undef)
+    l = lw_loops(lw_kind(l, FrameKind.Function(arity)), [])
+    l = l_begin(l, arity + 2)
+    l = l_enter(l, BodyKind.Thunk, sym(l.model, id).name, name, range_or(l, range), arity, id, [])
+    let entry = em_id(l, Op.Drop(1), range)
+    l = entry.l
+    var index = 0
+    while index < arity {
+        l = load(l, Local.Stack(index), range)
+        index = index + 1
+    }
+    l = l_leave(lower_return(construct(l, id, arity, range_or(l, range)), range))
+    l = l_define(l, name, IRValue.Pair(IRValue.Instr(entry.id), v_nil), undef)
+    return lw_assigned(lw_self_slot(restore_frame(l, saved), saved_self), saved_assigned)
+}
+
+// Defines the closures of the functions, constructors and foreign
+// procedures that a constant holds.
+fn define_closures(l0: L, v: ConstValue, range: Range?) -> L = match v {
+    ConstValue.Reference(id) => if sym(l0.model, id).kind == k_function {
+        define_function_closure(l0, id, range)
+    } else if is_constructor(l0.model, id) {
+        define_constructor_closure(l0, id, range)
+    } else if foreign_arity(l0.model, id) == undef {
+        l0
+    } else {
+        define_foreign_closure(l0, id, range)
     },
-    ConstValue.Dict(keys, values) => define_all_foreign(define_all_foreign(l0, keys, range), values, range),
-    ConstValue.Record(_, fields) => define_all_foreign(l0, fields, range),
+    ConstValue.Tuple(elements) => define_all_closures(l0, elements, range),
+    ConstValue.List(elements, rest) => match rest {
+        undef => define_all_closures(l0, elements, range),
+        r => define_closures(define_all_closures(l0, elements, range), r, range)
+    },
+    ConstValue.Dict(keys, values) => define_all_closures(define_all_closures(l0, keys, range), values, range),
+    ConstValue.Record(_, fields) => define_all_closures(l0, fields, range),
     _ => l0
 }
 
-fn define_all_foreign(l: L, vs: [ConstValue], range: Range?) -> L = match vs {
+fn define_all_closures(l: L, vs: [ConstValue], range: Range?) -> L = match vs {
     [] => l,
-    [v, ...rest] => define_all_foreign(define_foreign_closures(l, v, range), rest, range)
+    [v, ...rest] => define_all_closures(define_closures(l, v, range), rest, range)
 }
 
 fn lower_lambda(l0: L, e: Expr, params: [Param], body: FnBody) -> L {
@@ -1282,6 +1371,42 @@ fn lower_behavior_value(l0: L, act: Fixnum, arguments: Fixnum, range: Range?) ->
     return em(l, Op.Pair(1), range)
 }
 
+// With the state arguments of the imported actor `act` on the stack, calls
+// its constructor, which gives the behavior value.
+fn call_constructor(l0: L, act: Fixnum, arguments: Fixnum, range: Range) -> L {
+    let pushed = em_id(l0, Op.Push(v_undef), range)
+    let d = ldepth(pushed.l) - 1 - arguments
+    return l_begin_return(l_link_value(pushed.l, constructor_ref(l0, act)), d + 1, [pushed.id])
+}
+
+// The constructor of an exported actor with fields: a procedure that takes
+// the state parameters and gives the behavior value `code,state`, for the
+// modules that import the actor.
+fn lower_constructor(l0: L, a: ActorDecl, id: Fixnum, range: Range) -> L {
+    let params = match a.state_params { undef => [], ps => ps }
+    let count = params_length(params)
+    let name = constructor_name(l0, id)
+    let saved = save(l0)
+    var l = lw_receiver(fresh_scopes(l0), undef)
+    l = lw_loops(lw_kind(l, FrameKind.Function(count)), [])
+    l = l_enter(l, BodyKind.Function, name, name, range, count, -1, params_on_stack(l.model, params))
+    var index = 0
+    for param in params {
+        match declared_of(l.model, param.id) { undef => {}, symbol => { l = bind(l, symbol, Local.Stack(index)) } }
+        index = index + 1
+    }
+    l = l_prologue(l_begin(l, count + 1))
+    l = with_export(l_define(l, name, IRValue.Instr(l_next_id(l)), range), name)
+    index = 0
+    while index < count {
+        l = load(l, Local.Stack(index), range)
+        index = index + 1
+    }
+    l = lower_behavior_value(l, id, count, range)
+    if l_reachable(l) { l = lower_return(l, range) }
+    return restore_frame(l_leave(l), saved)
+}
+
 fn lower_behavior(l0: L, a: ActorDecl, id: Fixnum, range: Range) -> L {
     let saved = save(l0)
     var l = l_begin(l0, 0)
@@ -1423,7 +1548,7 @@ fn lower_handler(l0: L, handler: Handler, tags: [TagRef], state: [Fixnum], act: 
                     l = em(l, Op.Actor(ActorOp.Self), range)
                     l = lw_self_slot(l, Local.Stack(ldepth(l) - 1))
                 }
-                l = load_fields_if_assigned(l, body, state, awaits)
+                l = load_fields_if_assigned(l, handler.id, body, state, awaits)
                 l = lower_block(l_prologue(l), body, true)
                 if l_reachable(l) { l = lower_commit(l, range) }
             }
@@ -1437,8 +1562,8 @@ fn lower_handler(l0: L, handler: Handler, tags: [TagRef], state: [Fixnum], act: 
 // A handler that assigns fields works on copies of them on the stack, from
 // which `commit` builds the new state. A handler that awaits reads them
 // from copies too, which the continuation actor keeps.
-fn load_fields_if_assigned(l0: L, body: Block, state: [Fixnum], awaits: Bool) -> L {
-    let assigns = assigns_fields(l0.model, body, state)
+fn load_fields_if_assigned(l0: L, node: Fixnum, body: Block, state: [Fixnum], awaits: Bool) -> L {
+    let assigns = state_assigned(l0.model, node) != []
     let count = ids_length(state)
     if count == 0 || !(assigns || awaits) { return l0 }
     var l = em(l0, Op.State(0), body.range)
@@ -1669,7 +1794,7 @@ fn lower_declaration(l0: L, d: Decl) -> L {
                 match constant_value(l0.model, id) {
                     undef => l_define(l0, name_of(l0, id), v_undef, c.value.range),
                     v => {
-                        let l = define_foreign_closures(l0, v, c.value.range)
+                        let l = define_closures(l0, v, c.value.range)
                         l_define(l, name_of(l, id), constant(l, v), c.value.range)
                     }
                 }
@@ -1751,7 +1876,18 @@ export fn lower_module(module: Module, model: Model, source: String) -> L {
     l = lower_imports(l, module.imports)
     l = assign_names(l, module)
     l = declare_tag_blocks(l, module)
-    for item in module.items { l = lower_declaration(l, item.decl) }
+    for item in module.items {
+        l = lower_declaration(l, item.decl)
+        if item.is_exported {
+            match item.decl.kind {
+                DeclKind.Actor(a) => match declared_of(l.model, item.decl.id) {
+                    undef => {},
+                    id => { if has_own_fields(l.model, id) { l = lower_constructor(l, a, id, item.decl.range) } }
+                },
+                _ => {}
+            }
+        }
+    }
     l = lower_pending_functions(l)
     for item in module.items {
         if item.is_exported {

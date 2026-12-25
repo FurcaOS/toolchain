@@ -1,6 +1,6 @@
 # Furca object format
 
-Status: draft 1.6 (2026-12-24). Draft 1.2 resolved the gaps that the first compiler found; draft 1.3 adds the encodings of RAM pointers and capabilities, which the emulator needs (§4.1, §11); draft 1.4 names the linker's implementations and records what implementing them made precise (§6, §11); draft 1.5 does the same for the debug information, which the Furca compiler writes (§6, §8, §10.3, §11); draft 1.6 adds the objects of modules that are imported by their URL (§5.8, §6, §11). Written against the uFork sources and documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>, draft 1.2 of the [Furca grammar](grammar.md), the [ELF specification][elf] of the System V gABI and version 5 of [DWARF][dwarf].
+Status: draft 1.7 (2026-12-24). Draft 1.2 resolved the gaps that the first compiler found; draft 1.3 adds the encodings of RAM pointers and capabilities, which the emulator needs (§4.1, §11); draft 1.4 names the linker's implementations and records what implementing them made precise (§6, §11); draft 1.5 does the same for the debug information, which the Furca compiler writes (§6, §8, §10.3, §11); draft 1.6 adds the objects of modules that are imported by their URL (§5.8, §6, §11); draft 1.7 adds the constructors of actors with fields, the private declarations that constants and signatures use, and inferred return types (§5.2, §5.7, §11). Written against the uFork sources and documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>, draft 1.2 of the [Furca grammar](grammar.md), the [ELF specification][elf] of the System V gABI and version 5 of [DWARF][dwarf].
 
 This document defines the files that the Furca toolchain writes: the object file that the compiler makes from one module, and the image that the linker makes from the objects of a program and that a uFork virtual machine boots. Both are ELF files, and their debug information is DWARF. The document specifies what is particular to uFork: the values in the ELF headers, the encoding of quads, the relocations, the sections and symbols, what the linker does, what DWARF means on a machine of actors and linked stacks, and how debug and release builds differ. How the compiler chooses instructions is out of scope, except for the conventions that the debug information has to describe. §11 records the decisions.
 
@@ -255,7 +255,7 @@ The name of a symbol is the name of its module, `::` and the name of the declara
 | atom | `WEAK` | `OBJECT` | its group's section (§5.4) | 0 |
 | section | `LOCAL` | `SECTION` | the section | 0 |
 
-Hidden exports are private declarations that the bodies in the interface use (§5.7): code compiled from those bodies in other modules refers to them. They have the visibility `STV_HIDDEN`; the linker resolves them like other global symbols, and the visibility records that no source may import them. A release object has only the symbols that linking needs: no local symbols for private declarations.
+Hidden exports are private declarations that the bodies and constants in the interface use (§5.7): code compiled from those bodies in other modules refers to them. They have the visibility `STV_HIDDEN`; the linker resolves them like other global symbols, and the visibility records that no source may import them. A release object has only the symbols that linking needs: no local symbols for private declarations.
 
 The names of the declarations that a module exports:
 
@@ -265,6 +265,7 @@ The names of the declarations that a module exports:
 | `fn f` | `f` | the first instruction of the function |
 | method `m` of a record or an enum `T` | `T.m` | the first instruction of the method |
 | `actor A` | `A` | the first instruction of its behavior |
+| `actor A` with fields | also `A#new` | the first instruction of its constructor: a procedure that takes the state parameters like the arguments of a function and returns the behavior value `code,state`. It computes the initial values of the fields, which may use private declarations; other modules call it for `A(…)` |
 | `record R` | `R` | its custom type |
 | `case C` of `enum E` | `E.C.type`, and `E.C` for a case without fields | the custom type of the case; `E.C` is the value of a case without fields, a quad of that type |
 | `protocol P` | `P#tags` | its tag block (§5.3) |
@@ -339,12 +340,14 @@ The interface lets the compiler compile the modules that import this one without
 | hidden | `vec(str)` | the names in `text` that importing modules may not use |
 | origins | `vec(origin)` | where the bodies in `text` come from |
 
-The text is a module in the syntax of grammar §4, with one relaxation: functions, handlers and actors may omit their bodies, as protocol members do. The compiler prints it canonically, so that its hash changes only when the declarations do: the tokens of each declaration, separated by one space, or by one line break where the source breaks the line, without comments; the bodies that importing modules do not compile and the fields of actors are left out. It contains:
+The text is a module in the syntax of grammar §4, with one relaxation: functions, handlers and actors may omit their bodies, as protocol members do, and fields their types and initial values. The compiler prints it canonically, so that its hash changes only when the declarations do: the tokens of each declaration, separated by one space, or by one line break where the source breaks the line, without comments; the bodies that importing modules do not compile are left out, and of the fields of actors all but `let` or `var` and the name, such as `var count`. It contains:
 
 - the imports that the declarations below need;
-- the exported declarations with their complete signatures: type parameters and bounds, parameters with types and default values, and return types; records and enums with their fields and method signatures; protocols with their members in tag order and their `at`; actors with their state parameters, conformances, mixins, and handler and event signatures; constants that are aliases, with their targets;
+- the exported declarations with their complete signatures: type parameters and bounds, parameters with types and default values, and return types, also those that the compiler inferred; records and enums with their fields and method signatures; protocols with their members in tag order and their `at`; actors with their state parameters, conformances, mixins, and handler and event signatures, and the names of their fields, which tell importing modules that the actor has a constructor (§5.2); constants with their values;
 - verbatim, the bodies that importing modules compile into their own code: those of mixins and of the default members of protocols (grammar §4.4, §4.5, §7);
-- the signatures of the private declarations that those bodies use, listed in `hidden` and exported as hidden symbols (§5.2).
+- the private declarations that those bodies, the constants and the signatures use, such as a private record that an exported function returns, and those that these use in turn, without their bodies, listed in `hidden` and exported, with their members, as hidden symbols (§5.2).
+
+An inferred return type is written with the names that the module has for it. When it has none, because the type belongs to a module that this one does not import, the function has no return type in the text, and the compiler reports its use in another module.
 
 An origin maps a body back to the source: the `uleb` start of the body in `text`, its `uleb` length and the `uleb` start of the same text in the source. Code that another module compiles from the body thereby gets the positions of the original source in its debug information (§8.3).
 
@@ -833,7 +836,9 @@ The decisions were taken on 2026-12-18: the approach and the open questions of d
 | RAM pointers and capabilities (draft 1.3) | `0x4…` and `0x6…` with the offset in the low 60, 28 or 12 bits, as uFork's `MUT_RAW` and `OPQ_RAW` and the FPGA's `cap` bit, so that debuggers read RAM of 64-bit machines as the emulator writes it | §4.1 |
 | Qualifiers (draft 1.2) | The numbers of uFork's `ufork.js` | §4.1 |
 | Symbols of enum cases (draft 1.2) | `E.C.type` for the custom type, `E.C` for the value of a case without fields | §5.2 |
-| Interface text (draft 1.2) | Canonical: tokens separated by one space or line break, without comments, bodies that importers do not compile, and actor fields | §5.7 |
+| Interface text (draft 1.2) | Canonical: tokens separated by one space or line break, without comments, bodies that importers do not compile, and the types and initial values of actor fields | §5.7 |
+| Constructors of actors (draft 1.7) | The module of an exported actor with fields exports a procedure that makes its behavior value, so that the initial values of the fields stay private | §5.2, §5.7 |
+| Inferred return types (draft 1.7) | Written in the interface, so that importing modules need no function bodies | §5.7 |
 | Approach | ELF for objects and images, and DWARF version 5 for debug information, rather than uFork's IR or an own container | §1 |
 | Optimizations of debug builds | Only those that keep the debug information exact, as GCC's `-Og` does; release builds apply all | §9 |
 | Debug information of release builds | None: release objects and images have no DWARF, and no separate debug file exists | §8.1, §9 |

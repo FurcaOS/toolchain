@@ -1,0 +1,188 @@
+// Actors whose functions use and assign their fields, constructors as
+// values, records whose methods use `self` and closures, and messages to
+// actors through protocols that share handlers or have type parameters.
+protocol Cell { on get() -> Fixnum }
+record Point(x: Fixnum, y: Fixnum) { fn sum() -> Fixnum = x + y }
+record Unit
+enum Shape {
+    case Empty
+    case Circle(r: Fixnum)
+    case Box(w: Fixnum, h: Fixnum)
+}
+const k_circle = Shape.Circle
+const k_point = Point
+const k_unit = Unit
+
+fn size(s: Shape) -> Fixnum = match s {
+    Shape.Empty => 0,
+    Shape.Circle(r) => r,
+    Shape.Box(w, h) => w * h
+}
+fn apply(f: fn(Fixnum) -> Shape, x: Fixnum) -> Shape = f(x)
+fn total(fs: [fn(Fixnum) -> Shape], x: Fixnum) -> Fixnum = match fs {
+    [] => 0,
+    [f, ...rest] => size(f(x)) + total(rest, x)
+}
+
+actor Const(v: Fixnum): Cell {
+    let twice = v * 2
+    on get() -> Fixnum { twice }
+}
+
+actor Counter(var n: Fixnum, step: Fixnum) {
+    var calls = 0
+    var log: [Fixnum] = []
+    let limit = step * 10
+    fn note(x: Fixnum) { log = [x, ...log] }
+    // Assigns two fields, one through another method, and returns early.
+    fn bump(times: Fixnum) -> Fixnum {
+        if times == 0 { return 0 - 1 }
+        var i = 0
+        while i < times {
+            n = n + step
+            i = i + 1
+            if n > limit {
+                n = limit
+                return i * 100
+            }
+        }
+        calls = calls + 1
+        note(n)
+        n
+    }
+    fn count(k: Fixnum) -> Fixnum = if k == 0 { n } else { let r = count(k - 1); r + 1 }
+    fn down(k: Fixnum) -> Undef { if k > 0 { n = n - 1; down(k - 1) } }
+    on go(k: Fixnum) -> Fixnum { bump(k) + n * 1000 }
+    on state() -> (Fixnum, Fixnum, [Fixnum]) { (n, calls, log) }
+    on both() -> Fixnum {
+        let a = bump(1)
+        let b = bump(1)
+        a * 100 + b
+    }
+    on lower(k: Fixnum) -> Fixnum { down(k); count(3) }
+    on wait(c: Const) -> Fixnum {
+        bump(1)
+        let before = n
+        let v = await c.get()
+        before * 100 + v + count(0)
+    }
+    on (x is Fixnum) { if x > 0 { bump(x) } else { note(x) } }
+}
+
+// Protocols with type parameters.
+protocol Slot<T> {
+    on get() -> T
+    on put(x: T) -> Bool
+}
+protocol Lists<A>: Slot<[A]> { on size() -> Fixnum }
+actor Number(var v: Fixnum): Slot<Fixnum> {
+    on get() -> Fixnum { v }
+    on put(x: Fixnum) -> Bool { v = x; true }
+}
+actor Numbers(var v: [Fixnum]): Lists<Fixnum> {
+    on get() -> [Fixnum] { v }
+    on put(x: [Fixnum]) -> Bool { v = x; true }
+    on size() -> Fixnum { 1 }
+}
+actor Messages(slot: Slot<Fixnum>, lists: Lists<Fixnum>, number: Number) {
+    on go() -> Fixnum {
+        let ok = await slot.put(5)
+        let n = await slot.get()
+        let ok2 = await lists.put([6, 7])
+        let m = await lists.get()
+        let q = await number.get()
+        n * 100 + (match m { [x, ..._] => x, _ => 0 }) * 10 + q
+    }
+}
+
+record Vector(a: Fixnum, b: Fixnum) {
+    fn sum() -> Fixnum = a + b
+    fn me() -> Vector = self
+    fn through_self() -> Fixnum = self.a + self.me().sum()
+    fn adder() -> fn(Fixnum) -> Fixnum = fn (n: Fixnum) => n + sum()
+    fn local(n: Fixnum) -> Fixnum {
+        fn inner(m: Fixnum) -> Fixnum = m + a
+        inner(n)
+    }
+}
+
+// A closure and a local function that use another local function.
+fn nested(x: Fixnum) -> Fixnum {
+    fn add(a: Fixnum) -> Fixnum = a + x
+    let f = fn (b: Fixnum) => add(b)
+    fn times(b: Fixnum) -> Fixnum = add(b) * 10
+    f(1) + times(2)
+}
+
+// Calls that assign fields: each other, twice in one expression, in a loop,
+// and with effects of their own.
+actor Order(d: Actor, var n: Fixnum) {
+    var m = 0
+    fn even(k: Fixnum) -> Bool { n = n + 1; if k == 0 { true } else { odd(k - 1) } }
+    fn odd(k: Fixnum) -> Bool { m = m + 1; if k == 0 { false } else { even(k - 1) } }
+    fn bump() -> Fixnum { n = n + 1; n }
+    fn tell(x: Fixnum) { n = n + 1; send x + n to d; send self is Actor to d }
+    fn id(a: Fixnum, b: Fixnum) -> Fixnum = a * 10 + b
+    fn m1(x: Fixnum) -> Fixnum = match x { 0 => { n = 50; 1 }, _ => { m = 60; 2 } }
+    on a() -> (Bool, Fixnum, Fixnum) { let r = even(5); (r, n, m) }
+    on b() -> Fixnum { n * 1000 + id(bump(), bump()) + n }
+    on c() -> [Fixnum] { let l = [bump(), n, bump()]; for x in l { if bump() > 0 { m = m + x } }; [n, m, ...l] }
+    on e() -> Fixnum { tell(100); n }
+    on f() -> (Fixnum, Fixnum, Fixnum, Fixnum) { let x = m1(0); let y = m1(1); (x, y, n, m) }
+    on g(k: Fixnum) -> Fixnum { let f = fn (x: Fixnum) => x + n; bump(); f(k) }
+}
+
+boot(caps) {
+    let d is Actor = caps[0]
+    let c = create Counter(0, 3)
+    let r1 = await c.go(2)
+    send r1 to d  // 6: 6006
+    let r2 = await c.go(0)
+    send r2 to d  // -1 + 6000: 5999
+    let r3 = await c.both()
+    send r3 to d  // 9, 12: 912
+    let r4 = await c.state()
+    send r4 to d  // 12, 3, 12,9,6
+    let r5 = await c.go(9)
+    send r5 to d  // 30 after 7 steps (33 > 30): 700 + 30000
+    let r6 = await c.lower(4)
+    send r6 to d  // 26 + 3: 29
+    let r7 = await c.wait(create Const(5))
+    send r7 to d  // 29: 2900 + 10 + 29 = 2939
+    send 0 - 7 to c
+    send 1 to c  // 32 > 30: limit
+    let r8 = await c.state()
+    send r8 to d  // 30, 4, -7,29,12,9,6
+    let f = Shape.Circle
+    send size(f(4)) to d  // 4
+    send size(apply(Shape.Circle, 5)) to d  // 5
+    send total([f, k_circle, fn (x: Fixnum) => Shape.Box(x, x)], 3) to d  // 15
+    let g = k_point
+    send g(3, 4).sum() to d  // 7
+    send k_unit is Unit to d  // #t
+    let mk = Const
+    let cell = create mk(21)
+    let r9 = await cell.get()
+    send r9 to d  // 42
+    let number = create Number(1)
+    let r10 = await (create Messages(number, create Numbers([1]), number)).go()
+    send r10 to d  // 565
+    let v = Vector(3, 4)
+    send v.through_self() to d  // 10
+    send v.adder()(5) to d  // 12
+    send v.local(5) to d  // 8
+    send nested(5) to d  // 6 + 70 = 76
+    let order = create Order(d, 0)
+    let s1 = await order.a()
+    send s1 to d  // #f 3 3
+    let s2 = await order.b()
+    send s2 to d  // n=3: 3000 + (4*10+5) + 5 = 3050
+    let s3 = await order.c()
+    send s3 to d  // [6,6,7]; n 10, m 3+19=22
+    let s4 = await order.e()
+    send s4 to d  // 11; 111 and #t
+    let s5 = await order.f()
+    send s5 to d  // 1 2 50 60
+    let s6 = await order.g(1)
+    send s6 to d  // 51
+}

@@ -4,10 +4,6 @@ import { concat, decimal, join } from std.text
 import { reverse } from std.list
 import { deep_equal } from std.equal
 
-// The report that writes to `io`. An actor with fields is created in its own
-// module: another one does not know their initial values.
-export fn report(io: Requestor<Fixnum?, Fixnum?>) -> Behavior<Report> = Report(io)
-
 // `await report.check(name, value, expected)` prints a line when the two
 // differ; `await report.done()` prints the counts.
 export actor Report(io: Requestor<Fixnum?, Fixnum?>) {

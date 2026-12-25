@@ -1,0 +1,48 @@
+// Uses the functions and types of modules/shapes.furca, by their names and
+// through the module.
+import { private, field, deep, optional, list, dict, closure, maybe_closure, same, some, value_of, with_default,
+         constructor, Box, Side, Guarded } from shapes
+import shapes
+
+const circle = shapes.Shape.Circle(20)
+const make_circle = shapes.Shape.Circle
+
+fn radius(s: shapes.Shape) -> Fixnum = match s { shapes.Shape.Dot => 0, shapes.Shape.Circle(r) => r }
+
+boot(caps) {
+    let debug is Actor = caps[0]
+    // 3 to 6
+    send field(private(3)) to debug
+    send private(2).double() to debug
+    send private(5).me().a to debug
+    send deep(6).get() to debug
+    let o = optional(6)
+    if o != undef { send o + 1 to debug }  // 7
+    send list(8) to debug
+    send match dict(1)[1] { undef => 0, [c, ..._] => c, _ => 1 } to debug  // 97
+    send closure(2)(7) to debug  // 9
+    let f = maybe_closure(3)
+    if f != undef { send f(7) to debug }  // 10
+    send same(11) + 0 to debug
+    send value_of(some(12)) to debug
+    send with_default(4) to debug  // 13
+    let cell = create constructor()(14)
+    let r = await cell.get()
+    send r to debug
+    send Box(15).get() + 0 to debug
+    send value_of(Box(16).wrap()) to debug
+    send Box(1).pair(2) to debug
+    send match Side.Left.flip() { Side.Left => 0, Side.Right => 1 } to debug  // 1
+    let g = field
+    send g(shapes.private(17)) to debug
+    let guarded = create Guarded(debug)
+    send 18 to guarded
+    send 0 to guarded  // 10, both last
+    // 19 to 22
+    let c = shapes.Shape.Circle
+    send radius(c(19)) to debug
+    send radius(circle) to debug
+    send radius(make_circle(21)) to debug
+    let b = shapes.Box(22)
+    send b.get() + 0 to debug
+}

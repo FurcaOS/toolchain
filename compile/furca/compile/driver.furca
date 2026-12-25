@@ -14,7 +14,8 @@ import { analyze } from furca.compile.sema
 import { lower_module } from furca.compile.lower_expr
 import { ir_json } from furca.compile.ir_json
 import { canonical_of, typed_imports } from furca.compile.canonical
-import { interface_of } from furca.compile.interface_print
+import { interface_with } from furca.compile.interface_print
+import { inferred_returns } from furca.compile.type_system
 import { WordFormat, ObjImport, ObjOptions, Written, write_object } from furca.compile.object_write
 import { IRModule, imports_of } from furca.compile.ir
 import { IntMap } from furca.compile.intmap
@@ -143,7 +144,8 @@ export fn compile(r: Request, src: Source, module: Module, loaded: Loaded) -> Co
     let canonical = canonical_of(src)
     let dwarf = if debug && r.dwarf { DebugInput(whole, module, src, origin, name, package_path(name)) } else { undef }
     let options = ObjOptions(name, "furca", format_of(r.target), debug, src.text, object_imports(ir, loaded.imports),
-        typed_imports(module, canonical), interface_of(module, canonical), dwarf)
+        typed_imports(module, canonical), interface_with(module, canonical, inferred_returns(a.model, module)),
+        dwarf)
     match write_object(ir, options) {
         Written.Failed(message) => Compiled.Failed(join([r.file, ": error: ", message, "\n"], "")),
         Written.Object(object) => {

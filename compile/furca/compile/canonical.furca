@@ -52,7 +52,7 @@ fn reversed<T>(xs: [T]) -> [T] {
     r
 }
 
-fn inside(ranges: [Range], offset: Fixnum) -> Bool {
+export fn inside(ranges: [Range], offset: Fixnum) -> Bool {
     for r in ranges {
         if offset >= r.start && offset < r.end { return true }
     }
@@ -61,14 +61,31 @@ fn inside(ranges: [Range], offset: Fixnum) -> Bool {
 
 // The tokens that start inside `range`, without those that start inside
 // one of `omitting`.
-export fn print_range(c: Canonical, range: Range, omitting: [Range]) -> String {
+export fn print_range(c: Canonical, range: Range, omitting: [Range]) -> String = print_replacing(c, range, omitting, [])
+
+// Tokens that take the place of the omitted token at `start`.
+export record Replacement(start: Fixnum, tokens: [String])
+
+// The same, with tokens in place of some of the omitted ones.
+export fn print_replacing(c: Canonical, range: Range, omitting: [Range], replacements: [Replacement]) -> String {
     var out: [Fixnum] = []  // reversed
     var first = true
     for t in c.tokens {
-        if t.start >= range.start && t.start < range.end && !inside(omitting, t.start) {
-            if !first { out = [if t.nl { '\n' } else { ' ' }, ...out] }
-            for ch in t.text { out = [ch, ...out] }
-            first = false
+        if t.start >= range.start && t.start < range.end {
+            if !inside(omitting, t.start) {
+                if !first { out = [if t.nl { '\n' } else { ' ' }, ...out] }
+                for ch in t.text { out = [ch, ...out] }
+                first = false
+            } else {
+                for r in replacements {
+                    if r.start == t.start {
+                        for token in r.tokens {
+                            out = [' ', ...out]
+                            for ch in token { out = [ch, ...out] }
+                        }
+                    }
+                }
+            }
         }
     }
     reversed(out)

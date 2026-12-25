@@ -1,0 +1,10 @@
+// Constructors as values.
+enum Maybe<T> {
+    case None
+    case Some(value: T)
+}
+record Pair2(a: Fixnum, b: Fixnum)
+
+fn generic() -> Maybe<Fixnum> { let f = Maybe.Some; f(1) }
+fn wrong() -> Fixnum { let f = Pair2; f(1) }
+fn right() -> Fixnum { let f = Pair2; f(1, 2).a }

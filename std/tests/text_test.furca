@@ -4,11 +4,11 @@ import {
     compare, concat, contains, decimal, ends_with, equal, from_utf8, hex, index_of, is_space, join, lines,
     parse_decimal, split, starts_with, to_utf8, trim, words,
 } from std.text
-import { report } from check
+import { Report } from check
 
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
-    let t = create report(io)
+    let t = create Report(io)
 
     await t.check("compare", (compare("a", "b"), compare("b", "a"), compare("a", "ab"), compare("ab", "ab")),
         (-1, 1, -1, 0))

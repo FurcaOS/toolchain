@@ -6,12 +6,12 @@ import {
     pred_any, pred_equal, pred_in, pred_none, pred_not, print_range, space_or_tab, upper_range, zero_or_more,
 } from std.peg
 import { to_utf8 } from std.text
-import { report } from check
+import { Report } from check
 
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
     let blobs is Actor = caps[blob_key]
-    let t = create report(io)
+    let t = create Report(io)
     let make = create init(blobs)
     await t.check("ranges", (digit_range, upper_range, lower_range, print_range, control_range),
         ((48, 57), (65, 90), (97, 122), (33, 126), (0, 31)))

@@ -3,7 +3,7 @@ import {
     awp_key, blob_key, clock_key, debug_key, fs_begin, fs_file, fs_key, fs_meta, fs_size, host_key, intro_tag, io_key,
     listen_tag, random_key, svg_key, tcp_key, timer_key,
 } from std.dev
-import { report } from check
+import { Report } from check
 import {
     debug_key as asm_debug_key: Fixnum,
     clock_key as asm_clock_key: Fixnum,
@@ -26,7 +26,7 @@ import {
 
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
-    let t = create report(io)
+    let t = create Report(io)
 
     await t.check("core devices", (debug_key, clock_key, timer_key, io_key, blob_key, random_key, host_key),
         (0, 1, 2, 3, 4, 5, 11))

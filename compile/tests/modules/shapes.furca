@@ -1,0 +1,56 @@
+// What modules/uses.furca imports: functions without return types, whose
+// interface gives them, and signatures that name private declarations.
+import { Deep as Renamed } from colors
+import colors
+
+record Private(a: Fixnum) {
+    fn double() = a * 2
+    fn me() = self
+}
+type Number = Fixnum
+enum Maybe<T> {
+    case None
+    case Some(value: T)
+}
+
+export record Box<T>(value: T) {
+    fn get() = value
+    fn wrap() = Maybe.Some(value)
+    fn pair(x: Number) = (value, x)
+}
+export enum Side {
+    case Left
+    case Right
+    fn flip() = match self { Side.Left => Side.Right, Side.Right => Side.Left }
+}
+export enum Shape {
+    case Dot
+    case Circle(radius: Fixnum)
+}
+
+export fn private(x: Fixnum) = Private(x)
+export fn field(p: Private) = p.a
+export fn deep(x: Fixnum) = Renamed(x)
+export fn color() = colors.first()
+export fn red() = colors.Color.Red
+export fn optional(x: Fixnum) = if x > 0 { x } else { undef }
+export fn list(x: Fixnum) = [x, x + 1]
+export fn dict(x: Fixnum) = [x: "a"]
+export fn closure(x: Fixnum) = fn (y: Fixnum) => x + y
+export fn maybe_closure(x: Fixnum) = if x > 0 { fn (y: Fixnum) => x + y } else { undef }
+export fn same<T>(x: T) = x
+export fn some<T>(x: T) = Maybe.Some(x)
+export fn value_of(o: Maybe<Fixnum>) = match o { Maybe.None => 0, Maybe.Some(v) => v }
+export fn with_default(x: Fixnum, p: Private = Private(9)) = x + p.a
+export fn constructor() = Cell
+
+actor Cell(v: Fixnum) { on get() -> Fixnum { v } }
+
+fn positive(x: Fixnum) -> Bool = x > 0
+const ten = 10
+
+export actor Guarded(debug: Actor) {
+    fn unused(p: Private) = p
+    on (x is Fixnum) if positive(x) { send x to debug }
+    on (x is Fixnum) { send ten to debug }
+}

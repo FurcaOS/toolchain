@@ -1,11 +1,11 @@
 // Tests of std.math.
 import { io_key } from std.dev
 import { abs, clamp, compare, gcd, max, min, pow } from std.math
-import { report } from check
+import { Report } from check
 
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
-    let t = create report(io)
+    let t = create Report(io)
 
     await t.check("min and max", (min(1, 2), min(2, -1), max(1, 2), max(-3, -4)), (1, -1, 2, -3))
     await t.check("abs", (abs(5), abs(-5), abs(0)), (5, 5, 0))
