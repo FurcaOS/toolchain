@@ -1,6 +1,6 @@
 ## Why
 
-The change `add-furca-emulator` built and tested `furca-emu` on one macOS machine. Its phase 1 checkpoint, task group 43, needs a CI run on Linux and macOS and a build on a Raspberry Pi, and neither can be done from that machine. Moving the checkpoint into a change of its own lets `add-furca-emulator` be archived with its code, while the checks stay tracked until someone with the hardware and a pushed branch runs them. The JIT compiler of `add-emulator-jit` was also built on that machine, and its open checks need the same runs and the same hardware.
+The change `add-furca-emulator` built and tested `furca-emu` on one macOS machine. Its phase 1 checkpoint, task group 43, needs a CI run on Linux and a build on a Raspberry Pi, and neither can be done from that machine. Moving the checkpoint into a change of its own lets `add-furca-emulator` be archived with its code, while the checks stay tracked until someone with the hardware and a pushed branch runs them. The JIT compiler of `add-emulator-jit` was also built on that machine, and its open checks need the same runs and the same hardware.
 
 ## What Changes
 
@@ -8,10 +8,10 @@ The change `add-furca-emulator` built and tested `furca-emu` on one macOS machin
 - Verify that every job of `.github/workflows/emulator.yml` passes:
   - AArch64 Linux with GCC 12;
   - AArch64 Linux with Clang 16 and libc++;
-  - macOS;
   - the one-minute fuzz runs;
   - format and `clang-tidy`.
 - Build `emu/` natively on a Raspberry Pi with 64-bit Raspberry Pi OS. Run the tests and the hello image there, and record the results and the compiler version, which closes the open check of decision P8.
+- Run the tests on macOS on Apple silicon by hand, because the workflow has no macOS job.
 - Take over the open tasks of `add-emulator-jit`: run the JIT tests on AArch64 Linux and on the Raspberry Pi, check that x86-64 Linux works without a JIT compiler, and measure the speed on the Raspberry Pi. If decision J10 is met, make `--jit auto` the default.
 - Fix whatever these runs find, in the emulator or in the workflow.
 
@@ -39,4 +39,4 @@ None. `add-furca-emulator` is not archived yet; its specs do not change, only it
 - `docs/dev/emulator.md` §13 (P8): the Raspberry Pi result replaces "still to be done".
 - `emu/` and `docs/dev/emulator.md` §7.6, §10.2 and §13 (J10): the Raspberry Pi numbers and, if J10 is met, the new default of `--jit`.
 - Needs `add-emulator-jit` on the pushed branch.
-- Needs a pushed branch for CI, access to an x86-64 Linux machine, and access to a Raspberry Pi 3, 4 or 5 with 64-bit Raspberry Pi OS.
+- Needs a pushed branch for CI, access to an x86-64 Linux machine and to a Mac with Apple silicon, and access to a Raspberry Pi 3, 4 or 5 with 64-bit Raspberry Pi OS.

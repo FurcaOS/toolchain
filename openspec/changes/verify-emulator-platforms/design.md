@@ -1,8 +1,8 @@
 ## Context
 
-`add-furca-emulator` implemented `furca-emu` and its CI workflow, `.github/workflows/emulator.yml`, but the work was done and tested on one macOS machine. Task group 43 of that change, the phase 1 checkpoint, asks for two checks that the machine could not do: a green CI run on all platforms, and a native build on a Raspberry Pi. The workflow has never run. It has these jobs:
+`add-furca-emulator` implemented `furca-emu` and its CI workflow, `.github/workflows/emulator.yml`, but the work was done and tested on one macOS machine. Task group 43 of that change, the phase 1 checkpoint, asks for two checks that the machine could not do: a green CI run, and a native build on a Raspberry Pi. The workflow has never run. It has these jobs:
 - `linux`: AArch64 on `ubuntu-24.04-arm`, with GCC 12 and with Clang 16 and libc++;
-- `macos`, `fuzz` and `lint`; the last two also run on `ubuntu-24.04-arm`.
+- `fuzz` and `lint`, also on `ubuntu-24.04-arm`.
 
 ## Goals / Non-Goals
 
@@ -10,7 +10,7 @@
 - Run every job of the workflow once on a pushed branch and fix what fails.
 - Build and test natively on a Raspberry Pi once, and record the result in the PR and in P8 of `docs/dev/emulator.md`.
 - Let `add-furca-emulator` and `add-emulator-jit` be archived without open tasks.
-- Check the JIT compiler on AArch64 Linux and on the Raspberry Pi, and decide the default of `--jit` by decision J10.
+- Check the JIT compiler on AArch64 Linux, on macOS and on the Raspberry Pi, and decide the default of `--jit` by decision J10.
 
 **Non-Goals:**
 - Automating the Raspberry Pi check, new platforms, benchmarks other than that of the JIT compiler.
@@ -27,6 +27,7 @@
 ## Risks / Trade-offs
 
 - **All CI jobs run on 64-bit ARM**, so nothing checks x86-64 Linux automatically → build and test there by hand before relying on it.
+- **CI has no macOS job**, because GitHub found no macOS runner and cancelled the jobs, so nothing checks macOS and its part of the JIT compiler automatically → run the tests by hand on Apple silicon, and record the result.
 - **Clang 16 with libc++ may lack a library feature** the code uses (P8 allows only what GCC 12 and Clang 16 implement) → fix the code to the common subset, as P8 requires.
 - **ASan on kernels with high mmap entropy** fails at start → the workflow already sets `vm.mmap_rnd_bits=28`; on the Pi, the same `sysctl` may be needed, and it is recorded if so.
 - **The formatter's version:** files were formatted with a newer `clang-format` than CI's 18, so the lint job may fail on formatting only → reformat with version 18.

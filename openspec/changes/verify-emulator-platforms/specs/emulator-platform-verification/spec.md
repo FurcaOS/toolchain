@@ -6,12 +6,18 @@
 - AArch64 Linux with Clang 16 and libc++;
 - macOS on Apple silicon with Apple Clang.
 
+The emulator workflow SHALL check the Linux platforms. macOS SHALL be checked by hand, and the result SHALL be recorded with the date, the macOS release and the compiler version.
+
 #### Scenario: CI is green
 - **WHEN** a commit that changes `emu/` or the emulator workflow is pushed
 - **THEN** every platform job of `.github/workflows/emulator.yml` builds `emu/` and passes all tests
 
+#### Scenario: Check on macOS
+- **WHEN** the `dev` preset is built and `ctest --preset dev` is run by hand on a Mac with Apple silicon
+- **THEN** all tests pass, and the result is recorded
+
 #### Scenario: Failure names the platform
-- **WHEN** a test fails on one platform only
+- **WHEN** a test fails in the job of one platform only
 - **THEN** the job of that platform fails, and the other jobs still run to their end
 
 ### Requirement: Checks besides the tests
@@ -29,7 +35,7 @@ The emulator workflow SHALL also pass its format check with `clang-format` 18, i
 On every AArch64 platform the `ctest` tests SHALL include those of the JIT compiler. Before `--jit auto` becomes the default, they SHALL also have passed on a Raspberry Pi, where `emu/tools/bench.sh` SHALL have shown at least twice the speed of the interpreter. On x86-64 Linux `emu/` SHALL build without the JIT compiler and pass its tests, checked by hand.
 
 #### Scenario: JIT tests in CI
-- **WHEN** the emulator workflow runs on AArch64 Linux or on macOS
+- **WHEN** the emulator workflow runs on AArch64 Linux
 - **THEN** the JIT tests, and the tests that run again with everything compiled, are among those that pass
 
 #### Scenario: x86-64 Linux
