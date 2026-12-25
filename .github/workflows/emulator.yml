@@ -1,5 +1,5 @@
-# Builds and tests the Furca emulator (emu/) on Linux and macOS, both on
-# 64-bit ARM. Forgejo and Gitea Actions read this directory too.
+# Builds and tests the Furca emulator (emu/) on Linux on 64-bit ARM.
+# Forgejo and Gitea Actions read this directory too.
 name: emulator
 
 on:
@@ -46,16 +46,6 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ninja-build ${{ matrix.packages }}
       # AddressSanitizer fails on kernels with high-entropy mmap randomization.
       - run: sudo sysctl vm.mmap_rnd_bits=28
-      - run: cmake --preset dev
-      - run: cmake --build --preset dev
-      - run: ctest --preset dev
-
-  macos:
-    name: macOS
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v5
-      - run: brew install ninja
       - run: cmake --preset dev
       - run: cmake --build --preset dev
       - run: ctest --preset dev

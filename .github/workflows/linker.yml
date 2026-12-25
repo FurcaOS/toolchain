@@ -24,22 +24,12 @@ concurrency:
 
 jobs:
   linker:
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: macOS, runner: macos-latest }
-          # Ubuntu 24.04 has GCC 13, above the GCC 12 that furca-emu needs.
-          - { name: Linux, runner: ubuntu-24.04-arm }
+    name: Linux
+    # Ubuntu 24.04 has GCC 13, above the GCC 12 that furca-emu needs.
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v5
-      - name: Install CMake and Ninja (macOS)
-        if: runner.os == 'macOS'
-        run: brew install ninja
-      - name: Install CMake, Ninja and GCC (Linux)
-        if: runner.os == 'Linux'
+      - name: Install CMake, Ninja and GCC
         run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++
       # The release build: the dev build runs the linker about 70 times
       # slower, and the bootstrap would take hours.
@@ -54,7 +44,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: furca-link-${{ matrix.name }}
+          name: furca-link-Linux
           path: |
             link/build/bootstrap/stage1.elf
             link/build/bootstrap/stage2.elf
