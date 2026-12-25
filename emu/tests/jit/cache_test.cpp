@@ -8,8 +8,11 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
+#include <cerrno>
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -18,6 +21,7 @@
 
 #include "support/jit_programs.hpp"
 #include "support/memory_cache.hpp"
+#include "ufork/devices/sandbox.hpp"
 #include "ufork/jit/cache.hpp"
 
 #ifdef __APPLE__
@@ -391,6 +395,54 @@ TEST_CASE("a link in the directory is not followed", "[jit][cache][trust]") {
     CHECK(r.report.problem == "the file is no regular file with one link");
 }
 
+// An earlier run without a cache may have had the directory within reach, so
+// the file-system device keeps away from the files of any cache.
+TEST_CASE("a program cannot open the files of a cache", "[jit][cache][trust]") {
+    const Dir dir;
+    (void)run(options(dir.path), loop(1000));
+    const std::string name = dir.only().filename().string();
+    const auto sandbox = devices::Sandbox::open({dir.path});
+    REQUIRE(sandbox);
+    std::string upper = name;
+    std::ranges::transform(upper, upper.begin(), [](unsigned char c) { return std::toupper(c); });
+    // HFS+ ignores U+200C in names.
+    const std::string invisible = "fur\u200cca-" + name.substr(6);
+    for (const std::string& n :
+         {name, upper, invisible, name + ".tmp-1", std::string{"furca-0123456789abcdef.jit"}}) {
+        for (const bool create : {false, true}) {
+            const auto file = sandbox->open_file(n, create);
+            REQUIRE(!file);
+            CHECK(file.error().error == EACCES);
+        }
+    }
+    CHECK(dir.files().size() == 1);
+    CHECK(sandbox->open_file("furca-notes.txt", true));
+}
+
+#ifdef __APPLE__
+// The mode does not show who else an access control list lets write.
+TEST_CASE("an access control list that lets others write is noticed", "[jit][cache][trust]") {
+    const auto chmod = [](const std::string& acl, const fs::path& p) {
+        // NOLINTNEXTLINE(concurrency-mt-unsafe)
+        return std::system(("/bin/chmod +a '" + acl + "' '" + p.string() + "'").c_str());
+    };
+    const Dir dir;
+    (void)run(options(dir.path), loop(1000));
+    REQUIRE(chmod("everyone deny delete", dir.path) == 0);
+    CHECK(run(options(dir.path), loop(1000)).report.units_loaded > 0);
+
+    REQUIRE(chmod("everyone allow write", dir.only()) == 0);
+    Run r = run(options(dir.path), loop(1000));
+    CHECK(r.report.units_loaded == 0);
+    CHECK(r.report.problem == "an access control list opens the file to others");
+
+    REQUIRE(chmod("everyone allow add_file", dir.path) == 0);
+    r = run(options(dir.path), loop(1000));
+    CHECK(r.report.units_loaded == 0);
+    CHECK(r.report.problem == "an access control list opens the directory to others");
+}
+#endif
+
 TEST_CASE("a directory within reach of the program is not used", "[jit][cache][trust]") {
     const Dir top;
     const auto cache = top.path / "a" / "cache";
@@ -464,7 +516,8 @@ TEST_CASE("only enough growth is written, and not too much code", "[jit][cache]"
         o.code_limit = limit;
         const auto cache = jit::make_cache(o);
         cache->load(rom, {}, [](const NativeSnapshot&) { return true; });
-        cache->save(rom, {}, {.code = std::span{code}.first(words), .entries = entries});
+        cache->save(rom, {},
+                    {.code = std::span{code}.first(words), .entries = entries, .costs = {}});
         return cache->report().bytes_written > 0;
     };
     constexpr std::size_t LIMIT = 1U << 18;

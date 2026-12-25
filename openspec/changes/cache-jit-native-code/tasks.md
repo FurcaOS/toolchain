@@ -45,6 +45,7 @@ Each group is a chunk of at most ten minutes of work, without the time of long t
 - [x] 8.1 Open the directory and the file by descriptors, and check owner, mode, type and links
 - [x] 8.2 Refuse a cache directory inside an `--fs` directory and the other way round, comparing the directories themselves
 - [x] 8.3 Tests for each condition: mode of directory and file, symbolic link, second hard link, `--fs` above, below and through a link
+- [x] 8.4 After a security review: the file-system device refuses the names of cache files in every run, and access control lists of macOS that allow anything are refused; tests for both
 
 ## 9. Writing (D6)
 

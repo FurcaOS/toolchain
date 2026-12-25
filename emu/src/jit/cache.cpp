@@ -5,6 +5,9 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <sys/acl.h>
+#endif
 
 #include <algorithm>
 #include <array>
@@ -15,6 +18,7 @@
 #include <optional>
 #include <string_view>
 #include <system_error>
+#include <type_traits>
 #include <utility>
 
 #include "ufork/core/machine.hpp"
@@ -26,6 +30,7 @@ namespace {
 constexpr std::size_t KEEP = 16;     // files, after writing one
 constexpr std::size_t GROWTH = 16;   // write again if the code grew by 1/GROWTH
 constexpr std::time_t STALE = 3600;  // seconds until a temporary file is left over
+// The file-system device refuses such names (Sandbox::open_file).
 constexpr std::string_view PREFIX = "furca-";
 constexpr std::string_view SUFFIX = ".jit";
 constexpr std::string_view TEMPORARY = ".tmp";
@@ -87,10 +92,33 @@ bool same_file(const struct stat& a, const struct stat& b) noexcept {
 
 // --- Trust ------------------------------------------------------------------------
 
-// Why the file or directory `what` could have been written by somebody else.
-std::optional<std::string> foreign(const struct stat& st, const std::string& what) {
+#ifdef __APPLE__
+// Whether an access control list allows anybody anything, which the mode does
+// not show; true if that cannot be found out. What it denies does no harm.
+bool opened_by_acl(int fd) {
+    const std::unique_ptr<std::remove_pointer_t<acl_t>, int (*)(void*)> acl{
+        ::acl_get_fd_np(fd, ACL_TYPE_EXTENDED), ::acl_free};
+    if (!acl) return errno != ENOENT && errno != ENOTSUP && errno != EOPNOTSUPP;
+    acl_entry_t entry = nullptr;
+    for (int which = ACL_FIRST_ENTRY; ::acl_get_entry(acl.get(), which, &entry) == 0;
+         which = ACL_NEXT_ENTRY) {
+        acl_tag_t tag = ACL_UNDEFINED_TAG;
+        if (::acl_get_tag_type(entry, &tag) != 0 || tag != ACL_EXTENDED_DENY) return true;
+    }
+    return false;
+}
+#else
+// On Linux the group bits of the mode hold the most that a list allows.
+bool opened_by_acl(int /*fd*/) {
+    return false;
+}
+#endif
+
+// Why the open file or directory `what` could have been written by somebody else.
+std::optional<std::string> foreign(int fd, const struct stat& st, const std::string& what) {
     if (st.st_uid != ::geteuid()) return what + " belongs to another user";
     if ((st.st_mode & (S_IWGRP | S_IWOTH)) != 0) return "others can write to " + what;
+    if (opened_by_acl(fd)) return "an access control list opens " + what + " to others";
     return std::nullopt;
 }
 
@@ -214,7 +242,7 @@ public:
         if (!S_ISREG(st.st_mode) || st.st_nlink != 1) {
             return refuse("the file is no regular file with one link");
         }
-        if (auto why = foreign(st, "the file")) return refuse(std::move(*why));
+        if (auto why = foreign(file.get(), st, "the file")) return refuse(std::move(*why));
 
         // Everything is checked before `take` sees it; what is wrong with the
         // file does not matter, because this run can write a new one.
@@ -316,7 +344,7 @@ private:
         dir_ = Fd{::open(o.dir.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
         struct stat st {};
         if (!dir_ || ::fstat(dir_.get(), &st) != 0) return refuse(reason(errno));
-        if (auto why = foreign(st, "the directory")) return refuse(std::move(*why));
+        if (auto why = foreign(dir_.get(), st, "the directory")) return refuse(std::move(*why));
         for (const auto& path : o.reachable) {
             const Fd other{::open(path.c_str(), WALK)};
             if (!other || lies_within(dir_.get(), other.get()) ||

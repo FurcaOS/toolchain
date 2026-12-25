@@ -39,7 +39,7 @@ Cached native code SHALL be used only if it was made by the same build of the em
 - **THEN** all native code is dropped, the run goes on correctly, and it does not write the cache
 
 ### Requirement: Trust in cached code
-Native code from a file SHALL be executed only if the cache directory and the file belong to the effective user, neither the group nor others may write to them, and the file is a regular file with one link that was not reached through a symbolic link in the cache directory. The cache SHALL NOT be used when the cache directory lies inside a directory that the program may use through the file-system device, or such a directory inside the cache directory. In all these cases the program SHALL run without the cache. Cache files SHALL be created so that only the user can read and write them.
+Native code from a file SHALL be executed only if the cache directory and the file belong to the effective user, neither the group nor others may write to them, no access control list of macOS allows anybody anything on them, and the file is a regular file with one link that was not reached through a symbolic link in the cache directory. The cache SHALL NOT be used when the cache directory lies inside a directory that the program may use through the file-system device, or such a directory inside the cache directory. The file-system device SHALL refuse in every run, also without a cache, to open or create a file whose name is one of a cache file or of its temporary file, whatever the case of its letters. In all these cases the program SHALL run without the cache. Cache files SHALL be created so that only the user can read and write them.
 
 #### Scenario: Directory that others can write
 - **WHEN** the cache directory has mode 0777
@@ -56,6 +56,14 @@ Native code from a file SHALL be executed only if the cache directory and the fi
 #### Scenario: Within reach of the program
 - **WHEN** the cache directory is `/w/cache`, or a symbolic link to it, and the program gets `--fs /w`
 - **THEN** no file in the cache directory is read or written as a cache, and the program runs
+
+#### Scenario: Within reach in an earlier run
+- **WHEN** a program runs with `--fs /w` and without a cache, and asks for the file `cache/furca-0123456789abcdef.jit`
+- **THEN** the file-system device refuses, and no file is created
+
+#### Scenario: Access control list
+- **WHEN** the mode of the cache directory is 0700, but an access control list of macOS lets everyone add files
+- **THEN** no file in it is read or written, and the program runs
 
 ### Requirement: Writing the cache
 At the end of a run, the machine SHALL write its native code to the cache if there was none for this ROM, or if the run added at least a configured part to it. A reader SHALL see either the old file or the complete new one, also when several runs write at the same time or one is killed. The machine SHALL NOT write after native code was dropped during the run, or when the code takes more than three quarters of the limit for native code. After writing, it SHALL delete the least recently used cache files beyond 16, and no other files.

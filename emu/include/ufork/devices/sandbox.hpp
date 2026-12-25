@@ -50,7 +50,8 @@ public:
         const std::vector<std::filesystem::path>& roots);
 
     // Opens the regular file at `path` for reading and writing, creating it
-    // if asked to.
+    // if asked to. Files named like those of the cache for native code
+    // (`furca-*.jit*`) are refused.
     [[nodiscard]] std::expected<Fd, PathError> open_file(std::string_view path, bool create) const;
     // The size of the regular file at `path`, or nothing if it is missing.
     [[nodiscard]] std::expected<std::optional<std::uint64_t>, PathError> size(

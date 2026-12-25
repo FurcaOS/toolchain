@@ -43,6 +43,18 @@ std::vector<std::string> split(std::string_view path) {
     return parts;
 }
 
+// Whether a file of this name could be one that a later run with --jit-cache
+// loads native code from, or one that becomes it: `furca-*.jit*`. File systems
+// may ignore case, and some characters outside ASCII, so these are left out.
+bool is_native_code(std::string_view name) {
+    std::string plain;
+    for (const char c : name) {
+        if (static_cast<unsigned char>(c) >= 0x80) continue;
+        plain += c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    }
+    return plain.starts_with("furca-") && plain.find(".jit") != std::string::npos;
+}
+
 }  // namespace
 
 std::expected<Sandbox, std::string> Sandbox::open(const std::vector<std::filesystem::path>& roots) {
@@ -121,6 +133,11 @@ std::expected<Sandbox::Parent, PathError> Sandbox::walk(std::string_view path) c
 std::expected<Fd, PathError> Sandbox::open_file(std::string_view path, bool create) const {
     auto parent = walk(path);
     if (!parent) return std::unexpected(parent.error());
+    // Such a file runs on the host, outside the machine. The cache cannot
+    // tell later that a program could reach its directory in this run.
+    if (is_native_code(parent->name)) {
+        return std::unexpected(refuse(std::string{path} + " is reserved for native code"));
+    }
     const int flags = O_RDWR | O_NOFOLLOW | O_CLOEXEC | (create ? O_CREAT : 0);
     Fd fd{::openat(parent->dir.get(), parent->name.c_str(), flags, 0644)};
     if (!fd) return std::unexpected(system_error(errno, std::string{path}));
