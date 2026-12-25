@@ -10,6 +10,7 @@ Furca is the programming language for the [uFork](https://ufork.org) virtual mac
 | [`link/`](link/README.md) | the linker |
 | [`std/`](std/README.md) | the standard library, with uFork's assembly library |
 | `emu/` | `furca-emu`, the emulator that runs all of these ([design](docs/dev/emulator.md)) |
+| [`docc/`](docc/README.md) | `furca-docc`, which writes documentation comments as HTML pages |
 | [`seed/`](seed/README.md) | the images of the compiler and the linker that build the next ones |
 | [`editors/vscode/`](editors/vscode/README.md) | an extension for Visual Studio Code |
 | `docs/dev/` | the [grammar](docs/dev/grammar.md) and the [object format](docs/dev/object-format.md) |

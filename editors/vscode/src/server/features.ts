@@ -4,6 +4,7 @@ import {
 } from 'vscode-languageserver/node'
 import { TextDocument } from 'vscode-languageserver-textdocument'
 import type { ActorMember, Decl, EventDecl, FnDecl, Handler, HandlerHead, Param } from './ast.ts'
+import { documentationAt, isDocumentation } from './doctext.ts'
 import { keywords, type Range, type Token } from './lexer.ts'
 import { type Analysis, builtins, type Reference, type Scope, type Sym, type SymbolKind } from './resolver.ts'
 import type { Types } from './types.ts'
@@ -117,13 +118,14 @@ export function signature(sym: Sym, types: Types): string {
 export function documentation(sym: Sym): string {
     if (sym.kind === 'builtin') return builtinDocs[sym.name]
     if (['module', 'import', 'variable', 'type parameter'].includes(sym.kind)) return ''
-    return commentAt(sym.module, sym.head.start)
+    return documentationAt(sym.module, sym.head.start, sym.kind === 'case') ?? commentAt(sym.module, sym.head.start)
 }
 
 const lineStart = (text: string, offset: number) => text.lastIndexOf('\n', offset - 1) + 1
 
-// The comment lines right above the line of the offset. A line such as
-// `// MARK: Types` is a heading of the file and not a comment on what follows.
+// The ordinary comment lines right above the line of the offset. A line such
+// as `// MARK: Types` is a heading of the file and not a comment on what
+// follows.
 function commentAt(a: Analysis, offset: number): string {
     const lines: string[] = []
     let line = lineStart(a.text, offset)
@@ -131,7 +133,7 @@ function commentAt(a: Analysis, offset: number): string {
         const previous = lineStart(a.text, line - 1)
         const comment = a.comments.find(c => c.start >= previous && c.start < line)
         const text = a.text.slice(previous, line).trim()
-        if (!comment || !text.startsWith('//') || text.startsWith('// MARK:')) break
+        if (!comment || !text.startsWith('//') || text.startsWith('// MARK:') || isDocumentation(text)) break
         lines.unshift(text.replace(/^\/\/ ?/, ''))
         line = previous
     }
@@ -141,7 +143,7 @@ function commentAt(a: Analysis, offset: number): string {
 // The comment at the top of the module.
 function moduleComment(a: Analysis): string {
     const lines = a.text.split(/\r?\n/)
-    const end = lines.findIndex(l => !l.startsWith('//'))
+    const end = lines.findIndex(l => !l.startsWith('//') || isDocumentation(l))
     return lines.slice(0, end < 0 ? lines.length : end).map(l => l.replace(/^\/\/ ?/, '')).join('\n')
 }
 

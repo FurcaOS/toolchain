@@ -1,0 +1,8 @@
+/// First.
+
+// Ordinary.
+/** Second.
+ * Third.
+ */
+
+const x = 0

@@ -1,0 +1,2 @@
+/// Not exported.
+const secret = 1

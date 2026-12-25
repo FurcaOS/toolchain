@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>demo.kinds</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav><a href="../index.html">All modules</a></nav>
+<main>
+<h1>Module <code>demo.kinds</code></h1>
+<section>
+<h2>Constants</h2>
+<ul class="names">
+<li><a href="#const-limit"><code>limit</code></a></li>
+<li><a href="#const-primes"><code>primes</code></a></li>
+</ul>
+<article id="const-limit">
+<h3><a href="#const-limit"><code>const limit: Fixnum = 100</code></a></h3>
+<p>The largest number of points.</p>
+</article>
+<article id="const-primes">
+<h3><a href="#const-primes"><code>const primes: [Fixnum]</code></a></h3>
+<p>A constant whose value takes several lines.</p>
+</article>
+</section>
+<section>
+<h2>Type aliases</h2>
+<ul class="names">
+<li><a href="#type-Path"><code>Path</code></a></li>
+</ul>
+<article id="type-Path">
+<h3><a href="#type-Path"><code>type Path = [Point]</code></a></h3>
+<p>A list of points.</p>
+</article>
+</section>
+<section>
+<h2>Functions</h2>
+<ul class="names">
+<li><a href="#fn-add"><code>add</code></a></li>
+<li><a href="#fn-undocumented"><code>undocumented</code></a></li>
+</ul>
+<article id="fn-add">
+<h3><a href="#fn-add"><code>fn add(a: Fixnum, b: Fixnum) -&gt; Fixnum</code></a></h3>
+<p>Adds two numbers.</p>
+</article>
+<article id="fn-add-2">
+<h3><a href="#fn-add-2"><code>fn add(a: Fixnum, b: Fixnum, c: Fixnum = (1)) -&gt; Fixnum</code></a></h3>
+<p>Adds three numbers,
+one after the other.</p>
+</article>
+<article id="fn-undocumented">
+<h3><a href="#fn-undocumented"><code>fn undocumented&lt;T&gt;(xs: [T]) -&gt; [T]</code></a></h3>
+</article>
+</section>
+<section>
+<h2>Records</h2>
+<ul class="names">
+<li><a href="#record-Point"><code>Point</code></a></li>
+</ul>
+<article id="record-Point">
+<h3><a href="#record-Point"><code>record Point(x: Fixnum, y: Fixnum = 0)</code></a></h3>
+<p>A point.</p>
+<p>Its coordinates are numbers.</p>
+<article id="record-Point.fn-plus">
+<h4><a href="#record-Point.fn-plus"><code>fn plus(other: Point) -&gt; Point</code></a></h4>
+<p>The sum of both points.</p>
+</article>
+</article>
+</section>
+<section>
+<h2>Enums</h2>
+<ul class="names">
+<li><a href="#enum-Shape"><code>Shape</code></a></li>
+</ul>
+<article id="enum-Shape">
+<h3><a href="#enum-Shape"><code>enum Shape: HasArea</code></a></h3>
+<p>A shape.</p>
+<article id="enum-Shape.case-Circle">
+<h4><a href="#enum-Shape.case-Circle"><code>case Circle(center: Point, radius: Fixnum)</code></a></h4>
+<p>Its center and radius.</p>
+</article>
+<article id="enum-Shape.case-Empty">
+<h4><a href="#enum-Shape.case-Empty"><code>case Empty</code></a></h4>
+<p>Without an area.</p>
+</article>
+<article id="enum-Shape.case-Line">
+<h4><a href="#enum-Shape.case-Line"><code>case Line(start: Point, to_point: Point)</code></a></h4>
+<p>Without an area.</p>
+</article>
+<article id="enum-Shape.fn-area">
+<h4><a href="#enum-Shape.fn-area"><code>fn area() -&gt; Fixnum</code></a></h4>
+<p>Pi is 3.</p>
+</article>
+<article id="enum-Shape.case-Square">
+<h4><a href="#enum-Shape.case-Square"><code>case Square(side: Fixnum)</code></a></h4>
+<p>After the method.</p>
+</article>
+</article>
+</section>
+<section>
+<h2>Protocols</h2>
+<ul class="names">
+<li><a href="#protocol-HasArea"><code>HasArea</code></a></li>
+<li><a href="#protocol-Counter"><code>Counter</code></a></li>
+<li><a href="#protocol-CounterReader"><code>CounterReader</code></a></li>
+</ul>
+<article id="protocol-HasArea">
+<h3><a href="#protocol-HasArea"><code>protocol HasArea</code></a></h3>
+<p>Things with an area.</p>
+<article id="protocol-HasArea.fn-area">
+<h4><a href="#protocol-HasArea.fn-area"><code>fn area() -&gt; Fixnum</code></a></h4>
+<p>Never negative.</p>
+</article>
+</article>
+<article id="protocol-Counter">
+<h3><a href="#protocol-Counter"><code>protocol Counter</code></a></h3>
+<p>Counts.</p>
+<article id="protocol-Counter.on-read">
+<h4><a href="#protocol-Counter.on-read"><code>on read() -&gt; Fixnum</code></a></h4>
+<p>The count so far.</p>
+</article>
+<article id="protocol-Counter.on-reset">
+<h4><a href="#protocol-Counter.on-reset"><code>on reset()</code></a></h4>
+<p>Sets it to zero.</p>
+</article>
+<article id="protocol-Counter.event-changed">
+<h4><a href="#protocol-Counter.event-changed"><code>event changed(count: Fixnum)</code></a></h4>
+<p>Sent after each change.</p>
+</article>
+</article>
+<article id="protocol-CounterReader">
+<h3><a href="#protocol-CounterReader"><code>protocol CounterReader = Counter { read }</code></a></h3>
+<p>Only the reading.</p>
+</article>
+</section>
+<section>
+<h2>Mixins</h2>
+<ul class="names">
+<li><a href="#mixin-Named"><code>Named</code></a></li>
+</ul>
+<article id="mixin-Named">
+<h3><a href="#mixin-Named"><code>mixin Named</code></a></h3>
+<p>Remembers a name.</p>
+<article id="mixin-Named.on-get_name">
+<h4><a href="#mixin-Named.on-get_name"><code>on get_name() -&gt; String</code></a></h4>
+<p>Replies with the name.</p>
+</article>
+</article>
+</section>
+<section>
+<h2>Actors</h2>
+<ul class="names">
+<li><a href="#actor-Count"><code>Count</code></a></li>
+<li><a href="#actor-Follower"><code>Follower</code></a></li>
+</ul>
+<article id="actor-Count">
+<h3><a href="#actor-Count"><code>actor Count(var count: Fixnum): Counter with Named</code></a></h3>
+<p>First comment.
+Second comment.</p>
+<article id="actor-Count.on-read">
+<h4><a href="#actor-Count.on-read"><code>on read() -&gt; Fixnum</code></a></h4>
+<p>Reads the count.</p>
+</article>
+<article id="actor-Count.on-reset">
+<h4><a href="#actor-Count.on-reset"><code>on reset()</code></a></h4>
+</article>
+<article id="actor-Count.on-message">
+<h4><a href="#actor-Count.on-message"><code>on (n is Fixnum) if n &gt; 0</code></a></h4>
+<p>Adds a number that arrives as a raw message.</p>
+</article>
+<article id="actor-Count.fn-next">
+<h4><a href="#actor-Count.fn-next"><code>fn next() -&gt; Fixnum</code></a></h4>
+<p>One more than the count.</p>
+</article>
+</article>
+<article id="actor-Follower">
+<h3><a href="#actor-Follower"><code>actor Follower(source: Counter)</code></a></h3>
+<p>Follows a counter.</p>
+<article id="actor-Follower.on-source.changed">
+<h4><a href="#actor-Follower.on-source.changed"><code>on source.changed(count: Fixnum)</code></a></h4>
+<p>Keeps the count.</p>
+</article>
+</article>
+</section>
+</main>
+</body>
+</html>

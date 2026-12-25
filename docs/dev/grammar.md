@@ -116,6 +116,8 @@ BlockComment   ::= '/*' ( '/'* BlockComment
 
 Block comments nest: inside a block comment, `/*` opens a nested comment and `*/` closes the innermost one, so a region that is commented out may itself contain comments. A block comment that spans a line break counts as a line break for semicolon insertion (§3.3). By uFork convention ([style.md]), files use `\n` line endings, end with a line break and indent with four spaces.
 
+Comments that start with `///` or `/**` are documentation comments by convention. The grammar does not distinguish them, and the compiler skips them as it skips all comments; [`furca-docc`](../../docc/README.md) reads them and defines where they may stand.
+
 ### 3.3 Semicolon insertion
 
 The syntactic grammar separates statements with `;`, but programs rarely write it: the lexer inserts `;` tokens at line breaks. The rule is Go's, extended by one token of look-ahead so that a line may also start with an operator.

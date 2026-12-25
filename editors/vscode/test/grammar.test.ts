@@ -83,6 +83,15 @@ const cases: [source: string, text: string, scope: string][] = [
     ['"a\\n\\u{1F600}"', '\\u{1F600}', 'constant.character.escape'],
     ['"\\q"', '\\q', 'invalid.illegal.escape'],
     ["c == '\\''", "\\'", 'constant.character.escape'],
+    ['/// Adds.', 'Adds.', 'comment.line.documentation'],
+    ['x = 1 /// Adds.', 'Adds.', 'comment.line.documentation'],
+    ['/** Adds. */', 'Adds.', 'comment.block.documentation'],
+    ['/** Adds. */', '*/', 'punctuation.definition.comment.end'],
+    ['// Adds.', 'Adds.', 'comment.line.double-slash'],
+    ['//// Adds.', '// Adds.', 'comment.line.double-slash'],
+    ['/*** Adds. */', '** Adds.', 'comment.block'],
+    ['/**/ let', 'let', 'storage.type'],
+    ['/** a */ let', 'let', 'storage.type'],
 ]
 
 test('constructs get their scopes', () => {
@@ -93,6 +102,9 @@ test('block comments nest', () => {
     const tokens = tokenize('/* a /* b */ c\n d */ let')
     assert.equal(tokens.find(t => t.text.includes('d'))!.scope, 'comment.block')
     assert.equal(tokens.at(-1)!.scope, 'storage.type')
+    const documentation = tokenize('/** a /* b */ c\n * d\n */ let')
+    assert.equal(documentation.find(t => t.text.includes('d'))!.scope, 'comment.block.documentation')
+    assert.equal(documentation.at(-1)!.scope, 'storage.type')
 })
 
 test('an unterminated string ends with its line', () => {

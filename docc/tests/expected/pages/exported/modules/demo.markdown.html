@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>demo.markdown</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav><a href="../index.html">All modules</a></nav>
+<main>
+<h1>Module <code>demo.markdown</code></h1>
+<section>
+<h2>Functions</h2>
+<ul class="names">
+<li><a href="#fn-inline_markup"><code>inline_markup</code></a></li>
+<li><a href="#fn-lists"><code>lists</code></a></li>
+<li><a href="#fn-headings"><code>headings</code></a></li>
+<li><a href="#fn-code"><code>code</code></a></li>
+<li><a href="#fn-unclosed_code"><code>unclosed_code</code></a></li>
+<li><a href="#fn-unmatched"><code>unmatched</code></a></li>
+<li><a href="#fn-safety"><code>safety</code></a></li>
+<li><a href="#fn-spans"><code>spans</code></a></li>
+</ul>
+<article id="fn-inline_markup">
+<h3><a href="#fn-inline_markup"><code>fn inline_markup()</code></a></h3>
+<p>A paragraph with <code>code</code>, <em>emphasis</em>, <strong>strong <em>and nested</em> text</strong> and
+<strong><em>both</em></strong>, over two lines.</p>
+<p>A second one with a <a href="https://ufork.org/a_(b)?x=1&amp;y=2">link</a>, a
+<a href="demo.kinds.html#fn-add">relative <code>link</code></a>, a <a href="#fn-lists">fragment</a> and
+<a href="MAILTO:someone@example.org">mail</a>.</p>
+</article>
+<article id="fn-lists">
+<h3><a href="#fn-lists"><code>fn lists()</code></a></h3>
+<p>Before the list:</p>
+<ul>
+<li>one, which goes on
+in the next line</li>
+<li><code>two</code></li>
+<li>three</li>
+</ul>
+<ol>
+<li>first</li>
+<li>second</li>
+<li>seventh</li>
+</ol>
+<ul>
+<li>another list</li>
+</ul>
+<p>A line that starts with a year:
+1984. It is no list.</p>
+</article>
+<article id="fn-headings">
+<h3><a href="#fn-headings"><code>fn headings()</code></a></h3>
+<h4>Heading</h4>
+<p>Text</p>
+<h5>Smaller <code>code</code></h5>
+<h6>Smallest</h6>
+<p>####### Too many
+#symbol</p>
+</article>
+<article id="fn-code">
+<h3><a href="#fn-code"><code>fn code()</code></a></h3>
+<pre><code>let xs: List&lt;Fixnum&gt; = [1, 2]
+
+    *not emphasis*
+</code></pre>
+<p>After it.</p>
+<pre><code>```
+</code></pre>
+<p><code>a ` b</code> and <code>`</code> and <code>a  *b*</code></p>
+</article>
+<article id="fn-unclosed_code">
+<h3><a href="#fn-unclosed_code"><code>fn unclosed_code()</code></a></h3>
+<pre><code>never closed
+</code></pre>
+</article>
+<article id="fn-unmatched">
+<h3><a href="#fn-unmatched"><code>fn unmatched()</code></a></h3>
+<p>Unmatched ` backtick, * asterisk, 3 * 4 * 5, **strong, [text], [text](no
+target), [open](x, @param x, &lt;b&gt;bold&lt;/b&gt;, a_b_c, \*, |&gt; and &amp; &amp;amp;</p>
+</article>
+<article id="fn-safety">
+<h3><a href="#fn-safety"><code>fn safety()</code></a></h3>
+<p>&lt;script&gt;alert(1)&lt;/script&gt; <code>&lt;img src=x onerror=alert(1)&gt;</code>
+[x](javascript:alert(1)) [x](JavaScript:alert(1)) [x](data:text/html,1)
+[x](//example.org) [x](\\example.org) [x]() <a href="https://a&quot;onclick=&quot;b">x</a>
+<a href="https://d">a [b](c)</a></p>
+<pre><code>&lt;/code&gt;&lt;/pre&gt;&lt;script&gt;
+</code></pre>
+</article>
+<article id="fn-spans">
+<h3><a href="#fn-spans"><code>fn spans()</code></a></h3>
+<p>Not emphasis inside <code>a * b</code> nor <em>a <code>*</code> b</em>.</p>
+</article>
+</section>
+</main>
+</body>
+</html>

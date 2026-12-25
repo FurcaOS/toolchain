@@ -1,0 +1,6 @@
+/// Before an import.
+import { concat } from furca.link.text
+
+fn first( = 1
+
+fn second() -> Fixnum { 1 + }

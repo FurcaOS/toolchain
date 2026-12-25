@@ -1,0 +1,50 @@
+// Text for HTML: everything that comes from a source goes through here.
+import { join, reverse } from furca.link.text
+import { utf8 } from furca.link.io
+
+fn onto(s: String, reversed: String) -> String {
+    var out = reversed
+    for c in s { out = [c, ...out] }
+    out
+}
+
+// `s` as the text of an element or the value of a quoted attribute.
+export fn escape(s: String) -> String {
+    var out = ""  // reversed
+    for c in s {
+        out = if c == '&' { onto("&amp;", out) }
+              else if c == '<' { onto("&lt;", out) }
+              else if c == '>' { onto("&gt;", out) }
+              else if c == '"' { onto("&quot;", out) }
+              else if c == '\'' { onto("&#39;", out) }
+              else { [c, ...out] }
+    }
+    reverse(out)
+}
+
+fn is_plain(c: Fixnum) -> Bool =
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_'
+
+fn hex_digit(n: Fixnum) -> Fixnum = if n < 10 { '0' + n } else { 'A' + n - 10 }
+
+// `s` as one segment of a URL.
+export fn url_segment(s: String) -> String {
+    var out = ""  // reversed
+    for b in utf8(s) {
+        out = if is_plain(b) { [b, ...out] } else { [hex_digit(b & 15), hex_digit(b >> 4), '%', ...out] }
+    }
+    reverse(out)
+}
+
+// `s` with only letters, digits, `.`, `-` and `_`, for an anchor.
+export fn anchor_text(s: String) -> String {
+    var out = ""  // reversed
+    for c in s { out = [if is_plain(c) { c } else { '-' }, ...out] }
+    reverse(out)
+}
+
+// `<name>content</name>`; the content is HTML.
+export fn element(name: String, content: String) -> String = join(["<", name, ">", content, "</", name, ">"], "")
+
+export fn link(target: String, content: String) -> String =
+    join(["<a href=\"", escape(target), "\">", content, "</a>"], "")

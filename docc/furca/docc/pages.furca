@@ -1,0 +1,130 @@
+// The HTML pages: one for each module, and the index.
+import { concat, decimal, join } from furca.link.text
+import { Map, empty, insert, contains } from furca.link.map
+import { rev } from furca.compile.parse
+import { Item, g_member, g_entry } from furca.docc.decls
+import { anchor_text, element, escape, link, url_segment } from furca.docc.html
+import { render } from furca.docc.markdown
+
+export record ModuleDoc(name: String, items: [Item])
+
+// An item with its anchor.
+record Shown(anchor: String, item: Item, members: [Shown])
+
+record Anchored(shown: [Shown], used: Map<Bool>)
+
+fn cat(parts: [String]) -> String = join(parts, "")
+
+// `base`, or `base-2`, `base-3` and so on when it is taken.
+fn free_anchor(used: Map<Bool>, base: String) -> String {
+    var anchor = base
+    var n = 2
+    while contains(used, anchor) {
+        anchor = cat([base, "-", decimal(n)])
+        n += 1
+    }
+    anchor
+}
+
+// Gives the items that the page shows their anchors, such as
+// `record-Point` and `record-Point.fn-area`.
+fn anchored(items: [Item], prefix: String, used0: Map<Bool>, with_private: Bool) -> Anchored {
+    var used = used0
+    var shown: [Shown] = []  // reversed
+    for i in items {
+        if with_private || !i.hidden {
+            let own = if i.name == [] { i.kind } else { cat([i.kind, "-", anchor_text(i.name)]) }
+            let anchor = free_anchor(used, concat(prefix, own))
+            let members = anchored(i.members, concat(anchor, "."), insert(used, anchor, true), with_private)
+            used = members.used
+            shown = [Shown(anchor, i, members.shown), ...shown]
+        }
+    }
+    Anchored(rev(shown), used)
+}
+
+fn shown_items(m: ModuleDoc, with_private: Bool) -> [Shown] = anchored(m.items, "", empty(), with_private).shown
+
+fn group_titles() -> [String] = [
+    "Constants", "Type aliases", "Functions", "Records", "Enums", "Protocols", "Mixins", "Actors", "Entry points",
+]
+
+fn of_group(shown: [Shown], group: Fixnum) -> [Shown] {
+    var out: [Shown] = []  // reversed
+    for s in shown {
+        if s.item.group == group { out = [s, ...out] }
+    }
+    rev(out)
+}
+
+// A page; `root` leads from it to the output directory.
+fn page(title: String, root: String, body: [String]) -> String = cat([
+    "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n",
+    "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n",
+    element("title", escape(title)), "\n<link rel=\"stylesheet\" href=\"", root, "style.css\">\n</head>\n<body>\n",
+    cat(body), "</body>\n</html>\n",
+])
+
+// A declaration under a heading of `level`; its members are one level
+// below.
+fn article(s: Shown, level: Fixnum) -> String {
+    let i = s.item
+    let heading = ['h', '0' + level]
+    var parts = [if i.doc == [] { "" } else { render(i.doc, level) },
+                 if i.hidden && i.group != g_member && i.group != g_entry { "<p class=\"private\">Not exported</p>\n" } else { "" },
+                 "\n", element(heading, link(concat("#", s.anchor), element("code", escape(i.signature)))), "\">\n",
+                 s.anchor, "<article id=\""]  // reversed
+    for m in s.members { parts = [article(m, level + 1), ...parts] }
+    cat(rev(["</article>\n", ...parts]))
+}
+
+// How a list of contents names an item.
+fn label(i: Item) -> String = escape(if i.name == [] { i.kind } else { i.name })
+
+// Links to the items at `page`, each name of a kind once.
+fn contents(shown: [Shown], target: String) -> String {
+    var parts: [String] = []  // reversed
+    var seen: Map<Bool> = empty()
+    for s in shown {
+        let key = cat([s.item.kind, " ", s.item.name])
+        if !contains(seen, key) {
+            seen = insert(seen, key, true)
+            let entry = link(cat([target, "#", s.anchor]), element("code", label(s.item)))
+            parts = ["\n", element("li", entry), ...parts]
+        }
+    }
+    cat(["<ul class=\"names\">\n", cat(rev(parts)), "</ul>\n"])
+}
+
+export fn module_page(m: ModuleDoc, with_private: Bool) -> String {
+    let shown = shown_items(m, with_private)
+    var body = ["<h1>Module <code>", "<main>\n", "<nav><a href=\"../index.html\">All modules</a></nav>\n"]  // reversed
+    body = ["</code></h1>\n", escape(m.name), ...body]
+    if shown == [] { body = ["<p>This module exports nothing.</p>\n", ...body] }
+    var group = 0
+    for title in group_titles() {
+        let members = of_group(shown, group)
+        if members != [] {
+            body = [contents(members, ""), "\n", element("h2", title), "<section>\n", ...body]
+            for s in members { body = [article(s, 3), ...body] }
+            body = ["</section>\n", ...body]
+        }
+        group += 1
+    }
+    page(m.name, "../", rev(["</main>\n", ...body]))
+}
+
+// The path of the page of a module below the output directory.
+export fn page_path(module: String) -> String = cat(["modules/", module, ".html"])
+
+export fn index_page(modules: [ModuleDoc], with_private: Bool) -> String {
+    var body = ["<h1>Modules</h1>\n", "<main>\n"]  // reversed
+    for m in modules {
+        let target = cat(["modules/", url_segment(m.name), ".html"])
+        let shown = shown_items(m, with_private)
+        let names = if shown == [] { "" } else { contents(shown, target) }
+        body = ["</section>\n", names, "\n", element("h2", link(target, element("code", escape(m.name)))), "<section>\n",
+                ...body]
+    }
+    page("Modules", "", rev(["</main>\n", ...body]))
+}

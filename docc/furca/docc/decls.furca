@@ -1,0 +1,222 @@
+// The declarations of a module that documentation can stand before: those
+// at its top and their members, each with its signature and documentation.
+import { concat, join } from furca.link.text
+import { Source } from furca.compile.source
+import { Token, kw_export, kw_case } from furca.compile.token
+import { IntMap, int_empty, int_insert, int_lookup, int_contains } from furca.compile.intmap
+import { Engine, error } from furca.compile.diag
+import { rev } from furca.compile.parse
+import { Module, TopItem, Decl, DeclKind, FnDecl, FnBody, EnumCase, ProtocolMember, EventDecl, ActorBody,
+         ActorMember, FieldDecl, Handler, HandlerHead, Expr, Range, TestName } from furca.compile.ast
+import { Comment, doc_comments } from furca.docc.comments
+import { read_text } from furca.docc.doc_text
+import { Code, code_of, token_before, body_start, is_multiline, signature } from furca.docc.signature
+
+// The groups of a page, in its order.
+export const g_constant: Fixnum = 0
+export const g_type: Fixnum = 1
+export const g_function: Fixnum = 2
+export const g_record: Fixnum = 3
+export const g_enum: Fixnum = 4
+export const g_protocol: Fixnum = 5
+export const g_mixin: Fixnum = 6
+export const g_actor: Fixnum = 7
+export const g_entry: Fixnum = 8
+export const g_member: Fixnum = 9
+
+// A declaration. `start` is the start of its first token, `export` and
+// `case` included; `kind` is its keyword and `name` its name, for the
+// anchor. `hidden` ones are shown only on request. `doc` is empty without
+// documentation.
+export record Item(start: Fixnum, group: Fixnum, kind: String, name: String, signature: String, doc: String,
+                   hidden: Bool, members: [Item])
+
+// The documentation comments by the start of the token after them.
+record Cx(code: Code, docs: IntMap<[Comment]>)
+
+fn doc_at(cx: Cx, start: Fixnum) -> String = match int_lookup(cx.docs, start) {
+    undef => "",
+    comments => read_text(rev(comments)),
+}
+
+// A member, or a declaration at the top without `export`, from `start`
+// with its signature up to `end`.
+fn item(cx: Cx, start: Fixnum, kind: String, name: String, end: Fixnum, hidden: Bool) -> Item =
+    Item(start, g_member, kind, name, signature(cx.code, start, end), doc_at(cx, start), hidden, [])
+
+// The end of a signature with a value: all of it when it is on one line,
+// else up to the `=`.
+fn value_end(cx: Cx, range: Range, value: Expr) -> Fixnum =
+    if is_multiline(cx.code, range.start, range.end) { token_before(cx.code, value.range.start).start } else { range.end }
+
+fn function(cx: Cx, f: FnDecl) -> Item {
+    let end = match f.body {
+        undef => f.range.end,
+        FnBody.Block(b) => b.range.start,
+        FnBody.Expr(e) => token_before(cx.code, e.range.start).start,
+    }
+    item(cx, f.range.start, "fn", f.name.name, end, false)
+}
+
+fn functions(cx: Cx, fs: [FnDecl]) -> [Item] {
+    var out: [Item] = []  // reversed
+    for f in fs { out = [function(cx, f), ...out] }
+    rev(out)
+}
+
+// The cases of an enum. `case A, B` starts both of them.
+fn cases(cx: Cx, xs: [EnumCase]) -> [Item] {
+    var out: [Item] = []  // reversed
+    var start = 0
+    for c in xs {
+        let before = token_before(cx.code, c.range.start)
+        if before.tag == kw_case { start = before.start }
+        let text = concat("case ", signature(cx.code, c.range.start, c.range.end))
+        out = [Item(start, g_member, "case", c.name.name, text, doc_at(cx, start), false, []), ...out]
+    }
+    rev(out)
+}
+
+// Two lists of members in the order of the source.
+fn merged(xs: [Item], ys: [Item]) -> [Item] {
+    var out: [Item] = []  // reversed
+    var a = xs
+    var b = ys
+    while a != [] || b != [] {
+        match (a, b) {
+            ([x, ...more], [y, ..._]) if x.start < y.start => {
+                out = [x, ...out]
+                a = more
+            },
+            (_, [y, ...more]) => {
+                out = [y, ...out]
+                b = more
+            },
+            ([x, ...more], []) => {
+                out = [x, ...out]
+                a = more
+            },
+            ([], []) => {},
+        }
+    }
+    rev(out)
+}
+
+fn handler(cx: Cx, h: Handler) -> Item {
+    let name = match h.head {
+        HandlerHead.Selector(name, _, _) => name.name,
+        HandlerHead.Event(source, name, _) => join([source.name, ".", name.name], ""),
+        HandlerHead.Pattern(_) => "message",
+    }
+    let end = match h.body {
+        undef => h.range.end,
+        b => b.range.start,
+    }
+    item(cx, h.range.start, "on", name, end, false)
+}
+
+fn field(cx: Cx, f: FieldDecl) -> Item =
+    item(cx, f.range.start, if f.is_var { "var" } else { "let" }, f.name.name, value_end(cx, f.range, f.value), true)
+
+fn actor_members(cx: Cx, body: ActorBody) -> [Item] {
+    var out: [Item] = []  // reversed
+    for m in body.members {
+        out = [match m {
+            ActorMember.Field(f) => field(cx, f),
+            ActorMember.Method(f) => function(cx, f),
+            ActorMember.Handler(h) => handler(cx, h),
+        }, ...out]
+    }
+    rev(out)
+}
+
+fn protocol_members(cx: Cx, members: [ProtocolMember]) -> [Item] {
+    var out: [Item] = []  // reversed
+    for m in members {
+        out = [match m {
+            ProtocolMember.Method(f) => function(cx, f),
+            ProtocolMember.Handler(h) => handler(cx, h),
+            ProtocolMember.Event(e) => item(cx, e.range.start, "event", e.name.name, e.range.end, false),
+        }, ...out]
+    }
+    rev(out)
+}
+
+// What the kinds of declarations differ in; the signature ends at `end`.
+record Shape(group: Fixnum, kind: String, name: String, end: Fixnum, members: [Item])
+
+fn shape(cx: Cx, d: Decl) -> Shape {
+    let r = d.range
+    let body = body_start(cx.code, r.start, r.end)
+    match d.kind {
+        DeclKind.Const(x) => Shape(g_constant, "const", x.name.name, value_end(cx, r, x.value), []),
+        DeclKind.TypeAlias(x) => Shape(g_type, "type", x.name.name, r.end, []),
+        DeclKind.Fn(x) => {
+            let end = match x.body {
+                undef => r.end,
+                FnBody.Block(b) => b.range.start,
+                FnBody.Expr(e) => token_before(cx.code, e.range.start).start,
+            }
+            Shape(g_function, "fn", x.name.name, end, [])
+        },
+        DeclKind.Record(x) => Shape(g_record, "record", x.name.name, body, functions(cx, x.methods)),
+        DeclKind.Enum(x) =>
+            Shape(g_enum, "enum", x.name.name, body, merged(cases(cx, x.cases), functions(cx, x.methods))),
+        DeclKind.Protocol(x) => Shape(g_protocol, "protocol", x.name.name, body, protocol_members(cx, x.members)),
+        DeclKind.Projection(x) => Shape(g_protocol, "protocol", x.name.name, r.end, []),
+        DeclKind.Mixin(x) => Shape(g_mixin, "mixin", x.name.name, body, actor_members(cx, x.body)),
+        DeclKind.Actor(x) => Shape(g_actor, "actor", x.name.name, body, actor_members(cx, x.body)),
+        DeclKind.Boot(x) => Shape(g_entry, "boot", "", x.body.range.start, []),
+        DeclKind.Test(x) => {
+            let name = match x.name {
+                TestName.Ident(name) => name.name,
+                TestName.Text(text, _) => text,
+            }
+            Shape(g_entry, "test", name, x.body.range.start, [])
+        },
+    }
+}
+
+fn top_item(cx: Cx, t: TopItem) -> Item {
+    let s = shape(cx, t.decl)
+    let own = t.decl.range.start
+    let before = token_before(cx.code, own)
+    let start = if t.is_exported && before.tag == kw_export { before.start } else { own }
+    Item(start, s.group, s.kind, s.name, signature(cx.code, own, s.end), doc_at(cx, start), !t.is_exported, s.members)
+}
+
+fn add_starts(starts: IntMap<Bool>, items: [Item]) -> IntMap<Bool> {
+    var out = starts
+    for i in items { out = add_starts(int_insert(out, i.start, true), i.members) }
+    out
+}
+
+// The declarations of a module in the order of the source, and `diag` with
+// an error for each documentation comment that belongs to none of them.
+export record Declared(items: [Item], diag: Engine)
+
+export fn declarations(m: Module, src: Source, tokens: [Token], diag: Engine) -> Declared {
+    let comments = doc_comments(src, tokens)
+    var docs: IntMap<[Comment]> = int_empty()  // each list reversed
+    for c in comments {
+        if c.leads {
+            let earlier: [Comment] = match int_lookup(docs, c.next) {
+                undef => [],
+                xs => xs,
+            }
+            docs = int_insert(docs, c.next, [c, ...earlier])
+        }
+    }
+    let cx = Cx(code_of(src, tokens), docs)
+    var items: [Item] = []  // reversed
+    for t in m.items { items = [top_item(cx, t), ...items] }
+    let starts = add_starts(int_empty(), items)
+    var d = diag
+    for c in comments {
+        if !c.leads || !int_contains(starts, c.next) {
+            d = error(d, "a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments",
+                      src, c.start, c.start + 3)
+        }
+    }
+    Declared(rev(items), d)
+}

@@ -1,0 +1,9 @@
+// Its import does not exist and its types are wrong: no matter.
+import { nothing } from no.such.module
+
+/// Wrong, but documented.
+export fn wrong() -> Fixnum = nothing("text")
+
+/// A name in backticks, which is no Furca name.
+export fn `take-2nd <x>`() = 1
+export fn `take-2nd <x>`(a: Fixnum) = 1

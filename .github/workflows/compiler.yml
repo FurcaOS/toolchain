@@ -3,7 +3,8 @@
 # makes the linker image that the compiler's bootstrap links with,
 # compile/run-tests.sh, and compile/bootstrap.sh with --optimize-check, the
 # last with the emulator's JIT compiler. Then the images build and test the
-# standard library (std/). It keeps the stage images. The
+# standard library (std/), and stage 0 builds and tests furca-docc (docc/),
+# which shares modules with compile/. It keeps the stage images. The
 # linker's bootstrap runs here too because compile/ shares modules with
 # link/. Forgejo and Gitea Actions read this directory too.
 name: compiler
@@ -15,6 +16,7 @@ on:
       - "link/**"
       - "seed/**"
       - "std/**"
+      - "docc/**"
       - "emu/**"
       - ".github/workflows/compiler.yml"
   pull_request:
@@ -23,6 +25,7 @@ on:
       - "link/**"
       - "seed/**"
       - "std/**"
+      - "docc/**"
       - "emu/**"
       - ".github/workflows/compiler.yml"
   workflow_dispatch:
@@ -70,6 +73,11 @@ jobs:
           FURCA_ASSEMBLE_OPTIONS: --jit on
           FURCA_LINK_OPTIONS: --jit on
         run: std/run-tests.sh
+      - name: Test furca-docc
+        env:
+          FURCA_COMPILE_OPTIONS: --jit on
+          FURCA_LINK_OPTIONS: --jit on
+        run: docc/run-tests.sh
       - name: Keep the stage images
         if: always()
         uses: actions/upload-artifact@v4

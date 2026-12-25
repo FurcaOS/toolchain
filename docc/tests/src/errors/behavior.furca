@@ -1,0 +1,4 @@
+fn behavior() = actor {
+    /// Before a handler of a behavior.
+    on (_) {}
+}

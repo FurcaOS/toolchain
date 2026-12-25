@@ -1,0 +1,61 @@
+// What the compiler supports so far, with documentation: docc/run-tests.sh
+// compares the object with that of the same module with ordinary comments.
+
+/// The largest number of points.
+export const limit: Fixnum = 100
+
+/** A list of numbers. */
+export type Numbers = [Fixnum]
+
+/** A point.
+ *  Its coordinates are numbers.
+ */
+export record Point(x: Fixnum, y: Fixnum) {
+    /// The sum of both points.
+    fn plus(other: Point) -> Point = Point(x + other.x, y + other.y)
+}
+
+/// Things with an area.
+export protocol HasArea {
+    /// Never negative.
+    fn area() -> Fixnum
+}
+
+/// A shape.
+export enum Shape: HasArea {
+    /// Its center and radius.
+    case Circle(center: Point, radius: Fixnum)
+    /// Without an area.
+    case Empty
+
+    /** Pi is 3. */
+    fn area() -> Fixnum {
+        match self {
+            Circle(_, r) => 3 * r * r,
+            _ => 0,
+        }
+    }
+}
+
+/// A counter.
+export protocol Counter {
+    /// The count so far.
+    on read() -> Fixnum
+}
+
+/// Counts.
+export actor Count(var count: Fixnum): Counter {
+    /// How often it was read.
+    var reads = 0
+
+    /// Reads the count.
+    on read() -> Fixnum {
+        reads += 1
+        count
+    }
+}
+
+/// Starts a counter.
+boot(caps) {
+    let c = create Count(limit)
+}

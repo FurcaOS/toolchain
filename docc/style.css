@@ -1,0 +1,58 @@
+/* The style of the pages that furca-docc writes. */
+:root {
+    color-scheme: light dark;
+    --text: light-dark(#1f2328, #e6e8eb);
+    --muted: light-dark(#59636e, #9aa4af);
+    --background: light-dark(#ffffff, #14171a);
+    --panel: light-dark(#f4f5f7, #1e2226);
+    --line: light-dark(#d5d9de, #343a40);
+    --accent: light-dark(#0b57a4, #7cb7f5);
+}
+
+body {
+    margin: 0;
+    padding: 1.5rem 1.25rem 4rem;
+    background: var(--background);
+    color: var(--text);
+    font: 1rem/1.6 system-ui, sans-serif;
+}
+
+nav, main { max-width: 52rem; margin: 0 auto; }
+
+a { color: var(--accent); text-underline-offset: 0.15em; }
+
+code, pre { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.9em; }
+
+p code, li code { overflow-wrap: anywhere; }
+
+pre { padding: 0.75rem 1rem; overflow-x: auto; background: var(--panel); border-radius: 6px; }
+
+pre code { font-size: inherit; }
+
+h1 { margin: 1.5rem 0; font-size: 1.75rem; line-height: 1.25; }
+
+h2 { margin: 2.5rem 0 0.75rem; padding-bottom: 0.25rem; border-bottom: 1px solid var(--line); font-size: 1.3rem; }
+
+.names { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0 0 1.5rem; padding: 0; list-style: none; }
+
+article { margin: 1.75rem 0; }
+
+/* The members of a declaration. */
+article article { margin: 1rem 0 1rem 0.25rem; padding-left: 1rem; border-left: 2px solid var(--line); }
+
+article > h3, article > h4 { margin: 0 0 0.4rem; font-size: 1rem; font-weight: 600; line-height: 1.5; }
+
+article > h3 > a, article > h4 > a { color: inherit; text-decoration: none; }
+
+article > h3 > a:hover, article > h4 > a:hover { text-decoration: underline; }
+
+article > h3 code { display: block; padding: 0.4rem 0.75rem; background: var(--panel); border-radius: 6px; }
+
+article h3 code, article h4 code { overflow-wrap: anywhere; }
+
+/* The one that a link leads to. */
+article:target > h3 code, article:target > h4 code { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+article p, article ul, article ol { margin: 0.5rem 0; }
+
+.private { color: var(--muted); font-size: 0.875rem; }

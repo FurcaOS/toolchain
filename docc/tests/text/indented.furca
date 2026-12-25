@@ -1,0 +1,7 @@
+/** First.
+    Second.
+
+      Indented by two.
+    * item
+    Last. */
+const x = 0

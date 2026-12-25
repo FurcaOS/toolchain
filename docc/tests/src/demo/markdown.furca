@@ -1,0 +1,67 @@
+// The part of Markdown that furca-docc renders, and what it leaves alone.
+
+/// A paragraph with `code`, *emphasis*, **strong *and nested* text** and
+/// ***both***, over two lines.
+///
+/// A second one with a [link](https://ufork.org/a_(b)?x=1&y=2), a
+/// [relative `link`](demo.kinds.html#fn-add), a [fragment](#fn-lists) and
+/// [mail](MAILTO:someone@example.org).
+export fn inline_markup() = 1
+
+/// Before the list:
+/// - one, which goes on
+///   in the next line
+/// - `two`
+///
+/// - three
+///
+/// 1. first
+/// 2. second
+///
+/// 7. seventh
+/// * another list
+///
+/// A line that starts with a year:
+/// 1984. It is no list.
+export fn lists() = 1
+
+/// # Heading
+/// Text
+/// ## Smaller `code`
+/// ###### Smallest
+/// ####### Too many
+/// #symbol
+export fn headings() = 1
+
+/// ```furca
+/// let xs: List<Fixnum> = [1, 2]
+///
+///     *not emphasis*
+/// ```
+/// After it.
+/// ````
+/// ```
+/// ````
+/// ``a ` b`` and `` ` `` and `a  *b*`
+export fn code() = 1
+
+/// ```
+/// never closed
+export fn unclosed_code() = 1
+
+/// Unmatched ` backtick, * asterisk, 3 * 4 * 5, **strong, [text], [text](no
+/// target), [open](x, @param x, <b>bold</b>, a_b_c, \*, |> and & &amp;
+export fn unmatched() = 1
+
+/// <script>alert(1)</script> `<img src=x onerror=alert(1)>`
+/// [x](javascript:alert(1)) [x](JavaScript:alert(1)) [x](data:text/html,1)
+/// [x](//example.org) [x](\\example.org) [x]() [x](https://a"onclick="b)
+/// [a [b](c)](https://d)
+///
+/// ```
+/// </code></pre><script>
+/// ```
+export fn safety() = 1
+
+/// Not emphasis inside `a * b` nor *a `*` b*.
+export fn spans() = 1

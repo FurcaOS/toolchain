@@ -1,0 +1,135 @@
+// Every kind of declaration with documentation. This comment is none.
+import { concat } from furca.link.text
+
+/// The largest number of points.
+export const limit: Fixnum = 100
+
+/// A constant whose value takes several lines.
+export const primes: [Fixnum] = [
+    2, 3, 5,
+    7, 11,
+]
+
+/** A list of points. */
+export type Path = [Point]
+
+/// Adds two numbers.
+export fn add(a: Fixnum, b: Fixnum) -> Fixnum = a + b
+
+/// Adds three numbers,
+/// one after the other.
+export fn add(
+    a: Fixnum,  // the first
+    b: Fixnum,
+    c: Fixnum = (1),
+) -> Fixnum {
+    // An ordinary comment.
+    a + b + c
+}
+
+export fn undocumented<T>(xs: [T]) -> [T] { xs }
+
+/// Not exported.
+fn helper(s: String) -> String = concat(s, "!")
+
+/**
+ * A point.
+ *
+ * Its coordinates are numbers.
+ */
+export record Point(x: Fixnum, y: Fixnum = 0) {
+    /// The sum of both points.
+    fn plus(other: Point) -> Point = Point(x + other.x, y + other.y)
+}
+
+/// Things with an area.
+export protocol HasArea {
+    /// Never negative.
+    fn area() -> Fixnum
+}
+
+/// A shape.
+export enum Shape: HasArea {
+    /// Its center and radius.
+    case Circle(center: Point, radius: Fixnum)
+    /// Without an area.
+    case Empty, Line(start: Point, to_point: Point)
+
+    /** Pi is 3. */
+    fn area() -> Fixnum {
+        match self {
+            Circle(_, r) => 3 * r * r,
+            _ => 0,
+        }
+    }
+    /// After the method.
+    case Square(side: Fixnum)
+}
+
+/// Counts.
+export protocol Counter {
+    /// The count so far.
+    on read() -> Fixnum
+    /// Sets it to zero.
+    on reset()
+    /// Sent after each change.
+    event changed(count: Fixnum)
+}
+
+/// Only the reading.
+export protocol CounterReader = Counter { read }
+
+/// Remembers a name.
+export mixin Named {
+    /// The name.
+    let name = "counter"
+
+    /// Replies with the name.
+    on get_name() -> String { name }
+}
+
+/// First comment.
+
+// An ordinary comment between them.
+/** Second comment. */
+export actor Count(var count: Fixnum): Counter with Named {
+    /// How often it was read.
+    var reads = 0
+
+    /// Reads the count.
+    on read() -> Fixnum {
+        reads += 1
+        count
+    }
+
+    on reset() {
+        count = 0
+        emit changed(count)
+    }
+
+    /// Adds a number that arrives as a raw message.
+    on (n is Fixnum) if n > 0 {
+        count += n
+        emit changed(count)
+    }
+
+    /// One more than the count.
+    fn next() -> Fixnum = count + 1
+}
+
+/// Follows a counter.
+export actor Follower(source: Counter) {
+    var last = 0
+
+    /// Keeps the count.
+    on source.changed(count: Fixnum) { last = count }
+}
+
+/// Starts nothing.
+boot(caps) {}
+
+/// Checks the sum.
+test addition { assert add(1, 2) == 3 }
+
+/// A test with a text as its name.
+test "sum <of> two" { assert add(1, 2) == 3 }

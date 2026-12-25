@@ -1,0 +1,103 @@
+// Signatures of declarations: their source without bodies and comments, on
+// one line.
+import { join, reverse } from furca.link.text
+import { Array, array_of, array_size, get } from furca.link.array
+import { Source } from furca.compile.source
+import { Token, p_left_paren, p_right_paren, p_left_bracket, p_right_bracket, p_left_brace,
+         p_comma } from furca.compile.token
+
+// A source and its tokens for reading at any position.
+export record Code(chars: Array<Fixnum>, tokens: Array<Token>)
+
+export fn code_of(src: Source, tokens: [Token]) -> Code = Code(array_of(src.text), array_of(tokens))
+
+// The index of the first token that starts at `offset` or after it.
+export fn token_index(code: Code, offset: Fixnum) -> Fixnum {
+    var low = 0
+    var high = array_size(code.tokens)
+    while low < high {
+        let middle = (low + high) / 2
+        let start = match get(code.tokens, middle) {
+            undef => offset,
+            t => t.start,
+        }
+        if start < offset { low = middle + 1 } else { high = middle }
+    }
+    low
+}
+
+// The start of the token before the one at `offset`, and its tag; -1
+// without one.
+export record Before(start: Fixnum, tag: Fixnum)
+
+export fn token_before(code: Code, offset: Fixnum) -> Before = match get(code.tokens, token_index(code, offset) - 1) {
+    undef => Before(-1, -1),
+    t => Before(t.start, t.tag),
+}
+
+// The start of the first `{` outside parentheses and brackets from `start`
+// on, or `end`: where the body of a record, enum, protocol, mixin or actor
+// begins.
+export fn body_start(code: Code, start: Fixnum, end: Fixnum) -> Fixnum {
+    var i = token_index(code, start)
+    var depth = 0
+    while let t is Token = get(code.tokens, i) {
+        if t.start >= end { break }
+        if t.tag == p_left_brace && depth == 0 { return t.start }
+        if t.tag == p_left_paren || t.tag == p_left_bracket || t.tag == p_left_brace { depth += 1 }
+        // The `}` of a value in parentheses closes a brace counted here.
+        if t.tag == p_right_paren || t.tag == p_right_bracket || t.tag == p_left_brace + 1 { depth -= 1 }
+        i += 1
+    }
+    end
+}
+
+// Whether the source from `start` to `end` has a line break between
+// tokens.
+export fn is_multiline(code: Code, start: Fixnum, end: Fixnum) -> Bool {
+    var i = token_index(code, start) + 1
+    while let t is Token = get(code.tokens, i) {
+        if t.start >= end { break }
+        if t.nl { return true }
+        i += 1
+    }
+    false
+}
+
+fn text_onto(code: Code, t: Token, reversed: String) -> String {
+    var out = reversed
+    var i = t.start
+    while i < t.end {
+        if let c is Fixnum = get(code.chars, i) { out = [c, ...out] }
+        i += 1
+    }
+    out
+}
+
+// The tokens from `start` up to `end` on one line, with a space where the
+// source separates two. A list that the source breaks after its bracket is
+// joined as if it were written on one line, without a trailing comma.
+export fn signature(code: Code, start: Fixnum, end: Fixnum) -> String {
+    var out = ""  // reversed
+    var i = token_index(code, start)
+    var last_end = -1
+    var last_tag = -1
+    while let t is Token = get(code.tokens, i) {
+        if t.start >= end { break }
+        let opened = last_tag == p_left_paren || last_tag == p_left_bracket
+        let closes = t.tag == p_right_paren || t.tag == p_right_bracket
+        if t.nl && closes && last_tag == p_comma {
+            match out {
+                [_, ...rest] => { out = rest },
+                [] => {},
+            }
+        }
+        let joined = t.nl && (opened || closes)
+        if last_end >= 0 && t.start > last_end && !joined { out = [' ', ...out] }
+        out = text_onto(code, t, out)
+        last_end = t.end
+        last_tag = t.tag
+        i += 1
+    }
+    reverse(out)
+}

@@ -1,0 +1,453 @@
+// Renders the text of documentation as HTML. It knows a part of Markdown:
+// paragraphs, `#` headings, lists, fenced code, code spans, emphasis,
+// strong emphasis and inline links. Anything else, HTML included, is shown
+// as written.
+import { decimal, equal, join, reverse } from furca.link.text
+import { rev } from furca.compile.parse
+import { trim_start, text_lines } from furca.docc.doc_text
+import { element, escape, link } from furca.docc.html
+
+fn onto(s: String, reversed: String) -> String {
+    var out = reversed
+    for c in s { out = [c, ...out] }
+    out
+}
+
+fn is_space(c: Fixnum) -> Bool = c == ' ' || c == '\t' || c == '\n'
+
+// MARK: Inside a line
+
+// Text up to a closing marker, and what follows the marker.
+record Split(inside: String, rest: String)
+
+// How many `c` a text starts with, and the text after them.
+record Run(count: Fixnum, rest: String)
+
+fn run_of(s: String, c: Fixnum) -> Run {
+    var n = 0
+    var rest = s
+    while let [x, ...more] = rest {
+        if x != c { break }
+        n += 1
+        rest = more
+    }
+    Run(n, rest)
+}
+
+fn repeat_onto(c: Fixnum, count: Fixnum, reversed: String) -> String {
+    var out = reversed
+    var k = count
+    while k > 0 {
+        out = [c, ...out]
+        k -= 1
+    }
+    out
+}
+
+// The code after an opening run of `count` backticks: it ends at the next
+// run of the same length.
+fn code_span(s: String, count: Fixnum) -> Split? {
+    var inside = ""  // reversed
+    var rest = s
+    while let [c, ...more] = rest {
+        if c == '`' {
+            let run = run_of(rest, '`')
+            if run.count == count { return Split(reverse(inside), run.rest) }
+            inside = repeat_onto('`', run.count, inside)
+            rest = run.rest
+        } else {
+            inside = [if c == '\n' { ' ' } else { c }, ...inside]
+            rest = more
+        }
+    }
+    undef
+}
+
+// The code without one space at both ends, which allows `` ` `` in it.
+fn code_content(s: String) -> String {
+    match s {
+        [' ', _, _, ..._] => {
+            match reverse(s) {
+                [' ', ...body] => {
+                    match reverse(body) {
+                        [_, ...inner] => inner,
+                        [] => s,
+                    }
+                },
+                _ => s,
+            }
+        },
+        _ => s,
+    }
+}
+
+// Copies the code span or the backticks at the front of `s` onto `inside`.
+fn copy_code(s: String, inside: String) -> Split {
+    let run = run_of(s, '`')
+    let open = repeat_onto('`', run.count, inside)
+    match code_span(run.rest, run.count) {
+        undef => Split(open, run.rest),
+        span => Split(repeat_onto('`', run.count, onto(span.inside, open)), span.rest),
+    }
+}
+
+// The text after an opening `*` (`count` 1) or `**` (2) up to the marker
+// that closes it: one that does not follow a space. Code spans are passed
+// over.
+fn emphasized(s: String, count: Fixnum) -> Split? {
+    var inside = ""  // reversed
+    var rest = s
+    while let [c, ...more] = rest {
+        if c == '`' {
+            let copied = copy_code(rest, inside)
+            inside = copied.inside
+            rest = copied.rest
+        } else if c == '*' {
+            let run = run_of(rest, '*')
+            let after_text = match inside {
+                [p, ..._] => !is_space(p),
+                [] => false,
+            }
+            if after_text && (run.count == count || run.count == 3) {
+                // Of `***`, the first belong to what is inside.
+                return Split(reverse(repeat_onto('*', run.count - count, inside)), run.rest)
+            }
+            inside = repeat_onto('*', run.count, inside)
+            rest = run.rest
+        } else {
+            inside = [c, ...inside]
+            rest = more
+        }
+    }
+    undef
+}
+
+// The text after `[` up to its `]`.
+fn link_text(s: String) -> Split? {
+    var inside = ""  // reversed
+    var depth = 0
+    var rest = s
+    while let [c, ...more] = rest {
+        if c == '`' {
+            let copied = copy_code(rest, inside)
+            inside = copied.inside
+            rest = copied.rest
+        } else {
+            if c == ']' {
+                if depth == 0 { return Split(reverse(inside), more) }
+                depth -= 1
+            }
+            if c == '[' { depth += 1 }
+            inside = [c, ...inside]
+            rest = more
+        }
+    }
+    undef
+}
+
+// The target after `](` up to its `)`; it has no spaces.
+fn link_target(s: String) -> Split? {
+    var inside = ""  // reversed
+    var depth = 0
+    var rest = s
+    while let [c, ...more] = rest {
+        if is_space(c) { return undef }
+        if c == ')' {
+            if depth == 0 { return Split(reverse(inside), more) }
+            depth -= 1
+        }
+        if c == '(' { depth += 1 }
+        inside = [c, ...inside]
+        rest = more
+    }
+    undef
+}
+
+fn lower(c: Fixnum) -> Fixnum = if c >= 'A' && c <= 'Z' { c + 32 } else { c }
+
+// Whether a link may lead to `target`: to http, https and mailto, to a
+// relative path or to a fragment. Browsers read `\` as `/`, so both are
+// refused at the start.
+fn is_safe(target: String) -> Bool {
+    match target {
+        [] => { return false },
+        ['/', ..._] => { return false },
+        ['\\', ..._] => { return false },
+        _ => {},
+    }
+    var scheme = ""  // reversed
+    for c in target {
+        if c == ':' {
+            let name = reverse(scheme)
+            return equal(name, "http") || equal(name, "https") || equal(name, "mailto")
+        }
+        if c == '/' || c == '?' || c == '#' { return true }
+        scheme = [lower(c), ...scheme]
+    }
+    true
+}
+
+// A link at the front of a text, after its `[`.
+record Link(html: String, rest: String)
+
+fn link_after(s: String) -> Link? = match link_text(s) {
+    undef => undef,
+    text => match text.rest {
+        ['(', ...after] => match link_target(after) {
+            undef => undef,
+            target => if is_safe(target.inside) {
+                Link(link(target.inside, inline(text.inside, false)), target.rest)
+            } else {
+                undef
+            },
+        },
+        _ => undef,
+    },
+}
+
+// The HTML of running text. Without `links`, as inside a link, brackets
+// are shown as written.
+export fn inline(s: String, links: Bool) -> String {
+    var out: [String] = []  // reversed
+    var plain = ""          // reversed: text since the last markup
+    var rest = s
+    while let [c, ...more] = rest {
+        var html: String? = undef
+        var after = more
+        if c == '`' {
+            let run = run_of(rest, '`')
+            match code_span(run.rest, run.count) {
+                undef => {
+                    plain = repeat_onto('`', run.count - 1, plain)
+                    after = run.rest
+                },
+                span => {
+                    html = element("code", escape(code_content(span.inside)))
+                    after = span.rest
+                },
+            }
+        } else if c == '*' {
+            let run = run_of(rest, '*')
+            let count = if run.count == 1 { 1 } else { 2 }
+            let opens = match run.rest {
+                [x, ..._] => run.count <= 3 && !is_space(x),
+                [] => false,
+            }
+            let content = if run.count == 3 { ['*', ...run.rest] } else { run.rest }
+            let found: Split? = if opens { emphasized(content, count) } else { undef }
+            match found {
+                undef => {
+                    plain = repeat_onto('*', run.count - 1, plain)
+                    after = run.rest
+                },
+                x => {
+                    html = element(if count == 1 { "em" } else { "strong" }, inline(x.inside, links))
+                    after = x.rest
+                },
+            }
+        } else if c == '[' && links {
+            match link_after(more) {
+                undef => {},
+                x => {
+                    html = x.html
+                    after = x.rest
+                },
+            }
+        }
+        match html {
+            undef => { plain = [c, ...plain] },
+            h => {
+                out = [h, escape(reverse(plain)), ...out]
+                plain = ""
+            },
+        }
+        rest = after
+    }
+    join(rev([escape(reverse(plain)), ...out]), "")
+}
+
+// MARK: Blocks
+
+// The HTML of a block and the lines after it.
+record Part(html: String, rest: [String])
+
+// A line that starts an item of a list: `number` is -1 for `-` and `*`.
+record Item(number: Fixnum, text: String)
+
+fn item_of(line: String) -> Item? {
+    match line {
+        ['-', ' ', ...text] => { return Item(-1, trim_start(text)) },
+        ['*', ' ', ...text] => { return Item(-1, trim_start(text)) },
+        _ => {},
+    }
+    var n = 0
+    var digits = 0
+    var rest = line
+    while let [c, ...more] = rest {
+        if c < '0' || c > '9' { break }
+        n = n * 10 + c - '0'
+        digits += 1
+        // Longer numbers start no list, as in CommonMark.
+        if digits > 9 { return undef }
+        rest = more
+    }
+    match rest {
+        ['.', ' ', ...text] if digits > 0 => Item(n, trim_start(text)),
+        _ => undef,
+    }
+}
+
+// The level and the text of a heading; level 0 for other lines.
+fn heading_of(line: String) -> Run {
+    let run = run_of(line, '#')
+    if run.count > 6 { return Run(0, line) }
+    match run.rest {
+        [' ', ...text] => Run(run.count, trim_start(text)),
+        _ => Run(0, line),
+    }
+}
+
+fn is_fence(line: String) -> Bool = run_of(line, '`').count >= 3
+
+// Whether the line ends the paragraph before it. A number other than 1
+// does not, so that a line may start with a year.
+fn starts_block(line: String) -> Bool {
+    if is_fence(line) || heading_of(line).count > 0 { return true }
+    match item_of(line) {
+        undef => false,
+        item => item.number == -1 || item.number == 1,
+    }
+}
+
+fn paragraph(lines: [String]) -> Part {
+    var taken: [String] = []  // reversed
+    var rest = lines
+    while let [line, ...more] = rest {
+        let l = trim_start(line)
+        if l == [] || (taken != [] && starts_block(l)) { break }
+        taken = [l, ...taken]
+        rest = more
+    }
+    Part(element("p", inline(join(rev(taken), "\n"), true)), rest)
+}
+
+fn drop_blanks(line: String, count: Fixnum) -> String {
+    var rest = line
+    var k = count
+    while k > 0 {
+        match rest {
+            [' ', ...more] => { rest = more },
+            _ => { return rest },
+        }
+        k -= 1
+    }
+    rest
+}
+
+// Code from the line after the opening fence of `count` backticks, which
+// is indented by `indent`, up to the closing fence or the end.
+fn fenced(lines: [String], count: Fixnum, indent: Fixnum) -> Part {
+    var taken: [String] = []  // reversed
+    var rest = lines
+    while let [line, ...more] = rest {
+        rest = more
+        let run = run_of(trim_start(line), '`')
+        if run.count >= count && trim_start(run.rest) == [] { break }
+        taken = ["\n", escape(drop_blanks(line, indent)), ...taken]
+    }
+    Part(join(["<pre><code>", join(rev(taken), ""), "</code></pre>"], ""), rest)
+}
+
+// The items of one list, whose first line is `lines`' first. Blank lines
+// between items do not end it.
+fn list(lines: [String], first: Item) -> Part {
+    let numbered = first.number >= 0
+    var items: [String] = []  // reversed, HTML
+    var item: [String] = []   // reversed, the lines of the current item
+    var rest = lines
+    var open = true
+    while open {
+        match rest {
+            [] => { open = false },
+            [line, ...more] => {
+                let l = trim_start(line)
+                let next = item_of(l)
+                if l == [] {
+                    let after = skip_blank(more)
+                    let goes_on = match after {
+                        [x, ..._] => is_item(trim_start(x), numbered),
+                        [] => false,
+                    }
+                    rest = after
+                    open = goes_on
+                } else if is_item(l, numbered) {
+                    if item != [] { items = [list_item(item), ...items] }
+                    item = [match next { undef => l, x => x.text }]
+                    rest = more
+                } else if starts_block(l) {
+                    open = false
+                } else {
+                    item = [l, ...item]
+                    rest = more
+                }
+            },
+        }
+    }
+    items = [list_item(item), ...items]
+    let body = join(rev(items), "\n")
+    let start = if numbered && first.number != 1 { join(["<ol start=\"", decimal(first.number), "\">"], "") }
+                else if numbered { "<ol>" }
+                else { "<ul>" }
+    Part(join([start, "\n", body, "\n", if numbered { "</ol>" } else { "</ul>" }], ""), rest)
+}
+
+fn is_item(line: String, numbered: Bool) -> Bool = match item_of(line) {
+    undef => false,
+    item => (item.number >= 0) == numbered,
+}
+
+fn list_item(reversed: [String]) -> String = element("li", inline(join(rev(reversed), "\n"), true))
+
+fn skip_blank(lines: [String]) -> [String] {
+    var rest = lines
+    while let [line, ...more] = rest {
+        if trim_start(line) != [] { break }
+        rest = more
+    }
+    rest
+}
+
+fn count_of(s: String) -> Fixnum {
+    var n = 0
+    for _ in s { n += 1 }
+    n
+}
+
+// The HTML of a text. A `#` heading becomes an element one level below
+// `level`, that of the heading that the text stands under.
+export fn render(text: String, level: Fixnum) -> String {
+    var out: [String] = []  // reversed
+    var rest = text_lines(text)
+    while let [line, ...more] = rest {
+        let l = trim_start(line)
+        let heading = heading_of(l)
+        if l == [] {
+            rest = more
+        } else {
+            let part = if is_fence(l) {
+                fenced(more, run_of(l, '`').count, count_of(line) - count_of(l))
+            } else if heading.count > 0 {
+                let n = if level + heading.count > 6 { 6 } else { level + heading.count }
+                Part(element(['h', '0' + n], inline(heading.rest, true)), more)
+            } else {
+                match item_of(l) {
+                    undef => paragraph(rest),
+                    item => list(rest, item),
+                }
+            }
+            out = ["\n", part.html, ...out]
+            rest = part.rest
+        }
+    }
+    join(rev(out), "")
+}

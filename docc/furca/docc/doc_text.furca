@@ -1,0 +1,135 @@
+// Reads the text of documentation comments: without their markers, and
+// for blocks without the asterisks or the indentation at the start of the
+// lines. editors/vscode/src/server/doctext.ts does the same for hovers;
+// docc/tests/text/ holds the examples that both are tested with.
+import { join } from furca.link.text
+import { rev } from furca.compile.parse
+import { Comment } from furca.docc.comments
+
+fn is_blank_char(c: Fixnum) -> Bool = c == ' ' || c == '\t'
+
+export fn trim_start(s: String) -> String {
+    var rest = s
+    while let [c, ...more] = rest {
+        if !is_blank_char(c) { break }
+        rest = more
+    }
+    rest
+}
+
+fn trim_end(s: String) -> String = rev(trim_start(rev(s)))
+
+// The lines of `s`, which `\n`, `\r` and `\r\n` end.
+fn split_lines(s: String) -> [String] {
+    var out: [String] = []  // reversed
+    var line = ""           // reversed
+    var rest = s
+    while let [c, ...more] = rest {
+        rest = more
+        if c == '\n' || c == '\r' {
+            out = [rev(line), ...out]
+            line = ""
+            if c == '\r' {
+                match rest {
+                    ['\n', ...tail] => { rest = tail },
+                    _ => {},
+                }
+            }
+        } else {
+            line = [c, ...line]
+        }
+    }
+    rev([rev(line), ...out])
+}
+
+fn drop(s: String, n: Fixnum) -> String {
+    var rest = s
+    var k = n
+    while k > 0 {
+        match rest {
+            [_, ...more] => { rest = more },
+            [] => {},
+        }
+        k -= 1
+    }
+    rest
+}
+
+fn without_space(s: String) -> String = match s {
+    [' ', ...rest] => rest,
+    _ => s,
+}
+
+fn has_asterisk(line: String) -> Bool = match trim_start(line) {
+    ['*', ..._] => true,
+    _ => false,
+}
+
+fn without_asterisk(line: String) -> String = match trim_start(line) {
+    ['*', ...rest] => without_space(rest),
+    other => other,
+}
+
+fn indentation(line: String) -> Fixnum {
+    var n = 0
+    for c in line {
+        if !is_blank_char(c) { break }
+        n += 1
+    }
+    n
+}
+
+fn without_leading_blanks(lines: [String]) -> [String] {
+    var rest = lines
+    while let [line, ...more] = rest {
+        if line != [] { break }
+        rest = more
+    }
+    rest
+}
+
+// The lines of a block after its first one: without `*` and one space when
+// each of them starts so, else without their common indentation.
+fn strip_lines(lines: [String]) -> [String] {
+    var asterisks = true
+    var common = -1
+    for line in lines {
+        if trim_start(line) != [] {
+            if !has_asterisk(line) { asterisks = false }
+            let n = indentation(line)
+            if common < 0 || n < common { common = n }
+        }
+    }
+    var out: [String] = []  // reversed
+    for line in lines {
+        out = [trim_end(if asterisks { without_asterisk(line) } else { drop(line, common) }), ...out]
+    }
+    rev(out)
+}
+
+fn block_text(raw: String) -> String {
+    // Without `/**` and `*/`.
+    let inner = rev(drop(rev(drop(raw, 3)), 2))
+    match split_lines(inner) {
+        [first, ...others] => {
+            let all = [trim_end(trim_start(first)), ...strip_lines(others)]
+            join(rev(without_leading_blanks(rev(without_leading_blanks(all)))), "\n")
+        },
+        [] => "",
+    }
+}
+
+// The text of one comment with its markers.
+fn comment_text(raw: String) -> String = match raw {
+    ['/', '/', ..._] => trim_end(without_space(drop(raw, 3))),
+    _ => block_text(raw),
+}
+
+// The text of the comments of one declaration, joined by line breaks.
+export fn read_text(comments: [Comment]) -> String {
+    var parts: [String] = []  // reversed
+    for c in comments { parts = [comment_text(c.text), ...parts] }
+    join(rev(parts), "\n")
+}
+
+export fn text_lines(text: String) -> [String] = split_lines(text)

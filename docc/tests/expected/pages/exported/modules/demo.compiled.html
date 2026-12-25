@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>demo.compiled</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav><a href="../index.html">All modules</a></nav>
+<main>
+<h1>Module <code>demo.compiled</code></h1>
+<section>
+<h2>Constants</h2>
+<ul class="names">
+<li><a href="#const-limit"><code>limit</code></a></li>
+</ul>
+<article id="const-limit">
+<h3><a href="#const-limit"><code>const limit: Fixnum = 100</code></a></h3>
+<p>The largest number of points.</p>
+</article>
+</section>
+<section>
+<h2>Type aliases</h2>
+<ul class="names">
+<li><a href="#type-Numbers"><code>Numbers</code></a></li>
+</ul>
+<article id="type-Numbers">
+<h3><a href="#type-Numbers"><code>type Numbers = [Fixnum]</code></a></h3>
+<p>A list of numbers.</p>
+</article>
+</section>
+<section>
+<h2>Records</h2>
+<ul class="names">
+<li><a href="#record-Point"><code>Point</code></a></li>
+</ul>
+<article id="record-Point">
+<h3><a href="#record-Point"><code>record Point(x: Fixnum, y: Fixnum)</code></a></h3>
+<p>A point.
+Its coordinates are numbers.</p>
+<article id="record-Point.fn-plus">
+<h4><a href="#record-Point.fn-plus"><code>fn plus(other: Point) -&gt; Point</code></a></h4>
+<p>The sum of both points.</p>
+</article>
+</article>
+</section>
+<section>
+<h2>Enums</h2>
+<ul class="names">
+<li><a href="#enum-Shape"><code>Shape</code></a></li>
+</ul>
+<article id="enum-Shape">
+<h3><a href="#enum-Shape"><code>enum Shape: HasArea</code></a></h3>
+<p>A shape.</p>
+<article id="enum-Shape.case-Circle">
+<h4><a href="#enum-Shape.case-Circle"><code>case Circle(center: Point, radius: Fixnum)</code></a></h4>
+<p>Its center and radius.</p>
+</article>
+<article id="enum-Shape.case-Empty">
+<h4><a href="#enum-Shape.case-Empty"><code>case Empty</code></a></h4>
+<p>Without an area.</p>
+</article>
+<article id="enum-Shape.fn-area">
+<h4><a href="#enum-Shape.fn-area"><code>fn area() -&gt; Fixnum</code></a></h4>
+<p>Pi is 3.</p>
+</article>
+</article>
+</section>
+<section>
+<h2>Protocols</h2>
+<ul class="names">
+<li><a href="#protocol-HasArea"><code>HasArea</code></a></li>
+<li><a href="#protocol-Counter"><code>Counter</code></a></li>
+</ul>
+<article id="protocol-HasArea">
+<h3><a href="#protocol-HasArea"><code>protocol HasArea</code></a></h3>
+<p>Things with an area.</p>
+<article id="protocol-HasArea.fn-area">
+<h4><a href="#protocol-HasArea.fn-area"><code>fn area() -&gt; Fixnum</code></a></h4>
+<p>Never negative.</p>
+</article>
+</article>
+<article id="protocol-Counter">
+<h3><a href="#protocol-Counter"><code>protocol Counter</code></a></h3>
+<p>A counter.</p>
+<article id="protocol-Counter.on-read">
+<h4><a href="#protocol-Counter.on-read"><code>on read() -&gt; Fixnum</code></a></h4>
+<p>The count so far.</p>
+</article>
+</article>
+</section>
+<section>
+<h2>Actors</h2>
+<ul class="names">
+<li><a href="#actor-Count"><code>Count</code></a></li>
+</ul>
+<article id="actor-Count">
+<h3><a href="#actor-Count"><code>actor Count(var count: Fixnum): Counter</code></a></h3>
+<p>Counts.</p>
+<article id="actor-Count.on-read">
+<h4><a href="#actor-Count.on-read"><code>on read() -&gt; Fixnum</code></a></h4>
+<p>Reads the count.</p>
+</article>
+</article>
+</section>
+</main>
+</body>
+</html>

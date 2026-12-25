@@ -1,0 +1,34 @@
+// What is a documentation comment and what is not.
+
+////////////////////////////////
+
+/********************************/
+
+/**/
+
+/** a /* b */ c */ export fn nested() -> Fixnum = 1
+
+/* A comment over
+   a line break */ /** After a comment. */ export fn after_comment() -> Fixnum = 1
+
+/*
+/// Commented out with its function.
+export fn gone() -> Fixnum = 1
+*/
+
+export fn body() -> String {
+    ////////
+    /********/
+    /**/
+    //// no
+    "/// no" // ordinary
+}
+
+///
+export fn empty_line() -> Fixnum = 1
+
+/** */
+export fn empty_block() -> Fixnum = 1
+
+///Without a space, and with "quotes", é and 😀.
+export fn no_space() -> Fixnum = 1

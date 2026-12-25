@@ -177,6 +177,18 @@ test('hover', async () => {
     assert.equal(await hoverText('main.furca', 9), '```furca\nconst zero: Point\n```')
 })
 
+test('hover shows documentation comments', async () => {
+    const adds = ['/// Adds.', '/// Never fails.', 'export fn add(a: Fixnum, b: Fixnum) -> Fixnum = a + b', '']
+    const block = ['/**', ' * Subtracts **b**.', ' *', ' * - never fails', ' */', 'fn sub(a: Fixnum, b: Fixnum) -> Fixnum = a - b', '']
+    await open('documented.furca', [...adds, ...block, 'const x = ad‸d(1, su‸b(2, 1))', ''].join('\n'))
+    await open('user.furca', 'import { add } from documented\nconst y = ad‸d(1, 2)\n')
+    const add = '```furca\nexport fn add(a: Fixnum, b: Fixnum) -> Fixnum\n```\n\nAdds.\nNever fails.'
+    assert.equal(await hoverText('documented.furca', 0), add)
+    assert.equal(await hoverText('user.furca', 0), add)
+    assert.equal(await hoverText('documented.furca', 1),
+        '```furca\nfn sub(a: Fixnum, b: Fixnum) -> Fixnum\n```\n\nSubtracts **b**.\n\n- never fails')
+})
+
 test('completion', async () => {
     assert.deepEqual(await labels('main.furca', 6), ['x', 'y', 'plus'])
     assert.deepEqual(await labels('main.furca', 4), ['Point', 'Shape', 'Cell', 'origin'])

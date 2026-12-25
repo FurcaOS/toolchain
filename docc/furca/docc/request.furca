@@ -1,0 +1,35 @@
+// The request that docc/furca-docc writes on the program's standard input:
+// one directive per line, ending with the line `end`.
+//
+//   file NAME PATH MODULE   a module: the file as the user wrote it, its
+//                           path below the file-system root, and the name
+//                           of the module; repeatable
+//   output PATH             the output directory, relative to the root
+//   private                 also show what the modules do not export
+//   end
+//
+// Values are words, so paths have no spaces: the wrapper refuses them.
+import { concat, equal, lines, words } from furca.link.text
+import { rev } from furca.compile.parse
+
+export record Input(name: String, path: String, module: String)
+
+// `error` is a line of the request that is no directive.
+export record Request(inputs: [Input], output: String, with_private: Bool, error: String?)
+
+export fn parse_request(text: String) -> Request {
+    var inputs: [Input] = []  // reversed
+    var output = "."
+    var with_private = false
+    var error: String? = undef
+    for line in lines(text) {
+        match words(line) {
+            [] => {},
+            [d, name, path, module] if equal(d, "file") => { inputs = [Input(name, path, module), ...inputs] },
+            [d, path] if equal(d, "output") => { output = path },
+            [d] if equal(d, "private") => { with_private = true },
+            _ => { error = line },
+        }
+    }
+    Request(rev(inputs), output, with_private, error)
+}

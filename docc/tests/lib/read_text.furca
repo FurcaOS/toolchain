@@ -1,0 +1,17 @@
+// Prints the text of the documentation comments of the module on standard
+// input, which ends with the line `end`: docc/tests/text/.
+import { io_key } from ufork.dev
+import { Console, utf8 } from furca.link.io
+import { source_of } from furca.compile.source
+import { engine } from furca.compile.diag
+import { tokenize } from furca.compile.lex
+import { doc_comments } from furca.docc.comments
+import { read_text } from furca.docc.doc_text
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let console = create Console(io)
+    let text = await console.read_request()
+    let src = source_of("example", utf8(text))
+    await console.print(read_text(doc_comments(src, tokenize(src, engine()).tokens)))
+}

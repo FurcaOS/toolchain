@@ -1,0 +1,126 @@
+// Finds the documentation comments of a module. The compiler's lexer skips
+// comments, but its tokens tell where they stand: between the end of one
+// token and the start of the next there is nothing but whitespace and
+// comments (grammar §3.2). Only these gaps are read here, so the `///` in
+// a string is never taken for a comment.
+import { Source } from furca.compile.source
+import { Token } from furca.compile.token
+import { rev } from furca.compile.parse
+
+// A documentation comment from `start` up to `end`, with its markers in
+// `text`. `next` is the start of the token after it. `leads` tells whether
+// it is the first on its line apart from other comments.
+export record Comment(start: Fixnum, end: Fixnum, next: Fixnum, leads: Bool, text: String)
+
+// A comment taken off the front of a text, how long it is, and whether it
+// spans a line break.
+record Taken(text: String, count: Fixnum, breaks: Bool, rest: String)
+
+fn is_break(c: Fixnum) -> Bool = c == '\n' || c == '\r'
+
+// `//` up to the end of the line.
+fn take_line(s: String) -> Taken {
+    var text = ""  // reversed
+    var count = 0
+    var rest = s
+    while let [c, ...more] = rest {
+        if is_break(c) { break }
+        text = [c, ...text]
+        count += 1
+        rest = more
+    }
+    Taken(rev(text), count, false, rest)
+}
+
+// `/*` up to the `*/` that closes it; block comments nest.
+fn take_block(s: String) -> Taken {
+    var text = ""  // reversed
+    var count = 0
+    var breaks = false
+    var depth = 0
+    var rest = s
+    var open = true
+    while open {
+        match rest {
+            ['/', '*', ...more] => {
+                depth += 1
+                text = ['*', '/', ...text]
+                count += 2
+                rest = more
+            },
+            ['*', '/', ...more] => {
+                depth -= 1
+                text = ['/', '*', ...text]
+                count += 2
+                rest = more
+                if depth == 0 { open = false }
+            },
+            [c, ...more] => {
+                if is_break(c) { breaks = true }
+                text = [c, ...text]
+                count += 1
+                rest = more
+            },
+            [] => { open = false },
+        }
+    }
+    Taken(rev(text), count, breaks, rest)
+}
+
+// `///` and `/**` start documentation, but not dividers such as `////` and
+// `/***`, nor the empty comment `/**/`.
+fn is_documentation(comment: String) -> Bool = match comment {
+    ['/', '/', '/', '/', ..._] => false,
+    ['/', '/', '/', ..._] => true,
+    ['/', '*', '*', '*', ..._] => false,
+    ['/', '*', '*', '/', ..._] => false,
+    ['/', '*', '*', ..._] => true,
+    _ => false,
+}
+
+// The documentation comments of `src`, in order. `tokens` are those of the
+// lexer, which end with the end of the file.
+export fn doc_comments(src: Source, tokens: [Token]) -> [Comment] {
+    var found: [Comment] = []  // reversed
+    var rest = src.text
+    var pos = 0
+    var leads = true
+    for t in tokens {
+        while pos < t.start {
+            let comment: Taken? = match rest {
+                ['/', '/', ..._] => take_line(rest),
+                ['/', '*', ..._] => take_block(rest),
+                _ => undef,
+            }
+            match comment {
+                undef => {
+                    match rest {
+                        [c, ...more] => {
+                            if is_break(c) { leads = true }
+                            rest = more
+                        },
+                        [] => {},
+                    }
+                    pos += 1
+                },
+                x => {
+                    if is_documentation(x.text) {
+                        found = [Comment(pos, pos + x.count, t.start, leads, x.text), ...found]
+                    }
+                    if x.breaks { leads = true }
+                    pos += x.count
+                    rest = x.rest
+                },
+            }
+        }
+        while pos < t.end {
+            match rest {
+                [_, ...more] => { rest = more },
+                [] => {},
+            }
+            pos += 1
+        }
+        leads = false
+    }
+    rev(found)
+}

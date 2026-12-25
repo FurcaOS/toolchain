@@ -1,0 +1,84 @@
+// Writes the documentation of Furca modules as HTML: reads a request
+// (furca.docc.request), then the modules, and writes a page for each and
+// the index. After an error in any module it writes nothing and aborts with
+// `#docc_failed`, which docc/furca-docc turns into its exit status 1.
+//
+// The compiler's lexer and parser read the modules. Documentation comments
+// mean nothing to them; furca.docc.comments finds these.
+import { io_key, blob_key, fs_key } from ufork.dev
+import { concat, equal, join } from furca.link.text
+import { Console, Files, utf8 } from furca.link.io
+import { builder, put_bytes, to_list } from furca.link.bytes
+import { Source, source_of } from furca.compile.source
+import { engine, has_errors, rendered, report_issues } from furca.compile.diag
+import { tokenize } from furca.compile.lex
+import { rev } from furca.compile.parse
+import { parse } from furca.compile.parse_module
+import { parse_request } from furca.docc.request
+import { declarations } from furca.docc.decls
+import { ModuleDoc, index_page, module_page, page_path } from furca.docc.pages
+
+// The declarations of a module, or its errors as text.
+enum ReadModule {
+    case Ok(module: ModuleDoc)
+    case Failed(diagnostics: String)
+}
+
+fn read_module(name: String, src: Source) -> ReadModule {
+    let parsed = parse(src, report_issues(engine(), src), 0, false)
+    if has_errors(parsed.diag) { return ReadModule.Failed(rendered(parsed.diag, [src])) }
+    let found = declarations(parsed.module, src, tokenize(src, engine()).tokens, parsed.diag)
+    if has_errors(found.diag) { return ReadModule.Failed(rendered(found.diag, [src])) }
+    ReadModule.Ok(ModuleDoc(name, found.items))
+}
+
+record Page(path: String, html: String)
+
+fn path_join(directory: String, path: String) -> String =
+    if equal(directory, ".") { path } else { join([directory, path], "/") }
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let fs is Requestor<Any, Any> = caps[fs_key]
+    let blobs is Actor = caps[blob_key]
+    let console = create Console(io)
+    let files = create Files(fs, blobs)
+
+    let text = await console.read_request()
+    let request = parse_request(text)
+    if request.error is String {
+        await console.print("furca-docc: internal error: the request is malformed")
+        abort #bad_request
+    }
+    var modules: [ModuleDoc] = []  // reversed
+    var failed = false
+    for input in request.inputs {
+        let bytes = await files.read(input.path)
+        match bytes {
+            undef => {
+                await console.print(concat(input.name, ": error: cannot read the file"))
+                failed = true
+            },
+            b => match read_module(input.module, source_of(input.name, to_list(b))) {
+                ReadModule.Ok(m) => { modules = [m, ...modules] },
+                ReadModule.Failed(diagnostics) => {
+                    for c in diagnostics { await io(c) }
+                    failed = true
+                },
+            },
+        }
+    }
+    if failed { abort #docc_failed }
+
+    let ordered = rev(modules)
+    var pages = [Page("index.html", index_page(ordered, request.with_private))]
+    for m in ordered { pages = [Page(page_path(m.name), module_page(m, request.with_private)), ...pages] }
+    for p in pages {
+        let path = path_join(request.output, p.path)
+        let written = await files.write(path, put_bytes(builder(), utf8(p.html)))
+        if !written {
+            await console.print(join(["error: cannot write '", path, "'"], ""))
+            abort #docc_failed
+        }
+    }
+}

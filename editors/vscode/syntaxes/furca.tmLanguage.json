@@ -17,6 +17,19 @@
     "comments": {
       "patterns": [
         {
+          "name": "comment.line.documentation.furca",
+          "match": "(///)(?!/).*$",
+          "captures": { "1": { "name": "punctuation.definition.comment.furca" } }
+        },
+        {
+          "name": "comment.block.documentation.furca",
+          "begin": "/\\*\\*(?![*/])",
+          "end": "\\*/",
+          "beginCaptures": { "0": { "name": "punctuation.definition.comment.begin.furca" } },
+          "endCaptures": { "0": { "name": "punctuation.definition.comment.end.furca" } },
+          "patterns": [{ "include": "#block-comment" }]
+        },
+        {
           "name": "comment.line.double-slash.furca",
           "match": "(//).*$",
           "captures": { "1": { "name": "punctuation.definition.comment.furca" } }

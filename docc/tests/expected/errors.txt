@@ -1,0 +1,119 @@
+$ furca-docc errors/misplaced.furca errors/behavior.furca
+errors/misplaced.furca:1:1: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+/// Before an import.
+^~~
+errors/misplaced.furca:5:21: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+export const a = 1  /// the first
+                    ^~~
+errors/misplaced.furca:8:8: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+export /** Between. */ fn between() -> Fixnum = 1
+       ^~~
+errors/misplaced.furca:11:5: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+    /// Before a field.
+    ^~~
+errors/misplaced.furca:17:5: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+    /** Before a parameter. */
+    ^~~
+errors/misplaced.furca:20:5: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+    /// Before a statement.
+    ^~~
+errors/misplaced.furca:22:5: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+    /// Before a local function.
+    ^~~
+errors/misplaced.furca:29:9: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+        /// Before a second case.
+        ^~~
+errors/misplaced.furca:34:15: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+    on (_) {} /** After a handler. */
+              ^~~
+errors/misplaced.furca:35:5: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+    /// Before the end of the actor.
+    ^~~
+errors/misplaced.furca:38:1: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+/// At the end
+^~~
+errors/misplaced.furca:39:1: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+/// of the file.
+^~~
+errors/behavior.furca:2:5: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+    /// Before a handler of a behavior.
+    ^~~
+exit status 1
+$ furca-docc errors/syntax.furca errors/bidi.furca errors/unterminated.furca demo/forms.furca missing.furca errors/misplaced.furca
+errors/syntax.furca:4:11: error: expected a parameter name, found '='
+fn first( = 1
+          ^
+errors/syntax.furca:6:29: error: expected an expression, found '}'
+fn second() -> Fixnum { 1 + }
+                            ^
+errors/bidi.furca:1:10: error: bidirectional formatting character U+202E is not allowed in Furca source
+/// Bad: <U+202E> text.
+         ^~~~~~~~
+errors/unterminated.furca:2:1: error: unterminated block comment
+/** never closed
+^~
+missing.furca: error: cannot read the file
+errors/misplaced.furca:1:1: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+/// Before an import.
+^~~
+errors/misplaced.furca:5:21: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+export const a = 1  /// the first
+                    ^~~
+errors/misplaced.furca:8:8: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+export /** Between. */ fn between() -> Fixnum = 1
+       ^~~
+errors/misplaced.furca:11:5: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+    /// Before a field.
+    ^~~
+errors/misplaced.furca:17:5: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+    /** Before a parameter. */
+    ^~~
+errors/misplaced.furca:20:5: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+    /// Before a statement.
+    ^~~
+errors/misplaced.furca:22:5: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+    /// Before a local function.
+    ^~~
+errors/misplaced.furca:29:9: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+        /// Before a second case.
+        ^~~
+errors/misplaced.furca:34:15: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+    on (_) {} /** After a handler. */
+              ^~~
+errors/misplaced.furca:35:5: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+    /// Before the end of the actor.
+    ^~~
+errors/misplaced.furca:38:1: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+/// At the end
+^~~
+errors/misplaced.furca:39:1: error: a documentation comment comes before a declaration, on a line of its own; use '//' or '/*' for other comments
+/// of the file.
+^~~
+exit status 1
+$ furca-docc 
+error: missing expected argument '<file>'
+usage: furca-docc FILE... [--root DIR] [--output DIR] [--private] [--docc IMAGE]
+exit status 2
+$ furca-docc demo/forms.furca --unknown
+error: unknown option '--unknown'
+usage: furca-docc FILE... [--root DIR] [--output DIR] [--private] [--docc IMAGE]
+exit status 2
+$ furca-docc demo/forms.furca --root
+error: missing value for '--root'
+usage: furca-docc FILE... [--root DIR] [--output DIR] [--private] [--docc IMAGE]
+exit status 2
+$ furca-docc demo/forms.furca --root errors
+furca-docc: the file demo/forms.furca is not below the root errors
+exit status 2
+$ furca-docc ../lib/read_text.furca
+furca-docc: the file ../lib/read_text.furca is not below the root .
+exit status 2
+$ furca-docc demo/forms.txt
+furca-docc: the file demo/forms.txt does not end with .furca
+exit status 2
+$ furca-docc demo/a b.furca
+furca-docc: paths with spaces or '#' are not supported: 'demo/a b.furca'
+exit status 2
+$ furca-docc demo/forms.furca demo.forms.furca
+furca-docc: the files demo/forms.furca and demo.forms.furca are both the module demo.forms
+exit status 2

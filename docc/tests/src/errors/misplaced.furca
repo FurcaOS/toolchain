@@ -1,0 +1,39 @@
+/// Before an import.
+import { concat } from furca.link.text
+
+/// After the declaration on its line comes nothing.
+export const a = 1  /// the first
+const b = 2
+
+export /** Between. */ fn between() -> Fixnum = 1
+
+record Pair(
+    /// Before a field.
+    x: Fixnum,
+    y: Fixnum
+)
+
+fn parameters(
+    /** Before a parameter. */
+    x: Fixnum
+) -> Fixnum {
+    /// Before a statement.
+    let y = x
+    /// Before a local function.
+    fn local() -> Fixnum = y
+    local()
+}
+
+enum E {
+    case A,
+        /// Before a second case.
+        B
+}
+
+actor Empty {
+    on (_) {} /** After a handler. */
+    /// Before the end of the actor.
+}
+
+/// At the end
+/// of the file.

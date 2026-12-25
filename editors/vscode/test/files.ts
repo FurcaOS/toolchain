@@ -5,6 +5,8 @@ import * as path from 'node:path'
 export const extensionRoot = path.resolve(import.meta.dirname, '..')
 export const repository = path.resolve(extensionRoot, '../..')
 const errorCases = path.join(repository, 'compile/tests/errors')
+// Some of these are no valid modules, and their errors are furca-docc's.
+const doccErrorCases = path.join(repository, 'docc/tests/src/errors')
 
 function furcaFiles(directory: string): string[] {
     return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
@@ -19,7 +21,7 @@ function furcaFiles(directory: string): string[] {
 
 const isErrorCase = (file: string) => file.startsWith(errorCases + path.sep)
 
-const all = furcaFiles(repository)
+const all = furcaFiles(repository).filter(f => !f.startsWith(doccErrorCases + path.sep))
 export const validFiles = all.filter(f => !isErrorCase(f))
 export const errorFiles = all.filter(isErrorCase)
 
