@@ -83,4 +83,4 @@ Each group is a chunk of at most ten minutes of work, without the time of long t
 
 ## 14. CI
 
-- [ ] 14.1 Push the branch, after approval, and see the emulator workflow pass on Linux with GCC 12 and Clang 16
+- [x] 14.1 Push the branch, after approval, and see the emulator workflow pass on Linux with GCC 12 and Clang 16
