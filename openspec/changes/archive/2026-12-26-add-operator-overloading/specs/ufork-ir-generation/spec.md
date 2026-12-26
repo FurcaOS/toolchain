@@ -25,3 +25,12 @@ Functions with the same name in one module, and methods with the same name in on
 #### Scenario: Overload that is not exported
 - **WHEN** a module declares `fn half(b: Bool)` and after it `export fn half(n: Fixnum)`, and another module calls `half(8)`
 - **THEN** the exported function runs, and calls of both functions in their own module run the right one as well
+
+## MODIFIED Requirements
+
+### Requirement: Division and remainder
+The compiler SHALL lower `/` and `%`, and `/=` and `%=`, on fixnums to one `alu div`, which leaves the remainder under the quotient (vm.md), and keep the quotient for `/` and the remainder for `%`.
+
+#### Scenario: Division in a handler
+- **WHEN** a handler sends `(true, n / 2)` for `n` = 84
+- **THEN** it sends the pair of `#t` and 42, and the stack below holds what it held before the division
