@@ -19,9 +19,9 @@ Each group is a chunk of at most ten minutes of work, without the time of workfl
 
 ## 4. Lists of the remaining parts (D1, D4)
 
-- [ ] 4.1 Run `compile/run-tests.sh` and, at the same time, `compile/bootstrap.sh` in clones with only the files of their parts
-- [ ] 4.2 Build `furca-emu` in a clone without `emu/tests/` and `emu/fuzz/`
-- [ ] 4.3 Correct the table by what these runs find missing
+- [x] 4.1 Run `compile/run-tests.sh` and, at the same time, `compile/bootstrap.sh` in clones with only the files of their parts
+- [x] 4.2 Build `furca-emu` in a clone without `emu/tests/` and `emu/fuzz/`
+- [x] 4.3 Correct the table by what these runs find missing
 
 ## 5. Jobs for programs and images (D4, D5)
 
@@ -42,10 +42,10 @@ Each group is a chunk of at most ten minutes of work, without the time of workfl
 
 ## 8. Trial on GitHub
 
-- [ ] 8.1 Push the branch and start the compiler workflow by hand: all parts run and pass
-- [ ] 8.2 On a temporary branch, change a file in `std/`: only `library` and `docc` run, with the images of 8.1
-- [ ] 8.3 There, change a file in `docc/`: only `docc` runs
-- [ ] 8.4 There, take both changes back: all parts are skipped
-- [ ] 8.5 There, make a library test fail and then repair it: the compiler's parts stay skipped
-- [ ] 8.6 Compare the times with those in the proposal and correct them there
-- [ ] 8.7 Delete the temporary branch
+- [x] 8.1 Push the branch and start the compiler workflow by hand: all parts run and pass
+- [x] 8.2 On a temporary branch, change a file in `std/`: only `library` and `docc` run, with the images of 8.1
+- [x] 8.3 There, change a file in `docc/`: only `docc` runs
+- [x] 8.4 There, take both changes back: all parts are skipped
+- [x] 8.5 There, make a library test fail and then repair it: the compiler's parts stay skipped
+- [x] 8.6 Compare the times with those in the proposal and correct them there
+- [x] 8.7 Delete the temporary branch

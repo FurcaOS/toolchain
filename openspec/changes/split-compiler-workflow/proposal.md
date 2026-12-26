@@ -13,13 +13,13 @@ The workflows compile nothing when no source changed. But as soon as any source 
 - A change only in `emu/tests/` or `emu/fuzz/` no longer starts the compiler workflow.
 - The linker workflow also starts for `compile/furca-compile`, which `seed/furca` runs and which its path filter misses today.
 
-Expected time, from the steps of run 51957372817:
+Time of a run, before in run 51957372817, then in the trial on GitHub:
 
-| Change only in | Today | Then |
+| Change only in | Before | Then |
 |---|---|---|
-| `std/`, `docc/` | 71 min | about 2 min |
-| `compile/`, `link/`, `seed/` | 71 min | about 42 min |
-| the program in `emu/` | 71 min | about 44 min |
+| `std/` | 71 min | 97 s |
+| `docc/` | 71 min | 72 s |
+| `compile/`, `link/`, `seed/`, the program in `emu/` | 71 min | at most 42 min, the time of all parts |
 
 A run started by hand still compiles and tests everything.
 
