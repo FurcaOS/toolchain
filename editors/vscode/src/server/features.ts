@@ -4,7 +4,7 @@ import {
 } from 'vscode-languageserver/node'
 import { TextDocument } from 'vscode-languageserver-textdocument'
 import type { ActorMember, Decl, EventDecl, FnDecl, Handler, HandlerHead, Param } from './ast.ts'
-import { documentationAt, isDocumentation } from './doctext.ts'
+import { documentationAt, formatTags, isDocumentation } from './doctext.ts'
 import { keywords, type Range, type Token } from './lexer.ts'
 import { type Analysis, builtins, type Reference, type Scope, type Sym, type SymbolKind } from './resolver.ts'
 import type { Types } from './types.ts'
@@ -118,7 +118,8 @@ export function signature(sym: Sym, types: Types): string {
 export function documentation(sym: Sym): string {
     if (sym.kind === 'builtin') return builtinDocs[sym.name]
     if (['module', 'import', 'variable', 'type parameter'].includes(sym.kind)) return ''
-    return documentationAt(sym.module, sym.head.start, sym.kind === 'case') ?? commentAt(sym.module, sym.head.start)
+    const text = documentationAt(sym.module, sym.head.start, sym.kind === 'case')
+    return text === undefined ? commentAt(sym.module, sym.head.start) : formatTags(text)
 }
 
 const lineStart = (text: string, offset: number) => text.lastIndexOf('\n', offset - 1) + 1
