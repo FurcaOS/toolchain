@@ -10,14 +10,15 @@ import { t_eof } from furca.compile.token
 import { tokenize } from furca.compile.lex
 import { Range, Module, ImportKind, ModuleRef } from furca.compile.ast
 
-// A token and its text as written: a quoted name with its backticks, a
-// string with its quotes.
+/// A token and its text as written: a quoted name with its backticks, a
+/// string with its quotes.
 export record CToken(tag: Fixnum, start: Fixnum, end: Fixnum, nl: Bool, text: String)
 
-// The tokens of a source without the end of the file, as the lexer gives
-// them before semicolon insertion.
+/// The tokens of a source without the end of the file, as the lexer gives
+/// them before semicolon insertion.
 export record Canonical(tokens: [CToken])
 
+/// The tokens of a source with what stands before each.
 export fn canonical_of(src: Source) -> Canonical {
     let lexed = tokenize(src, engine())
     var rest = src.text
@@ -46,12 +47,14 @@ export fn canonical_of(src: Source) -> Canonical {
     Canonical(reversed(out))
 }
 
+/// `xs` in reverse order.
 fn reversed<T>(xs: [T]) -> [T] {
     var r: [T] = []
     for x in xs { r = [x, ...r] }
     r
 }
 
+/// Whether `offset` is in one of the ranges.
 export fn inside(ranges: [Range], offset: Fixnum) -> Bool {
     for r in ranges {
         if offset >= r.start && offset < r.end { return true }
@@ -59,14 +62,14 @@ export fn inside(ranges: [Range], offset: Fixnum) -> Bool {
     false
 }
 
-// The tokens that start inside `range`, without those that start inside
-// one of `omitting`.
+/// The tokens that start inside `range`, without those that start inside
+/// one of `omitting`.
 export fn print_range(c: Canonical, range: Range, omitting: [Range]) -> String = print_replacing(c, range, omitting, [])
 
-// Tokens that take the place of the omitted token at `start`.
+/// Tokens that take the place of the omitted token at `start`.
 export record Replacement(start: Fixnum, tokens: [String])
 
-// The same, with tokens in place of some of the omitted ones.
+/// The same, with tokens in place of some of the omitted ones.
 export fn print_replacing(c: Canonical, range: Range, omitting: [Range], replacements: [Replacement]) -> String {
     var out: [Fixnum] = []  // reversed
     var first = true
@@ -91,7 +94,7 @@ export fn print_replacing(c: Canonical, range: Range, omitting: [Range], replace
     reversed(out)
 }
 
-// The start of the token before the one at `offset`, when it is of `tag`.
+/// The start of the token before the one at `offset`, when it is of `tag`.
 export fn start_of_token_before(c: Canonical, offset: Fixnum, tag: Fixnum) -> Fixnum? {
     var previous: CToken? = undef
     for t in c.tokens {
@@ -106,7 +109,7 @@ export fn start_of_token_before(c: Canonical, offset: Fixnum, tag: Fixnum) -> Fi
     undef
 }
 
-// The name of a module, as in symbol names (object format §5.2).
+/// The name of a module, as in symbol names (object format §5.2).
 export fn module_name(r: ModuleRef) -> String = match r {
     ModuleRef.Url(text, _) => text,
     ModuleRef.Package(path) => {
@@ -116,12 +119,14 @@ export fn module_name(r: ModuleRef) -> String = match r {
     },
 }
 
+/// Whether an import names its module by a URL or path.
 export fn is_src(r: ModuleRef) -> Bool = match r { ModuleRef.Url(_, _) => true, _ => false }
 
-// An imported name to which an import item gives a type: its symbol and
-// the type in canonical Furca syntax (object format §5.6).
+/// An imported name to which an import item gives a type: its symbol and
+/// the type in canonical Furca syntax (object format §5.6).
 export record TypedImport(symbol: String, typename: String)
 
+/// The names that a module imports with a type.
 export fn typed_imports(m: Module, c: Canonical) -> [TypedImport] {
     var result: [TypedImport] = []  // reversed
     for decl in m.imports {

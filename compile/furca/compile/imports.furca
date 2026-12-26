@@ -13,23 +13,24 @@ import { Search } from furca.compile.request
 import { Imported, ImportedParse, ReadInterface, read_interface, imported_module,
     head_size, section_table, interface_place, read_section } from furca.compile.interface_read
 
-// An import whose interface has been read and parsed.
+/// An import whose interface has been read and parsed.
 export record LoadedImport(imported: Imported, hash: [Fixnum])
 
-// The imports by name, the sources of the module and of the interfaces in
-// the order loaded, and the diagnostics.
+/// The imports by name, the sources of the module and of the interfaces in
+/// the order loaded, and the diagnostics.
 export record Loaded(imports: Map<LoadedImport>, sources: [Source], diag: Engine)
 
-// A module whose imports are being loaded, and the imports still to look at.
+/// A module whose imports are being loaded, and the imports still to look at.
 record Frame(src: Source, rest: [PackagePath])
 
+/// `xs` in reverse order.
 fn reversed<T>(xs: [T]) -> [T] {
     var r: [T] = []
     for x in xs { r = [x, ...r] }
     r
 }
 
-// The package paths that a module imports, in order.
+/// The package paths that a module imports, in order.
 fn package_paths(m: Module) -> [PackagePath] {
     var paths: [PackagePath] = []  // reversed
     for decl in m.imports {
@@ -44,14 +45,15 @@ fn package_paths(m: Module) -> [PackagePath] {
     reversed(paths)
 }
 
+/// The names of a path with a separator between them.
 fn dotted(path: PackagePath, separator: String) -> String {
     var names: [String] = []  // reversed
     for s in path.segments { names = [s.name, ...names] }
     join(reversed(names), separator)
 }
 
-// `directory` and `relative` joined as NSString.appendingPathComponent
-// joins them: without the trailing `/`s of the directory.
+/// `directory` and `relative` joined as NSString.appendingPathComponent
+/// joins them: without the trailing `/`s of the directory.
 export fn path_join(directory: String, relative: String) -> String {
     var d = reversed(directory)
     var stripping = true
@@ -68,11 +70,12 @@ export fn path_join(directory: String, relative: String) -> String {
     }
 }
 
+/// Reads the interfaces of imported modules from their objects.
 export actor Importer(files: Files) {
-    // The interface of the object `path`, or `undef` when there is no such
-    // file. It reads the header, the section table and the interface
-    // alone, a small part of an object; when something about them is
-    // unusual, it reads the whole object, which tells what is wrong.
+    /// The interface of the object `path`, or `undef` when there is no such
+    /// file. It reads the header, the section table and the interface
+    /// alone, a small part of an object; when something about them is
+    /// unusual, it reads the whole object, which tells what is wrong.
     on interface_at(path: String) -> ReadInterface? {
         let size = await files.size(path)
         if size is Fixnum {
@@ -97,9 +100,9 @@ export actor Importer(files: Files) {
         match whole { undef => undef, b => read_interface(b) }
     }
 
-    // Loads the imports of `m`, the module of `src`, from the directories
-    // of `search`; new nodes take ids from `1 << 24` on, a block of 2^24
-    // per interface.
+    /// Loads the imports of `m`, the module of `src`, from the directories
+    /// of `search`; new nodes take ids from `1 << 24` on, a block of 2^24
+    /// per interface.
     on load(m: Module, src: Source, search: [Search], diag0: Engine) -> Loaded {
         var diag = diag0
         var loaded: Map<LoadedImport> = empty()

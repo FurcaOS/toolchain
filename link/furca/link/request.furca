@@ -4,12 +4,14 @@
 import { concat, decimal, equal, join, words } from furca.link.text
 import { Result } from furca.link.result
 
+/// What a link makes.
 export enum Kind {
     case Image
     case Program
     case Library
 }
 
+/// The virtual machine that the output is for.
 export enum Target {
     case Js
     case Rust
@@ -17,19 +19,21 @@ export enum Target {
     case Os
 }
 
+/// Whether the output holds debug information.
 export enum Profile {
     case Debug
     case Release
 }
 
-// `rom` is `undef` for a ROM of any size.
+/// `rom` is `undef` for a ROM of any size.
 export record Request(output: String, kind: Kind, target: Target, profile: Profile, root: String?, modules: [String],
                       search: [String], libraries: [String], devices: [Fixnum], rom: Fixnum?, map: String?)
 
+/// The parts as one text.
 fn cat(parts: [String]) -> String = join(parts, "")
 
-// The lines of `text`, empty ones included, as `split` on "\n" with
-// empty subsequences kept.
+/// The lines of `text`, empty ones included, as `split` on "\n" with
+/// empty subsequences kept.
 fn all_lines(text: String) -> [String] {
     var result: [String] = []
     var line = ""
@@ -47,12 +51,14 @@ fn all_lines(text: String) -> [String] {
     ordered
 }
 
+/// `s` in reverse order.
 fn reverse_string(s: String) -> String {
     var r = ""
     for c in s { r = [c, ...r] }
     r
 }
 
+/// A line without its comment.
 fn before_hash(line: String) -> String {
     var r = ""
     for c in line {
@@ -62,8 +68,8 @@ fn before_hash(line: String) -> String {
     reverse_string(r)
 }
 
-// A decimal integer with an optional sign, as Swift's integer parsing
-// reads it, or `undef`.
+/// A decimal integer with an optional sign, as Swift's integer parsing
+/// reads it, or `undef`.
 fn integer(s: String) -> Fixnum? {
     var negative = false
     var digits = s
@@ -85,12 +91,14 @@ fn integer(s: String) -> Fixnum? {
     if negative { -n } else { n }
 }
 
+/// The number of elements of `xs`.
 fn count_of<T>(xs: [T]) -> Fixnum {
     var n = 0
     for _ in xs { n += 1 }
     n
 }
 
+/// The line on which the directive `name` stood before, if any.
 fn line_of(seen: [(String, Fixnum)], name: String) -> Fixnum? {
     for (n, line) in seen {
         if equal(n, name) { return line }
@@ -98,9 +106,10 @@ fn line_of(seen: [(String, Fixnum)], name: String) -> Fixnum? {
     undef
 }
 
+/// `s` in single quotes.
 fn quoted(s: String) -> String = cat(["'", s, "'"])
 
-// Parses a request; every error names its line as `request:N:`.
+/// Parses a request; every error names its line as `request:N:`.
 export fn parse_request(text: String) -> Result<Request> {
     var errors: [String] = []  // the last first
     var seen: [(String, Fixnum)] = []
@@ -256,12 +265,14 @@ export fn parse_request(text: String) -> Result<Request> {
                       d, rom, map))
 }
 
+/// `xs` in reverse order.
 fn reverse_strings(xs: [String]) -> [String] {
     var r: [String] = []
     for x in xs { r = [x, ...r] }
     r
 }
 
+/// The last character of `s`, or 0 when it is empty.
 fn last_char(s: String) -> Fixnum {
     var c = 0
     for x in s { c = x }

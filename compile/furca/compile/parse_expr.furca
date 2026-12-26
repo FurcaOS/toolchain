@@ -23,29 +23,47 @@ import { P, ROk, RIdent, rev, current, peek, peek_tag, is_at, at_end, advance, n
          literal_of, report_error, error_here, error_expected, synchronize } from furca.compile.parse
 import { RType, RTypeOpt, parse_type, parse_annotation, parse_type_params_if_present } from furca.compile.parse_type
 
+/// The result of parsing an expression.
 export record RExpr(value: Expr, p: P)
+/// The result of parsing an expression that may be missing.
 export record RExprOpt(value: Expr?, p: P)
+/// The result of parsing a pattern.
 export record RPat(value: Pattern, p: P)
+/// The result of parsing a block.
 export record RBlock(value: Block, p: P)
+/// The result of parsing a statement.
 export record RStmt(value: Stmt, p: P)
+/// The result of parsing parameters.
 export record RParams(value: [Param], p: P)
+/// The result of parsing parameters that may be missing.
 export record RParamsOpt(value: [Param]?, p: P)
+/// The result of parsing a function.
 export record RFn(value: FnDecl?, p: P)
+/// The result of parsing the body of an actor.
 export record RBody(value: ActorBody?, p: P)
+/// The result of parsing the head of a handler.
 export record RHead(value: HandlerHead?, p: P)
+/// The result of parsing one parameter.
 record RParam(value: Param?, p: P)
+/// The result of parsing the kind of an expression.
 record RKind(value: ExprKind, p: P)
+/// The result of parsing the arguments of a call.
 record RArgs(value: [Argument], p: P)
+/// The result of parsing a condition.
 record RCond(value: Condition, p: P)
+/// The result of parsing an arm of `match`.
 record RArm(value: MatchArm, p: P)
+/// The result of parsing a field of an actor.
 record RField(value: FieldDecl?, p: P)
+/// The result of parsing a handler.
 record RHandler(value: Handler?, p: P)
+/// The result of parsing a member of an actor.
 record RMember(value: ActorMember?, p: P)
 
 // MARK: Expressions
 
-// The level of a binary operator, from the loosest (`||`, 1) to the
-// tightest (`*`, 10), or 0. `is` sits on the level of the comparisons.
+/// The level of a binary operator, from the loosest (`||`, 1) to the
+/// tightest (`*`, 10), or 0. `is` sits on the level of the comparisons.
 fn binary_level(tag: Fixnum) -> Fixnum {
     if tag == op_or { return 1 }
     if tag == op_and { return 2 }
@@ -61,14 +79,17 @@ fn binary_level(tag: Fixnum) -> Fixnum {
     0
 }
 
+/// The level of precedence of the comparison operators.
 const compare_level: Fixnum = 3
 
+/// The message for a lambda that stands as an operand or a callee.
 fn lambda_operand_message() -> String =
     "a lambda is never an operand or a callee; put it in parentheses, as in '(fn (x) => x)(1)'"
 
+/// A new expression with the next free id, from `start` to the last token.
 fn new_expr(p: P, start: Fixnum, kind: ExprKind) -> RExpr = RExpr(Expr(p.next_id, range_from(p, start), kind), bump(p))
 
-// `Expression ::= OrExpr | LambdaExpr`
+/// `Expression ::= OrExpr | LambdaExpr`
 export fn parse_expression(p: P) -> RExpr {
     if !is_at(p, kw_fn) { return parse_binary(p, 0) }
     let lambda = parse_lambda(p)
@@ -82,10 +103,10 @@ export fn parse_expression(p: P) -> RExpr {
     lambda
 }
 
-// The operators from `||` to `*` by precedence climbing: one loop takes
-// every operator that binds tighter than `minimum`, and its right operand
-// takes the operators that bind tighter than itself, so each level
-// associates to the left.
+/// The operators from `||` to `*` by precedence climbing: one loop takes
+/// every operator that binds tighter than `minimum`, and its right operand
+/// takes the operators that bind tighter than itself, so each level
+/// associates to the left.
 fn parse_binary(p0: P, minimum: Fixnum) -> RExpr {
     let first = parse_unary(p0)
     var p = first.p
@@ -116,8 +137,8 @@ fn parse_binary(p0: P, minimum: Fixnum) -> RExpr {
     RExpr(left, p)
 }
 
-// `x |> f(a)` means `f(x, a)`, so the right operand of `|>` names a
-// function or calls one.
+/// `x |> f(a)` means `f(x, a)`, so the right operand of `|>` names a
+/// function or calls one.
 fn check_pipe_target(p: P, target: Expr) -> P {
     let bad = match target.kind {
         ExprKind.Literal(_) => true,
@@ -134,14 +155,14 @@ fn check_pipe_target(p: P, target: Expr) -> P {
                  target.range.end)
 }
 
-// Whether `e` is a comparison without parentheses (grammar §5 rule 9).
+/// Whether `e` is a comparison without parentheses (grammar §5 rule 9).
 fn is_comparison(e: Expr) -> Bool = match e.kind {
     ExprKind.Is(_, _) => true,
     ExprKind.Binary(op, _, _) => binary_level(op) == compare_level,
     _ => false,
 }
 
-// `( '-' | '!' | '~' | 'create' ) UnaryExpr | PostfixExpr`
+/// `( '-' | '!' | '~' | 'create' ) UnaryExpr | PostfixExpr`
 fn parse_unary(p0: P) -> RExpr {
     let start = next_start(p0)
     let tag = current(p0).tag
@@ -159,12 +180,12 @@ fn parse_unary(p0: P) -> RExpr {
     }
 }
 
-// An error node from the start of `e` to the last token taken.
+/// An error node from the start of `e` to the last token taken.
 fn failed_from(p: P, e: Expr) -> RExpr = new_expr(p, e.range.start, ExprKind.Error)
 
-// `PrimaryExpr ( CallSuffix | MemberSuffix | IndexSuffix )*`. A suffix
-// never starts a line, because a `;` is inserted before `(` and `[`
-// (§3.3); `.` continues the line before it.
+/// `PrimaryExpr ( CallSuffix | MemberSuffix | IndexSuffix )*`. A suffix
+/// never starts a line, because a `;` is inserted before `(` and `[`
+/// (§3.3); `.` continues the line before it.
 fn parse_postfix(p0: P) -> RExpr {
     let primary = parse_primary(p0)
     var p = primary.p
@@ -200,8 +221,8 @@ fn parse_postfix(p0: P) -> RExpr {
     RExpr(e, p)
 }
 
-// `( Argument ( ',' Argument )* ','? )?` up to the `)`, with
-// `Argument ::= ( LowerId ':' )? Expression`.
+/// `( Argument ( ',' Argument )* ','? )?` up to the `)`, with
+/// `Argument ::= ( LowerId ':' )? Expression`.
 fn parse_arguments(p0: P) -> RArgs {
     var p = p0
     var args: [Argument] = []
@@ -221,9 +242,9 @@ fn parse_arguments(p0: P) -> RArgs {
     RArgs(rev(args), p)
 }
 
-// `LiteralExpr | Identifier | 'self' | ParenExpr | CollectionExpr | Block
-// | IfExpr | MatchExpr | BehaviorExpr`; a lambda here is an error
-// (grammar §5 rule 8).
+/// `LiteralExpr | Identifier | 'self' | ParenExpr | CollectionExpr | Block
+/// | IfExpr | MatchExpr | BehaviorExpr`; a lambda here is an error
+/// (grammar §5 rule 8).
 fn parse_primary(p0: P) -> RExpr {
     let start = next_start(p0)
     let id = p0.next_id
@@ -251,13 +272,15 @@ fn parse_primary(p0: P) -> RExpr {
     finish_primary(id, start, error_expected(p, "an expression"), ExprKind.Error)
 }
 
+/// A primary expression with the id `id`, from `start` to the last token.
 fn finish_primary(id: Fixnum, start: Fixnum, p: P, kind: ExprKind) -> RExpr = RExpr(Expr(id, range_from(p, start), kind), p)
 
+/// A primary expression of the parsed kind `k`.
 fn finish_kind(id: Fixnum, start: Fixnum, k: RKind) -> RExpr = finish_primary(id, start, k.p, k.value)
 
-// `'(' Expression ( ( ',' Expression )+ ','? )? ')'`: `(e)` groups and
-// `(e, …)` is a tuple (grammar §5 rule 5). There is no empty and no
-// one-element tuple.
+/// `'(' Expression ( ( ',' Expression )+ ','? )? ')'`: `(e)` groups and
+/// `(e, …)` is a tuple (grammar §5 rule 5). There is no empty and no
+/// one-element tuple.
 fn parse_parenthesized(p0: P) -> RKind {
     var p = advance(p0)  // '('
     if is_at(p, p_right_paren) {
@@ -287,8 +310,8 @@ fn parse_parenthesized(p0: P) -> RKind {
     }
 }
 
-// `'[' ( ':' | CollectionBody )? ']'`: the token after the first element
-// decides between a dict and a list (grammar §5 rule 5).
+/// `'[' ( ':' | CollectionBody )? ']'`: the token after the first element
+/// decides between a dict and a list (grammar §5 rule 5).
 fn parse_collection(p0: P) -> RKind {
     let p = advance(p0)  // '['
     if is_at(p, p_right_bracket) { return RKind(ExprKind.List([], undef), advance(p)) }
@@ -300,7 +323,7 @@ fn parse_collection(p0: P) -> RKind {
     if is_at(first.p, p_colon) { parse_dict(first.p, first.value) } else { parse_list(first.p, first.value) }
 }
 
-// `Expression ( ',' Expression )* ( ',' '...' Expression )? ','? ']'`
+/// `Expression ( ',' Expression )* ( ',' '...' Expression )? ','? ']'`
 fn parse_list(p0: P, first: Expr) -> RKind {
     var p = p0
     var elements = [first]
@@ -325,8 +348,8 @@ fn parse_list(p0: P, first: Expr) -> RKind {
     RKind(ExprKind.List(rev(elements), rest), p)
 }
 
-// `':' Expression ( ',' Expression ':' Expression )* ','? ']'` after the
-// first key.
+/// `':' Expression ( ',' Expression ':' Expression )* ','? ']'` after the
+/// first key.
 fn parse_dict(p0: P, first: Expr) -> RKind {
     var p = p0
     var entries: [DictEntry] = []
@@ -351,9 +374,9 @@ fn parse_dict(p0: P, first: Expr) -> RKind {
     RKind(ExprKind.Dict(rev(entries)), p)
 }
 
-// `'if' Condition Block ( 'else' ( IfExpr | Block ) )?`. An `else` before
-// anything else is the failure branch of an `await` (grammar §5 rule 10)
-// and stays for it.
+/// `'if' Condition Block ( 'else' ( IfExpr | Block ) )?`. An `else` before
+/// anything else is the failure branch of an `await` (grammar §5 rule 10)
+/// and stays for it.
 fn parse_if(p0: P) -> RExpr {
     let start = next_start(p0)
     let id = p0.next_id
@@ -378,8 +401,8 @@ fn parse_if(p0: P) -> RExpr {
     RExpr(Expr(id, range_from(p, start), ExprKind.If(cond.value, then.value, otherwise)), p)
 }
 
-// `Expression | 'let' Pattern '=' Expression`; the expression ends before
-// the `{` of the block (grammar §5 rule 3).
+/// `Expression | 'let' Pattern '=' Expression`; the expression ends before
+/// the `{` of the block (grammar §5 rule 3).
 fn parse_condition(p: P) -> RCond {
     if !is_at(p, kw_let) {
         let e = parse_expression(p)
@@ -390,8 +413,8 @@ fn parse_condition(p: P) -> RCond {
     RCond(Condition.Let(pattern.value, value.value), value.p)
 }
 
-// `'match' Expression '{' ( MatchArm ( ArmSep+ MatchArm )* ArmSep* )? '}'`
-// with `ArmSep ::= ',' | ';'`.
+/// `'match' Expression '{' ( MatchArm ( ArmSep+ MatchArm )* ArmSep* )? '}'`
+/// with `ArmSep ::= ',' | ';'`.
 fn parse_match(p0: P) -> RExpr {
     let start = next_start(p0)
     let id = p0.next_id
@@ -417,13 +440,14 @@ fn parse_match(p0: P) -> RExpr {
     RExpr(Expr(id, range_from(p, start), ExprKind.Match(subject.value, rev(arms))), p)
 }
 
+/// Skips the commas and semicolons between the arms of `match`.
 fn skip_arm_separators(p0: P) -> P {
     var p = p0
     while is_at(p, p_comma) || is_at(p, p_semicolon) { p = advance(p) }
     p
 }
 
-// `Pattern Guard? '=>' Expression`
+/// `Pattern Guard? '=>' Expression`
 fn parse_match_arm(p0: P) -> RArm {
     let start = next_start(p0)
     let id = p0.next_id
@@ -435,14 +459,14 @@ fn parse_match_arm(p0: P) -> RArm {
     RArm(MatchArm(id, range_from(p, start), pattern.value, guard_expr.value, body.value), p)
 }
 
-// `Guard ::= 'if' Expression`, after a match pattern or a handler head.
+/// `Guard ::= 'if' Expression`, after a match pattern or a handler head.
 export fn parse_guard_if_present(p: P) -> RExprOpt {
     if !is_at(p, kw_if) { return RExprOpt(undef, p) }
     let e = parse_expression(advance(p))
     RExprOpt(e.value, e.p)
 }
 
-// `'fn' '(' ParamList? ')' ReturnType? ( '=>' Expression | Block )`
+/// `'fn' '(' ParamList? ')' ReturnType? ( '=>' Expression | Block )`
 fn parse_lambda(p0: P) -> RExpr {
     let start = next_start(p0)
     let id = p0.next_id
@@ -466,7 +490,7 @@ fn parse_lambda(p0: P) -> RExpr {
     finish_primary(id, start, error_expected(p, "'=>' or '{' and the body of the lambda"), ExprKind.Error)
 }
 
-// `ReturnType ::= '->' Type`, if present.
+/// `ReturnType ::= '->' Type`, if present.
 export fn parse_return_type(p: P) -> RTypeOpt {
     if !is_at(p, p_arrow) { return RTypeOpt(undef, p) }
     let t = parse_type(advance(p))
@@ -475,10 +499,11 @@ export fn parse_return_type(p: P) -> RTypeOpt {
 
 // MARK: Patterns
 
+/// A new pattern with the next free id, from `start` to the last token.
 fn new_pattern(p: P, start: Fixnum, kind: PatternKind) -> RPat =
     RPat(Pattern(p.next_id, range_from(p, start), kind), bump(p))
 
-// `Pattern ::= AsPattern ( '|' AsPattern )*`
+/// `Pattern ::= AsPattern ( '|' AsPattern )*`
 export fn parse_pattern(p0: P) -> RPat {
     let start = next_start(p0)
     let first = parse_as_pattern(p0)
@@ -494,7 +519,7 @@ export fn parse_pattern(p0: P) -> RPat {
     RPat(Pattern(id, range_from(p, start), PatternKind.Or(rev(alternatives))), p)
 }
 
-// `AsPattern ::= TypedPattern ( 'as' LowerId )?`
+/// `AsPattern ::= TypedPattern ( 'as' LowerId )?`
 fn parse_as_pattern(p0: P) -> RPat {
     let start = next_start(p0)
     let typed = parse_typed_pattern(p0)
@@ -506,7 +531,7 @@ fn parse_as_pattern(p0: P) -> RPat {
     }
 }
 
-// `TypedPattern ::= PrimaryPattern ( 'is' Type )?`
+/// `TypedPattern ::= PrimaryPattern ( 'is' Type )?`
 fn parse_typed_pattern(p0: P) -> RPat {
     let start = next_start(p0)
     let primary = parse_primary_pattern(p0)
@@ -515,8 +540,10 @@ fn parse_typed_pattern(p0: P) -> RPat {
     new_pattern(t.p, start, PatternKind.Typed(primary.value, t.value))
 }
 
+/// A pattern with the id `id`, from `start` to the last token.
 fn pattern_node(id: Fixnum, start: Fixnum, p: P, kind: PatternKind) -> RPat = RPat(Pattern(id, range_from(p, start), kind), p)
 
+/// Parses a pattern without alternatives.
 fn parse_primary_pattern(p0: P) -> RPat {
     let start = next_start(p0)
     let id = p0.next_id
@@ -568,7 +595,7 @@ fn parse_primary_pattern(p0: P) -> RPat {
     pattern_node(id, start, error_expected(p, "a pattern"), PatternKind.Error)
 }
 
-// `'$' ( Identifier ( '.' Identifier )* | '(' Expression ')' )`
+/// `'$' ( Identifier ( '.' Identifier )* | '(' Expression ')' )`
 fn parse_tag_pattern(p0: P, start: Fixnum, id: Fixnum) -> RPat {
     var p = advance(p0)  // '$'
     if is_at(p, p_left_paren) {
@@ -593,8 +620,8 @@ fn parse_tag_pattern(p0: P, start: Fixnum, id: Fixnum) -> RPat {
     pattern_node(id, start, p, PatternKind.TagPath(rev(path)))
 }
 
-// `ConstructorRef ( '(' ( PatternArg ( ',' PatternArg )* ','? )? ')' )?`
-// with `ConstructorRef ::= ( LowerId '.' )* UpperId ( '.' UpperId )*`.
+/// `ConstructorRef ( '(' ( PatternArg ( ',' PatternArg )* ','? )? ')' )?`
+/// with `ConstructorRef ::= ( LowerId '.' )* UpperId ( '.' UpperId )*`.
 fn parse_constructor_pattern(p0: P, start: Fixnum, id: Fixnum) -> RPat {
     var p = p0
     var path: [Ident] = []
@@ -640,7 +667,7 @@ fn parse_constructor_pattern(p0: P, start: Fixnum, id: Fixnum) -> RPat {
     pattern_node(id, start, p, PatternKind.Constructor(rev(path), rev(args)))
 }
 
-// `'[' ( Pattern ( ',' Pattern )* ( ',' '...' Pattern )? ','? )? ']'`
+/// `'[' ( Pattern ( ',' Pattern )* ( ',' '...' Pattern )? ','? )? ']'`
 fn parse_list_pattern(p0: P, start: Fixnum, id: Fixnum) -> RPat {
     var p = advance(p0)  // '['
     var elements: [Pattern] = []
@@ -676,8 +703,8 @@ fn parse_list_pattern(p0: P, start: Fixnum, id: Fixnum) -> RPat {
 
 // MARK: Blocks and statements
 
-// `'{' ';'* ( Statement ( ';'+ Statement )* ';'* )? '}'`. No `;` is
-// inserted before `}` (§3.3), so the last statement may end there.
+/// `'{' ';'* ( Statement ( ';'+ Statement )* ';'* )? '}'`. No `;` is
+/// inserted before `}` (§3.3), so the last statement may end there.
 export fn parse_block(p0: P, what: String) -> RBlock {
     let start = next_start(p0)
     let id = p0.next_id
@@ -702,32 +729,38 @@ export fn parse_block(p0: P, what: String) -> RBlock {
     RBlock(Block(id, range_from(p, start), rev(statements)), p)
 }
 
+/// A statement with the id `id`, from `start` to the last token.
 fn stmt_node(id: Fixnum, start: Fixnum, p: P, kind: StmtKind) -> RStmt = RStmt(Stmt(id, range_from(p, start), kind), p)
 
+/// A statement that holds only an error, for a statement that cannot be
+/// parsed.
 fn failed_stmt(id: Fixnum, start: Fixnum, p: P) -> RStmt {
     let e = Expr(p.next_id, range_from(p, start), ExprKind.Error)
     RStmt(Stmt(id, range_from(p, start), StmtKind.ExprStmt(e)), bump(p))
 }
 
-// Whether the statement ends here, so that `return` and `abort` have no
-// operand.
+/// Whether the statement ends here, so that `return` and `abort` have no
+/// operand.
 fn at_statement_end(p: P) -> Bool = is_at(p, p_semicolon) || is_at(p, p_right_brace) || at_end(p)
 
+/// Whether the token is `=` or one of the compound assignments.
 export fn is_assignment(tag: Fixnum) -> Bool = tag >= op_assign && tag <= op_shift_right_unsigned_assign
 
+/// Parses an expression, unless the statement ends here.
 fn parse_operand_unless_end(p: P) -> RExprOpt {
     if at_statement_end(p) { return RExprOpt(undef, p) }
     let e = parse_expression(p)
     RExprOpt(e.value, e.p)
 }
 
+/// Parses the keyword `keyword` and an expression, if the keyword is there.
 fn parse_expression_after(p: P, keyword: Fixnum) -> RExprOpt {
     if !is_at(p, keyword) { return RExprOpt(undef, p) }
     let e = parse_expression(advance(p))
     RExprOpt(e.value, e.p)
 }
 
-// A statement of grammar §4.7, or a local function.
+/// A statement of grammar §4.7, or a local function.
 fn parse_statement(p0: P) -> RStmt {
     let start = next_start(p0)
     let id = p0.next_id
@@ -826,11 +859,12 @@ fn parse_statement(p0: P) -> RStmt {
     stmt_node(id, start, p, StmtKind.ExprStmt(e.value))
 }
 
-// `Initializer ::= Expression | Await` with `Await ::= 'await' Expression
-// ( 'else' ( LowerId | '_' ) Block )?`. An `else` before `{` or `if`
-// belongs to an `if` (grammar §5 rule 10).
+/// `Initializer ::= Expression | Await` with `Await ::= 'await' Expression
+/// ( 'else' ( LowerId | '_' ) Block )?`. An `else` before `{` or `if`
+/// belongs to an `if` (grammar §5 rule 10).
 fn parse_initializer(p: P) -> RExpr = if is_at(p, kw_await) { parse_await(p) } else { parse_expression(p) }
 
+/// Parses `await` with its operand and the optional `else` for a failure.
 fn parse_await(p0: P) -> RExpr {
     let start = next_start(p0)
     let id = p0.next_id
@@ -850,9 +884,9 @@ fn parse_await(p0: P) -> RExpr {
 
 // MARK: Parameters and functions
 
-// `ParamList ::= Param ( ',' Param )* ','?` up to the closing `)`, which
-// the caller takes. `state_parameters` allows `var` and `let` before each
-// parameter, as in the state parameters of an actor (§4.5).
+/// `ParamList ::= Param ( ',' Param )* ','?` up to the closing `)`, which
+/// the caller takes. `state_parameters` allows `var` and `let` before each
+/// parameter, as in the state parameters of an actor (§4.5).
 export fn parse_param_list(p0: P, state_parameters: Bool) -> RParams {
     var p = p0
     var params: [Param] = []
@@ -869,7 +903,7 @@ export fn parse_param_list(p0: P, state_parameters: Bool) -> RParams {
     RParams(rev(params), p)
 }
 
-// `Param ::= LowerId TypeAnnotation? ( '=' Expression )?`
+/// `Param ::= LowerId TypeAnnotation? ( '=' Expression )?`
 fn parse_param(p0: P, state_parameter: Bool) -> RParam {
     let start = next_start(p0)
     let id = p0.next_id
@@ -899,8 +933,8 @@ fn parse_param(p0: P, state_parameter: Bool) -> RParam {
     }
 }
 
-// `FieldList ::= '(' ParamList? ')'`, if present: `ok` is false after an
-// error.
+/// `FieldList ::= '(' ParamList? ')'`, if present: `ok` is false after an
+/// error.
 export fn parse_field_list_if_present(p: P) -> RFields {
     if !is_at(p, p_left_paren) { return RFields(true, undef, p) }
     let fields = parse_param_list(advance(p), false)
@@ -909,11 +943,13 @@ export fn parse_field_list_if_present(p: P) -> RFields {
     RFields(true, fields.value, close.p)
 }
 
+/// The result of parsing the fields of a record or a case, with `ok` false
+/// after an error.
 export record RFields(ok: Bool, value: [Param]?, p: P)
 
-// `FnSignature FnBody` with `FnSignature ::= 'fn' LowerId TypeParams? '('
-// ParamList? ')' ReturnType?` and `FnBody ::= Block | '=' Expression`.
-// Protocol methods may omit the body (`body_required` false).
+/// `FnSignature FnBody` with `FnSignature ::= 'fn' LowerId TypeParams? '('
+/// ParamList? ')' ReturnType?` and `FnBody ::= Block | '=' Expression`.
+/// Protocol methods may omit the body (`body_required` false).
 export fn parse_fn_decl(p0: P, body_required: Bool) -> RFn {
     let start = next_start(p0)
     let id = p0.next_id
@@ -949,31 +985,32 @@ export fn parse_fn_decl(p0: P, body_required: Bool) -> RFn {
 
 // MARK: Member lists
 
-// The `{` of `'{' ( Member | ';' )* '}'`, and the `;`s after it.
+/// The `{` of `'{' ( Member | ';' )* '}'`, and the `;`s after it.
 export fn open_member_list(p: P, what: String) -> ROk {
     let open = expect(p, p_left_brace, what)
     if !open.ok { return open }
     ROk(true, skip_semicolons(open.p))
 }
 
-// Whether another member follows.
+/// Whether another member follows.
 export fn more_members(p: P) -> Bool = !is_at(p, p_right_brace) && !at_end(p)
 
-// After a member: the skip to the next one if it failed (`ok` false), the
-// `;`s, and one token if the member took none, so that no error stops the
-// parse from reaching the end.
+/// After a member: the skip to the next one if it failed (`ok` false), the
+/// `;`s, and one token if the member took none, so that no error stops the
+/// parse from reaching the end.
 export fn after_member(p0: P, before: Fixnum, ok: Bool) -> P {
     var p = if ok { p0 } else { synchronize(p0, 0) }
     p = skip_semicolons(p)
     if p.index == before { advance(p) } else { p }
 }
 
+/// Expects the `}` at the end of a list of members.
 export fn close_member_list(p: P) -> P = expect_token(p, p_right_brace).p
 
 // MARK: Actors
 
-// `ActorBody ::= '{' ( ActorMember | ';' )* '}'` with
-// `ActorMember ::= FieldDecl | FnDecl | Handler`.
+/// `ActorBody ::= '{' ( ActorMember | ';' )* '}'` with
+/// `ActorMember ::= FieldDecl | FnDecl | Handler`.
 export fn parse_actor_body(p0: P, what: String) -> RBody {
     let start = next_start(p0)
     let open = open_member_list(p0, what)
@@ -998,6 +1035,7 @@ export fn parse_actor_body(p0: P, what: String) -> RBody {
     RBody(ActorBody(range_from(p, start), rev(members)), p)
 }
 
+/// Parses a member of an actor: a field, a method or a handler.
 fn parse_actor_member(p: P) -> RMember {
     let tag = current(p).tag
     if tag == kw_var || tag == kw_let {
@@ -1015,7 +1053,7 @@ fn parse_actor_member(p: P) -> RMember {
     RMember(undef, error_expected(p, "'on', 'fn', 'let' or 'var'"))
 }
 
-// `FieldDecl ::= ( 'var' | 'let' ) LowerId TypeAnnotation? '=' Expression`
+/// `FieldDecl ::= ( 'var' | 'let' ) LowerId TypeAnnotation? '=' Expression`
 fn parse_field(p0: P) -> RField {
     let start = next_start(p0)
     let id = p0.next_id
@@ -1038,9 +1076,9 @@ fn parse_field(p0: P) -> RField {
     }
 }
 
-// `'on'` followed by a selector head `name(…)`, an event head
-// `source.name(…)` or a pattern (grammar §5 rule 4), then a guard and a
-// block.
+/// `'on'` followed by a selector head `name(…)`, an event head
+/// `source.name(…)` or a pattern (grammar §5 rule 4), then a guard and a
+/// block.
 fn parse_handler(p0: P) -> RHandler {
     let start = next_start(p0)
     let id = p0.next_id
@@ -1086,7 +1124,7 @@ fn parse_handler(p0: P) -> RHandler {
     }
 }
 
-// `LowerId '(' ParamList? ')' ReturnType?` after `on`.
+/// `LowerId '(' ParamList? ')' ReturnType?` after `on`.
 export fn parse_handler_signature(p0: P) -> RHead {
     let name = parse_identifier(p0, "the name of the handler")
     match name.value {
@@ -1103,7 +1141,7 @@ export fn parse_handler_signature(p0: P) -> RHead {
     }
 }
 
-// `BehaviorExpr ::= 'actor' ActorBody`
+/// `BehaviorExpr ::= 'actor' ActorBody`
 fn parse_behavior(p0: P) -> RExpr {
     let start = next_start(p0)
     let id = p0.next_id

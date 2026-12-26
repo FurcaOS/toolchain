@@ -8,53 +8,67 @@ import { Elf, Section, Relocation, Note, read_elf, relocations, group_of, notes,
          sht_note, sht_progbits, shf_alloc, shn_undef, shn_loreserve } from furca.link.elf
 import { sha256 } from furca.link.sha256
 
+/// The ELF machine number of uFork.
 export const machine = 16#5546
+/// The type of the section with the imports.
 export const sht_imports = 16#7000_0001
+/// The type of a section with an interface.
 export const sht_interface = 16#7000_0002
+/// The type of the note that describes the module.
 export const nt_module = 1
+/// The type of the note with the target.
 export const nt_target = 2
+/// The type of the note with the devices.
 export const nt_devices = 3
 
-// The word formats of object format §2.
+/// The word formats of object format §2.
 export enum Format {
     case Word16
     case Word32
     case Word64
 }
 
+/// A word format as the messages name it.
 export fn format_name(f: Format) -> String = match f {
     Format.Word16 => "16-bit words",
     Format.Word32 => "32-bit words",
     Format.Word64 => "64-bit words",
 }
 
+/// What `.note.furca` says of a module; `source` is the digest of its
+/// source text.
 export record ModuleNote(profile: Fixnum, name: String, language: String, producer: String, source: [Fixnum])
 
-// An import; `hash` is all zeros for a module that is not a Furca module.
+/// An import; `hash` is all zeros for a module that is not a Furca module.
 export record Import(name: String, is_src: Bool, hash: [Fixnum])
 
+/// The name of the type that a symbol has.
 export record TypedName(symbol: String, typename: String)
 
+/// A symbol that stands for another one, `target`.
 export record Alias(symbol: String, target: String)
 
-// A COMDAT group: its section, signature, flags and member sections.
+/// A COMDAT group: its section, signature, flags and member sections.
 export record Group(section: Fixnum, signature: String, flags: Fixnum, members: [Fixnum])
 
-// The relocations that apply to the section `section`.
+/// The relocations that apply to the section `section`.
 export record Relocations(section: Fixnum, list: [Relocation])
 
+/// An object with everything that linking needs.
 export record Object(path: String, elf: Elf, format: Format, note: ModuleNote, imports: [Import],
                      typed: [TypedName], aliases: [Alias], interface_hash: [Fixnum], relocations: [Relocations],
                      groups: [Group])
 
 // MARK: Fields (object format §3.4)
 
-// A position in the bytes of a section; `ok` turns false at the first read
-// past the end, and stays false.
+/// A position in the bytes of a section; `ok` turns false at the first read
+/// past the end, and stays false.
 export record Cursor(data: Bytes, offset: Fixnum, ok: Bool)
 
+/// A cursor at the start of `data`.
 export fn cursor(data: Bytes) -> Cursor = Cursor(data, 0, true)
 
+/// The next byte.
 export fn u8(c: Cursor) -> (Fixnum, Cursor) =
     if c.ok && c.offset < byte_count(c.data) {
         (read_u8(c.data, c.offset), Cursor(c.data, c.offset + 1, true))
@@ -62,6 +76,7 @@ export fn u8(c: Cursor) -> (Fixnum, Cursor) =
         (0, Cursor(c.data, c.offset, false))
     }
 
+/// The next number in the encoding ULEB128.
 export fn uleb(c: Cursor) -> (Fixnum, Cursor) {
     var result = 0
     var shift = 0
@@ -77,6 +92,7 @@ export fn uleb(c: Cursor) -> (Fixnum, Cursor) {
     (result, pos)
 }
 
+/// The next `count` bytes.
 export fn raw(c: Cursor, count: Fixnum) -> ([Fixnum], Cursor) =
     if c.ok && count >= 0 && in_range(c.data, c.offset, count) {
         (to_list(slice(c.data, c.offset, count)), Cursor(c.data, c.offset + count, true))
@@ -84,6 +100,7 @@ export fn raw(c: Cursor, count: Fixnum) -> ([Fixnum], Cursor) =
         ([], Cursor(c.data, c.offset, false))
     }
 
+/// The next text: its length in bytes, then UTF-8.
 export fn str(c: Cursor) -> (String, Cursor) {
     let (count, next) = uleb(c)
     let (bytes, after) = raw(next, count)
@@ -92,6 +109,7 @@ export fn str(c: Cursor) -> (String, Cursor) {
 
 // MARK: Reading
 
+/// The word format of an ELF file, or `undef` when it is no uFork file.
 export fn format_of(e: Elf) -> Format? {
     let h = e.header
     if h.machine != machine { return undef }
@@ -101,6 +119,7 @@ export fn format_of(e: Elf) -> Format? {
     }
 }
 
+/// The module note of an object, if it has a complete one.
 fn module_note(e: Elf) -> ModuleNote? {
     for s in e.sections {
         if s.kind == sht_note && equal(s.name, ".note.furca") {
@@ -121,6 +140,7 @@ fn module_note(e: Elf) -> ModuleNote? {
     undef
 }
 
+/// The first section of a type.
 fn first_of_kind(e: Elf, kind: Fixnum) -> Section? {
     for s in e.sections {
         if s.kind == kind { return s }
@@ -128,10 +148,11 @@ fn first_of_kind(e: Elf, kind: Fixnum) -> Section? {
     undef
 }
 
-// The imports, typed names and aliases of `.furca.imports`, or undef when
-// the section is malformed.
+/// The imports, typed names and aliases of `.furca.imports`, or undef when
+/// the section is malformed.
 record ImportLists(imports: [Import], typed: [TypedName], aliases: [Alias])
 
+/// Reads the section with the imports; `undef` when it is malformed.
 fn import_lists(data: Bytes) -> ImportLists? {
     var c = cursor(data)
     let (n_imports, c1) = uleb(c)
@@ -172,13 +193,14 @@ fn import_lists(data: Bytes) -> ImportLists? {
     ImportLists(reverse_list(imports), reverse_list(typed), reverse_list(aliases))
 }
 
+/// `xs` in reverse order.
 export fn reverse_list<T>(xs: [T]) -> [T] {
     var result: [T] = []
     for x in xs { result = [x, ...result] }
     result
 }
 
-// Reads an object for linking; `path` names it in messages.
+/// Reads an object for linking; `path` names it in messages.
 export fn read_object(path: String, b: Bytes) -> Result<Object> {
     fn bad(why: String) -> Result<Object> = fail(concat(concat(path, ": "), why))
     let e = match read_elf(b) {
@@ -236,25 +258,29 @@ export fn read_object(path: String, b: Bytes) -> Result<Object> {
                      merge_relocations(reverse_list(relas)), reverse_list(groups)))
 }
 
+/// The number of elements of `xs`.
 fn length_of<T>(xs: [T]) -> Fixnum {
     var n = 0
     for _ in xs { n += 1 }
     n
 }
 
+/// `n`, which is not negative, in decimal.
 fn decimal_of(n: Fixnum) -> String {
     if n < 10 { return ['0' + n] }
     concat(decimal_of(n / 10), ['0' + n % 10])
 }
 
-// Joins the lists of relocations that apply to one section, and orders
-// them by that section, as stage 0 does.
+/// Joins the lists of relocations that apply to one section, and orders
+/// them by that section, as stage 0 does.
 fn merge_relocations(relas: [Relocations]) -> [Relocations] {
     var sorted: [Relocations] = []
     for r in relas { sorted = insert_relocations(sorted, r) }
     sorted
 }
 
+/// `sorted`, ordered by section, with the relocations `r`; those of the
+/// same section are put together.
 fn insert_relocations(sorted: [Relocations], r: Relocations) -> [Relocations] = match sorted {
     [] => [r],
     [first, ...rest] =>
@@ -267,15 +293,16 @@ fn insert_relocations(sorted: [Relocations], r: Relocations) -> [Relocations] = 
         },
 }
 
+/// The elements of `a`, then those of `b`.
 fn append<T>(a: [T], b: [T]) -> [T] {
     var result = b
     for x in reverse_list(a) { result = [x, ...result] }
     result
 }
 
-// The section that a symbol of `o` is defined in, or -1.
+/// The section that a symbol of `o` is defined in, or -1.
 export fn defining_section(o: Object, shndx: Fixnum) -> Fixnum =
     if shndx != shn_undef && shndx < shn_loreserve && shndx < length_of(o.elf.sections) { shndx } else { -1 }
 
-// Whether the section at `index` holds quads: allocated `SHT_PROGBITS`.
+/// Whether the section at `index` holds quads: allocated `SHT_PROGBITS`.
 export fn is_quad_section(s: Section) -> Bool = s.kind == sht_progbits && (s.flags & shf_alloc) != 0

@@ -10,32 +10,39 @@ import { DSec, DTarget, Layout, Run, dsec, dsize, d_u8, d_u16, d_u32, d_uleb, d_
     dw_op_call_frame_cfa, dw_lle_end_of_list, dw_lle_offset_pair, dw_lle_base_address, dw_rle_end_of_list,
     dw_rle_offset_pair, dw_rle_base_address } from furca.compile.dwarf
 
-// An expression as the bytes of a section without relocations.
+/// An expression as the bytes of a section without relocations.
 fn op(code: Fixnum) -> DSec = d_u8(dsec(), code)
 
-// The item in `slot`, counted from the bottom of the frame.
+/// The item in `slot`, counted from the bottom of the frame.
 export fn in_slot(slot: Fixnum) -> DSec = d_sleb(op(dw_op_fbreg), -1 - slot)
 
-// What `nth index` gives of the message, or of the state of the actor.
+/// What `nth index` gives of the message.
 export fn in_message(index: Fixnum) -> DSec = nth_of(dw_op_breg2, index)
+/// What `nth index` gives of the state of the actor.
 export fn in_state(index: Fixnum) -> DSec = nth_of(dw_op_breg4, index)
 
+/// What `nth index` gives of the value in a register.
 fn nth_of(register: Fixnum, index: Fixnum) -> DSec =
     d_u8(d_sleb(d_u8(d_sleb(op(register), 0), dw_op_ufork_nth), index), dw_op_stack_value)
 
+/// The place of the message.
 export fn whole_message() -> DSec = op(dw_op_reg2)
+/// The canonical frame address.
 export fn frame_cfa() -> DSec = op(dw_op_call_frame_cfa)
 
-// The instructions during which a variable is in `slot`.
+/// The instructions during which a variable is in `slot`.
 export record SlotRun(run: Run, slot: Fixnum)
 
-// The lists of a section being written, and their offsets, newest first.
+/// The lists of a section being written, and their offsets, newest first.
 export record Lists(entries: DSec, offsets_rev: [Fixnum], count: Fixnum)
 
+/// No lists.
 export fn no_lists() -> Lists = Lists(dsec(), [], 0)
 
+/// The lists and the number of one of them.
 export record ListAt(lists: Lists, index: Fixnum)
 
+/// Adds the list of the places of a variable.
 export fn add_location_list(l: Layout, lists: Lists, runs: [SlotRun]) -> ListAt {
     var s = lists.entries
     var section = -1
@@ -52,6 +59,7 @@ export fn add_location_list(l: Layout, lists: Lists, runs: [SlotRun]) -> ListAt 
     added(lists, d_u8(s, dw_lle_end_of_list))
 }
 
+/// Adds the list of the instructions of a body.
 export fn add_range_list(l: Layout, lists: Lists, runs: [Run]) -> ListAt {
     var s = lists.entries
     var section = -1
@@ -66,14 +74,15 @@ export fn add_range_list(l: Layout, lists: Lists, runs: [Run]) -> ListAt {
     added(lists, d_u8(s, dw_rle_end_of_list))
 }
 
+/// The lists with one more, whose entries were written to `entries`.
 fn added(lists: Lists, entries: DSec) -> ListAt =
     ListAt(Lists(entries, [dsize(lists.entries), ...lists.offsets_rev], lists.count + 1), lists.count)
 
-// The size of the header, after which the table of offsets starts: the
-// value of `DW_AT_loclists_base` and `DW_AT_rnglists_base`.
+/// The size of the header, after which the table of offsets starts: the
+/// value of `DW_AT_loclists_base` and `DW_AT_rnglists_base`.
 export const list_header_size: Fixnum = 12
 
-// The section: the header, the table of offsets, the lists.
+/// The section: the header, the table of offsets, the lists.
 export fn list_section(l: Layout, lists: Lists) -> DSec {
     var s = d_u32(dsec(), list_header_size - 4 + 4 * lists.count + dsize(lists.entries), l.order)
     s = d_u8(d_u8(d_u16(s, dw_version, l.order), address_bytes(l)), 0)

@@ -12,15 +12,16 @@ import { stt_section } from furca.compile.elf_write
 
 // MARK: Sections
 
-// A section with its relocations by offset, and the symbols they name.
+/// A section with its relocations by offset, and the symbols they name.
 record View(name: String, data: Bytes, order: Order, is64: Bool, relocs: IntMap<Relocation>, symbols: IntMap<Symbol>)
 
+/// A map without relocations.
 fn no_relocations() -> IntMap<Relocation> {
     let none: IntMap<Relocation> = int_empty()
     none
 }
 
-// The symbols by index; a section symbol has the name of its section.
+/// The symbols by index; a section symbol has the name of its section.
 fn symbols_of(e: Elf) -> IntMap<Symbol> {
     var out: IntMap<Symbol> = int_empty()
     var i = 0
@@ -33,6 +34,7 @@ fn symbols_of(e: Elf) -> IntMap<Symbol> {
     out
 }
 
+/// The section `name` with its relocations, if the file has it.
 fn view(e: Elf, symbols: IntMap<Symbol>, name: String) -> View? {
     let index = index_of(e, name)
     if index < 0 { return undef }
@@ -48,12 +50,12 @@ fn view(e: Elf, symbols: IntMap<Symbol>, name: String) -> View? {
     View(name, section_at(e.sections, index).data, e.header.order, e.header.is64, relocs, symbols)
 }
 
-// Where an address points: `section` is the index of a section of an
-// object, or -1 for a plain number, as an image has them.
+/// Where an address points: `section` is the index of a section of an
+/// object, or -1 for a plain number, as an image has them.
 export record Place(section: Fixnum, offset: Fixnum, name: String)
 
-// The field of `width` bytes at `offset`: what its relocation names, or
-// its number.
+/// The field of `width` bytes at `offset`: what its relocation names, or
+/// its number.
 fn place_of(v: View, offset: Fixnum, width: Fixnum) -> Place = match int_lookup(v.relocs, offset) {
     undef => Place(-1, if width == 8 { read_u64(v.data, offset, v.order).lo } else { read_u32(v.data, offset, v.order) }, ""),
     r => match int_lookup(v.symbols, r.symbol) {
@@ -62,14 +64,18 @@ fn place_of(v: View, offset: Fixnum, width: Fixnum) -> Place = match int_lookup(
     },
 }
 
+/// A place as the dump shows it.
 fn shown(p: Place) -> String = if p.name == "" { concat("0x", hex(p.offset, 0)) } else { p.name }
 
+/// The number of bytes of an address.
 fn address_size(v: View) -> Fixnum = if v.is64 { 8 } else { 4 }
 
 // MARK: LEB128
 
+/// A number and the position after it.
 record Leb(value: Fixnum, next: Fixnum)
 
+/// Reads a number in the encoding ULEB128.
 fn uleb(b: Bytes, start: Fixnum) -> Leb {
     var at_byte = start
     var value = 0
@@ -84,19 +90,21 @@ fn uleb(b: Bytes, start: Fixnum) -> Leb {
     Leb(value, at_byte)
 }
 
+/// Reads a number in the encoding SLEB128.
 fn sleb(b: Bytes, start: Fixnum) -> Leb {
     let u = uleb(b, start)
     let bits = 7 * (u.next - start)
     Leb(if (u.value >> (bits - 1)) & 1 == 1 { u.value - (1 << bits) } else { u.value }, u.next)
 }
 
-// The offset after the NUL of the string at `start`.
+/// The offset after the NUL of the string at `start`.
 fn after_string(b: Bytes, start: Fixnum) -> Fixnum {
     var i = start
     while read_u8(b, i) != 0 { i += 1 }
     i + 1
 }
 
+/// `xs` in reverse order.
 fn reversed<T>(xs: [T]) -> [T] {
     var out: [T] = []
     for x in xs { out = [x, ...out] }
@@ -105,17 +113,19 @@ fn reversed<T>(xs: [T]) -> [T] {
 
 // MARK: The line table
 
-// A row, at `quad` quads after the start of its sequence.
+/// A row, at `quad` quads after the start of its sequence.
 export record LineRow(quad: Fixnum, line: Fixnum, column: Fixnum, extent: Fixnum, is_stmt: Bool, prologue_end: Bool)
 
-// The rows from `start` on; the sequence ends `quads` quads after it.
+/// The rows from `start` on; the sequence ends `quads` quads after it.
 export record Sequence(start: Place, rows: [LineRow], quads: Fixnum)
 
+/// The sequences of the line table of a file.
 export fn line_sequences(e: Elf) -> [Sequence] = match view(e, symbols_of(e), ".debug_line") {
     undef => [],
     v => sequences(v),
 }
 
+/// The sequences in `.debug_line`.
 fn sequences(v: View) -> [Sequence] {
     let b = v.data
     var out: [Sequence] = []  // the last first
@@ -197,19 +207,23 @@ fn sequences(v: View) -> [Sequence] {
 
 // MARK: Frames
 
-// From `quad` on, the canonical frame address is the stack pointer plus
-// `depth`, and the return address is in the slot `ret`, or nowhere for -1.
+/// From `quad` on, the canonical frame address is the stack pointer plus
+/// `depth`, and the return address is in the slot `ret`, or nowhere for -1.
 export record FrameRow(quad: Fixnum, depth: Fixnum, ret: Fixnum)
 
+/// The rows of the call frame table for one piece of code.
 export record Frame(start: Place, quads: Fixnum, rows: [FrameRow])
 
+/// The state of a call frame table while its instructions are read.
 record Rules(quad: Fixnum, depth: Fixnum, ret: Fixnum, rows: [FrameRow])
 
+/// The frames of a file.
 export fn frames(e: Elf) -> [Frame] = match view(e, symbols_of(e), ".debug_frame") {
     undef => [],
     v => frames_in(v),
 }
 
+/// The frames in `.debug_frame`.
 fn frames_in(v: View) -> [Frame] {
     let b = v.data
     let width = address_size(v)
@@ -239,9 +253,10 @@ fn frames_in(v: View) -> [Frame] {
     reversed(out)
 }
 
+/// Whether the byte order is big-endian.
 fn is_big(o: Order) -> Bool = match o { Order.Big => true, _ => false }
 
-// Runs the instructions from `start` up to `stop`; rows with the last first.
+/// Runs the instructions from `start` up to `stop`; rows with the last first.
 fn run_rules(b: Bytes, order: Order, start: Fixnum, stop: Fixnum, rules: Rules) -> Rules {
     var i = start
     var r = rules
@@ -306,6 +321,7 @@ fn run_rules(b: Bytes, order: Order, start: Fixnum, stop: Fixnum, rules: Rules) 
 
 // MARK: The text
 
+/// The name of a tag.
 fn tag_name(tag: Fixnum) -> String = match tag {
     16#02 => "DW_TAG_class_type",
     16#05 => "DW_TAG_formal_parameter",
@@ -322,6 +338,7 @@ fn tag_name(tag: Fixnum) -> String = match tag {
     _ => concat("DW_TAG_", hex(tag, 0)),
 }
 
+/// The name of an attribute.
 fn attribute_name(attribute: Fixnum) -> String = match attribute {
     16#02 => "DW_AT_location",
     16#03 => "DW_AT_name",
@@ -351,6 +368,7 @@ fn attribute_name(attribute: Fixnum) -> String = match attribute {
     _ => concat("DW_AT_", hex(attribute, 0)),
 }
 
+/// The value of an attribute, by its name where it has one.
 fn number_name(attribute: Fixnum, n: Fixnum) -> String = match (attribute, n) {
     (16#13, 16#8f01) => "DW_LANG_UFORK_furca",
     (16#36, 16#01) => "DW_CC_normal",
@@ -360,7 +378,7 @@ fn number_name(attribute: Fixnum, n: Fixnum) -> String = match (attribute, n) {
     _ => decimal(n),
 }
 
-// The location expression in the bytes from `start` up to `stop`.
+/// The location expression in the bytes from `start` up to `stop`.
 fn expression(b: Bytes, start: Fixnum, stop: Fixnum) -> String {
     var parts: [String] = []  // the last first
     var i = start
@@ -391,8 +409,8 @@ fn expression(b: Bytes, start: Fixnum, stop: Fixnum) -> String {
     join(reversed(parts), ", ")
 }
 
-// The entries of the list `index` of `.debug_rnglists`, or with `located`
-// of `.debug_loclists`.
+/// The entries of the list `index` of `.debug_rnglists`, or with `located`
+/// of `.debug_loclists`.
 fn list_text(v: View?, index: Fixnum, located: Bool) -> String {
     let lists = match v { undef => { return "no section" }, x => x }
     let b = lists.data
@@ -423,8 +441,10 @@ fn list_text(v: View?, index: Fixnum, located: Bool) -> String {
     join(reversed(parts), "; ")
 }
 
+/// An abbreviation as it is read.
 record Abbreviation(tag: Fixnum, children: Bool, attributes: [(Fixnum, Fixnum)])
 
+/// The abbreviations of a unit, by their codes.
 fn abbreviations(b: Bytes, start: Fixnum) -> IntMap<Abbreviation> {
     var out: IntMap<Abbreviation> = int_empty()
     var i = start
@@ -447,9 +467,10 @@ fn abbreviations(b: Bytes, start: Fixnum) -> IntMap<Abbreviation> {
     out
 }
 
+/// The text of a value and the position after it.
 record Shown(text: String, next: Fixnum)
 
-// The value at `i` of an attribute in `form`.
+/// The value at `i` of an attribute in `form`.
 fn value_text(v: View, ranges: View?, locations: View?, attribute: Fixnum, form: Fixnum, i: Fixnum) -> Shown {
     let b = v.data
     let width = match form { 16#01 => address_size(v), 16#0b => 1, 16#05 => 2, 16#06 => 4, 16#07 => 8, _ => 0 }
@@ -492,8 +513,10 @@ fn value_text(v: View, ranges: View?, locations: View?, attribute: Fixnum, form:
     }
 }
 
+/// The spaces before an entry at depth `n`.
 fn indent(n: Fixnum) -> String = if n <= 0 { "" } else { [' ', ' ', ...indent(n - 1)] }
 
+/// `s` with spaces up to `width` characters.
 fn pad(s: String, width: Fixnum) -> String {
     var n = 0
     for _ in s { n += 1 }
@@ -506,7 +529,7 @@ fn pad(s: String, width: Fixnum) -> String {
     concat(out, spaces)
 }
 
-// The lines of `.debug_info`.
+/// The lines of `.debug_info`.
 fn info_lines(e: Elf, symbols: IntMap<Symbol>) -> [String] {
     let v = match view(e, symbols, ".debug_info") { undef => { return [] }, x => x }
     let table = match view(e, symbols, ".debug_abbrev") { undef => { return [] }, x => x }
@@ -540,7 +563,7 @@ fn info_lines(e: Elf, symbols: IntMap<Symbol>) -> [String] {
     reversed(out)
 }
 
-// Everything as lines: the entries, the line table, the frames.
+/// Everything as lines: the entries, the line table, the frames.
 export fn dwarf_text(e: Elf) -> [String] {
     var out: [String] = reversed(info_lines(e, symbols_of(e)))  // the last first
     for s in line_sequences(e) {

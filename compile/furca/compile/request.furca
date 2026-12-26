@@ -21,6 +21,7 @@
 import { concat, decimal, equal, join, lines, words } from furca.link.text
 import { Result } from furca.link.result
 
+/// The target that a program is compiled for.
 export enum Target {
     case Js
     case Rust
@@ -28,21 +29,26 @@ export enum Target {
     case Os
 }
 
+/// Whether to build for debugging or for release.
 export enum Profile {
     case Debug
     case Release
 }
 
-// An -I directory: `name` for messages, `path` for the file-system device.
+/// An -I directory: `name` for messages, `path` for the file-system device.
 export record Search(name: String, path: String)
 
+/// What the compiler is asked to do.
 export record Request(file: String, path: String, target: Target, profile: Profile, module: String?,
                       search: [Search], output: String, emit_ir: Bool, optimize: Bool, dwarf: Bool)
 
+/// The strings of `parts`, one after the other.
 fn cat(parts: [String]) -> String = join(parts, "")
 
+/// `s` between single quotes, for messages.
 fn quoted(s: String) -> String = cat(["'", s, "'"])
 
+/// The part of a line before `#`.
 fn before_hash(line: String) -> String {
     var r = ""
     for c in line {
@@ -54,12 +60,14 @@ fn before_hash(line: String) -> String {
     ordered
 }
 
+/// The number of elements of `xs`.
 fn count_of<T>(xs: [T]) -> Fixnum {
     var n = 0
     for _ in xs { n += 1 }
     n
 }
 
+/// The line that `name` was seen on first, or `undef`.
 fn line_of(seen: [(String, Fixnum)], name: String) -> Fixnum? {
     for (n, line) in seen {
         if equal(n, name) { return line }
@@ -67,13 +75,14 @@ fn line_of(seen: [(String, Fixnum)], name: String) -> Fixnum? {
     undef
 }
 
+/// `xs` in reverse order.
 fn reversed<T>(xs: [T]) -> [T] {
     var r: [T] = []
     for x in xs { r = [x, ...r] }
     r
 }
 
-// Parses a request; every error names its line as `request:N:`.
+/// Parses a request; every error names its line as `request:N:`.
 export fn parse_request(text: String) -> Result<Request> {
     var errors: [String] = []  // the last first
     var seen: [(String, Fixnum)] = []

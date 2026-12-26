@@ -5,10 +5,10 @@
 // points, rather than a table: a list literal of a thousand elements is a
 // nesting a thousand deep for the compilers.
 
-// The terminal cells of a code point, as the Swift compiler's
-// DiagnosticRenderer.cells counts them: 0 for nonspacing and enclosing
-// marks, 2 for emoji presentation and the common East Asian blocks,
-// otherwise 1. Forbidden characters are left to the renderer.
+/// The terminal cells of a code point, as the Swift compiler's
+/// DiagnosticRenderer.cells counts them: 0 for nonspacing and enclosing
+/// marks, 2 for emoji presentation and the common East Asian blocks,
+/// otherwise 1. Forbidden characters are left to the renderer.
 export fn cells_of(c: Fixnum) -> Fixnum {
     if c < 16#300 { return 1 }
     if c < 16#A9B6 {
@@ -922,7 +922,7 @@ export fn cells_of(c: Fixnum) -> Fixnum {
     }
 }
 
-// Whether a code point is `Alphabetic`.
+/// Whether a code point is `Alphabetic`.
 export fn is_alphabetic(c: Fixnum) -> Bool {
     if c < 16#AB09 {
         if c < 16#ECD {

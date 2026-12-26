@@ -3,11 +3,20 @@
 // library. Other programs use `std.dev`.
 // Each key is a fixnum, an absolute symbol, so no image keeps this module.
 
+/// The debug device, which prints each message it gets.
 export const debug_key: Fixnum = 0
+/// The clock device, which gives the time.
 export const clock_key: Fixnum = 1
+/// The timer device, which sends a message after a delay.
 export const timer_key: Fixnum = 2
+/// The I/O device: characters from standard input and to standard output.
 export const io_key: Fixnum = 3
+/// The blob device, which makes blobs.
 export const blob_key: Fixnum = 4
+/// The random number device.
 export const random_key: Fixnum = 5
+/// The host device, which gives access to the program that runs the
+/// machine.
 export const host_key: Fixnum = 11
+/// The file-system device.
 export const fs_key: Fixnum = 103

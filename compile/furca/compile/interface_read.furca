@@ -11,21 +11,28 @@ import { Module } from furca.compile.ast
 import { Parsed, parse } from furca.compile.parse_module
 import { Interface, Origin, interface_hash } from furca.compile.interface_print
 
-// The interface of an object and the hash that it records, or why it
-// cannot be read.
+/// The interface of an object and the hash that it records, or why it
+/// cannot be read.
 export record ReadInterface(ok: Bool, error: String, hash: [Fixnum], interface: Interface)
 
+/// The result of a failure, with its reason.
 fn failed(why: String) -> ReadInterface = ReadInterface(false, why, [], Interface("", [], []))
 
+/// The machine number of uFork in ELF files.
 const machine: Fixnum = 16#5546
+/// The flag of ELF files with 16-bit words.
 const flag_word16: Fixnum = 1
+/// The ELF type of relocatable objects.
 const et_rel: Fixnum = 1
+/// The type of an unused section.
 const sht_null: Fixnum = 0
+/// The type of a section that takes no space in the file.
 const sht_nobits: Fixnum = 8
+/// The type of the section with the interface.
 const sht_interface: Fixnum = 16#7000_0002
 
-// An unsigned field of `size` bytes, or -1 past the end of the file (the
-// offset is then the error).
+/// An unsigned field of `size` bytes, or -1 past the end of the file (the
+/// offset is then the error).
 fn unsigned(b: Bytes, little: Bool, offset: Fixnum, size: Fixnum) -> Fixnum {
     if offset < 0 || offset + size > byte_count(b) { return -1 }
     var v = 0
@@ -39,11 +46,13 @@ fn unsigned(b: Bytes, little: Bool, offset: Fixnum, size: Fixnum) -> Fixnum {
     v
 }
 
+/// The message for a file that ends too early.
 fn truncated(offset: Fixnum) -> String = concat("the file ends before offset ", decimal(offset))
 
+/// A section: its type and its bytes.
 record Raw(kind: Fixnum, data: Bytes)
 
-// The interface of an uFork object's bytes.
+/// The interface of an uFork object's bytes.
 export fn read_interface(b: Bytes) -> ReadInterface {
     let n = byte_count(b)
     if n < 16 || read_u8(b, 0) != 16#7F || read_u8(b, 1) != 'E' || read_u8(b, 2) != 'L' || read_u8(b, 3) != 'F' {
@@ -138,15 +147,15 @@ export fn read_interface(b: Bytes) -> ReadInterface {
     }
 }
 
-// A part of a file.
+/// A part of a file.
 export record Place(offset: Fixnum, size: Fixnum)
 
-// The size of the first bytes of an object that `section_table` needs.
+/// The size of the first bytes of an object that `section_table` needs.
 export const head_size: Fixnum = 64
 
-// Where the section header table of an object is, from its first bytes
-// and the size of its file; `undef` when anything about it is unusual, and
-// `read_interface` over the whole file is to say what.
+/// Where the section header table of an object is, from its first bytes
+/// and the size of its file; `undef` when anything about it is unusual, and
+/// `read_interface` over the whole file is to say what.
 export fn section_table(head: Bytes, size: Fixnum) -> Place? {
     if byte_count(head) < head_size || read_u8(head, 0) != 16#7F || read_u8(head, 1) != 'E' { return undef }
     if read_u8(head, 2) != 'L' || read_u8(head, 3) != 'F' { return undef }
@@ -167,9 +176,9 @@ export fn section_table(head: Bytes, size: Fixnum) -> Place? {
     Place(offset, entry_size * count)
 }
 
-// Where the `.furca.interface` section is, from the first bytes of the
-// object, its section header table and the size of its file; `undef` as
-// for `section_table`.
+/// Where the `.furca.interface` section is, from the first bytes of the
+/// object, its section header table and the size of its file; `undef` as
+/// for `section_table`.
 export fn interface_place(head: Bytes, table: Bytes, size: Fixnum) -> Place? {
     let word = if read_u8(head, 4) == 2 { 8 } else { 4 }
     let little = read_u8(head, 5) == 1
@@ -190,10 +199,12 @@ export fn interface_place(head: Bytes, table: Bytes, size: Fixnum) -> Place? {
     found
 }
 
-// A field reader over the section: the offset, or -1 after an error.
+/// A field reader over the section: the offset, or -1 after an error.
 record Field(value: Fixnum, offset: Fixnum, error: String)
+/// A string that was read and the offset after it, or -1 and an error.
 record Text(value: String, offset: Fixnum, error: String)
 
+/// Reads an unsigned LEB128 number.
 fn read_uleb(b: Bytes, offset0: Fixnum) -> Field {
     var result = 0
     var shift = 0
@@ -210,6 +221,7 @@ fn read_uleb(b: Bytes, offset0: Fixnum) -> Field {
     Field(0, -1, "")
 }
 
+/// Reads a string: its length in bytes, followed by its bytes in UTF-8.
 fn read_str(b: Bytes, offset0: Fixnum) -> Text {
     let count = read_uleb(b, offset0)
     if count.offset < 0 { return Text("", -1, count.error) }
@@ -220,7 +232,7 @@ fn read_str(b: Bytes, offset0: Fixnum) -> Text {
     Text(from_utf8(bytes), offset + count.value, "")
 }
 
-// Whether `bytes` are well-formed UTF-8 (the Unicode Standard, table 3-7).
+/// Whether `bytes` are well-formed UTF-8 (the Unicode Standard, table 3-7).
 fn is_utf8(bytes: [Fixnum]) -> Bool {
     var rest = bytes
     while true {
@@ -262,7 +274,7 @@ fn is_utf8(bytes: [Fixnum]) -> Bool {
     true
 }
 
-// The interface from the bytes of its section.
+/// The interface from the bytes of its section.
 export fn read_section(b: Bytes) -> ReadInterface {
     if byte_count(b) < 32 { return failed(truncated(0)) }
     let hash = to_list(slice(b, 0, 32))
@@ -303,12 +315,14 @@ export fn read_section(b: Bytes) -> ReadInterface {
     ReadInterface(true, "", hash, interface)
 }
 
+/// `xs` in reverse order.
 fn reversed<T>(xs: [T]) -> [T] {
     var r: [T] = []
     for x in xs { r = [x, ...r] }
     r
 }
 
+/// Whether two lists of bytes are equal.
 fn same_bytes(a: [Fixnum], b: [Fixnum]) -> Bool {
     var x = a
     var y = b
@@ -326,14 +340,15 @@ fn same_bytes(a: [Fixnum], b: [Fixnum]) -> Bool {
     false
 }
 
-// An imported module: its interface parsed, where bodies may be omitted.
+/// An imported module: its interface parsed, where bodies may be omitted.
 export record Imported(name: String, module: Module, src: Source)
 
-// Parses the text of an interface as the module `name` for semantic
-// analysis. Hidden names stay out of reach of importers because the
-// interface does not export them.
+/// Parses the text of an interface as the module `name` for semantic
+/// analysis. Hidden names stay out of reach of importers because the
+/// interface does not export them.
 export record ImportedParse(imported: Imported, diag: Engine)
 
+/// Parses the text of an interface into a module that can be imported.
 export fn imported_module(name: String, i: Interface, node_id_base: Fixnum, diag: Engine) -> ImportedParse {
     let src = source_of(concat(name, " (interface)"), utf8(i.text))
     let parsed = parse(src, diag, node_id_base, true)

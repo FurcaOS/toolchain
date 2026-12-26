@@ -12,12 +12,13 @@ import { Kept } from furca.link.gc
 import { Laid } from furca.link.layout
 import { quad_size } from furca.link.reloc
 
+/// The module and the name of a section, as the map shows them.
 fn section_name(t: SymbolTable, r: SectionRef) -> String = match get(t.objects, r.object) {
     undef => "?",
     o => join([o.note.name, " ", o.elf.sections[r.section].name], ""),
 }
 
-// The lines of the map, each ending in a line break.
+/// The lines of the map, each ending in a line break.
 export fn map_text(t: SymbolTable, k: Kept, laid: Laid) -> String {
     let q = quad_size(laid.format)
     var lines: [String] = ["kept sections: address, quads, module and section, referrer"]  // the last first

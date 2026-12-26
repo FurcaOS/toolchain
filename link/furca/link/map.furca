@@ -2,37 +2,43 @@
 // dicts are lists with lookups in O(n); these take O(log n).
 import { compare } from furca.link.text
 
+/// A tree whose keys are in order from left to right, with the height of
+/// each node.
 export enum Map<V> {
     case Empty
     case Node(left: Map<V>, key: String, value: V, right: Map<V>, height: Fixnum)
 }
 
+/// A map without keys.
 export fn empty<V>() -> Map<V> = Map.Empty
 
-// The height of the tree: 0 for an empty map.
+/// The height of the tree: 0 for an empty map.
 export fn height<V>(m: Map<V>) -> Fixnum = match m {
     Map.Empty => 0
     Map.Node(_, _, _, _, h) => h
 }
 
+/// A node of these parts, with its height.
 fn node<V>(left: Map<V>, key: String, value: V, right: Map<V>) -> Map<V> {
     let hl = height(left)
     let hr = height(right)
     Map.Node(left, key, value, right, if hl > hr { hl + 1 } else { hr + 1 })
 }
 
+/// `m` with its left child as the new root.
 fn rotate_right<V>(m: Map<V>) -> Map<V> = match m {
     Map.Node(Map.Node(a, k1, v1, b, _), k2, v2, c, _) => node(a, k1, v1, node(b, k2, v2, c))
     _ => m
 }
 
+/// `m` with its right child as the new root.
 fn rotate_left<V>(m: Map<V>) -> Map<V> = match m {
     Map.Node(a, k1, v1, Map.Node(b, k2, v2, c, _), _) => node(node(a, k1, v1, b), k2, v2, c)
     _ => m
 }
 
-// Restores the balance of a node whose subtrees differ in height by at
-// most two.
+/// Restores the balance of a node whose subtrees differ in height by at
+/// most two.
 fn balance<V>(left: Map<V>, key: String, value: V, right: Map<V>) -> Map<V> {
     let hl = height(left)
     let hr = height(right)
@@ -53,7 +59,7 @@ fn balance<V>(left: Map<V>, key: String, value: V, right: Map<V>) -> Map<V> {
     node(left, key, value, right)
 }
 
-// The map with `key` bound to `value`, replacing an earlier binding.
+/// The map with `key` bound to `value`, replacing an earlier binding.
 export fn insert<V>(m: Map<V>, key: String, value: V) -> Map<V> = match m {
     Map.Empty => node(Map.Empty, key, value, Map.Empty)
     Map.Node(l, k, v, r, h) => {
@@ -68,7 +74,7 @@ export fn insert<V>(m: Map<V>, key: String, value: V) -> Map<V> = match m {
     }
 }
 
-// The value bound to `key`, or `undef`.
+/// The value bound to `key`, or `undef`.
 export fn lookup<V>(m: Map<V>, key: String) -> V? {
     var current = m
     while let Map.Node(l, k, v, r, _) = current {
@@ -79,6 +85,7 @@ export fn lookup<V>(m: Map<V>, key: String) -> V? {
     undef
 }
 
+/// Whether `m` has a value for `key`.
 export fn contains<V>(m: Map<V>, key: String) -> Bool {
     var current = m
     while let Map.Node(l, k, _, r, _) = current {
@@ -89,22 +96,23 @@ export fn contains<V>(m: Map<V>, key: String) -> Bool {
     false
 }
 
-// The map with `key` bound to `f` of its value, or of `undef` when it has
-// none.
+/// The map with `key` bound to `f` of its value, or of `undef` when it has
+/// none.
 export fn update<V>(m: Map<V>, key: String, f: fn(V?) -> V) -> Map<V> = insert(m, key, f(lookup(m, key)))
 
-// Folds `f` over the bindings in the order of their keys.
+/// Folds `f` over the bindings in the order of their keys.
 export fn fold<V, A>(m: Map<V>, initial: A, f: fn(A, String, V) -> A) -> A = match m {
     Map.Empty => initial
     Map.Node(l, k, v, r, _) => fold(r, f(fold(l, initial, f), k, v), f)
 }
 
+/// The number of keys in `m`.
 export fn size<V>(m: Map<V>) -> Fixnum = match m {
     Map.Empty => 0
     Map.Node(l, _, _, r, _) => size(l) + 1 + size(r)
 }
 
-// The keys in order.
+/// The keys in order.
 export fn keys<V>(m: Map<V>) -> [String] {
     let reversed = fold(m, [], fn (acc: [String], k: String, v: V) -> [String] => [k, ...acc])
     var result: [String] = []

@@ -15,119 +15,214 @@ import { utf8 } from furca.link.io
 import { TagRef } from furca.compile.ir
 
 // Unit types and the version.
+/// The version of DWARF.
 export const dw_version: Fixnum = 5
+/// The unit type `DW_UT_compile`.
 export const dw_ut_compile: Fixnum = 16#01
 
 // Tags.
+/// The tag `DW_TAG_class_type`.
 export const dw_tag_class_type: Fixnum = 16#02
+/// The tag `DW_TAG_formal_parameter`.
 export const dw_tag_formal_parameter: Fixnum = 16#05
+/// The tag `DW_TAG_member`.
 export const dw_tag_member: Fixnum = 16#0d
+/// The tag `DW_TAG_compile_unit`.
 export const dw_tag_compile_unit: Fixnum = 16#11
+/// The tag `DW_TAG_structure_type`.
 export const dw_tag_structure_type: Fixnum = 16#13
+/// The tag `DW_TAG_inheritance`.
 export const dw_tag_inheritance: Fixnum = 16#1c
+/// The tag `DW_TAG_constant`.
 export const dw_tag_constant: Fixnum = 16#27
+/// The tag `DW_TAG_subprogram`.
 export const dw_tag_subprogram: Fixnum = 16#2e
+/// The tag `DW_TAG_variable`.
 export const dw_tag_variable: Fixnum = 16#34
+/// The tag `DW_TAG_interface_type`.
 export const dw_tag_interface_type: Fixnum = 16#38
+/// The tag `DW_TAG_UFORK_event`.
 export const dw_tag_ufork_event: Fixnum = 16#4f01
+/// The tag `DW_TAG_UFORK_fault`.
 export const dw_tag_ufork_fault: Fixnum = 16#4f02
 
 // Attributes.
+/// The attribute `DW_AT_location`.
 export const dw_at_location: Fixnum = 16#02
+/// The attribute `DW_AT_name`.
 export const dw_at_name: Fixnum = 16#03
+/// The attribute `DW_AT_stmt_list`.
 export const dw_at_stmt_list: Fixnum = 16#10
+/// The attribute `DW_AT_low_pc`.
 export const dw_at_low_pc: Fixnum = 16#11
+/// The attribute `DW_AT_high_pc`.
 export const dw_at_high_pc: Fixnum = 16#12
+/// The attribute `DW_AT_language`.
 export const dw_at_language: Fixnum = 16#13
+/// The attribute `DW_AT_const_value`.
 export const dw_at_const_value: Fixnum = 16#1c
+/// The attribute `DW_AT_producer`.
 export const dw_at_producer: Fixnum = 16#25
+/// The attribute `DW_AT_artificial`.
 export const dw_at_artificial: Fixnum = 16#34
+/// The attribute `DW_AT_calling_convention`.
 export const dw_at_calling_convention: Fixnum = 16#36
+/// The attribute `DW_AT_decl_column`.
 export const dw_at_decl_column: Fixnum = 16#39
+/// The attribute `DW_AT_decl_file`.
 export const dw_at_decl_file: Fixnum = 16#3a
+/// The attribute `DW_AT_decl_line`.
 export const dw_at_decl_line: Fixnum = 16#3b
+/// The attribute `DW_AT_declaration`.
 export const dw_at_declaration: Fixnum = 16#3c
+/// The attribute `DW_AT_frame_base`.
 export const dw_at_frame_base: Fixnum = 16#40
+/// The attribute `DW_AT_type`.
 export const dw_at_type: Fixnum = 16#49
+/// The attribute `DW_AT_ranges`.
 export const dw_at_ranges: Fixnum = 16#55
+/// The attribute `DW_AT_linkage_name`.
 export const dw_at_linkage_name: Fixnum = 16#6e
+/// The attribute `DW_AT_rnglists_base`.
 export const dw_at_rnglists_base: Fixnum = 16#74
+/// The attribute `DW_AT_loclists_base`.
 export const dw_at_loclists_base: Fixnum = 16#8c
+/// The attribute `DW_AT_UFORK_type`.
 export const dw_at_ufork_type: Fixnum = 16#3d01
+/// The attribute `DW_AT_UFORK_behavior`.
 export const dw_at_ufork_behavior: Fixnum = 16#3d02
+/// The attribute `DW_AT_UFORK_type_quad`.
 export const dw_at_ufork_type_quad: Fixnum = 16#3d03
+/// The attribute `DW_AT_UFORK_tag`.
 export const dw_at_ufork_tag: Fixnum = 16#3d04
+/// The attribute `DW_AT_UFORK_fault_kind`.
 export const dw_at_ufork_fault_kind: Fixnum = 16#3d05
 
 // Forms.
+/// The form `DW_FORM_addr`.
 export const dw_form_addr: Fixnum = 16#01
+/// The form `DW_FORM_data2`.
 export const dw_form_data2: Fixnum = 16#05
+/// The form `DW_FORM_data4`.
 export const dw_form_data4: Fixnum = 16#06
+/// The form `DW_FORM_data8`.
 export const dw_form_data8: Fixnum = 16#07
+/// The form `DW_FORM_string`.
 export const dw_form_string: Fixnum = 16#08
+/// The form `DW_FORM_data1`.
 export const dw_form_data1: Fixnum = 16#0b
+/// The form `DW_FORM_sdata`.
 export const dw_form_sdata: Fixnum = 16#0d
+/// The form `DW_FORM_udata`.
 export const dw_form_udata: Fixnum = 16#0f
+/// The form `DW_FORM_ref4`.
 export const dw_form_ref4: Fixnum = 16#13
+/// The form `DW_FORM_sec_offset`.
 export const dw_form_sec_offset: Fixnum = 16#17
+/// The form `DW_FORM_exprloc`.
 export const dw_form_exprloc: Fixnum = 16#18
+/// The form `DW_FORM_flag_present`.
 export const dw_form_flag_present: Fixnum = 16#19
+/// The form `DW_FORM_loclistx`.
 export const dw_form_loclistx: Fixnum = 16#22
+/// The form `DW_FORM_rnglistx`.
 export const dw_form_rnglistx: Fixnum = 16#23
 
 // Languages and calling conventions.
+/// The language code `DW_LANG_UFORK_furca`.
 export const dw_lang_ufork_furca: Fixnum = 16#8f01
+/// The calling convention `DW_CC_normal`.
 export const dw_cc_normal: Fixnum = 16#01
+/// The calling convention `DW_CC_UFORK_message`.
 export const dw_cc_ufork_message: Fixnum = 16#e0
+/// The calling convention `DW_CC_UFORK_continuation`.
 export const dw_cc_ufork_continuation: Fixnum = 16#e1
 
 // Operations of location expressions.
+/// The operation `DW_OP_deref`.
 export const dw_op_deref: Fixnum = 16#06
+/// The operation `DW_OP_reg2`.
 export const dw_op_reg2: Fixnum = 16#52
+/// The operation `DW_OP_breg2`.
 export const dw_op_breg2: Fixnum = 16#72
+/// The operation `DW_OP_breg4`.
 export const dw_op_breg4: Fixnum = 16#74
+/// The operation `DW_OP_fbreg`.
 export const dw_op_fbreg: Fixnum = 16#91
+/// The operation `DW_OP_call_frame_cfa`.
 export const dw_op_call_frame_cfa: Fixnum = 16#9c
+/// The operation `DW_OP_stack_value`.
 export const dw_op_stack_value: Fixnum = 16#9f
+/// The operation `DW_OP_UFORK_nth`.
 export const dw_op_ufork_nth: Fixnum = 16#ff
 
 // The line table: content types, standard and extended opcodes.
+/// The content type `DW_LNCT_path`.
 export const dw_lnct_path: Fixnum = 16#1
+/// The content type `DW_LNCT_directory_index`.
 export const dw_lnct_directory_index: Fixnum = 16#2
+/// The content type `DW_LNCT_MD5`.
 export const dw_lnct_md5: Fixnum = 16#5
+/// The content type `DW_LNCT_LLVM_source`.
 export const dw_lnct_llvm_source: Fixnum = 16#2001
+/// The form `DW_FORM_data16`.
 export const dw_form_data16: Fixnum = 16#1e
+/// The standard opcode `DW_LNS_copy`.
 export const dw_lns_copy: Fixnum = 16#01
+/// The standard opcode `DW_LNS_advance_pc`.
 export const dw_lns_advance_pc: Fixnum = 16#02
+/// The standard opcode `DW_LNS_advance_line`.
 export const dw_lns_advance_line: Fixnum = 16#03
+/// The standard opcode `DW_LNS_set_file`.
 export const dw_lns_set_file: Fixnum = 16#04
+/// The standard opcode `DW_LNS_set_column`.
 export const dw_lns_set_column: Fixnum = 16#05
+/// The standard opcode `DW_LNS_negate_stmt`.
 export const dw_lns_negate_stmt: Fixnum = 16#06
+/// The standard opcode `DW_LNS_set_prologue_end`.
 export const dw_lns_set_prologue_end: Fixnum = 16#0a
+/// The extended opcode `DW_LNE_end_sequence`.
 export const dw_lne_end_sequence: Fixnum = 16#01
+/// The extended opcode `DW_LNE_set_address`.
 export const dw_lne_set_address: Fixnum = 16#02
+/// The extended opcode `DW_LNE_UFORK_set_extent`.
 export const dw_lne_ufork_set_extent: Fixnum = 16#ff
 
 // Call frame instructions.
+/// The call frame instruction `DW_CFA_advance_loc`.
 export const dw_cfa_advance_loc: Fixnum = 16#40
+/// The call frame instruction `DW_CFA_offset`.
 export const dw_cfa_offset: Fixnum = 16#80
+/// The call frame instruction `DW_CFA_advance_loc1`.
 export const dw_cfa_advance_loc1: Fixnum = 16#02
+/// The call frame instruction `DW_CFA_advance_loc2`.
 export const dw_cfa_advance_loc2: Fixnum = 16#03
+/// The call frame instruction `DW_CFA_advance_loc4`.
 export const dw_cfa_advance_loc4: Fixnum = 16#04
+/// The call frame instruction `DW_CFA_undefined`.
 export const dw_cfa_undefined: Fixnum = 16#07
+/// The call frame instruction `DW_CFA_def_cfa`.
 export const dw_cfa_def_cfa: Fixnum = 16#0c
+/// The call frame instruction `DW_CFA_def_cfa_offset`.
 export const dw_cfa_def_cfa_offset: Fixnum = 16#0e
 
 // Location and range list entries.
+/// The kind of location list entry `DW_LLE_end_of_list`.
 export const dw_lle_end_of_list: Fixnum = 16#00
+/// The kind of location list entry `DW_LLE_offset_pair`.
 export const dw_lle_offset_pair: Fixnum = 16#04
+/// The kind of location list entry `DW_LLE_base_address`.
 export const dw_lle_base_address: Fixnum = 16#06
+/// The kind of range list entry `DW_RLE_end_of_list`.
 export const dw_rle_end_of_list: Fixnum = 16#00
+/// The kind of range list entry `DW_RLE_offset_pair`.
 export const dw_rle_offset_pair: Fixnum = 16#04
+/// The kind of range list entry `DW_RLE_base_address`.
 export const dw_rle_base_address: Fixnum = 16#05
 
 // LEB128.
 
+/// Writes `n0`, which is not negative, in the encoding ULEB128.
 export fn put_uleb(b0: Builder, n0: Fixnum) -> Builder {
     var b = b0
     var n = n0
@@ -140,6 +235,7 @@ export fn put_uleb(b0: Builder, n0: Fixnum) -> Builder {
     b
 }
 
+/// Writes `n0` in the encoding SLEB128.
 export fn put_sleb(b0: Builder, n0: Fixnum) -> Builder {
     var b = b0
     var n = n0
@@ -153,6 +249,7 @@ export fn put_sleb(b0: Builder, n0: Fixnum) -> Builder {
     b
 }
 
+/// The number of bytes of `n0` in the encoding ULEB128.
 export fn uleb_size(n0: Fixnum) -> Fixnum {
     var n = n0 >> 7
     var size = 1
@@ -163,62 +260,72 @@ export fn uleb_size(n0: Fixnum) -> Fixnum {
     size
 }
 
-// A string inline, `DW_FORM_string`: UTF-8 and a terminating 0.
+/// A string inline, `DW_FORM_string`: UTF-8 and a terminating 0.
 export fn put_string(b: Builder, s: String) -> Builder = put_u8(put_bytes(b, utf8(s)), 0)
 
-// What a relocation of a DWARF section points at.
+/// What a relocation of a DWARF section points at.
 export enum DTarget {
-    // The address of an instruction: its byte address in the image.
+    /// The address of an instruction: its byte address in the image.
     case Instr(id: Fixnum)
-    // The tag of a member of a tag block, as a plain number.
+    /// The tag of a member of a tag block, as a plain number.
     case Tag(tag: TagRef)
-    // The byte address of the quad or the code that a definition names.
+    /// The byte address of the quad or the code that a definition names.
     case Def(name: String)
-    // The value of a definition, a word of the target.
+    /// The value of a definition, a word of the target.
     case Value(name: String)
 }
 
-// A relocation at `offset` of a field of `width` bytes, holding the target
-// plus `addend` as a plain number (`R_UFORK_ABS32` or `R_UFORK_ABS64`), or
-// a word of the target for `DTarget.Value`.
+/// A relocation at `offset` of a field of `width` bytes, holding the target
+/// plus `addend` as a plain number (`R_UFORK_ABS32` or `R_UFORK_ABS64`), or
+/// a word of the target for `DTarget.Value`.
 export record DRel(offset: Fixnum, width: Fixnum, target: DTarget, addend: Fixnum)
 
-// A DWARF section being written: its bytes, and its relocations newest
-// first.
+/// A DWARF section being written: its bytes, and its relocations newest
+/// first.
 export record DSec(b: Builder, relocs_rev: [DRel])
 
+/// A section without content.
 export fn dsec() -> DSec = DSec(builder(), [])
 
+/// The number of bytes in a section so far.
 export fn dsize(s: DSec) -> Fixnum = builder_size(s.b)
 
+/// The section with other bytes and the same relocations.
 export fn with_bytes(s: DSec, b: Builder) -> DSec = DSec(b, s.relocs_rev)
 
+/// Adds 8 bits.
 export fn d_u8(s: DSec, n: Fixnum) -> DSec = DSec(put_u8(s.b, n & 255), s.relocs_rev)
+/// Adds 16 bits.
 export fn d_u16(s: DSec, n: Fixnum, order: Order) -> DSec = DSec(put_u16(s.b, n & 16#ffff, order), s.relocs_rev)
+/// Adds 32 bits.
 export fn d_u32(s: DSec, n: Fixnum, order: Order) -> DSec = DSec(put_u32(s.b, n & 16#ffff_ffff, order), s.relocs_rev)
+/// Adds a number in the encoding ULEB128.
 export fn d_uleb(s: DSec, n: Fixnum) -> DSec = DSec(put_uleb(s.b, n), s.relocs_rev)
+/// Adds a number in the encoding SLEB128.
 export fn d_sleb(s: DSec, n: Fixnum) -> DSec = DSec(put_sleb(s.b, n), s.relocs_rev)
+/// Adds a text that ends with a zero byte.
 export fn d_string(s: DSec, text: String) -> DSec = DSec(put_string(s.b, text), s.relocs_rev)
+/// Adds bytes.
 export fn d_bytes(s: DSec, bytes: [Fixnum]) -> DSec = DSec(put_bytes(s.b, bytes), s.relocs_rev)
 
-// A word of `width` bytes, two's complement for a negative number.
+/// A word of `width` bytes, two's complement for a negative number.
 export fn d_word(s: DSec, width: Fixnum, n: Fixnum, order: Order) -> DSec =
     if width == 8 { DSec(put_u64(s.b, Word64((n >> 32) & 16#ffff_ffff, n & 16#ffff_ffff), order), s.relocs_rev) }
     else if width == 4 { d_u32(s, n, order) }
     else if width == 2 { d_u16(s, n, order) }
     else { d_u8(s, n) }
 
-// A field of `width` bytes that a relocation fills in; the bytes hold 0,
-// since relocations of uFork have explicit addends.
+/// A field of `width` bytes that a relocation fills in; the bytes hold 0,
+/// since relocations of uFork have explicit addends.
 export fn d_reloc(s: DSec, width: Fixnum, target: DTarget, addend: Fixnum, order: Order) -> DSec {
     let start = dsize(s)
     let filled = d_word(s, width, 0, order)
     DSec(filled.b, [DRel(start, width, target, addend), ...filled.relocs_rev])
 }
 
-// Overwrites nothing: DWARF sections are written front to back, and a
-// length that comes before its contents is written by measuring the
-// contents first (`d_append`).
+/// Overwrites nothing: DWARF sections are written front to back, and a
+/// length that comes before its contents is written by measuring the
+/// contents first (`d_append`).
 export fn d_append(s: DSec, t: DSec) -> DSec {
     let base = dsize(s)
     var rels = s.relocs_rev
@@ -228,6 +335,7 @@ export fn d_append(s: DSec, t: DSec) -> DSec {
     DSec(put_builder(s.b, t.b), rels)
 }
 
+/// The relocations of a section, in order.
 export fn relocations_of(s: DSec) -> [DRel] {
     var out: [DRel] = []
     for r in s.relocs_rev { out = [r, ...out] }
@@ -237,51 +345,60 @@ export fn relocations_of(s: DSec) -> [DRel] {
 // The code of the object, as the DWARF describes it. Addresses count from
 // the start of a section, in quads.
 
-// A section of code: its instructions in order.
+/// A section of code: its instructions in order.
 export record CodeSection(instrs: [Fixnum], count: Fixnum)
 
-// `word`: the bytes of a word of the target. `values`: the definitions
-// whose value the object can give: the word itself, or `undef` when a
-// relocation gives it.
+/// `word`: the bytes of a word of the target. `values`: the definitions
+/// whose value the object can give: the word itself, or `undef` when a
+/// relocation gives it.
 export record Layout(order: Order, is64: Bool, word: Fixnum, sections: [CodeSection], values: Map<DefValue>)
 
+/// The value of a definition: a word, or one that a relocation fills in.
 export enum DefValue {
     case Plain(word: Word64)
     case Relocated
 }
 
+/// The number of bytes of a quad.
 export fn quad_bytes(l: Layout) -> Fixnum = 4 * l.word
+/// The number of bytes of an address.
 export fn address_bytes(l: Layout) -> Fixnum = if l.is64 { 8 } else { 4 }
 
-// The instructions of section `section` from quad `start` up to `stop`;
-// `first` is the first instruction of the section, whose address is that
-// of the section.
+/// The instructions of section `section` from quad `start` up to `stop`;
+/// `first` is the first instruction of the section, whose address is that
+/// of the section.
 export record Run(section: Fixnum, first: Fixnum, start: Fixnum, stop: Fixnum)
 
 // Abbreviations.
 
+/// An attribute and its form in an abbreviation.
 export record AttrForm(attr: Fixnum, form: Fixnum)
 
+/// An abbreviation: the tag and the attributes of entries, and whether they
+/// have children.
 export record Abbrev(code: Fixnum, tag: Fixnum, children: Bool, attrs: [AttrForm])
 
-// The abbreviations of a unit, newest first, with their codes by shape.
+/// The abbreviations of a unit, newest first, with their codes by shape.
 export record Abbrevs(rev: [Abbrev], count: Fixnum, codes: Map<Fixnum>)
 
+/// No abbreviations.
 export fn abbrevs() -> Abbrevs {
     let codes: Map<Fixnum> = empty()
     Abbrevs([], 0, codes)
 }
 
+/// The abbreviations and the code of one of them.
 export record AbbrevAt(a: Abbrevs, code: Fixnum)
 
+/// A text that is the same for equal abbreviations.
 fn shape(tag: Fixnum, children: Bool, attrs: [AttrForm]) -> String {
     var parts: [String] = [decimal(tag), if children { "c" } else { "n" }]
     for x in attrs { parts = [join([decimal(x.attr), decimal(x.form)], ":"), ...parts] }
     join(parts, ",")
 }
 
-// The code of the abbreviation of this shape, added when it is new; codes
-// count from 1 in the order of first use.
+/// The code of the abbreviation of this shape, added when it is new; codes
+/// count from 1 in the order of first use.
 export fn abbrev(a: Abbrevs, tag: Fixnum, children: Bool, attrs: [AttrForm]) -> AbbrevAt {
     let key = shape(tag, children, attrs)
     match lookup(a.codes, key) {
@@ -293,7 +410,7 @@ export fn abbrev(a: Abbrevs, tag: Fixnum, children: Bool, attrs: [AttrForm]) -> 
     }
 }
 
-// The bytes of `.debug_abbrev` for the unit: each abbreviation, then 0.
+/// The bytes of `.debug_abbrev` for the unit: each abbreviation, then 0.
 export fn abbrev_section(a: Abbrevs) -> Builder {
     var ordered: [Abbrev] = []
     for x in a.rev { ordered = [x, ...ordered] }

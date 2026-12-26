@@ -22,32 +22,47 @@ import { Patch, in_order, patched } from furca.link.patch
 import { add64, big_endian, encode_fixnum, quad_size, r_abs64, r_none, r_tag16, r_tag32, r_tag64, r_value16,
          r_value32, r_value64, size_of, word_of } from furca.link.reloc
 
-// A DWARF section of the output.
+/// A DWARF section of the output.
 export record DebugSection(name: String, data: Builder)
 
 // The sections, in the order in which the output has them.
+/// The index of `.debug_info`.
 const debug_info = 0
+/// The index of `.debug_abbrev`.
 const debug_abbrev = 1
+/// The index of `.debug_line`.
 const debug_line = 2
+/// The index of `.debug_rnglists`.
 const debug_rnglists = 3
+/// The index of `.debug_loclists`.
 const debug_loclists = 4
+/// The index of `.debug_frame`.
 const debug_frame = 5
 
+/// The names of the sections, by index.
 fn names() -> [String] = [".debug_info", ".debug_abbrev", ".debug_line", ".debug_rnglists", ".debug_loclists",
                           ".debug_frame"]
 
+/// The largest unsigned 32-bit number.
 const mask32 = 16#FFFF_FFFF
 
+/// The attribute `DW_AT_stmt_list`, an offset into `.debug_line`.
 const dw_at_stmt_list = 16#10
+/// The attribute `DW_AT_ranges`.
 const dw_at_ranges = 16#55
+/// The attribute `DW_AT_rnglists_base`, an offset into `.debug_rnglists`.
 const dw_at_rnglists_base = 16#74
+/// The attribute `DW_AT_loclists_base`, an offset into `.debug_loclists`.
 const dw_at_loclists_base = 16#8c
+/// The form `DW_FORM_sec_offset`.
 const dw_form_sec_offset = 16#17
+/// The form `DW_FORM_implicit_const`, whose value stands in the
+/// abbreviation.
 const dw_form_implicit_const = 16#21
 
-// The DWARF of the objects of `t`, none when no object has any. In a
-// shared object, where the loader places the tag blocks, a tag is its
-// position in its block.
+/// The DWARF of the objects of `t`, none when no object has any. In a
+/// shared object, where the loader places the tag blocks, a tag is its
+/// position in its block.
 export fn debug_sections(t: SymbolTable, laid: Laid, shared: Bool) -> Result<[DebugSection]> {
     var parts: [Builder] = [builder(), builder(), builder(), builder(), builder(), builder()]
     var errors: [String] = []  // the last first
@@ -83,8 +98,8 @@ export fn debug_sections(t: SymbolTable, laid: Laid, shared: Bool) -> Result<[De
     Result.Ok(reverse_list(out))
 }
 
-// The bytes of the section `name` of `o`, the object at `index`, relocated
-// and rebased; none when it has no such section.
+/// The bytes of the section `name` of `o`, the object at `index`, relocated
+/// and rebased; none when it has no such section.
 fn object_part(t: SymbolTable, laid: Laid, shared: Bool, index: Fixnum, o: Object, kind: Fixnum, name: String,
                bases: [Fixnum]) -> Result<Builder> {
     let at_section = index_of(o.elf, name)
@@ -104,12 +119,16 @@ fn object_part(t: SymbolTable, laid: Laid, shared: Bool, index: Fixnum, o: Objec
     }
 }
 
+/// The byte order of an object.
 fn order_of(o: Object) -> Order = o.elf.header.order
 
 // MARK: Relocations
 
+/// The address of something that was dropped: all bits set.
 fn tombstone() -> Word64 = Word64(mask32, mask32)
 
+/// The patches that the relocations `list` of the section `s` make, or
+/// their errors. `index` is the number of the object `o`.
 fn relocation_patches(t: SymbolTable, laid: Laid, shared: Bool, index: Fixnum, o: Object, s: Section,
                       list: [Relocation]) -> Result<[Patch]> {
     var out: [Patch] = []  // the last first
@@ -131,16 +150,19 @@ fn relocation_patches(t: SymbolTable, laid: Laid, shared: Bool, index: Fixnum, o
     Result.Ok(reverse_list(out))
 }
 
+/// The message for a relocation that cannot be applied.
 fn message(o: Object, s: Section, r: Relocation, why: String) -> String =
     join([o.path, ": the relocation at 0x", hex(r.offset, 0), " of ", s.name, ": ", why], "")
 
+/// Whether a relocation of this kind writes a value.
 fn is_value(kind: Fixnum) -> Bool = kind == r_value16 || kind == r_value32 || kind == r_value64
 
+/// Whether a relocation of this kind writes a tag.
 fn is_tag(kind: Fixnum) -> Bool = kind == r_tag16 || kind == r_tag32 || kind == r_tag64
 
-// What the field of `r` holds: a byte address or a plain number, or for a
-// value or a tag relocation the word of the machine. What the file does
-// not have, such as an atom that no kept section uses, is a tombstone.
+/// What the field of `r` holds: a byte address or a plain number, or for a
+/// value or a tag relocation the word of the machine. What the file does
+/// not have, such as an atom that no kept section uses, is a tombstone.
 fn value_of(t: SymbolTable, laid: Laid, shared: Bool, target: Resolved, r: Relocation) -> Word64 = match target {
     Resolved.Quad(ref, offset) => match find(laid.address, ref_key(ref)) {
         undef => tombstone(),
@@ -159,15 +181,19 @@ fn value_of(t: SymbolTable, laid: Laid, shared: Bool, target: Resolved, r: Reloc
     Resolved.Atom(_) => tombstone(),
 }
 
+/// The word for `n` at `r`: a fixnum of the image's format where a tag
+/// stands, otherwise the number itself.
 fn tag_word(laid: Laid, r: Relocation, n: Fixnum) -> Word64 =
     if is_tag(r.kind) { match encode_fixnum(laid.format, n) { undef => tombstone(), w => w } } else { word_of(n) }
 
 // MARK: Offsets between the sections
 
+/// The error for DWARF that cannot be read at `offset` of the section
+/// `name`.
 fn malformed<T>(o: Object, name: String, offset: Fixnum, why: String) -> Result<T> =
     fail(join([o.path, ": malformed: ", why, " at 0x", hex(offset, 0), " of ", name], ""))
 
-// The offsets of the units of `data`, the `.debug_info` of `o`.
+/// The offsets of the units of `data`, the `.debug_info` of `o`.
 fn unit_patches(o: Object, data: Bytes, bases: [Fixnum]) -> Result<[Patch]> {
     let order = order_of(o)
     let size = byte_count(data)
@@ -204,9 +230,9 @@ fn unit_patches(o: Object, data: Bytes, bases: [Fixnum]) -> Result<[Patch]> {
     Result.Ok(reverse_list(out))
 }
 
-// The attributes before the first one that is no section offset, of the
-// abbreviation `code` in the table at `offset`; none when there is no such
-// abbreviation.
+/// The attributes before the first one that is no section offset, of the
+/// abbreviation `code` in the table at `offset`; none when there is no such
+/// abbreviation.
 fn leading_offsets(table: Bytes, offset: Fixnum, code: Fixnum) -> [Fixnum] {
     var c = Cursor(table, offset, offset <= byte_count(table))
     while c.ok {
@@ -234,7 +260,7 @@ fn leading_offsets(table: Bytes, offset: Fixnum, code: Fixnum) -> [Fixnum] {
     []
 }
 
-// The CIE pointers of the FDEs of `data`, the `.debug_frame` of `o`.
+/// The CIE pointers of the FDEs of `data`, the `.debug_frame` of `o`.
 fn frame_patches(o: Object, data: Bytes, base: Fixnum) -> Result<[Patch]> {
     let order = order_of(o)
     let size = byte_count(data)

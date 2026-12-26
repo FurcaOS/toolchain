@@ -16,29 +16,31 @@ import { Token, U64, t_lower, t_upper, t_quoted, t_integer, t_character, t_strin
          p_left_brace, p_right_brace, is_keyword, is_operator, is_inserted, spelling } from furca.compile.token
 import { Range, Ident, Literal } from furca.compile.ast
 
-// The state of a parse.
-//
-// - `rest`: the tokens from the current one on; it always ends with the
-//   end of the file, which is never taken.
-// - `index`: the number of tokens taken, the position recovery compares.
-// - `last_end`: the end of the last token taken, for node ranges.
-// - `last_error_start`: the start of the token of the last error, so that
-//   one bad token gives one error and not one per rule that trips over it.
-// - `recovered_at`: the index where the last recovery stopped.
-// - `next_id`: the id of the next node.
-// - `bodies_optional`: interface mode (object format §5.7), where
-//   functions, methods and handlers may omit their bodies.
+/// The state of a parse.
+///
+/// - `rest`: the tokens from the current one on; it always ends with the
+///   end of the file, which is never taken.
+/// - `index`: the number of tokens taken, the position recovery compares.
+/// - `last_end`: the end of the last token taken, for node ranges.
+/// - `last_error_start`: the start of the token of the last error, so that
+///   one bad token gives one error and not one per rule that trips over it.
+/// - `recovered_at`: the index where the last recovery stopped.
+/// - `next_id`: the id of the next node.
+/// - `bodies_optional`: interface mode (object format §5.7), where
+///   functions, methods and handlers may omit their bodies.
 export record P(rest: [Token], index: Fixnum, last_end: Fixnum, last_error_start: Fixnum, recovered_at: Fixnum,
                 next_id: Fixnum, diag: Engine, src: Source, bodies_optional: Bool)
 
-// Whether a rule went through, and the state after it.
+/// Whether a rule went through, and the state after it.
 export record ROk(ok: Bool, p: P)
+/// The result of parsing an identifier.
 export record RIdent(value: Ident?, p: P)
 
+/// The parser at the start of the tokens.
 export fn start_parse(tokens: [Token], src: Source, diag: Engine, node_id_base: Fixnum, bodies_optional: Bool) -> P =
     P(tokens, 0, 0, -1, -1, node_id_base, diag, src, bodies_optional)
 
-// A list in the opposite order: rules collect their lists last first.
+/// A list in the opposite order: rules collect their lists last first.
 export fn rev<T>(xs: [T]) -> [T] {
     var r: [T] = []
     for x in xs { r = [x, ...r] }
@@ -47,12 +49,13 @@ export fn rev<T>(xs: [T]) -> [T] {
 
 // MARK: Token cursor
 
+/// The current token.
 export fn current(p: P) -> Token = match p.rest {
     [t, ..._] => t,
     _ => Token(t_eof, 0, 0, false, "", nil),
 }
 
-// The token `offset` places ahead, or the end of the file.
+/// The token `offset` places ahead, or the end of the file.
 export fn peek(p: P, offset: Fixnum) -> Token {
     var rest = p.rest
     var k = offset
@@ -71,45 +74,50 @@ export fn peek(p: P, offset: Fixnum) -> Token {
     }
 }
 
+/// The tag of the token `offset` places after the current one.
 export fn peek_tag(p: P, offset: Fixnum) -> Fixnum = peek(p, offset).tag
 
+/// Whether the current token has the given tag.
 export fn is_at(p: P, tag: Fixnum) -> Bool = current(p).tag == tag
 
+/// Whether the current token is the end of the file.
 export fn at_end(p: P) -> Bool = current(p).tag == t_eof
 
+/// Goes on to the next token.
 export fn advance(p: P) -> P = match p.rest {
     [t, next, ...more] => P([next, ...more], p.index + 1, t.end, p.last_error_start, p.recovered_at, p.next_id, p.diag,
                             p.src, p.bodies_optional),
     _ => p,
 }
 
-// The start of the next node.
+/// The start of the next node.
 export fn next_start(p: P) -> Fixnum = current(p).start
 
-// From `start` to the end of the last token taken.
+/// From `start` to the end of the last token taken.
 export fn range_from(p: P, start: Fixnum) -> Range = Range(start, if p.last_end > start { p.last_end } else { start })
 
-// The state after taking a node id; the id is `p.next_id`.
+/// The state after taking a node id; the id is `p.next_id`.
 export fn bump(p: P) -> P =
     P(p.rest, p.index, p.last_end, p.last_error_start, p.recovered_at, p.next_id + 1, p.diag, p.src, p.bodies_optional)
 
-// The state with the current token replaced: the rest of a split `>>`.
+/// The state with the current token replaced: the rest of a split `>>`.
 export fn replace_current(p: P, t: Token, last_end: Fixnum) -> P = match p.rest {
     [_, ...more] => P([t, ...more], p.index, last_end, p.last_error_start, p.recovered_at, p.next_id, p.diag, p.src,
                       p.bodies_optional),
     _ => p,
 }
 
-// Takes the current token if it is of `tag`; otherwise reports "expected
-// `what`" and takes nothing.
+/// Takes the current token if it is of `tag`; otherwise reports "expected
+/// `what`" and takes nothing.
 export fn expect(p: P, tag: Fixnum, what: String) -> ROk {
     if is_at(p, tag) { return ROk(true, advance(p)) }
     ROk(false, error_expected(p, what))
 }
 
-// `expect` with the token's own spelling in quotes as what is expected.
+/// `expect` with the token's own spelling in quotes as what is expected.
 export fn expect_token(p: P, tag: Fixnum) -> ROk = expect(p, tag, join(["'", spelling(tag), "'"], ""))
 
+/// Skips semicolons.
 export fn skip_semicolons(p0: P) -> P {
     var p = p0
     while is_at(p, p_semicolon) { p = advance(p) }
@@ -118,31 +126,38 @@ export fn skip_semicolons(p0: P) -> P {
 
 // MARK: Identifiers
 
+/// The identifier of a token.
 export fn ident(t: Token) -> Ident = Ident(t.text, Range(t.start, t.end))
 
+/// Whether the tag is that of an identifier.
 export fn is_identifier(tag: Fixnum) -> Bool = tag == t_lower || tag == t_upper || tag == t_quoted
 
+/// Whether the current token is an identifier.
 export fn at_identifier(p: P) -> Bool = is_identifier(current(p).tag)
 
-// `Identifier`: a `LowerId`, `UpperId` or `QuotedId`. Declarations take
-// their names with it, so that semantic analysis can report a name of the
-// wrong case (grammar §6 rule 1) and the parse goes on.
+/// `Identifier`: a `LowerId`, `UpperId` or `QuotedId`. Declarations take
+/// their names with it, so that semantic analysis can report a name of the
+/// wrong case (grammar §6 rule 1) and the parse goes on.
 export fn parse_identifier(p: P, what: String) -> RIdent {
     if !at_identifier(p) { return RIdent(undef, error_expected(p, what)) }
     RIdent(ident(current(p)), advance(p))
 }
 
+/// Parses an identifier that starts with a small letter. `what` names it in
+/// the error.
 export fn parse_lower_id(p: P, what: String) -> RIdent {
     if !is_at(p, t_lower) { return RIdent(undef, error_expected(p, what)) }
     RIdent(ident(current(p)), advance(p))
 }
 
+/// Parses an identifier that starts with a capital letter. `what` names it
+/// in the error.
 export fn parse_upper_id(p: P, what: String) -> RIdent {
     if !is_at(p, t_upper) { return RIdent(undef, error_expected(p, what)) }
     RIdent(ident(current(p)), advance(p))
 }
 
-// The literal of a literal token or of `true`, `false`, `nil`, `undef`.
+/// The literal of a literal token or of `true`, `false`, `nil`, `undef`.
 export fn literal_of(t: Token) -> Literal? {
     let tag = t.tag
     if tag == t_integer {
@@ -167,20 +182,21 @@ export fn literal_of(t: Token) -> Literal? {
 
 // MARK: Diagnostics
 
+/// Reports an error, unless one was reported at the same place just before.
 export fn report_error(p: P, message: String, start: Fixnum, end: Fixnum) -> P {
     if start == p.last_error_start { return p }
     P(p.rest, p.index, p.last_end, start, p.recovered_at, p.next_id, error(p.diag, message, p.src, start, end), p.src,
       p.bodies_optional)
 }
 
-// An error at the current token.
+/// An error at the current token.
 export fn error_here(p: P, message: String) -> P {
     let t = current(p)
     report_error(p, message, t.start, t.end)
 }
 
-// "expected `what`, found …" at the current token. An invalid token has
-// an error of its own already.
+/// "expected `what`, found …" at the current token. An invalid token has
+/// an error of its own already.
 export fn error_expected(p: P, what: String) -> P {
     let t = current(p)
     if t.tag == t_invalid {
@@ -189,6 +205,7 @@ export fn error_expected(p: P, what: String) -> P {
     report_error(p, join(["expected ", what, ", found ", describe(t)], ""), t.start, t.end)
 }
 
+/// The token as it is named in messages.
 export fn describe(t: Token) -> String {
     let tag = t.tag
     if is_inserted(t) { return "end of line" }
@@ -205,17 +222,17 @@ export fn describe(t: Token) -> String {
 
 // MARK: Recovery
 
-// Skips to the end of the current statement or declaration: past the next
-// `;`, or up to the `}` of the enclosing block, at the bracket depth where
-// the statement starts; grammar §4 separates statements and declarations
-// by `;`. `open_brackets` counts the brackets that the statement has
-// opened before the error, such as the `{` of an import list. A body in
-// braces that opens and closes here ends the skip, for a declaration such
-// as `fn f() { … }` with no `;` after it.
-//
-// A second call at the position where the last one stopped does nothing,
-// so a rule that recovers by itself and its caller do not both skip a
-// statement.
+/// Skips to the end of the current statement or declaration: past the next
+/// `;`, or up to the `}` of the enclosing block, at the bracket depth where
+/// the statement starts; grammar §4 separates statements and declarations
+/// by `;`. `open_brackets` counts the brackets that the statement has
+/// opened before the error, such as the `{` of an import list. A body in
+/// braces that opens and closes here ends the skip, for a declaration such
+/// as `fn f() { … }` with no `;` after it.
+///
+/// A second call at the position where the last one stopped does nothing,
+/// so a rule that recovers by itself and its caller do not both skip a
+/// statement.
 export fn synchronize(p0: P, open_brackets: Fixnum) -> P {
     if p0.index == p0.recovered_at { return p0 }
     var p = p0

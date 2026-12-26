@@ -11,18 +11,18 @@ import { Object, reverse_list } from furca.link.objects
 import { SymbolTable, SectionRef, Resolved, absent_module, ref_key, lookup, resolve, is_atom_name, stb_global, stb_weak, stt_tags } from furca.link.symbols
 import { shn_undef } from furca.link.elf
 
-// The kept sections in layout order (by object, then section), the kept
-// section that first referred to each one (by `ref_key`; none for the
-// roots' own sections), the root, `boot`, with its offset, and the roots by
-// `ref_key`. A library has no `boot`: its roots are the sections of its
-// exports, and `root` is the first of them.
+/// The kept sections in layout order (by object, then section), the kept
+/// section that first referred to each one (by `ref_key`; none for the
+/// roots' own sections), the root, `boot`, with its offset, and the roots by
+/// `ref_key`. A library has no `boot`: its roots are the sections of its
+/// exports, and `root` is the first of them.
 export record Kept(sections: [SectionRef], referrer: Map<SectionRef>, root: SectionRef, root_offset: Fixnum,
                    roots: Map<Bool>)
 
-// Whether `r` is kept.
+/// Whether `r` is kept.
 export fn is_kept(k: Kept, r: SectionRef) -> Bool = contains(k.referrer, ref_key(r)) || contains(k.roots, ref_key(r))
 
-// The relocations that apply to section `section` of `o`.
+/// The relocations that apply to section `section` of `o`.
 export fn relocations_of(o: Object, section: Fixnum) -> [Relocation] {
     for r in o.relocations {
         if r.section == section { return r.list }
@@ -30,9 +30,10 @@ export fn relocations_of(o: Object, section: Fixnum) -> [Relocation] {
     []
 }
 
+/// The name of a section of `o`.
 fn section_name(o: Object, section: Fixnum) -> String = o.elf.sections[section].name
 
-// Keeps the section that defines `<root_module>::boot` and what it reaches.
+/// Keeps the section that defines `<root_module>::boot` and what it reaches.
 export fn keep(t: SymbolTable, root_module: String) -> Result<Kept> {
     let root_and_offset = match lookup(t, concat(root_module, "::boot")) {
         undef => { return no_boot(root_module) },
@@ -43,8 +44,8 @@ export fn keep(t: SymbolTable, root_module: String) -> Result<Kept> {
     keep_from(t, [root], root_offset)
 }
 
-// Keeps the sections that define the exports of `modules`, every global
-// symbol of their objects (addendum A §9 step 4), and what they reach.
+/// Keeps the sections that define the exports of `modules`, every global
+/// symbol of their objects (addendum A §9 step 4), and what they reach.
 export fn keep_exports(t: SymbolTable, modules: [String]) -> Result<Kept> {
     var roots: [SectionRef] = []  // the last first
     let none: Map<Bool> = empty()
@@ -67,9 +68,9 @@ export fn keep_exports(t: SymbolTable, modules: [String]) -> Result<Kept> {
     keep_from(t, reverse_list(roots), 0)
 }
 
-// Keeps `roots` and what they reach. The work list is a stack, as in stage
-// 0, so that the errors come in the same order.
-// A library of types and constants alone has no roots, and keeps nothing.
+/// Keeps `roots` and what they reach. The work list is a stack, as in stage
+/// 0, so that the errors come in the same order.
+/// A library of types and constants alone has no roots, and keeps nothing.
 fn keep_from(t: SymbolTable, roots: [SectionRef], root_offset: Fixnum) -> Result<Kept> {
     let root = match roots { [first, ..._] => first, [] => SectionRef(-1, -1) }
     var referrer: Map<SectionRef> = empty()
@@ -125,11 +126,12 @@ fn keep_from(t: SymbolTable, roots: [SectionRef], root_offset: Fixnum) -> Result
     Result.Ok(Kept(in_order(t, kept), referrer, root, root_offset, root_keys))
 }
 
+/// The error when the root module has no `boot`.
 fn no_boot(root_module: String) -> Result<Kept> =
     Result.Failed([join(["the root module ", root_module, " has no boot"], "")])
 
-// The kept sections by object, then section: a walk over every section
-// instead of a sort.
+/// The kept sections by object, then section: a walk over every section
+/// instead of a sort.
 fn in_order(t: SymbolTable, kept: Map<Bool>) -> [SectionRef] {
     var result: [SectionRef] = []
     var o = 0

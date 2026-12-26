@@ -9,7 +9,7 @@ import { Model, SymbolDecl, sym, target_of, member_order_of, k_enum, k_record, k
 import { type_of, type_params, is_subtype } from furca.compile.type_system
 import { K, KTs, kerr, kdescribe, declared_types } from furca.compile.check
 
-// A pattern reduced to what decides coverage.
+/// A pattern reduced to what decides coverage.
 export enum Space {
     case Any
     case Ctor(id: Fixnum, fields: [Space])
@@ -19,20 +19,24 @@ export enum Space {
     case Cons(head: Space, tail: Space)
     case Tuple(elements: [Space])
     case Or(alternatives: [Space])
-    // The values of a type, from `x is T`.
+    /// The values of a type, from `x is T`.
     case Instance(ty: FType)
-    // A literal or a test that covers only some values.
+    /// A literal or a test that covers only some values.
     case Some
 }
 
+/// Whether a space holds all values.
 export fn is_any_space(s: Space) -> Bool = match s { Space.Any => true, _ => false }
+/// Whether a space holds only `undef`.
 export fn is_undef_space(s: Space) -> Bool = match s { Space.Undef => true, _ => false }
 
+/// The values that each pattern covers.
 fn spaces(m: Model, ps: [Pattern]) -> [Space] = match ps {
     [] => [],
     [p, ...rest] => [space(m, p), ...spaces(m, rest)],
 }
 
+/// The values that a pattern covers.
 export fn space(m: Model, p: Pattern) -> Space = match p.kind {
     PatternKind.Wildcard => Space.Any,
     PatternKind.Binding(_) => Space.Any,
@@ -69,28 +73,33 @@ export fn space(m: Model, p: Pattern) -> Space = match p.kind {
     _ => Space.Some,
 }
 
+/// `xs` in reverse order.
 fn reversed(xs: [Space]) -> [Space] {
     var out: [Space] = []
     for x in xs { out = [x, ...out] }
     out
 }
 
-// A constructor of a type and the types of its fields.
+/// A constructor of a type and the types of its fields.
 record CtorSpace(space: Space, fields: [FType])
+/// The state and the constructors of a type, or `undef` when it has no
+/// fixed set of them.
 record KCtors(k: K, ctors: [CtorSpace]?)
 
+/// `cs` with `c` at the end.
 fn append_ctor(cs: [CtorSpace], c: CtorSpace) -> [CtorSpace] = match cs {
     [] => [c],
     [x, ...rest] => [x, ...append_ctor(rest, c)],
 }
 
+/// The types after replacing the type parameters in `map`.
 fn substitute_each(ts: [FType], map: [Subst]) -> [FType] = match ts {
     [] => [],
     [t, ...rest] => [substitute(t, map), ...substitute_each(rest, map)],
 }
 
-// The constructors of a type with finitely many, each with the types of
-// its fields; undef for other types.
+/// The constructors of a type with finitely many, each with the types of
+/// its fields; undef for other types.
 fn constructors(k: K, t: FType) -> KCtors = match t {
     FType.Bool => KCtors(k, [CtorSpace(Space.Boolean(true), []), CtorSpace(Space.Boolean(false), [])]),
     FType.Undef => KCtors(k, [CtorSpace(Space.Undef, [])]),
@@ -134,22 +143,25 @@ fn constructors(k: K, t: FType) -> KCtors = match t {
     _ => KCtors(k, undef),
 }
 
+/// `n` times all values.
 fn anys(n: Fixnum) -> [Space] = if n <= 0 { [] } else { [Space.Any, ...anys(n - 1)] }
 
+/// The number of elements of `xs`.
 fn count_spaces(xs: [Space]) -> Fixnum {
     var n = 0
     for _ in xs { n = n + 1 }
     n
 }
 
+/// The number of elements of `xs`.
 fn count_types(xs: [FType]) -> Fixnum {
     var n = 0
     for _ in xs { n = n + 1 }
     n
 }
 
-// The fields of `s` when it matches the constructor `ctor` of a type, or
-// undef when it does not match it.
+/// The fields of `s` when it matches the constructor `ctor` of a type, or
+/// undef when it does not match it.
 fn specialize(s: Space, ctor: Space, arity: Fixnum, optional: Bool) -> [Space]? {
     match s { Space.Any => { return anys(arity) }, _ => {} }
     match (s, ctor) {
@@ -170,32 +182,39 @@ fn specialize(s: Space, ctor: Space, arity: Fixnum, optional: Bool) -> [Space]? 
     }
 }
 
+/// The elements of `a`, then those of `b`.
 fn concat_spaces(a: [Space], b: [Space]) -> [Space] = match a {
     [] => b,
     [x, ...rest] => [x, ...concat_spaces(rest, b)],
 }
 
+/// The elements of `a`, then those of `b`.
 fn concat_types(a: [FType], b: [FType]) -> [FType] = match a {
     [] => b,
     [x, ...rest] => [x, ...concat_types(rest, b)],
 }
 
+/// The elements of `a`, then those of `b`.
 fn concat_rows(a: [[Space]], b: [[Space]]) -> [[Space]] = match a {
     [] => b,
     [x, ...rest] => [x, ...concat_rows(rest, b)],
 }
 
+/// Whether all spaces of a row hold all values.
 fn all_any(row: [Space]) -> Bool = match row {
     [] => true,
     [s, ...rest] => is_any_space(s) && all_any(rest),
 }
 
+/// The first space of a row.
 fn head_of(row: [Space]) -> Space = match row { [s, ..._] => s, _ => Space.Any }
+/// The spaces of a row after its first.
 fn tail_of(row: [Space]) -> [Space] = match row { [_, ...rest] => rest, _ => [] }
 
+/// The state and an answer.
 export record KB3(k: K, ok: Bool)
 
-// Whether the rows of spaces cover every tuple of values of `columns`.
+/// Whether the rows of spaces cover every tuple of values of `columns`.
 export fn covers(k: K, rows0: [[Space]], columns: [FType]) -> KB3 {
     let first = match columns { [] => { return KB3(k, rows0 != []) }, [t, ..._] => t }
     let rest_columns = match columns { [_, ...r] => r, _ => [] }
@@ -247,18 +266,20 @@ export fn covers(k: K, rows0: [[Space]], columns: [FType]) -> KB3 {
     KB3(k1, true)
 }
 
+/// `xs` in reverse order.
 fn reversed_rows(xs: [[Space]]) -> [[Space]] {
     var out: [[Space]] = []
     for x in xs { out = [x, ...out] }
     out
 }
 
+/// The rows with each alternative of `a | b` in a row of its own.
 fn expand_rows(rows: [[Space]]) -> [[Space]] = match rows {
     [] => [],
     [row, ...rest] => concat_rows(expand_or(row), expand_rows(rest)),
 }
 
-// The rows that an or-space stands for, its first one expanded first.
+/// The rows that an or-space stands for, its first one expanded first.
 fn expand_or(row: [Space]) -> [[Space]] = match first_or(row, 0) {
     undef => [row],
     index => match nth(row, index) {
@@ -271,21 +292,26 @@ fn expand_or(row: [Space]) -> [[Space]] = match first_or(row, 0) {
     },
 }
 
+/// The number of the first space with alternatives, counted from `i`.
 fn first_or(row: [Space], i: Fixnum) -> Fixnum? = match row {
     [] => undef,
     [s, ...rest] => match s { Space.Or(_) => i, _ => first_or(rest, i + 1) },
 }
 
+/// The space at `i`, counted from 0.
 fn nth(row: [Space], i: Fixnum) -> Space = match row {
     [s, ...rest] => if i == 0 { s } else { nth(rest, i - 1) },
     _ => Space.Any,
 }
 
+/// `row` with `s` at `i`.
 fn replace(row: [Space], i: Fixnum, s: Space) -> [Space] = match row {
     [] => [],
     [x, ...rest] => if i == 0 { [s, ...rest] } else { [x, ...replace(rest, i - 1, s)] },
 }
 
+/// The types of the fields of the case `c`, if it is among the
+/// constructors.
 fn case_fields(ctors: [CtorSpace]?, c: Fixnum) -> [FType]? = match ctors {
     undef => undef,
     list => {
@@ -296,6 +322,7 @@ fn case_fields(ctors: [CtorSpace]?, c: Fixnum) -> [FType]? = match ctors {
     },
 }
 
+/// Reports the values of type `t` that no pattern of a `match` covers.
 export fn check_exhaustive(k0: K, patterns: [Pattern], t: FType, range: Range) -> K {
     match t { FType.Error => { return k0 }, FType.Never => { return k0 }, _ => {} }
     var rows: [[Space]] = []

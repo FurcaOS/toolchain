@@ -21,45 +21,60 @@ import { Report, TyRes, describe, type_of, type_of_named, type_params, declared_
 
 // MARK: The context: where the code being checked runs
 
-// A top-level function, a method of a record or enum, or a constant: pure
-// code (rule 3).
+/// A top-level function, a method of a record or enum, or a constant: pure
+/// code (rule 3).
 export const kd_pure: Fixnum = 0
-// A function declared in an actor.
+/// A function declared in an actor.
 export const kd_actor_fn: Fixnum = 1
-// A handler; the context's `reply` is the declared reply type.
+/// A handler; the context's `reply` is the declared reply type.
 export const kd_handler: Fixnum = 2
+/// `boot`.
 export const kd_boot: Fixnum = 3
+/// A `test`.
 export const kd_test: Fixnum = 4
 
-// kind and reply; the act whose handler or function this is; the type
-// of `self` in a method of a record or enum; the declared return type of
-// the function or lambda; whether `return` may carry a value; the types
-// of the `return` statements, newest first; the loop depth; the closure
-// being checked, whose captured names it cannot assign (rule 7); names
-// whose type a test has narrowed (§4.10); whether the code may run after
-// an `await` (rule 4).
+/// kind and reply; the act whose handler or function this is; the type
+/// of `self` in a method of a record or enum; the declared return type of
+/// the function or lambda; whether `return` may carry a value; the types
+/// of the `return` statements, newest first; the loop depth; the closure
+/// being checked, whose captured names it cannot assign (rule 7); names
+/// whose type a test has narrowed (§4.10); whether the code may run after
+/// an `await` (rule 4).
 export record Ctx(kind: Fixnum, reply: FType?, actor_id: Fixnum?, record_self: FType?, return_type: FType?, returns_value: Bool, returns: [FType], loop_depth: Fixnum, closure: Fixnum?, narrowed: IntMap<FType>, awaited: Bool)
 
+/// `cx` with `kind` set to `v`.
 export fn cx_kind(cx: Ctx, v: Fixnum) -> Ctx = Ctx(v, cx.reply, cx.actor_id, cx.record_self, cx.return_type, cx.returns_value, cx.returns, cx.loop_depth, cx.closure, cx.narrowed, cx.awaited)
+/// `cx` with `reply` set to `v`.
 export fn cx_reply(cx: Ctx, v: FType?) -> Ctx = Ctx(cx.kind, v, cx.actor_id, cx.record_self, cx.return_type, cx.returns_value, cx.returns, cx.loop_depth, cx.closure, cx.narrowed, cx.awaited)
+/// `cx` with `actor_id` set to `v`.
 export fn cx_actor_id(cx: Ctx, v: Fixnum?) -> Ctx = Ctx(cx.kind, cx.reply, v, cx.record_self, cx.return_type, cx.returns_value, cx.returns, cx.loop_depth, cx.closure, cx.narrowed, cx.awaited)
+/// `cx` with `record_self` set to `v`.
 export fn cx_record_self(cx: Ctx, v: FType?) -> Ctx = Ctx(cx.kind, cx.reply, cx.actor_id, v, cx.return_type, cx.returns_value, cx.returns, cx.loop_depth, cx.closure, cx.narrowed, cx.awaited)
+/// `cx` with `return_type` set to `v`.
 export fn cx_return_type(cx: Ctx, v: FType?) -> Ctx = Ctx(cx.kind, cx.reply, cx.actor_id, cx.record_self, v, cx.returns_value, cx.returns, cx.loop_depth, cx.closure, cx.narrowed, cx.awaited)
+/// `cx` with `returns_value` set to `v`.
 export fn cx_returns_value(cx: Ctx, v: Bool) -> Ctx = Ctx(cx.kind, cx.reply, cx.actor_id, cx.record_self, cx.return_type, v, cx.returns, cx.loop_depth, cx.closure, cx.narrowed, cx.awaited)
+/// `cx` with `returns` set to `v`.
 export fn cx_returns(cx: Ctx, v: [FType]) -> Ctx = Ctx(cx.kind, cx.reply, cx.actor_id, cx.record_self, cx.return_type, cx.returns_value, v, cx.loop_depth, cx.closure, cx.narrowed, cx.awaited)
+/// `cx` with `loop_depth` set to `v`.
 export fn cx_loop_depth(cx: Ctx, v: Fixnum) -> Ctx = Ctx(cx.kind, cx.reply, cx.actor_id, cx.record_self, cx.return_type, cx.returns_value, cx.returns, v, cx.closure, cx.narrowed, cx.awaited)
+/// `cx` with `closure` set to `v`.
 export fn cx_closure(cx: Ctx, v: Fixnum?) -> Ctx = Ctx(cx.kind, cx.reply, cx.actor_id, cx.record_self, cx.return_type, cx.returns_value, cx.returns, cx.loop_depth, v, cx.narrowed, cx.awaited)
+/// `cx` with `narrowed` set to `v`.
 export fn cx_narrowed(cx: Ctx, v: IntMap<FType>) -> Ctx = Ctx(cx.kind, cx.reply, cx.actor_id, cx.record_self, cx.return_type, cx.returns_value, cx.returns, cx.loop_depth, cx.closure, v, cx.awaited)
+/// `cx` with `awaited` set to `v`.
 export fn cx_awaited(cx: Ctx, v: Bool) -> Ctx = Ctx(cx.kind, cx.reply, cx.actor_id, cx.record_self, cx.return_type, cx.returns_value, cx.returns, cx.loop_depth, cx.closure, cx.narrowed, v)
 
+/// The context of a body of this kind, of the actor `act` if any.
 export fn context(kind: Fixnum, act: Fixnum?) -> Ctx {
     let narrowed: IntMap<FType> = int_empty()
     Ctx(kind, undef, act, undef, undef, false, [], 0, undef, narrowed, false)
 }
 
+/// Whether code in this context may have effects: only pure code may not.
 export fn effects_allowed(c: Ctx) -> Bool = c.kind != kd_pure
 
-// The returns in the order they were met.
+/// The returns in the order they were met.
 export fn returns_in_order(c: Ctx) -> [FType] {
     var out: [FType] = []
     for t in c.returns { out = [t, ...out] }
@@ -67,43 +82,60 @@ export fn returns_in_order(c: Ctx) -> [FType] {
 }
 
 // MARK: The state
-//
-// cache: type expressions converted so far, each reports its errors once;
-// in_progress: functions, fields and constants whose types are being
-// inferred, to detect recursion (rule 15); pending: the selector message
-// that a `send` or `await` is checking (rule 6), -1 for none; reports:
-// the messages of the last argument match.
+
+/// The state of the type checker.
+///
+/// `cache`: type expressions converted so far, each reports its errors
+/// once; `in_progress`: functions, fields and constants whose types are
+/// being inferred, to detect recursion (rule 15); `pending`: the selector
+/// message that a `send` or `await` is checking (rule 6), -1 for none;
+/// `reports`: the messages of the last argument match.
 export record K(model: Model, diag: Engine, src: Source, bits: Fixnum, ctx: Ctx, cache: IntMap<FType>, in_progress: [Fixnum], pending: Fixnum, reports: [Report])
 
+/// `ck` with `model` set to `v`.
 export fn ck_model(ck: K, v: Model) -> K = K(v, ck.diag, ck.src, ck.bits, ck.ctx, ck.cache, ck.in_progress, ck.pending, ck.reports)
+/// `ck` with `diag` set to `v`.
 export fn ck_diag(ck: K, v: Engine) -> K = K(ck.model, v, ck.src, ck.bits, ck.ctx, ck.cache, ck.in_progress, ck.pending, ck.reports)
+/// `ck` with `src` set to `v`.
 export fn ck_src(ck: K, v: Source) -> K = K(ck.model, ck.diag, v, ck.bits, ck.ctx, ck.cache, ck.in_progress, ck.pending, ck.reports)
+/// `ck` with `bits` set to `v`.
 export fn ck_bits(ck: K, v: Fixnum) -> K = K(ck.model, ck.diag, ck.src, v, ck.ctx, ck.cache, ck.in_progress, ck.pending, ck.reports)
+/// `ck` with `ctx` set to `v`.
 export fn ck_ctx(ck: K, v: Ctx) -> K = K(ck.model, ck.diag, ck.src, ck.bits, v, ck.cache, ck.in_progress, ck.pending, ck.reports)
+/// `ck` with `cache` set to `v`.
 export fn ck_cache(ck: K, v: IntMap<FType>) -> K = K(ck.model, ck.diag, ck.src, ck.bits, ck.ctx, v, ck.in_progress, ck.pending, ck.reports)
+/// `ck` with `in_progress` set to `v`.
 export fn ck_in_progress(ck: K, v: [Fixnum]) -> K = K(ck.model, ck.diag, ck.src, ck.bits, ck.ctx, ck.cache, v, ck.pending, ck.reports)
+/// `ck` with `pending` set to `v`.
 export fn ck_pending(ck: K, v: Fixnum) -> K = K(ck.model, ck.diag, ck.src, ck.bits, ck.ctx, ck.cache, ck.in_progress, v, ck.reports)
+/// `ck` with `reports` set to `v`.
 export fn ck_reports(ck: K, v: [Report]) -> K = K(ck.model, ck.diag, ck.src, ck.bits, ck.ctx, ck.cache, ck.in_progress, ck.pending, v)
 
+/// A type checker for a module that has not checked anything yet.
 export fn checker(model: Model, src: Source, bits: Fixnum, diag: Engine) -> K {
     let cache: IntMap<FType> = int_empty()
     K(model, diag, src, bits, context(kd_pure, undef), cache, [], -1, [])
 }
 
+/// The state and a type.
 export record KT(k: K, ty: FType)
+/// The state and an answer.
 export record KB(k: K, ok: Bool)
 
 // MARK: Diagnostics
 
+/// Reports an error at a range.
 export fn kerr(k: K, message: String, range: Range) -> K =
     ck_diag(k, error(k.diag, message, k.src, range.start, range.end))
 
+/// A type as the messages show it.
 export fn kdescribe(k: K, t: FType) -> String = describe(k.model, t)
 
+/// `s` in single quotes.
 fn quoted(s: String) -> String = join(["'", s, "'"], "")
 
-// Reports that a value of type `actual` is used where `expected` is
-// expected, unless it fits (§4.10, rule 16). Gives whether it fits.
+/// Reports that a value of type `actual` is used where `expected` is
+/// expected, unless it fits (§4.10, rule 16). Gives whether it fits.
 export fn require(k: K, actual: FType, expected: FType, range: Range) -> KB {
     if is_subtype(k.model, actual, expected) { return KB(k, true) }
     let shown = kdescribe(k, expected)
@@ -127,8 +159,10 @@ export fn require(k: K, actual: FType, expected: FType, range: Range) -> KB {
        false)
 }
 
+/// As `require`, for callers that need only the state.
 export fn requires(k: K, actual: FType, expected: FType, range: Range) -> K = require(k, actual, expected, range).k
 
+/// Reports the errors, given in reverse order.
 fn emit_reports(k0: K, rev: [Report]) -> K {
     var ordered: [Report] = []
     for r in rev { ordered = [r, ...ordered] }
@@ -137,12 +171,12 @@ fn emit_reports(k0: K, rev: [Report]) -> K {
     k
 }
 
-// Rule 3: effects belong to actors, `boot` and `test`.
+/// Rule 3: effects belong to actors, `boot` and `test`.
 export fn require_effects(k: K, what: String, range: Range) -> K =
     if effects_allowed(k.ctx) { k }
     else { kerr(k, concat(what, " is an effect; effects are allowed only in actors, 'boot' and 'test'"), range) }
 
-// Rule 10: a literal fits the fixnums of the target.
+/// Rule 10: a literal fits the fixnums of the target.
 export fn check_fixnum(k: K, magnitude: U64, negative: Bool, range: Range) -> K {
     let shift = k.bits - 1
     let limit_hi = if shift >= 32 { 1 << (shift - 32) } else { 0 }
@@ -155,14 +189,18 @@ export fn check_fixnum(k: K, magnitude: U64, negative: Bool, range: Range) -> K 
     }
 }
 
+/// `n` in decimal.
 fn decimal_of(n: Fixnum) -> String = if n == 15 { "15" } else if n == 31 { "31" } else if n == 63 { "63" } else {
     digits(n)
 }
 
+/// The decimal digits of `n`, which is not negative.
 fn digits(n: Fixnum) -> String = if n < 10 { [n + '0'] } else { concat(digits(n / 10), [n % 10 + '0']) }
 
 // MARK: Types of declarations
 
+/// The type that is written; the result is kept, so that errors are
+/// reported once.
 export fn type_expr(k: K, e: TypeExpr) -> KT {
     match int_lookup(k.cache, e.id) { undef => {}, cached => { return KT(k, cached) } }
     let r = type_of(k.model, e, [])
@@ -170,6 +208,7 @@ export fn type_expr(k: K, e: TypeExpr) -> KT {
     KT(ck_cache(k1, int_insert(k1.cache, e.id, r.ty)), r.ty)
 }
 
+/// The type that a name with arguments means; errors are reported once.
 export fn type_named(k: K, n: NamedType) -> KT {
     let r = type_of_named(k.model, n, [])
     if int_contains(k.cache, n.id) { return KT(k, r.ty) }
@@ -177,6 +216,7 @@ export fn type_named(k: K, n: NamedType) -> KT {
     KT(ck_cache(k1, int_insert(k1.cache, n.id, r.ty)), r.ty)
 }
 
+/// The type that is written, if one is.
 export fn opt_type_expr(k: K, e: TypeExpr?) -> KTO = match e {
     undef => KTO(k, undef),
     x => {
@@ -185,9 +225,10 @@ export fn opt_type_expr(k: K, e: TypeExpr?) -> KTO = match e {
     },
 }
 
+/// The state and a type, if there is one.
 export record KTO(k: K, ty: FType?)
 
-// The type of a parameter or field, which must be written (rule 15).
+/// The type of a parameter or field, which must be written (rule 15).
 export fn declared_type(k: K, p: Param, what: String) -> KT = match declared_of(k.model, p.id) {
     undef => written_type(k, p, what),
     id => match symbol_type(k.model, id) {
@@ -199,13 +240,17 @@ export fn declared_type(k: K, p: Param, what: String) -> KT = match declared_of(
     },
 }
 
+/// The type of a parameter that must have one; `what` names the parameter
+/// in the message.
 fn written_type(k: K, p: Param, what: String) -> KT = match p.ty {
     undef => KT(kerr(k, join(["the ", what, " '", p.name.name, "' needs a type"], ""), p.name.range), FType.Error),
     written => type_expr(k, written),
 }
 
+/// The state and several types.
 export record KTs(k: K, tys: [FType])
 
+/// The types of the parameters.
 export fn declared_types(k0: K, ps: [Param], what: String) -> KTs {
     var k = k0
     var rev: [FType] = []
@@ -219,12 +264,14 @@ export fn declared_types(k0: K, ps: [Param], what: String) -> KTs {
     KTs(k, out)
 }
 
+/// The declaration of a function or method, if the symbol is one.
 export fn fn_decl_of(m: Model, id: Fixnum) -> FnDecl? = match sym(m, id).decl {
     SymbolDecl.OfFn(f) => f,
     SymbolDecl.OfDecl(d) => match d.kind { DeclKind.Fn(f) => f, _ => undef },
     _ => undef,
 }
 
+/// The type parameters of a declaration as types.
 fn own_params(m: Model, id: Fixnum) -> [FType] {
     var rev: [FType] = []
     for p in type_params(m, id) { rev = [FType.TypeParam(p), ...rev] }
@@ -233,15 +280,16 @@ fn own_params(m: Model, id: Fixnum) -> [FType] {
     out
 }
 
-// The type of a declaration with its own type parameters as arguments.
+/// The type of a declaration with its own type parameters as arguments.
 export fn own_type(m: Model, id: Fixnum) -> FType = FType.Nominal(id, own_params(m, id))
 
+/// Whether a function is declared in the body of another one.
 export fn is_local_fn(m: Model, id: Fixnum) -> Bool = match sym(m, id).decl {
     SymbolDecl.OfFn(_) => sym(m, id).parent == undef,
     _ => false,
 }
 
-// The context in which the body of a function runs.
+/// The context in which the body of a function runs.
 export fn function_context(k: K, owner: Fixnum) -> Ctx {
     let m = k.model
     let s = sym(m, owner)
@@ -266,11 +314,13 @@ export fn function_context(k: K, owner: Fixnum) -> Ctx {
 
 // MARK: Members of types
 
+/// Whether `ids` contains `id`.
 fn has_id(ids: [Fixnum], id: Fixnum) -> Bool = match ids {
     [] => false,
     [x, ...rest] => x == id || has_id(rest, id),
 }
 
+/// The first symbol that is of the kind `a` or `b`.
 fn first_of_kinds(m: Model, ids: [Fixnum], a: Fixnum, b: Fixnum) -> Fixnum? = match ids {
     [] => undef,
     [x, ...rest] => {
@@ -279,15 +329,17 @@ fn first_of_kinds(m: Model, ids: [Fixnum], a: Fixnum, b: Fixnum) -> Fixnum? = ma
     },
 }
 
+/// The first symbol of a kind.
 export fn first_of_kind(m: Model, ids: [Fixnum], kind: Fixnum) -> Fixnum? = first_of_kinds(m, ids, kind, kind)
 
+/// The symbols of the declared types among `ts`.
 fn nominal_ids(ts: [FType]) -> [Fixnum] = match ts {
     [] => [],
     [t, ...rest] => match t { FType.Nominal(id, _) => [id, ...nominal_ids(rest)], _ => nominal_ids(rest) },
 }
 
-// The handler or event of a protocol or act that `Owner.name` names,
-// breadth first through the declared supertypes.
+/// The handler or event of a protocol or act that `Owner.name` names,
+/// breadth first through the declared supertypes.
 export fn tag_member(m: Model, owner: Fixnum, name: String) -> Fixnum? {
     var visited: [Fixnum] = []
     var queue: [Fixnum] = [owner]
@@ -306,11 +358,13 @@ export fn tag_member(m: Model, owner: Fixnum, name: String) -> Fixnum? {
     undef
 }
 
+/// `xs` with `x` at the end.
 export fn append_id(xs: [Fixnum], x: Fixnum) -> [Fixnum] = match xs {
     [] => [x],
     [y, ...rest] => [y, ...append_id(rest, x)],
 }
 
+/// Whether values of the type are capabilities, to which messages are sent.
 export fn is_capability_type(m: Model, t: FType) -> Bool = match t {
     FType.Actor => true,
     FType.Requestor(_, _) => true,
@@ -319,12 +373,13 @@ export fn is_capability_type(m: Model, t: FType) -> Bool = match t {
     _ => false,
 }
 
-// Whether a value of type `value` can be of type `pattern`.
+/// Whether a value of type `value` can be of type `pattern`.
 export fn can_match(m: Model, pattern: FType, value: FType) -> Bool =
     is_subtype(m, pattern, value) || is_subtype(m, value, pattern)
     || (match pattern { FType.Undef => true, _ => false } && admits(value))
     || is_subtype(m, pattern, unwrapped(value)) || (is_capability_type(m, pattern) && is_capability_type(m, value))
 
+/// Whether `undef` is a value of the type.
 fn admits(t: FType) -> Bool = match t {
     FType.Undef => true,
     FType.Optional(_) => true,
@@ -334,44 +389,50 @@ fn admits(t: FType) -> Bool = match t {
     _ => false,
 }
 
-// The type of a case without fields, `Empty` of `Map<V>`: `Map<Never>`,
-// which fits every `Map<T>` (§4.10).
+/// The type of a case without fields, `Empty` of `Map<V>`: `Map<Never>`,
+/// which fits every `Map<T>` (§4.10).
 export fn case_value_type(t: FType) -> FType = match t {
     FType.Nominal(owner, args) => FType.Nominal(owner, nevers(args)),
     _ => t,
 }
 
+/// As many times the type of no value as there are `ts`.
 fn nevers(ts: [FType]) -> [FType] = match ts {
     [] => [],
     [_, ...rest] => [FType.Never, ...nevers(rest)],
 }
 
+/// As many times the type of an error as there are `ids`.
 export fn errors_for(ids: [Fixnum]) -> [FType] = match ids {
     [] => [],
     [_, ...rest] => [FType.Error, ...errors_for(rest)],
 }
 
-// A parameter as calls see it: of a function, record, enum case, act or
-// selector handler.
+/// A parameter as calls see it: of a function, record, enum case, act or
+/// selector handler.
 export record ParamInfo(name: String, ty: FType, has_default: Bool)
 
+/// The parameters of a constructor and the type of what it makes.
 export record Ctor(params: [ParamInfo], result: FType)
+/// The state and a constructor, if there is one.
 export record KCtor(k: K, ctor: Ctor?)
 
+/// The types of the parameters.
 export fn param_types(ps: [ParamInfo]) -> [FType] = match ps {
     [] => [],
     [p, ...rest] => [p.ty, ...param_types(rest)],
 }
 
+/// The number of elements of `ps`.
 export fn infos_length(ps: [ParamInfo]) -> Fixnum {
     var n = 0
     for _ in ps { n = n + 1 }
     n
 }
 
-// The parameters and result of a record, enum case or act used as a
-// constructor; the type arguments are those of the declaration's own type
-// parameters unless given.
+/// The parameters and result of a record, enum case or act used as a
+/// constructor; the type arguments are those of the declaration's own type
+/// parameters unless given.
 export fn constructor(k: K, id: Fixnum, type_args: [FType]?) -> KCtor {
     let m = k.model
     let s = sym(m, id)
@@ -413,34 +474,40 @@ export fn constructor(k: K, id: Fixnum, type_args: [FType]?) -> KCtor {
     KCtor(k1, Ctor(infos, result))
 }
 
-// A method and the substitution of the type parameters of its owner.
+/// A method and the substitution of the type parameters of its owner.
 export record Method(id: Fixnum, map: [Subst])
 
+/// Whether two lists hold the same texts.
 fn strings_equal(a: [String], b: [String]) -> Bool = match (a, b) {
     ([], []) => true,
     ([x, ...xs], [y, ...ys]) => equal(x, y) && strings_equal(xs, ys),
     _ => false,
 }
 
+/// Whether one of the methods has this signature.
 fn has_signature(m: Model, ms: [Method], key: [String]) -> Bool = match ms {
     [] => false,
     [x, ...rest] => strings_equal(signature_key(m, x.id), key) || has_signature(m, rest, key),
 }
 
-// The parameter types of a function or method, for comparing signatures
-// (rule 27).
+/// The parameter types of a function or method, for comparing signatures
+/// (rule 27).
 export fn signature_key(m: Model, id: Fixnum) -> [String] = match fn_decl_of(m, id) {
     undef => [],
     f => param_keys(m, f.params),
 }
 
+/// The types of the parameters as text, to compare signatures.
 fn param_keys(m: Model, ps: [Param]) -> [String] = match ps {
     [] => [],
     [p, ...rest] => [match p.ty { undef => "?", t => describe(m, type_of(m, t, []).ty) }, ...param_keys(m, rest)],
 }
 
+/// The methods found, and the types that were searched.
 record MethodWalk(found: [Method], visited: [Fixnum])
 
+/// Finds the methods `name` of a type and, after them, those of its
+/// protocols that have another signature.
 fn visit_methods(m: Model, t: FType, name: String, w: MethodWalk) -> MethodWalk = match t {
     FType.Nominal(id, args) => {
         if has_id(w.visited, id) { return w }
@@ -462,20 +529,22 @@ fn visit_methods(m: Model, t: FType, name: String, w: MethodWalk) -> MethodWalk 
     _ => w,
 }
 
+/// `ms` with `x` at the end.
 fn append_method(ms: [Method], x: Method) -> [Method] = match ms {
     [] => [x],
     [y, ...rest] => [y, ...append_method(rest, x)],
 }
 
-// The methods named `name` of a value of type `t`: its own methods, then
-// those of the protocols it conforms to, or of the bounds of a type
-// parameter.
+/// The methods named `name` of a value of type `t`: its own methods, then
+/// those of the protocols it conforms to, or of the bounds of a type
+/// parameter.
 export fn methods_of(m: Model, t: FType, name: String) -> [Method] = visit_methods(m, t, name, MethodWalk([], [])).found
 
-// Selector handlers, and the arguments for the type parameters of the
-// types that were visited.
+/// Selector handlers, and the arguments for the type parameters of the
+/// types that were visited.
 export record HandlerWalk(found: [Fixnum], map: [Subst], visited: [Fixnum])
 
+/// Finds the handlers `name` of a type and of its protocols.
 fn visit_handlers(m: Model, t: FType, name: String, w: HandlerWalk) -> HandlerWalk = match t {
     FType.Nominal(id, args) => {
         if has_id(w.visited, id) { return w }
@@ -493,13 +562,14 @@ fn visit_handlers(m: Model, t: FType, name: String, w: HandlerWalk) -> HandlerWa
     _ => w,
 }
 
-// The selector handlers named `name` that an act of type `t` answers:
-// its own, then those of the protocols in its type.
+/// The selector handlers named `name` that an act of type `t` answers:
+/// its own, then those of the protocols in its type.
 export fn selector_handlers(m: Model, t: FType, name: String) -> HandlerWalk =
     visit_handlers(m, t, name, HandlerWalk([], [], []))
 
 // MARK: Generic calls
 
+/// Whether the type of no value is in `t`.
 export fn contains_never(t: FType) -> Bool = match t {
     FType.Never => true,
     FType.Nominal(_, args) => any_never(args),
@@ -515,35 +585,38 @@ export fn contains_never(t: FType) -> Bool = match t {
     _ => false,
 }
 
+/// Whether the type of no value is in one of the types.
 fn any_never(ts: [FType]) -> Bool = match ts {
     [] => false,
     [t, ...rest] => contains_never(t) || any_never(rest),
 }
 
-// Whether `t` names one of the type parameters `generic`.
+/// Whether `t` names one of the type parameters `generic`.
 export fn mentions_set(t: FType, generic: [Fixnum]) -> Bool = match generic {
     [] => false,
     [g, ...rest] => mentions(t, g) || mentions_set(t, rest),
 }
 
-// Sets the binding of a type parameter, keeping its place.
+/// Sets the binding of a type parameter, keeping its place.
 export fn put_binding(map: [Subst], param: Fixnum, t: FType) -> [Subst] = match map {
     [] => [Subst(param, t)],
     [b, ...rest] => if b.param == param { [Subst(param, t), ...rest] } else { [b, ...put_binding(rest, param, t)] },
 }
 
+/// As `unify`, for each parameter with its argument.
 fn unify_all(m: Model, ps: [FType], xs: [FType], map: [Subst], generic: [Fixnum]) -> [Subst] = match (ps, xs) {
     ([p, ...pr], [x, ...xr]) => unify_all(m, pr, xr, unify(m, p, x, map, generic), generic),
     _ => map,
 }
 
+/// The number of elements of `ts`.
 fn types_length(ts: [FType]) -> Fixnum {
     var n = 0
     for _ in ts { n = n + 1 }
     n
 }
 
-// Binds the type parameters in `pattern` so that `actual` fits it.
+/// Binds the type parameters in `pattern` so that `actual` fits it.
 export fn unify(m: Model, pattern: FType, actual: FType, map: [Subst], generic: [Fixnum]) -> [Subst] {
     match pattern {
         FType.TypeParam(id) => if has_id(generic, id) {
@@ -577,12 +650,15 @@ export fn unify(m: Model, pattern: FType, actual: FType, map: [Subst], generic: 
 
 // MARK: Narrowing (§4.10)
 
-// What a condition tells about local names: bindings of symbols to types,
-// applied in order.
+/// What a condition tells about local names: bindings of symbols to types,
+/// applied in order.
 export record Narrowing(when_true: [Subst], when_false: [Subst])
 
+/// A local name with its type.
 export record LocalName(id: Fixnum, ty: FType)
 
+/// The variable or parameter that an expression names, with its type at
+/// this place.
 export fn local_name(k: K, e: Expr) -> LocalName? = match e.kind {
     ExprKind.Name(_) => match refs(k.model, e.id) {
         [id] => {
@@ -599,10 +675,11 @@ export fn local_name(k: K, e: Expr) -> LocalName? = match e.kind {
     _ => undef,
 }
 
+/// Whether an expression is the literal `undef`.
 fn is_undef_literal(e: Expr) -> Bool = match e.kind { ExprKind.Literal(l) => match l { Literal.Undef => true, _ => false }, _ => false }
 
-// `x != undef`, `x == undef` and `x is T` narrow a local name or a
-// parameter `x` (§4.10).
+/// `x != undef`, `x == undef` and `x is T` narrow a local name or a
+/// parameter `x` (§4.10).
 export fn narrowing_of(k: K, e: Expr, op_equal: Fixnum, op_not_equal: Fixnum, op_and: Fixnum) -> Narrowing {
     let none = Narrowing([], [])
     match e.kind {
@@ -635,18 +712,21 @@ export fn narrowing_of(k: K, e: Expr, op_equal: Fixnum, op_not_equal: Fixnum, op
     }
 }
 
+/// The elements of `a`, then those of `b`.
 fn concat_substs(a: [Subst], b: [Subst]) -> [Subst] = match a {
     [] => b,
     [x, ...rest] => [x, ...concat_substs(rest, b)],
 }
 
+/// The context in which the variables have the types that a condition gave
+/// them.
 export fn apply_narrowing(c: Ctx, bindings: [Subst]) -> Ctx {
     var narrowed = c.narrowed
     for b in bindings { narrowed = int_insert(narrowed, b.param, b.ty) }
     cx_narrowed(c, narrowed)
 }
 
-// Whether `p` matches every value: a name or `_`.
+/// Whether `p` matches every value: a name or `_`.
 export fn is_irrefutable(p: Pattern) -> Bool = match p.kind {
     PatternKind.Wildcard => true,
     PatternKind.Binding(_) => true,
@@ -656,7 +736,7 @@ export fn is_irrefutable(p: Pattern) -> Bool = match p.kind {
 
 // MARK: Actors
 
-// Whether `s` is a field of the current act or of a mixin it includes.
+/// Whether `s` is a field of the current act or of a mixin it includes.
 export fn is_own_field(k: K, s: Symbol) -> Bool = match k.ctx.actor_id {
     undef => false,
     act => match s.parent {
@@ -665,8 +745,8 @@ export fn is_own_field(k: K, s: Symbol) -> Bool = match k.ctx.actor_id {
     },
 }
 
-// Whether an act has selector handlers that none of its protocols
-// declares, which form a protocol of its own (§4.5).
+/// Whether an act has selector handlers that none of its protocols
+/// declares, which form a protocol of its own (§4.5).
 export fn has_own_selector_handlers(m: Model, act: Fixnum) -> Bool {
     let supers = declared_supertypes(m, act)
     for handler in member_order_of(m, act) {
@@ -684,8 +764,8 @@ export fn has_own_selector_handlers(m: Model, act: Fixnum) -> Bool {
     false
 }
 
-// Rule 25: the new behavior is a subtype of every protocol in the type of
-// the current act, the protocol of its own handlers included.
+/// Rule 25: the new behavior is a subtype of every protocol in the type of
+/// the current act, the protocol of its own handlers included.
 export fn behavior_keeps_type(m: Model, target: FType, act: Fixnum) -> Bool {
     let current = own_type(m, act)
     match target {
@@ -703,25 +783,31 @@ export fn behavior_keeps_type(m: Model, target: FType, act: Fixnum) -> Bool {
 // MARK: Where `await` occurs, outside function values and behavior
 // expressions
 
+/// Whether a block awaits something, not counting functions in it.
 export fn block_awaits(b: Block) -> Bool = stmts_await(b.statements)
 
+/// Whether one of the statements awaits something.
 fn stmts_await(ss: [Stmt]) -> Bool = match ss {
     [] => false,
     [s, ...rest] => stmt_awaits(s) || stmts_await(rest),
 }
 
+/// Whether there is an expression that awaits something.
 fn opt_awaits(e: Expr?) -> Bool = match e { undef => false, x => expr_awaits(x) }
 
+/// Whether one of the arguments awaits something.
 fn args_await(args: [Argument]) -> Bool = match args {
     [] => false,
     [a, ...rest] => expr_awaits(a.value) || args_await(rest),
 }
 
+/// Whether one of the expressions awaits something.
 fn exprs_await(es: [Expr]) -> Bool = match es {
     [] => false,
     [e, ...rest] => expr_awaits(e) || exprs_await(rest),
 }
 
+/// Whether a statement awaits something.
 export fn stmt_awaits(s: Stmt) -> Bool = match s.kind {
     StmtKind.Let(_, _, v) => expr_awaits(v),
     StmtKind.Var(_, _, v) => expr_awaits(v),
@@ -738,11 +824,13 @@ export fn stmt_awaits(s: Stmt) -> Bool = match s.kind {
     _ => false,
 }
 
+/// Whether a condition awaits something.
 export fn condition_awaits(c: Condition) -> Bool = match c {
     Condition.Plain(v) => expr_awaits(v),
     Condition.Let(_, v) => expr_awaits(v),
 }
 
+/// Whether an expression awaits something.
 export fn expr_awaits(e: Expr) -> Bool = match e.kind {
     ExprKind.Await(_, _) => true,
     ExprKind.Unary(_, x) => expr_awaits(x),

@@ -14,12 +14,15 @@ import { Range, Module, TopItem, Decl, DeclKind, FnDecl, FnBody, ActorMember, Pr
 import { IntMap, int_empty, int_lookup } from furca.compile.intmap
 import { Canonical, Replacement, print_range, print_replacing, inside, start_of_token_before } from furca.compile.canonical
 
-// Where a verbatim body of the interface text comes from: `length` code
-// points at `start` of the text are the source's from `source_start`.
+/// Where a verbatim body of the interface text comes from: `length` code
+/// points at `start` of the text are the source's from `source_start`.
 export record Origin(start: Fixnum, length: Fixnum, source_start: Fixnum)
 
+/// The interface of a module: its text, the names it hides, and the origins
+/// of the symbols it mentions.
 export record Interface(text: String, hidden: [String], origins: [Origin])
 
+/// The name that a declaration gives, or `undef` if it gives none.
 export fn decl_name(d: Decl) -> String? = match d.kind {
     DeclKind.Const(x) => x.name.name,
     DeclKind.TypeAlias(x) => x.name.name,
@@ -34,12 +37,14 @@ export fn decl_name(d: Decl) -> String? = match d.kind {
     DeclKind.Test(_) => undef,
 }
 
+/// `xs` in reverse order.
 fn reversed<T>(xs: [T]) -> [T] {
     var r: [T] = []
     for x in xs { r = [x, ...r] }
     r
 }
 
+/// Whether `names` contains `name`.
 fn contains(names: [String], name: String) -> Bool {
     for n in names {
         if equal(n, name) { return true }
@@ -47,8 +52,8 @@ fn contains(names: [String], name: String) -> Bool {
     false
 }
 
-// The range that the interface leaves out of a function: its body, with
-// the `=` before an expression body.
+/// The range that the interface leaves out of a function: its body, with
+/// the `=` before an expression body.
 fn body_range(c: Canonical, f: FnDecl) -> Range? = match f.body {
     undef => undef,
     b => match b {
@@ -60,14 +65,15 @@ fn body_range(c: Canonical, f: FnDecl) -> Range? = match f.body {
     },
 }
 
+/// Adds the range of the body of `f` to `ranges`, if it has a body.
 fn add_body(c: Canonical, ranges: [Range], f: FnDecl) -> [Range] = match body_range(c, f) {
     undef => ranges,
     r => [r, ...ranges],
 }
 
-// The ranges that the interface leaves out of a declaration: the bodies of
-// functions, methods and handlers, and all but the names of the fields of
-// actors, whose initial values the constructor of the actor computes.
+/// The ranges that the interface leaves out of a declaration: the bodies of
+/// functions, methods and handlers, and all but the names of the fields of
+/// actors, whose initial values the constructor of the actor computes.
 fn omitted(c: Canonical, d: Decl) -> [Range] {
     var result: [Range] = []  // reversed
     match d.kind {
@@ -90,7 +96,7 @@ fn omitted(c: Canonical, d: Decl) -> [Range] {
     reversed(result)
 }
 
-// The functions and methods of a declaration that other modules can call.
+/// The functions and methods of a declaration that other modules can call.
 fn functions_of(d: Decl) -> [FnDecl] = match d.kind {
     DeclKind.Fn(f) => [f],
     DeclKind.Record(r) => r.methods,
@@ -98,8 +104,8 @@ fn functions_of(d: Decl) -> [FnDecl] = match d.kind {
     _ => [],
 }
 
-// The return types that a declaration leaves to the compiler, in place of
-// the bodies that they follow from.
+/// The return types that a declaration leaves to the compiler, in place of
+/// the bodies that they follow from.
 fn inferred(c: Canonical, d: Decl, returns: IntMap<[String]>) -> [Replacement] {
     var result: [Replacement] = []
     for f in functions_of(d) {
@@ -114,7 +120,7 @@ fn inferred(c: Canonical, d: Decl, returns: IntMap<[String]>) -> [Replacement] {
     result
 }
 
-// Whether the interface keeps a declaration's bodies verbatim.
+/// Whether the interface keeps a declaration's bodies verbatim.
 fn keeps_bodies(d: Decl) -> Bool = match d.kind {
     DeclKind.Mixin(_) => true,
     DeclKind.Protocol(p) => {
@@ -131,8 +137,10 @@ fn keeps_bodies(d: Decl) -> Bool = match d.kind {
     _ => false,
 }
 
+/// Whether the declaration is a constant.
 fn is_const(d: Decl) -> Bool = match d.kind { DeclKind.Const(_) => true, _ => false }
 
+/// Whether the module has named declarations that it does not export.
 fn has_private(m: Module) -> Bool {
     for item in m.items {
         if !item.is_exported && decl_name(item.decl) != undef { return true }
@@ -140,17 +148,19 @@ fn has_private(m: Module) -> Bool {
     false
 }
 
+/// Adds the ranges of named types to `ranges`.
 fn add_named(ranges: [Range], named: [NamedType]) -> [Range] = match named {
     [] => ranges,
     [n, ...rest] => add_named([n.range, ...ranges], rest),
 }
 
+/// Adds the ranges of the bounds of type parameters to `ranges`.
 fn add_type_params(ranges: [Range], params: [TypeParam]) -> [Range] = match params {
     [] => ranges,
     [p, ...rest] => add_type_params(add_named(ranges, p.bounds), rest),
 }
 
-// The types and default values of parameters or fields.
+/// The types and default values of parameters or fields.
 fn add_params(ranges: [Range], params: [Param]?) -> [Range] {
     var result = ranges
     match params {
@@ -165,11 +175,13 @@ fn add_params(ranges: [Range], params: [Param]?) -> [Range] {
     result
 }
 
+/// Adds the ranges of the types in the signature of a function to `ranges`.
 fn add_signature(ranges: [Range], f: FnDecl) -> [Range] {
     let result = add_params(add_type_params(ranges, f.type_params), f.params)
     match f.return_type { undef => result, t => [t.range, ...result] }
 }
 
+/// Adds the ranges of the types in the head of a handler to `ranges`.
 fn add_handler(ranges: [Range], h: Handler) -> [Range] {
     var result = match h.head {
         HandlerHead.Selector(_, params, return_type) => {
@@ -183,8 +195,8 @@ fn add_handler(ranges: [Range], h: Handler) -> [Range] {
     result
 }
 
-// The parts of a declaration without verbatim bodies that name other
-// declarations: its types, default values, patterns and guards.
+/// The parts of a declaration without verbatim bodies that name other
+/// declarations: its types, default values, patterns and guards.
 fn signature_ranges(d: Decl) -> [Range] = match d.kind {
     DeclKind.Fn(f) => add_signature([], f),
     DeclKind.TypeAlias(t) => add_type_params([t.ty.range], t.type_params),
@@ -226,8 +238,8 @@ fn signature_ranges(d: Decl) -> [Range] = match d.kind {
     _ => [],
 }
 
-// The names in what the interface keeps of a declaration, without those
-// that a signature declares.
+/// The names in what the interface keeps of a declaration, without those
+/// that a signature declares.
 fn names_used(c: Canonical, d: Decl, returns: IntMap<[String]>) -> [String] {
     let whole = keeps_bodies(d) || is_const(d)
     let ranges = if whole { omitted(c, d) } else { signature_ranges(d) }
@@ -243,13 +255,14 @@ fn names_used(c: Canonical, d: Decl, returns: IntMap<[String]>) -> [String] {
     used
 }
 
+/// The interface of a module, without inferred return types.
 export fn interface_of(m: Module, c: Canonical) -> Interface {
     let returns: IntMap<[String]> = int_empty()
     interface_with(m, c, returns)
 }
 
-// The interface with the return types that functions leave out, as tokens
-// by the node of the function.
+/// The interface with the return types that functions leave out, as tokens
+/// by the node of the function.
 export fn interface_with(m: Module, c: Canonical, returns: IntMap<[String]>) -> Interface {
     var exported_names: [String] = []
     var any_exported = false
@@ -329,6 +342,7 @@ export fn interface_with(m: Module, c: Canonical, returns: IntMap<[String]>) -> 
 
 // MARK: The section
 
+/// `n` as an unsigned LEB128 number.
 fn uleb(n: Fixnum) -> [Fixnum] {
     var out: [Fixnum] = []  // reversed
     var v = n
@@ -342,6 +356,7 @@ fn uleb(n: Fixnum) -> [Fixnum] {
     reversed(out)
 }
 
+/// A string as its length in bytes, followed by its bytes in UTF-8.
 fn str_field(s: String) -> [Fixnum] {
     let bytes = utf8(s)
     var out = reversed(uleb(length(bytes)))
@@ -349,7 +364,7 @@ fn str_field(s: String) -> [Fixnum] {
     reversed(out)
 }
 
-// The bytes of the section after its hash.
+/// The bytes of the section after its hash.
 export fn interface_body(i: Interface) -> [Fixnum] {
     var out: [Fixnum] = []  // reversed
     for b in str_field(i.text) { out = [b, ...out] }
@@ -366,16 +381,17 @@ export fn interface_body(i: Interface) -> [Fixnum] {
     reversed(out)
 }
 
+/// The number of elements of `xs`.
 fn length_of<T>(xs: [T]) -> Fixnum {
     var n = 0
     for _ in xs { n += 1 }
     n
 }
 
-// The SHA-256 digest of the section after its hash field.
+/// The SHA-256 digest of the section after its hash field.
 export fn interface_hash(i: Interface) -> [Fixnum] = sha256(from_list(interface_body(i)))
 
-// The whole section: the hash, then the body.
+/// The whole section: the hash, then the body.
 export fn interface_section(i: Interface) -> [Fixnum] {
     let body = interface_body(i)
     var out = reversed(sha256(from_list(body)))

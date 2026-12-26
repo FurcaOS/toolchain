@@ -13,46 +13,53 @@ import { IRModule, IRValue, Op, AluOp, DictOp, ActorOp, DequeOp, SponsorOp, Link
     stack_effect } from furca.compile.ir
 import { Dbg, Body, BodyKind, StmtMark, BindMark, return_symbol, scope_key, body_of } from furca.compile.debug
 
-// An item of the stack: the symbols whose value it is, and, for a pair
-// list that `pair` made of items, those items, the top one first.
+/// An item of the stack: the symbols whose value it is, and, for a pair
+/// list that `pair` made of items, those items, the top one first.
 export record Item(symbols: [Fixnum], packed: [Item])
 
+/// A value on the stack that no variable names.
 const plain: Item = Item([], [])
 
-// What is known before an instruction runs. `body` is a body of the side
-// table; `stack` has the top first.
+/// What is known before an instruction runs. `body` is a body of the side
+/// table; `stack` has the top first.
 export record Point(body: Fixnum, stack: [Item], is_stmt: Bool, prologue_end: Bool)
 
-// The points of the instructions, by their ids, and the body around each
-// continuation.
+/// The points of the instructions, by their ids, and the body around each
+/// continuation.
 export record Flows(points: IntMap<Point>, parents: IntMap<Fixnum>)
 
-// An instruction to visit, reached from the one that had the id `before`
-// when the lowering made it.
+/// An instruction to visit, reached from the one that had the id `before`
+/// when the lowering made it.
 record Visit(before: Fixnum, id: Fixnum, body: Fixnum, stack: [Item])
 
+/// The state of the walk through the code.
 record W(m: IRModule, d: Dbg, origin: IntMap<Fixnum>?, points: IntMap<Point>, parents: IntMap<Fixnum>,
     pending: [Visit], later: [Visit])
 
+/// The state with other visits to come.
 fn with_pending(w: W, pending: [Visit]) -> W = W(w.m, w.d, w.origin, w.points, w.parents, pending, w.later)
+/// The state with one more visit for the end.
 fn with_later(w: W, v: Visit) -> W = W(w.m, w.d, w.origin, w.points, w.parents, w.pending, [v, ...w.later])
 
-// The id that the lowering gave to an instruction.
+/// The id that the lowering gave to an instruction.
 export fn original(origin: IntMap<Fixnum>?, id: Fixnum) -> Fixnum = match origin {
     undef => id,
     map => match int_lookup(map, id) { undef => id, x => x },
 }
 
-// The body for which marks around an instruction were made.
+/// The body for which marks around an instruction were made.
 fn root_of(d: Dbg, id: Fixnum) -> Fixnum = match int_floor(d.roots, id) { undef => -1, x => x }
 
+/// Whether a body is what follows an `await`.
 fn is_continuation(b: Body) -> Bool = match b.kind { BodyKind.Continuation => true, _ => false }
 
+/// Whether a body is a handler.
 fn is_handler(b: Body) -> Bool = match b.kind { BodyKind.Handler => true, _ => false }
 
+/// Whether a body is the dispatch of an actor.
 fn is_dispatch(b: Body) -> Bool = match b.kind { BodyKind.Dispatch => true, _ => false }
 
-// The body that is not a continuation which contains `body`.
+/// The body that is not a continuation which contains `body`.
 fn root_body(d: Dbg, body: Fixnum) -> Fixnum = if body < 0 { body } else {
     let b = body_of(d, body)
     if is_continuation(b) { b.parent } else { body }
@@ -60,12 +67,14 @@ fn root_body(d: Dbg, body: Fixnum) -> Fixnum = if body < 0 { body } else {
 
 // The stack.
 
+/// The number of elements of `items`.
 fn length(items: [Item]) -> Fixnum {
     var n = 0
     for _ in items { n += 1 }
     n
 }
 
+/// `items` without the first `count`.
 fn drop(items: [Item], count: Fixnum) -> [Item] {
     var rest = items
     var n = count
@@ -79,6 +88,7 @@ fn drop(items: [Item], count: Fixnum) -> [Item] {
     rest
 }
 
+/// The first `count` of `items`.
 fn take(items: [Item], count: Fixnum) -> [Item] = if count <= 0 { [] } else {
     match items {
         [] => [],
@@ -86,27 +96,32 @@ fn take(items: [Item], count: Fixnum) -> [Item] = if count <= 0 { [] } else {
     }
 }
 
+/// The elements of `a`, then those of `b`.
 fn append(a: [Item], b: [Item]) -> [Item] = match a {
     [] => b,
     [x, ...rest] => [x, ...append(rest, b)],
 }
 
+/// `items` with `count` values on top that no variable names.
 fn push_plain(items: [Item], count: Fixnum) -> [Item] = if count <= 0 { items } else { push_plain([plain, ...items], count - 1) }
 
+/// The item at `index`, counted from the top of the stack.
 fn item_at(items: [Item], index: Fixnum) -> Item = match drop(items, index) { [] => plain, [x, ..._] => x }
 
+/// Whether `ids` contains `id`.
 fn contains(ids: [Fixnum], id: Fixnum) -> Bool = match ids {
     [] => false,
     [x, ...rest] => x == id || contains(rest, id),
 }
 
+/// `ids` without the first `id`.
 fn without(ids: [Fixnum], id: Fixnum) -> [Fixnum] = match ids {
     [] => [],
     [x, ...rest] => if x == id { rest } else { [x, ...without(rest, id)] },
 }
 
-// The stack with `symbol` at the item `index` places below the top, and
-// nowhere else.
+/// The stack with `symbol` at the item `index` places below the top, and
+/// nowhere else.
 fn place(items: [Item], symbol: Fixnum, index: Fixnum) -> [Item] = match items {
     [] => [],
     [x, ...rest] => {
@@ -122,12 +137,14 @@ fn place(items: [Item], symbol: Fixnum, index: Fixnum) -> [Item] = match items {
     },
 }
 
+/// `items` with the name `symbol` for the value at `slot`, counted from the
+/// bottom.
 fn bound(items: [Item], symbol: Fixnum, slot: Fixnum) -> [Item] {
     let index = length(items) - 1 - slot
     if index < 0 || slot < 0 { items } else { place(items, symbol, index) }
 }
 
-// How many items an instruction takes.
+/// How many items an instruction takes.
 fn taken(op: Op) -> Fixnum = match op {
     Op.Typeq(_) => 1,
     Op.Nth(_) => 1,
@@ -148,7 +165,7 @@ fn taken(op: Op) -> Fixnum = match op {
     _ => 0,
 }
 
-// The stack after an instruction.
+/// The stack after an instruction.
 export fn stack_after(op: Op, items: [Item]) -> [Item] = match op {
     Op.Roll(n) => if n > 1 {
         [item_at(items, n - 1), ...append(take(items, n - 1), drop(items, n))]
@@ -173,12 +190,14 @@ export fn stack_after(op: Op, items: [Item]) -> [Item] = match op {
 
 // The marks.
 
+/// Whether a variable of the body `root` can still be used at the
+/// instruction `id`.
 fn in_scope(d: Dbg, root: Fixnum, symbol: Fixnum, id: Fixnum) -> Bool = match int_lookup(d.stops, scope_key(root, symbol)) {
     undef => true,
     stop => id < stop,
 }
 
-// Marks at one id are newest first; the last one counts.
+/// Marks at one id are newest first; the last one counts.
 fn apply_binds(d: Dbg, marks: [BindMark], root: Fixnum, id: Fixnum, stack: [Item]) -> [Item] = match marks {
     [] => stack,
     [b, ...rest] => {
@@ -187,12 +206,14 @@ fn apply_binds(d: Dbg, marks: [BindMark], root: Fixnum, id: Fixnum, stack: [Item
     },
 }
 
+/// Whether the instruction `id` belongs to one of the statements of the
+/// body `root`.
 fn starts_stmt(marks: [StmtMark], root: Fixnum, id: Fixnum) -> Bool = match marks {
     [] => false,
     [s, ...rest] => (s.root == root && id < s.stop) || starts_stmt(rest, root, id),
 }
 
-// The stack without the variables whose scope ended.
+/// The stack without the variables whose scope ended.
 fn visible(d: Dbg, root: Fixnum, id: Fixnum, items: [Item]) -> [Item] = match items {
     [] => [],
     [x, ...rest] => {
@@ -204,6 +225,7 @@ fn visible(d: Dbg, root: Fixnum, id: Fixnum, items: [Item]) -> [Item] = match it
     },
 }
 
+/// The variables that can still be used at the instruction `id`.
 fn visible_symbols(d: Dbg, root: Fixnum, id: Fixnum, symbols: [Fixnum]) -> [Fixnum] = match symbols {
     [] => [],
     [s, ...rest] =>
@@ -212,6 +234,7 @@ fn visible_symbols(d: Dbg, root: Fixnum, id: Fixnum, symbols: [Fixnum]) -> [Fixn
 
 // Following the code.
 
+/// Follows one instruction and adds visits of those after it.
 fn visit(w0: W, v: Visit) -> W {
     if int_contains(w0.points, v.id) { return w0 }
     let i = match int_lookup(w0.m.instrs, v.id) {
@@ -261,10 +284,10 @@ fn visit(w0: W, v: Visit) -> W {
     w
 }
 
-// The instruction pushes the address of `target`: that of a continuation,
-// of the code of a closure, or of the instruction to which a call
-// returns, where the caller's items and the value of the call are on the
-// stack.
+/// The instruction pushes the address of `target`: that of a continuation,
+/// of the code of a closure, or of the instruction to which a call
+/// returns, where the caller's items and the value of the call are on the
+/// stack.
 fn pushed(w: W, v: Visit, me: Fixnum, body: Fixnum, stack: [Item], target: Fixnum) -> W {
     let d = w.d
     match int_lookup(d.awaits, me) {
@@ -282,7 +305,7 @@ fn pushed(w: W, v: Visit, me: Fixnum, body: Fixnum, stack: [Item], target: Fixnu
     with_later(w, Visit(me, target, body, [plain, ...kept]))
 }
 
-// The first instruction of a body, with the return address in its slot.
+/// The first instruction of a body, with the return address in its slot.
 fn start_of(w: W, id: Fixnum, body: Fixnum) -> Visit {
     let b = body_of(w.d, body)
     let deep = match int_lookup(w.m.instrs, id) { undef => 0, x => x.depth }
@@ -290,12 +313,14 @@ fn start_of(w: W, id: Fixnum, body: Fixnum) -> Visit {
     Visit(b.start - 1, id, body, if b.ret >= 0 { bound(empty, return_symbol, b.ret) } else { empty })
 }
 
+/// The instruction that a value names, or the first of a pair.
 fn first_instr(v: IRValue) -> Fixnum? = match v {
     IRValue.Instr(id) => id,
     IRValue.Pair(h, _) => first_instr(h),
     _ => undef,
 }
 
+/// Follows the code until no visits are left.
 fn follow(w0: W) -> W {
     var w = w0
     while true {
@@ -315,7 +340,7 @@ fn follow(w0: W) -> W {
     w
 }
 
-// `origin` maps the ids of an optimized module to those of the lowering.
+/// `origin` maps the ids of an optimized module to those of the lowering.
 export fn debug_flows(m: IRModule, d: Dbg, origin: IntMap<Fixnum>?) -> Flows {
     let points: IntMap<Point> = int_empty()
     let parents: IntMap<Fixnum> = int_empty()
@@ -332,7 +357,7 @@ export fn debug_flows(m: IRModule, d: Dbg, origin: IntMap<Fixnum>?) -> Flows {
     Flows(w.points, w.parents)
 }
 
-// The slot of `symbol` in the stack, or -1.
+/// The slot of `symbol` in the stack, or -1.
 export fn slot_of(items: [Item], symbol: Fixnum) -> Fixnum {
     var index = 0
     var found = -1

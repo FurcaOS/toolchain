@@ -16,20 +16,22 @@ import { IRValue, IRType, IRModule, Lit, Link, Op, op_name, ir_type_name, dict_o
     actor_op_name, deque_op_name, sponsor_op_name, end_op_name, imports_of, definitions_of, exports_of,
     instr_at } from furca.compile.ir
 
+/// `xs` in reverse order.
 fn reversed(xs: [String]) -> [String] {
     var out: [String] = []
     for x in xs { out = [x, ...out] }
     out
 }
 
+/// A form with a name and parts, such as `(name part part)`.
 fn list(name: String, parts: [IRValue]) -> String {
     var out = [name]  // reversed
     for p in parts { out = [value(p), ...out] }
     join(["(", join(reversed(out), " "), ")"], "")
 }
 
-// A value on one line. An instruction inside data has no name; its text
-// follows in brackets, so that nothing is left out.
+/// A value on one line. An instruction inside data has no name; its text
+/// follows in brackets, so that nothing is left out.
 fn value(v: IRValue) -> String = match v {
     IRValue.Lit(l) => match l { Lit.Undef => "#?", Lit.Nil => "#nil", Lit.True => "#t", Lit.False => "#f" },
     IRValue.Fix(n) => decimal(n),
@@ -45,18 +47,22 @@ fn value(v: IRValue) -> String = match v {
     _ => "?",
 }
 
+/// An operation with a number.
 fn number(op: Op, n: Fixnum) -> String = join([op_name(op), decimal(n)], " ")
+/// An operation with a name.
 fn named(op: Op, name: String) -> String = join([op_name(op), name], " ")
 
+/// Whether a value is an instruction.
 fn is_code(v: IRValue) -> Bool = match v { IRValue.Instr(_) => true, _ => false }
 
+/// The value that a link leads to, if there is a link.
 fn as_value(l: Link?) -> IRValue? = match l {
     undef => undef,
     Link.Instr(id) => IRValue.Instr(id),
     Link.Value(v) => v,
 }
 
-// The lines of the code at `v0`, the last first, in front of `out0`.
+/// The lines of the code at `v0`, the last first, in front of `out0`.
 fn code(m: IRModule, v0: IRValue?, indent: String, out0: [String]) -> [String] {
     var out = out0
     var v = v0
@@ -87,6 +93,7 @@ fn code(m: IRModule, v0: IRValue?, indent: String, out0: [String]) -> [String] {
     out
 }
 
+/// An instruction without what follows it.
 fn line(op: Op) -> String = match op {
     Op.Typeq(v) => named(op, value(v)),
     Op.Push(v) => named(op, value(v)),
@@ -112,6 +119,7 @@ fn line(op: Op) -> String = match op {
     _ => op_name(op),
 }
 
+/// The text of a module.
 export fn module_text(m: IRModule) -> String {
     var out: [String] = [""]  // reversed; ends with a line break
     var lines: [String] = []  // reversed

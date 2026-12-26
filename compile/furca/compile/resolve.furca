@@ -21,33 +21,44 @@ import { Model, Effects, ef_assigned, ef_called, ef_self, ef_range, effects_of, 
          k_state_param, k_actor_field, k_handler, k_event, k_module, k_imported } from furca.compile.symbols
 import { install_prelude } from furca.compile.prelude
 
-// Code being resolved whose effects the model notes: a function, lambda,
-// behavior expression, field, handler, guard or loop, and the number of
-// scopes when it started. `copies` tells that it captures the names of the
-// scopes around it.
+/// Code being resolved whose effects the model notes: a function, lambda,
+/// behavior expression, field, handler, guard or loop, and the number of
+/// scopes when it started. `copies` tells that it captures the names of the
+/// scopes around it.
 record Boundary(node: Fixnum, scope_depth: Fixnum, range: Range, copies: Bool)
 
-// The state: the scopes from the innermost outwards (each maps a name to
-// its symbols, several for an overload set of functions) and their
-// number; the boundaries of the code being resolved, innermost first; the module of the
-// declarations (undef for the compiled module); the exports of the
-// imported modules resolved so far.
+/// The state: the scopes from the innermost outwards (each maps a name to
+/// its symbols, several for an overload set of functions) and their
+/// number; the boundaries of the code being resolved, innermost first; the module of the
+/// declarations (undef for the compiled module); the exports of the
+/// imported modules resolved so far.
 record R(model: Model, diag: Engine, src: Source, scopes: [Map<[Fixnum]>], depth: Fixnum, boundaries: [Boundary], origin: String?, interfaces: Map<Map<[Fixnum]>>, in_progress: [String], imported: Map<Imported>)
 
+/// `r` with `model` set to `v`.
 fn r_model(r: R, v: Model) -> R = R(v, r.diag, r.src, r.scopes, r.depth, r.boundaries, r.origin, r.interfaces, r.in_progress, r.imported)
+/// `r` with `diag` set to `v`.
 fn r_diag(r: R, v: Engine) -> R = R(r.model, v, r.src, r.scopes, r.depth, r.boundaries, r.origin, r.interfaces, r.in_progress, r.imported)
+/// `r` with `src` set to `v`.
 fn r_src(r: R, v: Source) -> R = R(r.model, r.diag, v, r.scopes, r.depth, r.boundaries, r.origin, r.interfaces, r.in_progress, r.imported)
+/// `r` with `scopes` set to `v`.
 fn r_scopes(r: R, v: [Map<[Fixnum]>]) -> R = R(r.model, r.diag, r.src, v, r.depth, r.boundaries, r.origin, r.interfaces, r.in_progress, r.imported)
+/// `r` with `depth` set to `v`.
 fn r_depth(r: R, v: Fixnum) -> R = R(r.model, r.diag, r.src, r.scopes, v, r.boundaries, r.origin, r.interfaces, r.in_progress, r.imported)
+/// `r` with `boundaries` set to `v`.
 fn r_boundaries(r: R, v: [Boundary]) -> R = R(r.model, r.diag, r.src, r.scopes, r.depth, v, r.origin, r.interfaces, r.in_progress, r.imported)
+/// `r` with `origin` set to `v`.
 fn r_origin(r: R, v: String?) -> R = R(r.model, r.diag, r.src, r.scopes, r.depth, r.boundaries, v, r.interfaces, r.in_progress, r.imported)
+/// `r` with `interfaces` set to `v`.
 fn r_interfaces(r: R, v: Map<Map<[Fixnum]>>) -> R = R(r.model, r.diag, r.src, r.scopes, r.depth, r.boundaries, r.origin, v, r.in_progress, r.imported)
+/// `r` with `in_progress` set to `v`.
 fn r_in_progress(r: R, v: [String]) -> R = R(r.model, r.diag, r.src, r.scopes, r.depth, r.boundaries, r.origin, r.interfaces, v, r.imported)
+/// `r` with `imported` set to `v`.
 fn r_imported(r: R, v: Map<Imported>) -> R = R(r.model, r.diag, r.src, r.scopes, r.depth, r.boundaries, r.origin, r.interfaces, r.in_progress, v)
 
+/// The result of resolving the names of a module.
 export record Resolved(model: Model, diag: Engine)
 
-// Resolves the module being compiled.
+/// Resolves the module being compiled.
 export fn resolve_module(m: Module, src: Source, imported: Map<Imported>, diag: Engine) -> Resolved {
     let interfaces: Map<Map<[Fixnum]>> = map_empty()
     let r0 = R(install_prelude(empty_model()), diag, src, [], 0, [], undef, interfaces, [], imported)
@@ -60,6 +71,7 @@ export fn resolve_module(m: Module, src: Source, imported: Map<Imported>, diag: 
     Resolved(complete_effects(r.model), r.diag)
 }
 
+/// The outermost scope, with the predefined names.
 fn prelude_scope(m: Model) -> Map<[Fixnum]> {
     var scope: Map<[Fixnum]> = map_empty()
     for name in map_keys(m.prelude) {
@@ -70,28 +82,35 @@ fn prelude_scope(m: Model) -> Map<[Fixnum]> {
 
 // MARK: Scopes
 
+/// Opens a scope.
 fn push(r: R) -> R {
     let scope: Map<[Fixnum]> = map_empty()
     r_depth(r_scopes(r, [scope, ...r.scopes]), r.depth + 1)
 }
 
+/// Closes the innermost scope.
 fn pop(r: R) -> R = match r.scopes {
     [_, ...rest] => r_depth(r_scopes(r, rest), r.depth - 1),
     _ => r,
 }
 
+/// The innermost scope.
 fn top_scope(r: R) -> Map<[Fixnum]> = match r.scopes {
     [s, ..._] => s,
     _ => map_empty(),
 }
 
+/// Replaces the innermost scope with `s`.
 fn set_top(r: R, s: Map<[Fixnum]>) -> R = match r.scopes {
     [_, ...rest] => r_scopes(r, [s, ...rest]),
     _ => r,
 }
 
+/// The symbols found for a name, and the depth of the scope that holds
+/// them.
 record Found(ids: [Fixnum], depth: Fixnum)
 
+/// Looks a name up, from the innermost scope outwards.
 fn lookup(r: R, name: String) -> Found? {
     var depth = r.depth - 1
     for scope in r.scopes {
@@ -104,28 +123,33 @@ fn lookup(r: R, name: String) -> Found? {
     undef
 }
 
+/// Reports an error at `range`.
 fn err(r: R, message: String, range: Range) -> R = r_diag(r, error(r.diag, message, r.src, range.start, range.end))
 
+/// `xs` with `x` at the end.
 fn append(xs: [Fixnum], x: Fixnum) -> [Fixnum] = match xs {
     [] => [x],
     [y, ...rest] => [y, ...append(rest, x)],
 }
 
+/// Whether `xs` contains `x`.
 fn contains(xs: [Fixnum], x: Fixnum) -> Bool = match xs {
     [] => false,
     [y, ...rest] => y == x || contains(rest, x),
 }
 
+/// The number of elements of `xs`.
 fn count(xs: [Fixnum]) -> Fixnum {
     var n = 0
     for _ in xs { n = n + 1 }
     n
 }
 
+/// A declared symbol, with the state after its declaration.
 record RId(r: R, id: Fixnum)
 
-// Declares `name` in the innermost scope (grammar §6 rule 9: once per
-// scope; functions of the same name form an overload set).
+/// Declares `name` in the innermost scope (grammar §6 rule 9: once per
+/// scope; functions of the same name form an overload set).
 fn declare(r0: R, name: Ident, kind: Fixnum, node: Fixnum, decl: SymbolDecl, parent: Fixnum?, is_mutable: Bool,
            in_scope: Bool) -> RId {
     let r1 = check_case(r0, name, kind)
@@ -134,15 +158,19 @@ fn declare(r0: R, name: Ident, kind: Fixnum, node: Fixnum, decl: SymbolDecl, par
     RId(if in_scope { enter(r2, name, added.id) } else { r2 }, added.id)
 }
 
+/// Declares a name in the innermost scope, without a parent and not
+/// mutable.
 fn declare_in(r: R, name: Ident, kind: Fixnum, node: Fixnum, decl: SymbolDecl) -> R =
     declare(r, name, kind, node, decl, undef, false, true).r
 
+/// Whether two origins are the same module, or both the module being
+/// compiled.
 fn same_origin(a: String?, b: String?) -> Bool = match a {
     undef => b == undef,
     x => match b { undef => false, y => equal(x, y) },
 }
 
-// Puts a declared symbol into the innermost scope.
+/// Puts a declared symbol into the innermost scope.
 fn enter(r: R, name: Ident, id: Fixnum) -> R {
     let scope = top_scope(r)
     let existing: [Fixnum] = match map_lookup(scope, name.name) { undef => [], x => x }
@@ -167,8 +195,8 @@ fn enter(r: R, name: Ident, id: Fixnum) -> R {
     set_top(r, map_insert(scope, name.name, append(existing, id)))
 }
 
-// Records the symbols that `name` refers to, and the captures of the
-// closures between the use and the declaration.
+/// Records the symbols that `name` refers to, and the captures of the
+/// closures between the use and the declaration.
 fn resolve(r: R, name: Ident, node: Fixnum, want_type: Bool) -> R = match lookup(r, name.name) {
     undef => err(r, join(["undeclared ", if want_type { "type" } else { "name" }, " '", name.name, "'"], ""), name.range),
     found => {
@@ -189,15 +217,17 @@ fn resolve(r: R, name: Ident, node: Fixnum, want_type: Bool) -> R = match lookup
     },
 }
 
+/// Enters a function or lambda, whose captures are to be collected.
 fn enter_boundary(r: R, node: Fixnum, range: Range) -> R {
     let known: [Fixnum] = match captures_of(r.model, node) { undef => [], x => x }
     r_model(r_boundaries(r, [Boundary(node, r.depth, range, true), ...r.boundaries]), set_capture_list(r.model, node, known))
 }
 
-// The boundary of a loop, handler or guard, which copies nothing.
+/// The boundary of a loop, handler or guard, which copies nothing.
 fn enter_region(r: R, node: Fixnum, range: Range) -> R =
     r_boundaries(r, [Boundary(node, r.depth, range, false), ...r.boundaries])
 
+/// Leaves the innermost function or lambda.
 fn leave_boundary(r: R) -> R = match r.boundaries {
     [_, ...rest] => r_boundaries(r, rest),
     _ => r,
@@ -205,24 +235,27 @@ fn leave_boundary(r: R) -> R = match r.boundaries {
 
 // MARK: Effects
 
+/// `xs` with `x`, which is added at the end unless it is there already.
 fn add_id(xs: [Fixnum], x: Fixnum) -> [Fixnum] = if contains(xs, x) { xs } else { append(xs, x) }
 
-// Changes the effects of all the code being resolved.
+/// Changes the effects of all the code being resolved.
 fn note_effect(r: R, change: fn(Effects) -> Effects) -> R {
     var m = r.model
     for b in r.boundaries { m = set_effects_of(m, b.node, change(ef_range(effects_of(m, b.node), b.range))) }
     r_model(r, m)
 }
 
+/// Whether the function is a method of a record or an enum.
 fn has_receiver(m: Model, id: Fixnum) -> Bool = match sym(m, id).parent {
     undef => false,
     p => sym(m, p).kind == k_record || sym(m, p).kind == k_enum,
 }
 
+/// Notes that `self` is used.
 fn note_self(r: R) -> R = note_effect(r, fn (e: Effects) -> Effects => ef_self(e))
 
-// Notes the use of a function that may need captured values, and that of
-// the receiver by the plain name of a field or method.
+/// Notes the use of a function that may need captured values, and that of
+/// the receiver by the plain name of a field or method.
 fn note_use(r0: R, ids: [Fixnum]) -> R {
     var r = r0
     for id in ids {
@@ -242,12 +275,13 @@ fn note_use(r0: R, ids: [Fixnum]) -> R {
     r
 }
 
+/// Notes that the variable that `node` refers to is assigned.
 fn note_assigned(r: R, node: Fixnum) -> R = match first_ref(r.model, node) {
     undef => r,
     id => note_effect(r, fn (e: Effects) -> Effects => ef_assigned(e, add_id(e.assigned, id))),
 }
 
-// `self` in a method of a record or enum; in an actor it is a capability.
+/// `self` in a method of a record or enum; in an actor it is a capability.
 fn resolve_self(r: R) -> R {
     for b in r.boundaries {
         match declared_of(r.model, b.node) {
@@ -258,14 +292,15 @@ fn resolve_self(r: R) -> R {
     r
 }
 
-// The node of a function that is declared in other code, whose captures
-// and effects its callers share.
+/// The node of a function that is declared in other code, whose captures
+/// and effects its callers share.
 fn callee_node(m: Model, id: Fixnum) -> Fixnum? = match sym(m, id).decl { SymbolDecl.OfFn(f) => f.id, _ => undef }
 
+/// The model after a step, and whether the step changed it.
 record Shared(model: Model, changed: Bool)
 
-// Adds what the functions that `node` calls capture and assign to its own
-// captures and effects.
+/// Adds what the functions that `node` calls capture and assign to its own
+/// captures and effects.
 fn share_effects(m0: Model, node: Fixnum, e0: Effects) -> Shared {
     var m = m0
     var e = effects_of(m, node)
@@ -304,15 +339,15 @@ fn share_effects(m0: Model, node: Fixnum, e0: Effects) -> Shared {
     Shared(set_effects_of(m, node, e), changed)
 }
 
-// Whether the code of `node` declares the symbol: then it does not capture
-// it, although a local function in it may.
+/// Whether the code of `node` declares the symbol: then it does not capture
+/// it, although a local function in it may.
 fn declared_within(m: Model, node: Fixnum, id: Fixnum) -> Bool = match effects_of(m, node).range {
     undef => false,
     range => match sym(m, id).range { undef => false, x => x.start >= range.start && x.start < range.end },
 }
 
-// Completes the captures and effects over the calls of local functions and
-// methods, and lets closures in methods capture the receiver.
+/// Completes the captures and effects over the calls of local functions and
+/// methods, and lets closures in methods capture the receiver.
 fn complete_effects(m0: Model) -> Model {
     var m = m0
     var going = true
@@ -338,12 +373,13 @@ fn complete_effects(m0: Model) -> Model {
     m
 }
 
-// A lambda or local function, rather than a method.
+/// A lambda or local function, rather than a method.
 fn is_closure(m: Model, node: Fixnum) -> Bool = match declared_of(m, node) {
     undef => true,
     id => sym(m, id).kind == k_function && sym(m, id).parent == undef,
 }
 
+/// `ids` without the fields of records.
 fn without_receiver_fields(m: Model, ids: [Fixnum]) -> [Fixnum] = match ids {
     [] => [],
     [x, ...rest] => if sym(m, x).kind == k_record_field { without_receiver_fields(m, rest) }
@@ -352,17 +388,22 @@ fn without_receiver_fields(m: Model, ids: [Fixnum]) -> [Fixnum] = match ids {
 
 // MARK: Rule 1
 
+/// The number of characters of `s`.
 fn name_length(s: String) -> Fixnum {
     var n = 0
     for _ in s { n = n + 1 }
     n
 }
 
-// A quoted identifier spans its name and two backticks.
+/// A quoted identifier spans its name and two backticks.
 fn is_quoted(name: Ident) -> Bool = name.range.end - name.range.start != name_length(name.name)
 
+/// How names of a kind start: what the kind is called, and whether with a
+/// capital letter.
 record Rule(what: String, upper: Bool)
 
+/// The rule for the first letter of names of the given kind, or `undef` if
+/// there is none.
 fn rule_of(kind: Fixnum) -> Rule? =
     if kind == k_record { Rule("record", true) }
     else if kind == k_enum { Rule("enum", true) }
@@ -381,6 +422,8 @@ fn rule_of(kind: Fixnum) -> Rule? =
     else if kind == k_module { Rule("module", false) }
     else { undef }
 
+/// Checks that a name declared in this module starts with the right kind of
+/// letter.
 fn check_case(r: R, name: Ident, kind: Fixnum) -> R {
     if r.origin != undef || is_quoted(name) { return r }
     let first = match name.name { [c, ..._] => c, _ => -1 }
@@ -400,19 +443,22 @@ fn check_case(r: R, name: Ident, kind: Fixnum) -> R {
 
 // MARK: Modules
 
+/// The exports of a module, or `undef` if they could not be read.
 record RExports(r: R, exports: Map<[Fixnum]>?)
 
+/// Whether `xs` contains `x`.
 fn in_list(xs: [String], x: String) -> Bool = match xs {
     [] => false,
     [y, ...rest] => equal(x, y) || in_list(rest, x),
 }
 
+/// `xs` without the first element equal to `x`.
 fn without(xs: [String], x: String) -> [String] = match xs {
     [] => [],
     [y, ...rest] => if equal(x, y) { rest } else { [y, ...without(rest, x)] },
 }
 
-// The exports of an imported Furca module, resolved on first use.
+/// The exports of an imported Furca module, resolved on first use.
 fn exports_of(r: R, name: String, range: Range) -> RExports {
     match map_lookup(r.interfaces, name) { undef => {}, known => { return RExports(r, known) } }
     let imported = match map_lookup(r.imported, name) {
@@ -457,6 +503,7 @@ fn exports_of(r: R, name: String, range: Range) -> RExports {
     RExports(back, exported)
 }
 
+/// The path of a package with dots between its segments.
 fn dotted(path: PackagePath) -> String {
     var names: [String] = []
     for s in path.segments { names = [s.name, ...names] }
@@ -465,11 +512,13 @@ fn dotted(path: PackagePath) -> String {
     join(ordered, ".")
 }
 
+/// Sets the exports as the members of the module symbol `id`.
 fn set_module_members(r: R, id: Fixnum, exports: Map<[Fixnum]>?) -> R = match exports {
     undef => r,
     e => r_model(r, set_members(r.model, int_insert(r.model.members, id, e))),
 }
 
+/// Resolves an import and declares the names it brings into the module.
 fn resolve_import(r: R, i: ImportDecl) -> R = match i.kind {
     ImportKind.Whole(local, source) => {
         let d = declare(r, local, k_module, i.id, SymbolDecl.OfImport(i), undef, false, true)
@@ -522,21 +571,26 @@ fn resolve_import(r: R, i: ImportDecl) -> R = match i.kind {
     },
 }
 
+/// The name that an imported item gets in this module.
 fn alias_or_name(item: ImportItem) -> Ident = match item.alias { undef => item.name, a => a }
 
+/// The last segment of a path, or `undef` for an empty one.
 fn last_segment(xs: [Ident]) -> Ident? = match xs {
     [] => undef,
     [x] => x,
     [_, ...rest] => last_segment(rest),
 }
 
+/// The symbols of declarations, in their order, with `undef` for those
+/// without one.
 record RSymbols(r: R, symbols: [Fixnum?])
 
+/// Declares a member of `parent`.
 fn member(r: R, name: Ident, kind: Fixnum, node: Fixnum, decl: SymbolDecl, parent: Fixnum?, is_mutable: Bool,
           in_scope: Bool) -> R = declare(r, name, kind, node, decl, parent, is_mutable, in_scope).r
 
-// Declares the top-level names first, so that declarations may refer to
-// each other in any order. Returns the symbol of each item.
+/// Declares the top-level names first, so that declarations may refer to
+/// each other in any order. Returns the symbol of each item.
 fn declare_top_level(r0: R, m: Module) -> RSymbols {
     var r = r0
     var rev: [Fixnum?] = []
@@ -634,6 +688,7 @@ fn declare_top_level(r0: R, m: Module) -> RSymbols {
     RSymbols(r, ordered)
 }
 
+/// Declares the fields, methods and handlers of an actor or a mixin.
 fn declare_members(r0: R, body: ActorBody, owner: Fixnum?) -> R {
     var r = r0
     let scoped = owner == undef
@@ -656,7 +711,7 @@ fn declare_members(r0: R, body: ActorBody, owner: Fixnum?) -> R {
     r
 }
 
-// Enters the members of `owner` of the given kinds into a new scope.
+/// Enters the members of `owner` of the given kinds into a new scope.
 fn push_members(r0: R, owner: Fixnum, k1: Fixnum, k2: Fixnum, k3: Fixnum) -> R {
     var r = push(r0)
     var scope = top_scope(r)
@@ -670,14 +725,18 @@ fn push_members(r0: R, owner: Fixnum, k1: Fixnum, k2: Fixnum, k3: Fixnum) -> R {
     set_top(r, scope)
 }
 
+/// The symbol `s`, or -1 if there is none.
 fn owner_of(s: Fixnum?) -> Fixnum = match s { undef => -1, x => x }
 
+/// Resolves a list of named types.
 fn resolve_named_types(r0: R, ts: [NamedType]) -> R {
     var r = r0
     for t in ts { r = resolve_named_type(r, t) }
     r
 }
 
+/// Resolves the bodies of the declarations of a module, once all their
+/// names are declared.
 fn resolve_bodies(r0: R, m: Module, symbols0: [Fixnum?]) -> R {
     var r = r0
     var symbols = symbols0
@@ -777,6 +836,7 @@ fn resolve_bodies(r0: R, m: Module, symbols0: [Fixnum?]) -> R {
     r
 }
 
+/// Declares type parameters and resolves their bounds.
 fn declare_type_params(r0: R, params: [TypeParam]) -> R {
     var r = r0
     for p in params { r = declare_in(r, p.name, k_type_param, p.id, SymbolDecl.OfTypeParam(p)) }
@@ -786,8 +846,8 @@ fn declare_type_params(r0: R, params: [TypeParam]) -> R {
 
 // MARK: Functions, actors and handlers
 
-// The type and default value of a field or parameter, which are resolved
-// outside the scope of the parameters.
+/// The type and default value of a field or parameter, which are resolved
+/// outside the scope of the parameters.
 fn resolve_param_parts(r0: R, p: Param) -> R {
     var r = r0
     match p.ty { undef => {}, t => { r = resolve_type(r, t) } }
@@ -795,9 +855,11 @@ fn resolve_param_parts(r0: R, p: Param) -> R {
     r
 }
 
+/// Resolves the type and the default value of a parameter and declares it.
 fn resolve_param(r: R, p: Param) -> R =
     declare_in(resolve_param_parts(r, p), p.name, k_parameter, p.id, SymbolDecl.OfParam(p))
 
+/// Resolves a function in a scope of its own.
 fn resolve_function(r0: R, f: FnDecl) -> R {
     var r = declare_type_params(push(enter_boundary(r0, f.id, f.range)), f.type_params)
     for p in f.params { r = resolve_param(r, p) }
@@ -810,8 +872,8 @@ fn resolve_function(r0: R, f: FnDecl) -> R {
     leave_boundary(pop(r))
 }
 
-// The members of an actor body; its fields and methods are in scope
-// already, or are declared here for a behavior expression.
+/// The members of an actor body; its fields and methods are in scope
+/// already, or are declared here for a behavior expression.
 fn resolve_actor_body(r0: R, body: ActorBody) -> R {
     var r = r0
     for am in body.members {
@@ -827,6 +889,7 @@ fn resolve_actor_body(r0: R, body: ActorBody) -> R {
     r
 }
 
+/// Resolves a handler in a scope of its own.
 fn resolve_handler(r0: R, h: Handler) -> R {
     var r = push(enter_region(r0, h.id, h.range))
     match h.head {
@@ -847,6 +910,7 @@ fn resolve_handler(r0: R, h: Handler) -> R {
 
 // MARK: Types
 
+/// Resolves the names in a type.
 fn resolve_type(r: R, t: TypeExpr) -> R = match t.kind {
     TypeKind.Named(n) => resolve_named_type(r, n),
     TypeKind.Function(params, result) => {
@@ -865,6 +929,7 @@ fn resolve_type(r: R, t: TypeExpr) -> R = match t.kind {
     TypeKind.Error => r,
 }
 
+/// Resolves a named type and its arguments.
 fn resolve_named_type(r0: R, named: NamedType) -> R {
     var r = r0
     for a in named.args { r = resolve_type(r, a) }
@@ -896,15 +961,19 @@ fn resolve_named_type(r0: R, named: NamedType) -> R {
 
 // MARK: Statements
 
+/// Resolves the statements of a block in a scope of their own.
 fn resolve_block(r0: R, b: Block) -> R {
     var r = push(r0)
     for s in b.statements { r = resolve_statement(r, s) }
     pop(r)
 }
 
+/// Resolves a type, if there is one.
 fn resolve_opt_type(r: R, t: TypeExpr?) -> R = match t { undef => r, x => resolve_type(r, x) }
+/// Resolves an expression, if there is one.
 fn resolve_opt_expr(r: R, e: Expr?) -> R = match e { undef => r, x => resolve_expr(r, x) }
 
+/// Resolves a statement and declares the names it introduces.
 fn resolve_statement(r: R, s: Stmt) -> R = match s.kind {
     StmtKind.Let(p, t, value) => declare_pattern(resolve_opt_type(resolve_expr(r, value), t), p),
     StmtKind.Var(name, t, value) =>
@@ -941,6 +1010,7 @@ fn resolve_statement(r: R, s: Stmt) -> R = match s.kind {
     },
 }
 
+/// Resolves a condition and declares the names of its pattern.
 fn resolve_condition(r: R, c: Condition) -> R = match c {
     Condition.Plain(e) => resolve_expr(r, e),
     Condition.Let(p, value) => declare_pattern(resolve_expr(r, value), p),
@@ -948,6 +1018,7 @@ fn resolve_condition(r: R, c: Condition) -> R = match c {
 
 // MARK: Expressions
 
+/// Resolves the names in an expression.
 fn resolve_expr(r: R, e: Expr) -> R = match e.kind {
     ExprKind.Literal(_) => r,
     ExprKind.SelfRef => resolve_self(r),
@@ -1019,8 +1090,8 @@ fn resolve_expr(r: R, e: Expr) -> R = match e.kind {
 
 // MARK: Patterns
 
-// Declares the bindings of `p` in the innermost scope and resolves the
-// names it refers to.
+/// Declares the bindings of `p` in the innermost scope and resolves the
+/// names it refers to.
 fn declare_pattern(r: R, p: Pattern) -> R = match p.kind {
     PatternKind.Wildcard => r,
     PatternKind.Literal(_) => r,
@@ -1048,9 +1119,9 @@ fn declare_pattern(r: R, p: Pattern) -> R = match p.kind {
     PatternKind.Or(alternatives) => declare_alternatives(r, alternatives, p),
 }
 
-// The first part of a constructor pattern: a record or enum in scope, or
-// a module. A bare case name, as in `Circle(_, r)`, is left to the type
-// checker, which knows the type that is matched.
+/// The first part of a constructor pattern: a record or enum in scope, or
+/// a module. A bare case name, as in `Circle(_, r)`, is left to the type
+/// checker, which knows the type that is matched.
 fn resolve_constructor(r: R, path: [Ident], node: Fixnum) -> R {
     let first = match path { [x, ..._] => x, _ => { return r } }
     let found = match lookup(r, first.name) { undef => { return r }, f => f }
@@ -1062,8 +1133,10 @@ fn resolve_constructor(r: R, path: [Ident], node: Fixnum) -> R {
     r
 }
 
+/// A name that a pattern binds, with its symbol.
 record Bound(name: String, id: Fixnum)
 
+/// The names of a scope with their symbols.
 fn bound_names(scope: Map<[Fixnum]>) -> [Bound] {
     var rev: [Bound] = []
     for name in map_keys(scope) {
@@ -1077,22 +1150,25 @@ fn bound_names(scope: Map<[Fixnum]>) -> [Bound] {
     ordered
 }
 
+/// Whether a name is among the bound ones.
 fn bound_has_name(bs: [Bound], name: String) -> Bool = match bs {
     [] => false,
     [b, ...rest] => equal(b.name, name) || bound_has_name(rest, name),
 }
 
+/// Whether a symbol is among the bound ones.
 fn bound_has_id(bs: [Bound], id: Fixnum) -> Bool = match bs {
     [] => false,
     [b, ...rest] => b.id == id || bound_has_id(rest, id),
 }
 
+/// The symbol that is bound to a name, or `undef`.
 fn bound_id(bs: [Bound], name: String) -> Fixnum? = match bs {
     [] => undef,
     [b, ...rest] => if equal(b.name, name) { b.id } else { bound_id(rest, name) },
 }
 
-// The least name in the symmetric difference of two sets of names.
+/// The least name in the symmetric difference of two sets of names.
 fn least_missing(a: [Bound], b: [Bound]) -> String? {
     var least: String? = undef
     for x in a {
@@ -1108,15 +1184,15 @@ fn least_missing(a: [Bound], b: [Bound]) -> String? {
     least
 }
 
-// Inserts by ID, for Swift's `sorted(by: { $0.value < $1.value })`.
+/// Inserts by ID, for Swift's `sorted(by: { $0.value < $1.value })`.
 fn insert_by_id(bs: [Bound], b: Bound) -> [Bound] = match bs {
     [] => [b],
     [x, ...rest] => if b.id < x.id { [b, x, ...rest] } else { [x, ...insert_by_id(rest, b)] },
 }
 
-// Grammar §6 rule 8: the alternatives of an or-pattern bind the same
-// names. The bindings of every alternative refer to the symbols of the
-// first.
+/// Grammar §6 rule 8: the alternatives of an or-pattern bind the same
+/// names. The bindings of every alternative refer to the symbols of the
+/// first.
 fn declare_alternatives(r0: R, alternatives: [Pattern], p: Pattern) -> R {
     var r = r0
     var first: [Bound]? = undef

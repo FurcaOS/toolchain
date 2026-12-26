@@ -1,17 +1,21 @@
 // Eight actors that compute at the same time, each a loop.
 import { debug_key } from ufork.dev
 
+/// The `n`-th number of a Fibonacci sequence modulo 65536 that starts with
+/// `a` and `b`.
 fn loop(n: Fixnum, a: Fixnum, b: Fixnum) -> Fixnum {
     if n == 0 { return a }
     return loop(n - 1, b, (a + b) & 65535)
 }
 
+/// Computes `loop` for each number it gets and sends the result to `cust`.
 actor Worker(cust: Actor) {
     on n is Fixnum {
         send loop(n, 0, 1) to cust
     }
 }
 
+/// Starts the eight workers, each with a number of its own.
 boot(caps) {
     let debug is Actor = caps[debug_key]
     send 100000 to create Worker(debug)

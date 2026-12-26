@@ -8,18 +8,19 @@ import {
 } from "https://ufork.org/lib/blob.asm"
 import { behavior } from std.assembly
 
+/// A sequence of bytes that answers requests for its size and its bytes.
 export type Blob = Actor
 
-// A service that makes a blob of the bytes that it gets, with the blob
-// device `blobs`: `let make = create init(blobs)`, then
-// `let b = await make(to_utf8("text"))`. It does not answer when the device
-// has no room.
+/// A service that makes a blob of the bytes that it gets, with the blob
+/// device `blobs`: `let make = create init(blobs)`, then
+/// `let b = await make(to_utf8("text"))`. It does not answer when the device
+/// has no room.
 export fn init(blobs: Actor) -> Behavior<Service<[Fixnum], Blob>> = behavior(init_beh, blobs)
 
-// The `length` bytes of `blob` from `base` on, as a blob. A change of one
-// changes the other.
+/// The `length` bytes of `blob` from `base` on, as a blob. A change of one
+/// changes the other.
 export fn slice(base: Fixnum, length: Fixnum, blob: Blob) -> Behavior<Blob> =
     behavior(slice_beh, (base, length, blob))
 
-// The bytes of `head`, then those of `tail`, as a blob.
+/// The bytes of `head`, then those of `tail`, as a blob.
 export fn pair(head: Blob, tail: Blob) -> Behavior<Blob> = behavior(pair_beh, (head, tail))

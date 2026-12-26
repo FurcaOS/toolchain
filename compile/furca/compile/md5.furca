@@ -1,8 +1,11 @@
 // MD5 (RFC 1321), for the file entries of the DWARF line table
 // (`DW_LNCT_MD5`, object format §8.3), as furca.link.sha256 computes
 // SHA-256: words are 32-bit fixnums, sums masked to 32 bits.
+
+/// The bits of a 32-bit word.
 const mask = 16#FFFF_FFFF
 
+/// The constants of the 64 steps.
 const k_table: [Fixnum] = [
     16#d76a_a478, 16#e8c7_b756, 16#2420_70db, 16#c1bd_ceee, 16#f57c_0faf, 16#4787_c62a, 16#a830_4613, 16#fd46_9501,
     16#6980_98d8, 16#8b44_f7af, 16#ffff_5bb1, 16#895c_d7be, 16#6b90_1122, 16#fd98_7193, 16#a679_438e, 16#49b4_0821,
@@ -14,18 +17,21 @@ const k_table: [Fixnum] = [
     16#6fa8_7e4f, 16#fe2c_e6e0, 16#a301_4314, 16#4e08_11a1, 16#f753_7e82, 16#bd3a_f235, 16#2ad7_d2bb, 16#eb86_d391,
 ]
 
+/// The numbers of bits to rotate by, four for each round.
 const shifts: [Fixnum] = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21]
 
+/// `x` rotated to the left by `n` bits, as a 32-bit word.
 fn rotl(x: Fixnum, n: Fixnum) -> Fixnum = ((x << n) | (x >> (32 - n))) & mask
 
+/// The number of elements of `xs`.
 fn count(xs: [Fixnum]) -> Fixnum {
     var n = 0
     for _ in xs { n += 1 }
     n
 }
 
-// The message padded to whole blocks: the bytes, 16#80, zeros, and the
-// length in bits as a little-endian 64-bit number.
+/// The message padded to whole blocks: the bytes, 16#80, zeros, and the
+/// length in bits as a little-endian 64-bit number.
 fn padded(message: [Fixnum]) -> [Fixnum] {
     let size = count(message)
     let total = (size + 9 + 63) / 64 * 64
@@ -48,7 +54,7 @@ fn padded(message: [Fixnum]) -> [Fixnum] {
     out
 }
 
-// The digest of `message`, a list of bytes: 16 bytes.
+/// The digest of `message`, a list of bytes: 16 bytes.
 export fn md5(message: [Fixnum]) -> [Fixnum] {
     var a0 = 16#6745_2301
     var b0 = 16#efcd_ab89

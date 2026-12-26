@@ -7,22 +7,25 @@ import { rev } from furca.compile.parse
 import { trim_start, text_lines } from furca.docc.doc_text
 import { element, escape, link } from furca.docc.html
 
+/// `s` in front of `reversed`, itself reversed.
 fn onto(s: String, reversed: String) -> String {
     var out = reversed
     for c in s { out = [c, ...out] }
     out
 }
 
+/// Whether `c` is a space, a tab or a line break.
 fn is_space(c: Fixnum) -> Bool = c == ' ' || c == '\t' || c == '\n'
 
 // MARK: Inside a line
 
-// Text up to a closing marker, and what follows the marker.
+/// Text up to a closing marker, and what follows the marker.
 record Split(inside: String, rest: String)
 
-// How many `c` a text starts with, and the text after them.
+/// How many `c` a text starts with, and the text after them.
 record Run(count: Fixnum, rest: String)
 
+/// How often `s` repeats `c` at its start, and what follows.
 fn run_of(s: String, c: Fixnum) -> Run {
     var n = 0
     var rest = s
@@ -34,6 +37,7 @@ fn run_of(s: String, c: Fixnum) -> Run {
     Run(n, rest)
 }
 
+/// `reversed` with `count` times `c` in front.
 fn repeat_onto(c: Fixnum, count: Fixnum, reversed: String) -> String {
     var out = reversed
     var k = count
@@ -44,8 +48,8 @@ fn repeat_onto(c: Fixnum, count: Fixnum, reversed: String) -> String {
     out
 }
 
-// The code after an opening run of `count` backticks: it ends at the next
-// run of the same length.
+/// The code after an opening run of `count` backticks: it ends at the next
+/// run of the same length.
 fn code_span(s: String, count: Fixnum) -> Split? {
     var inside = ""  // reversed
     var rest = s
@@ -63,7 +67,7 @@ fn code_span(s: String, count: Fixnum) -> Split? {
     undef
 }
 
-// The code without one space at both ends, which allows `` ` `` in it.
+/// The code without one space at both ends, which allows `` ` `` in it.
 fn code_content(s: String) -> String {
     match s {
         [' ', _, _, ..._] => {
@@ -81,7 +85,7 @@ fn code_content(s: String) -> String {
     }
 }
 
-// Copies the code span or the backticks at the front of `s` onto `inside`.
+/// Copies the code span or the backticks at the front of `s` onto `inside`.
 fn copy_code(s: String, inside: String) -> Split {
     let run = run_of(s, '`')
     let open = repeat_onto('`', run.count, inside)
@@ -91,9 +95,9 @@ fn copy_code(s: String, inside: String) -> Split {
     }
 }
 
-// The text after an opening `*` (`count` 1) or `**` (2) up to the marker
-// that closes it: one that does not follow a space. Code spans are passed
-// over.
+/// The text after an opening `*` (`count` 1) or `**` (2) up to the marker
+/// that closes it: one that does not follow a space. Code spans are passed
+/// over.
 fn emphasized(s: String, count: Fixnum) -> Split? {
     var inside = ""  // reversed
     var rest = s
@@ -122,7 +126,7 @@ fn emphasized(s: String, count: Fixnum) -> Split? {
     undef
 }
 
-// The text after `[` up to its `]`.
+/// The text after `[` up to its `]`.
 fn link_text(s: String) -> Split? {
     var inside = ""  // reversed
     var depth = 0
@@ -145,7 +149,7 @@ fn link_text(s: String) -> Split? {
     undef
 }
 
-// The target after `](` up to its `)`; it has no spaces.
+/// The target after `](` up to its `)`; it has no spaces.
 fn link_target(s: String) -> Split? {
     var inside = ""  // reversed
     var depth = 0
@@ -163,11 +167,12 @@ fn link_target(s: String) -> Split? {
     undef
 }
 
+/// `c` as a lower case letter if it is one of `A` to `Z`.
 fn lower(c: Fixnum) -> Fixnum = if c >= 'A' && c <= 'Z' { c + 32 } else { c }
 
-// Whether a link may lead to `target`: to http, https and mailto, to a
-// relative path or to a fragment. Browsers read `\` as `/`, so both are
-// refused at the start.
+/// Whether a link may lead to `target`: to http, https and mailto, to a
+/// relative path or to a fragment. Browsers read `\` as `/`, so both are
+/// refused at the start.
 fn is_safe(target: String) -> Bool {
     match target {
         [] => { return false },
@@ -187,9 +192,11 @@ fn is_safe(target: String) -> Bool {
     true
 }
 
-// A link at the front of a text, after its `[`.
+/// A link at the front of a text, after its `[`.
 record Link(html: String, rest: String)
 
+/// The link at the start of `s`, or `undef` when there is none or its
+/// target is not allowed.
 fn link_after(s: String) -> Link? = match link_text(s) {
     undef => undef,
     text => match text.rest {
@@ -205,8 +212,8 @@ fn link_after(s: String) -> Link? = match link_text(s) {
     },
 }
 
-// The HTML of running text. Without `links`, as inside a link, brackets
-// are shown as written.
+/// The HTML of running text. Without `links`, as inside a link, brackets
+/// are shown as written.
 export fn inline(s: String, links: Bool) -> String {
     var out: [String] = []  // reversed
     var plain = ""          // reversed: text since the last markup
@@ -268,12 +275,14 @@ export fn inline(s: String, links: Bool) -> String {
 
 // MARK: Blocks
 
-// The HTML of a block and the lines after it.
+/// The HTML of a block and the lines after it.
 record Part(html: String, rest: [String])
 
-// A line that starts an item of a list: `number` is -1 for `-` and `*`.
+/// A line that starts an item of a list: `number` is -1 for `-` and `*`.
 record Item(number: Fixnum, text: String)
 
+/// The item of a list that starts on a line, if one does; the number is -1
+/// in a list without numbers.
 fn item_of(line: String) -> Item? {
     match line {
         ['-', ' ', ...text] => { return Item(-1, trim_start(text)) },
@@ -297,7 +306,7 @@ fn item_of(line: String) -> Item? {
     }
 }
 
-// The level and the text of a heading; level 0 for other lines.
+/// The level and the text of a heading; level 0 for other lines.
 fn heading_of(line: String) -> Run {
     let run = run_of(line, '#')
     if run.count > 6 { return Run(0, line) }
@@ -307,10 +316,11 @@ fn heading_of(line: String) -> Run {
     }
 }
 
+/// Whether a line starts or ends fenced code.
 fn is_fence(line: String) -> Bool = run_of(line, '`').count >= 3
 
-// Whether the line ends the paragraph before it. A number other than 1
-// does not, so that a line may start with a year.
+/// Whether the line ends the paragraph before it. A number other than 1
+/// does not, so that a line may start with a year.
 fn starts_block(line: String) -> Bool {
     if is_fence(line) || heading_of(line).count > 0 { return true }
     match item_of(line) {
@@ -319,6 +329,7 @@ fn starts_block(line: String) -> Bool {
     }
 }
 
+/// The paragraph at the start of the lines.
 fn paragraph(lines: [String]) -> Part {
     var taken: [String] = []  // reversed
     var rest = lines
@@ -331,6 +342,7 @@ fn paragraph(lines: [String]) -> Part {
     Part(element("p", inline(join(rev(taken), "\n"), true)), rest)
 }
 
+/// A line without up to `count` spaces at its start.
 fn drop_blanks(line: String, count: Fixnum) -> String {
     var rest = line
     var k = count
@@ -344,8 +356,8 @@ fn drop_blanks(line: String, count: Fixnum) -> String {
     rest
 }
 
-// Code from the line after the opening fence of `count` backticks, which
-// is indented by `indent`, up to the closing fence or the end.
+/// Code from the line after the opening fence of `count` backticks, which
+/// is indented by `indent`, up to the closing fence or the end.
 fn fenced(lines: [String], count: Fixnum, indent: Fixnum) -> Part {
     var taken: [String] = []  // reversed
     var rest = lines
@@ -358,8 +370,8 @@ fn fenced(lines: [String], count: Fixnum, indent: Fixnum) -> Part {
     Part(join(["<pre><code>", join(rev(taken), ""), "</code></pre>"], ""), rest)
 }
 
-// The items of one list, whose first line is `lines`' first. Blank lines
-// between items do not end it.
+/// The items of one list, whose first line is `lines`' first. Blank lines
+/// between items do not end it.
 fn list(lines: [String], first: Item) -> Part {
     let numbered = first.number >= 0
     var items: [String] = []  // reversed, HTML
@@ -401,13 +413,16 @@ fn list(lines: [String], first: Item) -> Part {
     Part(join([start, "\n", body, "\n", if numbered { "</ol>" } else { "</ul>" }], ""), rest)
 }
 
+/// Whether an item starts on a line, of a list with or without numbers.
 fn is_item(line: String, numbered: Bool) -> Bool = match item_of(line) {
     undef => false,
     item => (item.number >= 0) == numbered,
 }
 
+/// An item of a list, from its lines in reverse order.
 fn list_item(reversed: [String]) -> String = element("li", inline(join(rev(reversed), "\n"), true))
 
+/// The lines from the first one that is not blank.
 fn skip_blank(lines: [String]) -> [String] {
     var rest = lines
     while let [line, ...more] = rest {
@@ -417,14 +432,15 @@ fn skip_blank(lines: [String]) -> [String] {
     rest
 }
 
+/// The number of characters.
 fn count_of(s: String) -> Fixnum {
     var n = 0
     for _ in s { n += 1 }
     n
 }
 
-// The HTML of a text. A `#` heading becomes an element one level below
-// `level`, that of the heading that the text stands under.
+/// The HTML of a text. A `#` heading becomes an element one level below
+/// `level`, that of the heading that the text stands under.
 export fn render(text: String, level: Fixnum) -> String {
     var out: [String] = []  // reversed
     var rest = text_lines(text)

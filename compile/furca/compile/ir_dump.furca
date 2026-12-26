@@ -6,10 +6,13 @@ import { IRValue, IRType, Lit, Op, Link, Instruction, IRModule, ImportEntry, Tag
     op_name, dict_op_name, alu_op_name, cmp_op_name, actor_op_name, deque_op_name, sponsor_op_name, end_op_name, imports_of, tag_blocks_of,
     definitions_of, instructions_of, is_exported } from furca.compile.ir
 
+/// The strings of `parts`, one after the other.
 fn cat(parts: [String]) -> String = join(parts, "")
 
+/// The name of an instruction in the listing.
 fn instr_name(id: Fixnum) -> String = concat("i", decimal(id))
 
+/// The listing of a module.
 export fn dump(m: IRModule) -> String {
     var lines: [String] = []
     for e in imports_of(m) {
@@ -31,11 +34,13 @@ export fn dump(m: IRModule) -> String {
     return concat(join(reversed(lines, []), "\n"), "\n")
 }
 
+/// `xs` in reverse order, followed by `acc`.
 fn reversed(xs: [String], acc: [String]) -> [String] = match xs {
     [] => acc,
     [x, ...rest] => reversed(rest, [x, ...acc])
 }
 
+/// The line of an instruction.
 export fn describe_instr(id: Fixnum, i: Instruction) -> String {
     let head = cat([instr_name(id), " [", decimal(i.depth), "] ", op_name(i.op)])
     let imm = match immediate(i.op) { undef => head, s => cat([head, " ", s]) }
@@ -47,12 +52,15 @@ export fn describe_instr(id: Fixnum, i: Instruction) -> String {
     }
 }
 
+/// The text of a link.
 fn describe_link(l: Link?) -> String = match l {
     undef => "?",
     Link.Instr(id) => instr_name(id),
     Link.Value(v) => describe(v)
 }
 
+/// The text of the immediate operand of an instruction, or `undef` if it
+/// has none.
 fn immediate(op: Op) -> String? = match op {
     Op.Typeq(v) => describe(v),
     Op.Push(v) => describe(v),
@@ -80,31 +88,37 @@ fn immediate(op: Op) -> String? = match op {
     Op.Debug => undef
 }
 
+/// The texts of the values.
 fn describe_all(vs: [IRValue]) -> [String] = match vs {
     [] => [],
     [v, ...rest] => [describe(v), ...describe_all(rest)]
 }
 
+/// The texts of the elements of a list.
 fn pair_elements(v: IRValue) -> [String] = match v {
     IRValue.Pair(h, t) => [describe(h), ...pair_elements(t)],
     _ => []
 }
 
+/// What follows the last pair of a list.
 fn pair_rest(v: IRValue) -> IRValue = match v {
     IRValue.Pair(_, t) => pair_rest(t),
     _ => v
 }
 
+/// The texts of the entries of a dictionary.
 fn dict_entries(v: IRValue) -> [String] = match v {
     IRValue.Dict(k, x, next) => [cat([describe(k), ": ", describe(x)]), ...dict_entries(next)],
     _ => []
 }
 
+/// Whether the value is `nil`.
 fn is_nil(v: IRValue) -> Bool = match v {
     IRValue.Lit(l) => match l { Lit.Nil => true, _ => false },
     _ => false
 }
 
+/// The text of a value.
 export fn describe(v: IRValue) -> String = match v {
     IRValue.Lit(l) => match l {
         Lit.Undef => "#?",

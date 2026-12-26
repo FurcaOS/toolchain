@@ -27,60 +27,101 @@ import { DebugSection } from furca.link.debug
 import { SharedLaid, DynSymbol, DynReloc, encode_relr } from furca.link.dynamic
 import { addr, align, bytes_of, is64_of, is_debug, note, order_of, target_machine } from furca.link.image
 
+/// The ELF machine number of uFork.
 const machine = 16#5546
+/// The type of the note with the build ID.
 const nt_gnu_build_id = 3
+/// The type of the note with the target.
 const nt_target = 2
+/// The type of the note with the devices.
 const nt_devices = 3
 
+/// The dynamic tag that ends the dynamic section.
 const dt_null = 0
+/// The dynamic tag of the name of a library that is needed.
 const dt_needed = 1
+/// The dynamic tag of the address of the hash table.
 const dt_hash = 4
+/// The dynamic tag of the address of the string table.
 const dt_strtab = 5
+/// The dynamic tag of the address of the symbol table.
 const dt_symtab = 6
+/// The dynamic tag of the address of the relocations.
 const dt_rela = 7
+/// The dynamic tag of the size of the relocations.
 const dt_relasz = 8
+/// The dynamic tag of the size of one relocation.
 const dt_relaent = 9
+/// The dynamic tag of the size of the string table.
 const dt_strsz = 10
+/// The dynamic tag of the size of one symbol.
 const dt_syment = 11
+/// The dynamic tag of the file's own name.
 const dt_soname = 14
+/// The dynamic tag of the flags.
 const dt_flags = 30
+/// The dynamic tag of the size of the relative relocations.
 const dt_relrsz = 35
+/// The dynamic tag of the address of the relative relocations.
 const dt_relr = 36
+/// The dynamic tag of the size of one entry of the relative relocations.
 const dt_relrent = 37
+/// The dynamic tag of more flags.
 const dt_flags_1 = 16#6FFF_FFFB
+/// The dynamic tag of the address of `.furca.modules`.
 const dt_ufork_modules = 16#7000_0001
+/// The dynamic tag of the size of `.furca.modules`.
 const dt_ufork_modulessz = 16#7000_0002
+/// The dynamic tag of the address of `.furca.needed`.
 const dt_ufork_needed = 16#7000_0003
+/// The dynamic tag of the size of `.furca.needed`.
 const dt_ufork_neededsz = 16#7000_0004
+/// The flag `DF_TEXTREL`: relocations change read-only segments.
 const df_textrel = 4
+/// The flag `DF_BIND_NOW`: all symbols are bound when the file is loaded.
 const df_bind_now = 8
+/// The flag `DF_1_NOW`, the same in `DT_FLAGS_1`.
 const df_1_now = 1
+/// The flag `DF_1_PIE` of a program.
 const df_1_pie = 16#0800_0000
 
+/// The type of a section with code or data.
 const sht_progbits = 1
+/// The type of a symbol table.
 const sht_symtab = 2
+/// The type of a string table.
 const sht_strtab = 3
+/// The type of a relocation section with addends.
 const sht_rela = 4
+/// The type of a symbol hash table.
 const sht_hash = 5
+/// The type of the dynamic section.
 const sht_dynamic = 6
+/// The type of a note section.
 const sht_note = 7
+/// The type of the dynamic symbol table.
 const sht_dynsym = 11
+/// The type of a section of relative relocations.
 const sht_relr = 19
+/// The flag of a section that is loaded.
 const shf_alloc = 2
+/// The flag of a section with instructions.
 const shf_execinstr = 4
 
-// A section of the file: its name, type, flags, address, offset in the
-// file, size, link, info, alignment and entry size. `link` names a section
-// by its name, resolved to an index when the headers are written.
+/// A section of the file: its name, type, flags, address, offset in the
+/// file, size, link, info, alignment and entry size. `link` names a section
+/// by its name, resolved to an index when the headers are written.
 record Header(name: String, kind: Fixnum, flags: Fixnum, address: Fixnum, offset: Fixnum, size: Fixnum, link: String,
               info: Fixnum, alignment: Fixnum, entsize: Fixnum)
 
+/// The number of elements of `xs`.
 fn count<T>(xs: [T]) -> Fixnum {
     var n = 0
     for _ in xs { n += 1 }
     n
 }
 
+/// Writes `n` in the encoding ULEB128.
 fn uleb(b: Builder, n: Fixnum) -> Builder {
     var out = b
     var v = n
@@ -96,15 +137,15 @@ fn uleb(b: Builder, n: Fixnum) -> Builder {
     out
 }
 
-// A `str` of object format §3.4: the length in bytes as a uleb, then the
-// bytes.
+/// A `str` of object format §3.4: the length in bytes as a uleb, then the
+/// bytes.
 fn field_str(b: Builder, s: String) -> Builder {
     let bytes = utf8(s)
     put_bytes(uleb(b, count(bytes)), bytes)
 }
 
-// The name of the library written to `output`: its file name without the
-// directories and without `.so` (addendum A §5, P11).
+/// The name of the library written to `output`: its file name without the
+/// directories and without `.so` (addendum A §5, P11).
 export fn soname_of(output: String) -> String {
     var base: [Fixnum] = []  // reversed
     for c in output {
@@ -117,12 +158,13 @@ export fn soname_of(output: String) -> String {
     reverse_list(stem)
 }
 
+/// Whether the request asks for a program and not for a library.
 fn is_program(r: Request) -> Bool = match r.kind {
     Kind.Program => true,
     _ => false,
 }
 
-// A symbol of `.dynsym` or `.symtab`.
+/// A symbol of `.dynsym` or `.symtab`.
 fn put_symbol(b: Builder, name: Fixnum, s: DynSymbol, is64: Bool, order: Order) -> Builder {
     let info = (s.binding << 4) | (s.kind & 15)
     if is64 {
@@ -134,27 +176,31 @@ fn put_symbol(b: Builder, name: Fixnum, s: DynSymbol, is64: Bool, order: Order) 
     }
 }
 
-// A string table being built: its bytes, and the offset of each string.
+/// A string table being built: its bytes, and the offset of each string.
 record Strings(bytes: Builder, offsets: Map<Fixnum>)
 
+/// A string table with only the empty name.
 fn strings() -> Strings {
     let none: Map<Fixnum> = empty()
     Strings(put_u8(builder(), 0), none)
 }
 
+/// `s` with `name`, unless it has it already.
 fn intern(s: Strings, name: String) -> Strings {
     if name == "" || contains(s.offsets, name) { return s }
     Strings(put_u8(put_bytes(s.bytes, utf8(name)), 0), insert(s.offsets, name, builder_size(s.bytes)))
 }
 
+/// The offset of `name` in `s`; 0 for the empty name and one that is
+/// missing.
 fn offset_of(s: Strings, name: String) -> Fixnum = if name == "" { 0 } else {
     match import_lookup(s.offsets, name) { undef => 0, x => x }
 }
 
-// The bytes of the shared object of `s`, for `request`. `needed_names` are
-// the `DT_NEEDED` entries, `needed` the modules imported from them;
-// `symtab` and `dwarf` the symbols and the DWARF of a debug build, none in a
-// release build.
+/// The bytes of the shared object of `s`, for `request`. `needed_names` are
+/// the `DT_NEEDED` entries, `needed` the modules imported from them;
+/// `symtab` and `dwarf` the symbols and the DWARF of a debug build, none in a
+/// release build.
 export fn write_shared(s: SharedLaid, t: SymbolTable, request: Request, needed_names: [String], needed: [Needed],
                        symtab: [DynSymbol], dwarf: [DebugSection]) -> Builder {
     let f = s.format
@@ -400,6 +446,7 @@ export fn write_shared(s: SharedLaid, t: SymbolTable, request: Request, needed_n
     out
 }
 
+/// Whether all bytes of `hash` are 0.
 fn all_zero(hash: [Fixnum]) -> Bool {
     for b in hash {
         if b != 0 { return false }
@@ -407,9 +454,11 @@ fn all_zero(hash: [Fixnum]) -> Bool {
     true
 }
 
-// The entries of `.relr.dyn` for the relative relocations at `offsets`.
+/// The entries of `.relr.dyn` for the relative relocations at `offsets`.
 fn relr_entries(offsets: [Fixnum], word: Fixnum) -> [Word64] = encode_relr(offsets, word)
 
+/// Writes a program header; `address` is both the virtual and the physical
+/// address.
 fn program_header(b: Builder, kind: Fixnum, flags: Fixnum, offset: Fixnum, address: Fixnum, size: Fixnum,
                   alignment: Fixnum, is64: Bool, order: Order) -> Builder {
     var out = put_u32(b, kind, order)

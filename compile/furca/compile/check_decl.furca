@@ -9,7 +9,7 @@ import { type_of_named, type_params, declared_supertypes, is_subtype } from furc
 import { K, KT, KTO, KTs, kerr, kdescribe, type_named, type_expr, opt_type_expr, declared_types, fn_decl_of,
          append_id } from furca.compile.check
 
-// Grammar §6 rule 17: the bounds of a type parameter are protocols.
+/// Grammar §6 rule 17: the bounds of a type parameter are protocols.
 export fn check_type_params(k0: K, params: [TypeParam]) -> K {
     var k = k0
     for p in params {
@@ -30,9 +30,10 @@ export fn check_type_params(k0: K, params: [TypeParam]) -> K {
     k
 }
 
+/// The conformances of a declaration, and what it is in the messages.
 record Conf(what: String, conformances: [NamedType])
 
-// Conformances and required members (rules 21, 22 and 26).
+/// Conformances and required members (rules 21, 22 and 26).
 export fn check_conformances(k0: K, m: Module) -> K {
     var k = k0
     for item in m.items {
@@ -54,6 +55,8 @@ export fn check_conformances(k0: K, m: Module) -> K {
     k
 }
 
+/// Checks one conformance: its type is a protocol, and its members are
+/// there.
 fn check_conformance(k: K, id: Fixnum, what: String, conformance: NamedType) -> K {
     let t = type_of_named(k.model, conformance, []).ty
     let only = join(["the ", what, " '", sym(k.model, id).name, "' conforms only to protocols, not to '", kdescribe(k, t),
@@ -77,20 +80,25 @@ fn check_conformance(k: K, id: Fixnum, what: String, conformance: NamedType) -> 
     }
 }
 
-// A member of a protocol with the types of the type parameters.
+/// A member of a protocol with the types of the type parameters.
 record Member(id: Fixnum, map: [Subst])
+/// The members found, and the types that were searched.
 record MemberWalk(found: [Member], visited: [Fixnum])
 
+/// Whether `ids` contains `id`.
 fn has_id(ids: [Fixnum], id: Fixnum) -> Bool = match ids {
     [] => false,
     [x, ...rest] => x == id || has_id(rest, id),
 }
 
+/// `ms` with `x` at the end.
 fn append_member(ms: [Member], x: Member) -> [Member] = match ms {
     [] => [x],
     [y, ...rest] => [y, ...append_member(rest, x)],
 }
 
+/// Finds the members of a type and, after them, those of its protocols and
+/// mixins.
 fn visit_members(m: Model, id: Fixnum, map: [Subst], w: MemberWalk) -> MemberWalk {
     if has_id(w.visited, id) { return w }
     var found = w.found
@@ -107,16 +115,19 @@ fn visit_members(m: Model, id: Fixnum, map: [Subst], w: MemberWalk) -> MemberWal
     walk
 }
 
-// The members of `proto` and of the protocols it declares, with the types
-// of their type parameters.
+/// The members of `proto` and of the protocols it declares, with the types
+/// of their type parameters.
 fn protocol_members(m: Model, proto: Fixnum, args: [FType]) -> [Member] =
     visit_members(m, proto, zip_bindings(type_params(m, proto), args), MemberWalk([], [])).found
 
-// The signature of a method or selector handler: the types of its
-// parameters and its result.
+/// The signature of a method or selector handler: the types of its
+/// parameters and its result.
 record Signature(params: [FType], result: FType?)
+/// The state and the signature of a member, if it has one.
 record KSig(k: K, sig: Signature?)
 
+/// The signature of a function or selector handler with its type parameters
+/// replaced.
 fn signature(k: K, member: Fixnum, map: [Subst]) -> KSig = match sym(k.model, member).decl {
     SymbolDecl.OfHandler(h) => match h.head {
         HandlerHead.Selector(_, params, return_type) => {
@@ -136,11 +147,13 @@ fn signature(k: K, member: Fixnum, map: [Subst]) -> KSig = match sym(k.model, me
     },
 }
 
+/// Whether a member has a body.
 fn has_body(m: Model, member: Fixnum) -> Bool = match sym(m, member).decl {
     SymbolDecl.OfHandler(h) => h.body != undef,
     _ => match fn_decl_of(m, member) { undef => false, f => f.body != undef },
 }
 
+/// The functions and handlers among the symbols.
 fn functions_and_handlers(m: Model, ids: [Fixnum]) -> [Fixnum] = match ids {
     [] => [],
     [x, ...rest] => {
@@ -150,12 +163,13 @@ fn functions_and_handlers(m: Model, ids: [Fixnum]) -> [Fixnum] = match ids {
     },
 }
 
+/// The elements of `a`, then those of `b`.
 fn concat_ids(a: [Fixnum], b: [Fixnum]) -> [Fixnum] = match a {
     [] => b,
     [x, ...rest] => [x, ...concat_ids(rest, b)],
 }
 
-// The methods and handlers of `owner` itself and of its mixins.
+/// The methods and handlers of `owner` itself and of its mixins.
 fn own_members(m: Model, owner: Fixnum, name: String) -> [Fixnum] {
     var result = functions_and_handlers(m, members_named(m, owner, name))
     for s in declared_supertypes(m, owner) {
@@ -169,19 +183,21 @@ fn own_members(m: Model, owner: Fixnum, name: String) -> [Fixnum] {
     result
 }
 
+/// The number of elements of `ts`.
 fn count_types(ts: [FType]) -> Fixnum {
     var n = 0
     for _ in ts { n = n + 1 }
     n
 }
 
+/// Whether the types are the same, one by one.
 fn equivalent_all(m: Model, have: [FType], want: [FType]) -> Bool = match (have, want) {
     ([h, ...hs], [w, ...ws]) => is_subtype(m, w, h) && is_subtype(m, h, w) && equivalent_all(m, hs, ws),
     _ => true,
 }
 
-// Whether `candidate` implements `required` (rule 27): same kind, name,
-// parameter types and result.
+/// Whether `candidate` implements `required` (rule 27): same kind, name,
+/// parameter types and result.
 fn implements(k: K, candidate: Fixnum, required: Fixnum, map: [Subst]) -> KB2 {
     if sym(k.model, candidate).kind != sym(k.model, required).kind { return KB2(k, false) }
     let h = signature(k, candidate, [])
@@ -201,8 +217,10 @@ fn implements(k: K, candidate: Fixnum, required: Fixnum, map: [Subst]) -> KB2 {
     }
 }
 
+/// The state and an answer.
 record KB2(k: K, ok: Bool)
 
+/// Whether one of the candidates implements the required member.
 fn any_implements(k0: K, candidates: [Fixnum], required: Fixnum, map: [Subst]) -> KB2 {
     var k = k0
     for c in candidates {
@@ -213,11 +231,12 @@ fn any_implements(k0: K, candidates: [Fixnum], required: Fixnum, map: [Subst]) -
     KB2(k, false)
 }
 
+/// A member as the messages name it.
 fn member_description(m: Model, member: Fixnum) -> String =
     join(["the ", if sym(m, member).kind == k_handler { "handler" } else { "method" }, " '", sym(m, member).name, "'"], "")
 
-// Rule 22: a type implements every member of a protocol it declares that
-// has no default implementation.
+/// Rule 22: a type implements every member of a protocol it declares that
+/// has no default implementation.
 fn check_requirements(k0: K, owner: Fixnum, what: String, proto: Fixnum, args: [FType], range: Range) -> K {
     var k = k0
     for member in protocol_members(k.model, proto, args) {
@@ -238,8 +257,8 @@ fn check_requirements(k0: K, owner: Fixnum, what: String, proto: Fixnum, args: [
     k
 }
 
-// Rule 26: an actor that names an actor implements its handlers, and
-// conformances between actors form no cycle.
+/// Rule 26: an actor that names an actor implements its handlers, and
+/// conformances between actors form no cycle.
 fn check_actor_conformance(k0: K, act: Fixnum, target: Fixnum, range: Range) -> K {
     var k = k0
     var seen: [Fixnum] = [act]
@@ -289,6 +308,7 @@ fn check_actor_conformance(k0: K, act: Fixnum, target: Fixnum, range: Range) -> 
     k
 }
 
+/// `xs` in reverse order.
 fn reversed_ids(xs: [Fixnum]) -> [Fixnum] {
     var out: [Fixnum] = []
     for x in xs { out = [x, ...out] }

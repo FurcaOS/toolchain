@@ -1,20 +1,24 @@
 // Arithmetic on fixnums. Results that do not fit a fixnum wrap around, as
 // those of `+` and `*` do.
 
+/// The smaller of two numbers.
 export fn min(a: Fixnum, b: Fixnum) -> Fixnum = if a < b { a } else { b }
 
+/// The larger of two numbers.
 export fn max(a: Fixnum, b: Fixnum) -> Fixnum = if a > b { a } else { b }
 
+/// The absolute value of `n`. That of the smallest fixnum does not fit and
+/// wraps around.
 export fn abs(n: Fixnum) -> Fixnum = if n < 0 { -n } else { n }
 
-// The number from `low` to `high` that is nearest to `n`.
+/// The number from `low` to `high` that is nearest to `n`.
 export fn clamp(n: Fixnum, low: Fixnum, high: Fixnum) -> Fixnum = max(low, min(n, high))
 
-// `-1`, `0` or `1` as `a` is less than, equal to or greater than `b`.
+/// `-1`, `0` or `1` as `a` is less than, equal to or greater than `b`.
 export fn compare(a: Fixnum, b: Fixnum) -> Fixnum =
     if a < b { -1 } else if a > b { 1 } else { 0 }
 
-// `base` to the power of `exponent`, which is not negative.
+/// `base` to the power of `exponent`, which is not negative.
 export fn pow(base: Fixnum, exponent: Fixnum) -> Fixnum {
     if exponent < 0 { abort #negative_exponent }
     var result = 1
@@ -28,7 +32,7 @@ export fn pow(base: Fixnum, exponent: Fixnum) -> Fixnum {
     result
 }
 
-// The greatest number that divides both, or 0 when both are 0.
+/// The greatest number that divides both, or 0 when both are 0.
 export fn gcd(a: Fixnum, b: Fixnum) -> Fixnum {
     var x = a
     var y = b

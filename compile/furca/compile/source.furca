@@ -6,27 +6,27 @@
 import { Array, array_of, get } from furca.link.array
 import { concat, decimal } from furca.link.text
 
-// Why a code point is not a `SourceChar` (grammar §3.1).
+/// Why a code point is not a `SourceChar` (grammar §3.1).
 export enum Reason {
     case Control        // C0 and C1 controls but tab, LF and CR; DEL
     case Bidirectional  // `BidiControl`, which allows "Trojan Source"
     case Noncharacter   // U+FFFE and U+FFFF
 }
 
-// A problem with the text itself, found before lexing.
+/// A problem with the text itself, found before lexing.
 export enum Issue {
-    // Bytes that are not well-formed UTF-8, from `byte_offset` on; they
-    // stand at `offset` as one U+FFFD.
+    /// Bytes that are not well-formed UTF-8, from `byte_offset` on; they
+    /// stand at `offset` as one U+FFFD.
     case InvalidUtf8(byte_offset: Fixnum, byte_count: Fixnum, offset: Fixnum)
     case Forbidden(c: Fixnum, reason: Reason, offset: Fixnum)
 }
 
-// `text` holds the code points, `count` of them. Line `n` (1-based) runs
-// from `starts[n - 1]` to `ends[n - 1]`, without its line break.
+/// `text` holds the code points, `count` of them. Line `n` (1-based) runs
+/// from `starts[n - 1]` to `ends[n - 1]`, without its line break.
 export record Source(name: String, text: [Fixnum], count: Fixnum, starts: Array<Fixnum>, ends: Array<Fixnum>,
                      issues: [Issue])
 
-// The reason that `c` is forbidden, or `undef` for a `SourceChar`.
+/// The reason that `c` is forbidden, or `undef` for a `SourceChar`.
 export fn forbidden(c: Fixnum) -> Reason? {
     if c == 9 || c == 10 || c == 13 || (c >= 16#20 && c <= 16#7E) { return undef }
     if c <= 16#1F || (c >= 16#7F && c <= 16#9F) { return Reason.Control }
@@ -38,7 +38,7 @@ export fn forbidden(c: Fixnum) -> Reason? {
     undef
 }
 
-// The notation `U+202E`, with at least four hex digits.
+/// The notation `U+202E`, with at least four hex digits.
 export fn code_point_notation(c: Fixnum) -> String {
     var digits = ""
     var m = c
@@ -52,11 +52,13 @@ export fn code_point_notation(c: Fixnum) -> String {
     concat("U+", digits)
 }
 
+/// The position of the issue, counted in code points.
 export fn issue_offset(issue: Issue) -> Fixnum = match issue {
     Issue.InvalidUtf8(_, _, offset) => offset,
     Issue.Forbidden(_, _, offset) => offset,
 }
 
+/// The message that reports the issue.
 export fn issue_message(issue: Issue) -> String = match issue {
     Issue.InvalidUtf8(byte_offset, byte_count, _) =>
         if byte_count == 1 { concat("invalid UTF-8 at byte offset ", decimal(byte_offset)) }
@@ -72,13 +74,14 @@ export fn issue_message(issue: Issue) -> String = match issue {
     },
 }
 
-// One step of the UTF-8 decoder at the front of `bytes`: a scalar of
-// `length` bytes and its `value`, or an ill-formed sequence of `length`
-// bytes and the value -1, with the bytes after it. The length of an error
-// is that of the maximal subpart (Unicode §3.9), as Swift's
-// `Unicode.UTF8.ForwardParser` reports it.
+/// One step of the UTF-8 decoder at the front of `bytes`: a scalar of
+/// `length` bytes and its `value`, or an ill-formed sequence of `length`
+/// bytes and the value -1, with the bytes after it. The length of an error
+/// is that of the maximal subpart (Unicode §3.9), as Swift's
+/// `Unicode.UTF8.ForwardParser` reports it.
 record Step(length: Fixnum, value: Fixnum, rest: [Fixnum])
 
+/// Decodes the first character of `bytes`.
 fn decode_step(bytes: [Fixnum]) -> Step {
     match bytes {
         [] => Step(0, -1, []),
@@ -133,13 +136,14 @@ fn decode_step(bytes: [Fixnum]) -> Step {
     }
 }
 
+/// `xs` in reverse order.
 fn reversed<T>(xs: [T]) -> [T] {
     var r: [T] = []
     for x in xs { r = [x, ...r] }
     r
 }
 
-// Decodes `bytes`, the contents of the file `name`.
+/// Decodes `bytes`, the contents of the file `name`.
 export fn source_of(name: String, bytes: [Fixnum]) -> Source {
     var text: [Fixnum] = []     // reversed
     var issues: [Issue] = []    // reversed
@@ -207,21 +211,24 @@ export fn source_of(name: String, bytes: [Fixnum]) -> Source {
     Source(name, ordered, count, array_of(reversed(starts)), array_of(reversed(ends)), reversed(issues))
 }
 
-// The number of lines; a text that ends with a line break has an empty
-// last line.
+/// The number of lines; a text that ends with a line break has an empty
+/// last line.
 export fn line_count(s: Source) -> Fixnum = s.starts.size
 
+/// The element of `a` at `i`, or 0 if there is none.
 fn element(a: Array<Fixnum>, i: Fixnum) -> Fixnum = match get(a, i) { undef => 0, x => x }
 
-// The offsets of line `line` (1-based), without its break.
+/// The offsets of line `line` (1-based), without its break.
 export fn line_start(s: Source, line: Fixnum) -> Fixnum = element(s.starts, line - 1)
 
+/// The position of the end of a line. Lines are counted from 1.
 export fn line_end(s: Source, line: Fixnum) -> Fixnum = element(s.ends, line - 1)
 
-// The line and column, both 1-based, of an offset, which may be the end of
-// the text.
+/// The line and column, both 1-based, of an offset, which may be the end of
+/// the text.
 export record Location(line: Fixnum, column: Fixnum)
 
+/// The line and column of a position, both counted from 1.
 export fn location(s: Source, offset: Fixnum) -> Location {
     var low = 0
     var high = s.starts.size - 1
@@ -232,7 +239,7 @@ export fn location(s: Source, offset: Fixnum) -> Location {
     Location(low + 1, offset - element(s.starts, low) + 1)
 }
 
-// The code points from `start` up to `end`.
+/// The code points from `start` up to `end`.
 export fn text_range(s: Source, start: Fixnum, end: Fixnum) -> String {
     var r = s.text
     var i = 0

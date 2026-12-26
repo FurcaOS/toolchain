@@ -7,18 +7,19 @@ import { Source } from furca.compile.source
 import { Token } from furca.compile.token
 import { rev } from furca.compile.parse
 
-// A documentation comment from `start` up to `end`, with its markers in
-// `text`. `next` is the start of the token after it. `leads` tells whether
-// it is the first on its line apart from other comments.
+/// A documentation comment from `start` up to `end`, with its markers in
+/// `text`. `next` is the start of the token after it. `leads` tells whether
+/// it is the first on its line apart from other comments.
 export record Comment(start: Fixnum, end: Fixnum, next: Fixnum, leads: Bool, text: String)
 
-// A comment taken off the front of a text, how long it is, and whether it
-// spans a line break.
+/// A comment taken off the front of a text, how long it is, and whether it
+/// spans a line break.
 record Taken(text: String, count: Fixnum, breaks: Bool, rest: String)
 
+/// Whether `c` is part of a line break.
 fn is_break(c: Fixnum) -> Bool = c == '\n' || c == '\r'
 
-// `//` up to the end of the line.
+/// `//` up to the end of the line.
 fn take_line(s: String) -> Taken {
     var text = ""  // reversed
     var count = 0
@@ -32,7 +33,7 @@ fn take_line(s: String) -> Taken {
     Taken(rev(text), count, false, rest)
 }
 
-// `/*` up to the `*/` that closes it; block comments nest.
+/// `/*` up to the `*/` that closes it; block comments nest.
 fn take_block(s: String) -> Taken {
     var text = ""  // reversed
     var count = 0
@@ -67,8 +68,8 @@ fn take_block(s: String) -> Taken {
     Taken(rev(text), count, breaks, rest)
 }
 
-// `///` and `/**` start documentation, but not dividers such as `////` and
-// `/***`, nor the empty comment `/**/`.
+/// `///` and `/**` start documentation, but not dividers such as `////` and
+/// `/***`, nor the empty comment `/**/`.
 fn is_documentation(comment: String) -> Bool = match comment {
     ['/', '/', '/', '/', ..._] => false,
     ['/', '/', '/', ..._] => true,
@@ -78,8 +79,8 @@ fn is_documentation(comment: String) -> Bool = match comment {
     _ => false,
 }
 
-// The documentation comments of `src`, in order. `tokens` are those of the
-// lexer, which end with the end of the file.
+/// The documentation comments of `src`, in order. `tokens` are those of the
+/// lexer, which end with the end of the file.
 export fn doc_comments(src: Source, tokens: [Token]) -> [Comment] {
     var found: [Comment] = []  // reversed
     var rest = src.text

@@ -11,24 +11,32 @@ import { Object, defining_section, reverse_list } from furca.link.objects
 import { Collected } from furca.link.collect
 import { Library, Export } from furca.link.library
 
+/// The type of a symbol that stands for a section.
 export const stt_section = 3
+/// The type of a symbol that names a tag block.
 export const stt_tags = 13
+/// The binding of a symbol that only its object sees.
 export const stb_local = 0
+/// The binding of a symbol that other objects see.
 export const stb_global = 1
+/// The binding of a definition that a global one replaces.
 export const stb_weak = 2
+/// The section number of a tag block whose place the linker chooses.
 export const shn_tags = 16#FF00
+/// The flag of a group of which the linker keeps one copy.
 export const grp_comdat = 1
 
-// A section of a collected object.
+/// A section of a collected object.
 export record SectionRef(object: Fixnum, section: Fixnum)
 
+/// The key of a section in a map.
 export fn ref_key(r: SectionRef) -> String = join([decimal(r.object), ":", decimal(r.section)], "")
 
-// What a symbol stands for once it is resolved.
-//
-// Only shared objects have the last two: a symbol that a library exports,
-// a value or (`tags`) a tag block, and an atom, which the loader makes
-// (addendum A §6).
+/// What a symbol stands for once it is resolved.
+///
+/// Only shared objects have the last two: a symbol that a library exports,
+/// a value or (`tags`) a tag block, and an atom, which the loader makes
+/// (addendum A §6).
 export enum Resolved {
     case Quad(ref: SectionRef, offset: Fixnum)
     case Absolute(value: Word64)
@@ -37,36 +45,40 @@ export enum Resolved {
     case Atom(name: String)
 }
 
-// A tag block (object format §5.3); the base of a placed block is set by
-// `place_tags`.
+/// A tag block (object format §5.3); the base of a placed block is set by
+/// `place_tags`.
 export record TagBlock(name: String, object: Fixnum, size: Fixnum, base: Fixnum, fixed: Bool)
 
-// `symbols` holds the symbol table of each object; `block_of` the tag block
-// of each tag symbol, and `discarded` the sections of discarded COMDAT
-// copies, both by `object:index`; `groups` the object that keeps each
-// group; `absent` the message for each module without an object, whose
-// symbols do not resolve.
+/// `symbols` holds the symbol table of each object; `block_of` the tag block
+/// of each tag symbol, and `discarded` the sections of discarded COMDAT
+/// copies, both by `object:index`; `groups` the object that keeps each
+/// group; `absent` the message for each module without an object, whose
+/// symbols do not resolve.
 export record SymbolTable(objects: Array<Object>, symbols: Array<Array<Symbol>>, definitions: Map<Resolved>,
                           aliases: Map<String>, blocks: Array<TagBlock>, block_of: Map<Fixnum>,
                           discarded: Map<Bool>, groups: Map<Fixnum>, absent: Map<String>)
 
+/// The key of a pair of numbers in a map.
 fn key(a: Fixnum, b: Fixnum) -> String = join([decimal(a), ":", decimal(b)], "")
 
+/// A 64-bit number as a fixnum.
 fn small(w: Word64) -> Fixnum = (w.hi << 32) | w.lo
 
-// The tables being built; lists with the last first.
+/// The tables being built; lists with the last first.
 record Building(definitions: Map<Resolved>, defined_in: Map<Fixnum>, aliases: Map<String>, blocks: [TagBlock],
                 count: Fixnum, block_of: Map<Fixnum>, errors: [String])
 
+/// The message for a symbol that two objects define.
 fn duplicate(name: String, objects: Array<Object>, first: Fixnum, second: Fixnum) -> String {
     let a = match get(objects, first) { undef => "", o => o.path }
     let b = match get(objects, second) { undef => "", o => o.path }
     join([name, " is defined twice: in ", a, " and ", b], "")
 }
 
-// The global name `name`, through aliases.
+/// The global name `name`, through aliases.
 export fn lookup(t: SymbolTable, name: String) -> Resolved? = lookup_in(t.definitions, t.aliases, name)
 
+/// The definition of `name`, through its aliases.
 fn lookup_in(definitions: Map<Resolved>, aliases: Map<String>, name: String) -> Resolved? {
     var current = name
     var steps = 0
@@ -84,7 +96,7 @@ fn lookup_in(definitions: Map<Resolved>, aliases: Map<String>, name: String) -> 
     undef
 }
 
-// The module of a symbol: the part before the last `::`.
+/// The module of a symbol: the part before the last `::`.
 export fn module_part(symbol: String) -> String {
     var rest = reverse(symbol)
     while let [c, ...more] = rest {
@@ -97,15 +109,15 @@ export fn module_part(symbol: String) -> String {
     ""
 }
 
-// The message for the absent module of the symbol `symbol` of object
-// `object`, or `undef` when its module is there.
+/// The message for the absent module of the symbol `symbol` of object
+/// `object`, or `undef` when its module is there.
 export fn absent_module(t: SymbolTable, object: Fixnum, symbol: Fixnum) -> String? {
     let table = match get(t.symbols, object) { undef => { return undef }, x => x }
     let s = match get(table, symbol) { undef => { return undef }, x => x }
     find(t.absent, module_part(s.name))
 }
 
-// The symbol `symbol` of object `object`, as a relocation refers to it.
+/// The symbol `symbol` of object `object`, as a relocation refers to it.
 export fn resolve(t: SymbolTable, object: Fixnum, symbol: Fixnum) -> Resolved? {
     if symbol <= 0 { return undef }
     let o = match get(t.objects, object) { undef => { return undef }, x => x }
@@ -124,14 +136,14 @@ export fn resolve(t: SymbolTable, object: Fixnum, symbol: Fixnum) -> Resolved? {
     lookup(t, s.name)
 }
 
-// Object format §6 step 3, as stage 0's SymbolTable does it.
+/// Object format §6 step 3, as stage 0's SymbolTable does it.
 export fn build_table(c: Collected) -> Result<SymbolTable> {
     let none: Map<Resolved> = empty()
     build_table_with(c, none)
 }
 
-// The table of `c`, in which the names that the objects do not define
-// resolve to `imports`.
+/// The table of `c`, in which the names that the objects do not define
+/// resolve to `imports`.
 fn build_table_with(c: Collected, imports: Map<Resolved>) -> Result<SymbolTable> {
     let objects = array_of(c.objects)
     var symbol_tables: [Array<Symbol>] = []
@@ -204,7 +216,7 @@ fn build_table_with(c: Collected, imports: Map<Resolved>) -> Result<SymbolTable>
                           discarded, groups, c.absent))
 }
 
-// One symbol `i` of object `o` at position `index`.
+/// One symbol `i` of object `o` at position `index`.
 fn define(b: Building, objects: Array<Object>, o: Object, index: Fixnum, i: Fixnum, s: Symbol,
           discarded: Map<Bool>) -> Building {
     fn error(message: String) -> Building =
@@ -244,10 +256,10 @@ fn define(b: Building, objects: Array<Object>, o: Object, index: Fixnum, i: Fixn
              b.block_of, b.errors)
 }
 
-// The table of a shared object (addendum A §9 step 2): each atom, a name
-// with `#`, becomes `Atom`, and the names that `libraries` export resolve
-// to them, except absolute ones, which resolve to their words. Undefined
-// symbols are checked again, now with the libraries.
+/// The table of a shared object (addendum A §9 step 2): each atom, a name
+/// with `#`, becomes `Atom`, and the names that `libraries` export resolve
+/// to them, except absolute ones, which resolve to their words. Undefined
+/// symbols are checked again, now with the libraries.
 export fn shared_table(c: Collected, libraries: [Library]) -> Result<SymbolTable> {
     var imports: Map<Resolved> = empty()
     for l in libraries {
@@ -270,7 +282,7 @@ export fn shared_table(c: Collected, libraries: [Library]) -> Result<SymbolTable
                           t.absent))
 }
 
-// Whether `name` is that of an atom or of `#:symbol_t` (object format §5.4).
+/// Whether `name` is that of an atom or of `#:symbol_t` (object format §5.4).
 export fn is_atom_name(name: String) -> Bool = match name {
     ['#', ..._] => true,
     _ => false,

@@ -5,18 +5,20 @@ import { Source, code_point_notation } from furca.compile.source
 import { Engine, error } from furca.compile.diag
 import { U64, t_integer, t_character, t_string, t_symbol, t_invalid } from furca.compile.token
 
-// The lexer at code point `pos`, with `rest` the code points from there.
+/// The lexer at code point `pos`, with `rest` the code points from there.
 export record State(rest: [Fixnum], pos: Fixnum, diag: Engine, src: Source)
 
-// What a step of the lexer read: a token's tag, text and value, and the
-// state after it.
+/// What a step of the lexer read: a token's tag, text and value, and the
+/// state after it.
 export record Scan(tag: Fixnum, text: String, value: Any, st: State)
 
-// The first and second code points ahead, or -1 at the end.
+/// The first and second code points ahead, or -1 at the end.
 export fn peek(st: State) -> Fixnum = match st.rest { [c, ..._] => c, [] => -1 }
 
+/// The character after the next one, or -1.
 export fn peek1(st: State) -> Fixnum = match st.rest { [_, c, ..._] => c, _ => -1 }
 
+/// The state after `n` more characters.
 export fn advance(st: State, n: Fixnum) -> State {
     var r = st.rest
     var k = 0
@@ -30,22 +32,28 @@ export fn advance(st: State, n: Fixnum) -> State {
     State(r, st.pos + n, st.diag, st.src)
 }
 
+/// The state with an error added at the given range.
 export fn fail(st: State, message: String, start: Fixnum, end: Fixnum) -> State =
     State(st.rest, st.pos, error(st.diag, message, st.src, start, end), st.src)
 
+/// A token that is not valid.
 export fn invalid(st: State) -> Scan = Scan(t_invalid, "", nil, st)
 
+/// Whether an identifier can contain the character.
 export fn is_ident_char(c: Fixnum) -> Bool =
     (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
 
+/// Whether the character is a decimal digit.
 fn is_decimal_digit(c: Fixnum) -> Bool = c >= '0' && c <= '9'
 
+/// Whether the character is a hexadecimal digit.
 fn is_hex_digit(c: Fixnum) -> Bool = is_decimal_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
 
-// The code points from the state on that `ok` accepts, and the state after
-// them.
+/// The code points from the state on that `ok` accepts, and the state after
+/// them.
 export record Taken(text: String, count: Fixnum, st: State)
 
+/// Takes characters as long as `ok` accepts them.
 export fn take_while(st: State, ok: fn(Fixnum) -> Bool) -> Taken {
     var reversed = ""
     var count = 0
@@ -61,12 +69,13 @@ export fn take_while(st: State, ok: fn(Fixnum) -> Bool) -> Taken {
     Taken(text, count, State(r, st.pos + count, st.diag, st.src))
 }
 
+/// The strings of `parts`, one after the other.
 fn cat(parts: [String]) -> String = join(parts, "")
 
 // MARK: Integers
 
-// `DecimalLiteral` or `RadixLiteral`. The whole run of letters, digits and
-// `_` is one token, so `12ab` is one bad literal, not `12` `ab`.
+/// `DecimalLiteral` or `RadixLiteral`. The whole run of letters, digits and
+/// `_` is one token, so `12ab` is one bad literal, not `12` `ab`.
 export fn lex_integer(st0: State) -> Scan {
     let start = st0.pos
     let taken = take_while(st0, is_ident_char)
@@ -84,7 +93,7 @@ export fn lex_integer(st0: State) -> Scan {
     integer_value(taken.text, start, 10, st)
 }
 
-// `radix#digits` with a radix from 2 to 36, as in uFork assembly.
+/// `radix#digits` with a radix from 2 to 36, as in uFork assembly.
 fn lex_radix_integer(prefix: String, prefix_start: Fixnum, st0: State) -> Scan {
     let prefix_end = st0.pos
     let digits = take_while(advance(st0, 1), is_ident_char)
@@ -105,7 +114,7 @@ fn lex_radix_integer(prefix: String, prefix_start: Fixnum, st0: State) -> Scan {
     integer_value(digits.text, prefix_end + 1, radix, st)
 }
 
-// 0–9, then a–z and A–Z as 10–35; -1 for other code points.
+/// 0–9, then a–z and A–Z as 10–35; -1 for other code points.
 fn digit_value(c: Fixnum) -> Fixnum {
     if c >= '0' && c <= '9' { return c - '0' }
     if c >= 'a' && c <= 'z' { return c - 'a' + 10 }
@@ -113,8 +122,8 @@ fn digit_value(c: Fixnum) -> Fixnum {
     -1
 }
 
-// The value of the digits starting at `start`, with single `_` between
-// them, in 64 bits.
+/// The value of the digits starting at `start`, with single `_` between
+/// them, in 64 bits.
 fn integer_value(digits: String, start: Fixnum, radix: Fixnum, st: State) -> Scan {
     var hi = 0
     var lo = 0
@@ -151,11 +160,11 @@ fn integer_value(digits: String, start: Fixnum, radix: Fixnum, st: State) -> Sca
 
 // MARK: Characters and strings
 
-// The code points between quotes, escapes resolved, and whether there was
-// no error.
+/// The code points between quotes, escapes resolved, and whether there was
+/// no error.
 record Quoted(ok: Bool, content: [Fixnum], count: Fixnum, st: State)
 
-// `'c'`: exactly one code point or escape.
+/// `'c'`: exactly one code point or escape.
 export fn lex_character(st0: State) -> Scan {
     let start = st0.pos
     let q = lex_quoted(st0, '\'', "character literal")
@@ -168,15 +177,15 @@ export fn lex_character(st0: State) -> Scan {
     Scan(t_character, "", q.content[0], q.st)
 }
 
-// `"text"` on one line.
+/// `"text"` on one line.
 export fn lex_string(st0: State) -> Scan {
     let q = lex_quoted(st0, '"', "string literal")
     if !q.ok { return invalid(q.st) }
     Scan(t_string, "", q.content, q.st)
 }
 
-// On an error, scanning goes on to the closing quote or the end of the
-// line, so that one bad escape gives one error.
+/// On an error, scanning goes on to the closing quote or the end of the
+/// line, so that one bad escape gives one error.
 fn lex_quoted(st0: State, quote: Fixnum, what: String) -> Quoted {
     let start = st0.pos
     var st = advance(st0, 1)
@@ -212,10 +221,10 @@ fn lex_quoted(st0: State, quote: Fixnum, what: String) -> Quoted {
     Quoted(false, [], 0, st)
 }
 
-// An escape's code point, or -1 after an error, and the state after it.
+/// An escape's code point, or -1 after an error, and the state after it.
 record Escape(value: Fixnum, st: State)
 
-// `\b \t \n \r \0 \" \' \\` and `\u{1 to 6 hex digits}`.
+/// `\b \t \n \r \0 \" \' \\` and `\u{1 to 6 hex digits}`.
 fn lex_escape(st0: State) -> Escape {
     let start = st0.pos
     var st = advance(st0, 1)  // '\'
@@ -237,6 +246,7 @@ fn lex_escape(st0: State) -> Escape {
     Escape(-1, fail(st, message, start, st.pos))
 }
 
+/// Reads the part of an escape after `\u`: the code point between braces.
 fn lex_unicode_escape(start: Fixnum, st0: State) -> Escape {
     if peek(st0) != '{' {
         return Escape(-1, fail(st0, "expected '{' after \\u", start, st0.pos))
@@ -266,10 +276,10 @@ fn lex_unicode_escape(start: Fixnum, st0: State) -> Escape {
 
 // MARK: Symbols
 
-// `#name`, where the name is a `LowerId` or `UpperId` other than `t` and
-// `f`. The assembly spellings `#t`, `#f`, `#nil` and `#?` are rejected
-// with a hint to Furca's spelling. `is_keyword` tells whether a name is a
-// keyword.
+/// `#name`, where the name is a `LowerId` or `UpperId` other than `t` and
+/// `f`. The assembly spellings `#t`, `#f`, `#nil` and `#?` are rejected
+/// with a hint to Furca's spelling. `is_keyword` tells whether a name is a
+/// keyword.
 export fn lex_symbol(st0: State, is_keyword: fn(String) -> Bool) -> Scan {
     let start = st0.pos
     let st1 = advance(st0, 1)

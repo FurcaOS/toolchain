@@ -2,6 +2,7 @@
 // is a `Fixnum` and `String` a `List<Fixnum>`, so neither has a case of
 // its own. A symbol is its index in the semantic model.
 
+/// A type.
 export enum FType {
     case Any
     case Bool
@@ -11,14 +12,14 @@ export enum FType {
     case Actor
     case Sponsor
     case Type
-    // A record, enum, protocol or actor declared by a program, with its
-    // type arguments. A protocol or an actor used as a type is a
-    // capability (§4.10).
+    /// A record, enum, protocol or actor declared by a program, with its
+    /// type arguments. A protocol or an actor used as a type is a
+    /// capability (§4.10).
     case Nominal(id: Fixnum, args: [FType])
-    // `Behavior<P>`: code plus state that is not yet an actor (§4.5).
+    /// `Behavior<P>`: code plus state that is not yet an actor (§4.5).
     case Behavior(p: FType)
     case Pair(head: FType, tail: FType)
-    // `(A, B, C)`: the pair chain `A,(B,C)`.
+    /// `(A, B, C)`: the pair chain `A,(B,C)`.
     case Tuple(elements: [FType])
     case List(element: FType)
     case Dict(key: FType, value: FType)
@@ -27,17 +28,18 @@ export enum FType {
     case Requestor(input: FType, output: FType)
     case Service(args: FType, reply: FType)
     case TypeParam(id: Fixnum)
-    // The type of an expression that does not complete, such as `abort`
-    // or `return`: a subtype of every type.
+    /// The type of an expression that does not complete, such as `abort`
+    /// or `return`: a subtype of every type.
     case Never
-    // The type of an expression with an error that has been reported; it
-    // fits everywhere, so that one error is not reported again.
+    /// The type of an expression with an error that has been reported; it
+    /// fits everywhere, so that one error is not reported again.
     case Error
 }
 
+/// The type of strings, a list of fixnums.
 export const string_type: FType = FType.List(FType.Fixnum)
 
-// Structural equality, Swift's `==` on FType.
+/// Structural equality, Swift's `==` on FType.
 export fn teq(a: FType, b: FType) -> Bool = match (a, b) {
     (FType.Any, FType.Any) => true,
     (FType.Bool, FType.Bool) => true,
@@ -63,24 +65,30 @@ export fn teq(a: FType, b: FType) -> Bool = match (a, b) {
     _ => false,
 }
 
+/// Whether the types at the same places are equal and the lists have the
+/// same length.
 export fn teq_all(xs: [FType], ys: [FType]) -> Bool = match (xs, ys) {
     ([], []) => true,
     ([x, ...xr], [y, ...yr]) => teq(x, y) && teq_all(xr, yr),
     _ => false,
 }
 
-// Whether `t` is one of `ts`.
+/// Whether `t` is one of `ts`.
 export fn tin(t: FType, ts: [FType]) -> Bool = match ts {
     [] => false,
     [x, ...rest] => teq(t, x) || tin(t, rest),
 }
 
+/// Whether the type stands for one that could not be determined.
 export fn is_error(t: FType) -> Bool = match t { FType.Error => true, _ => false }
+/// Whether it is the type without values.
 export fn is_never(t: FType) -> Bool = match t { FType.Never => true, _ => false }
+/// Whether it is the type of `undef`.
 export fn is_undef(t: FType) -> Bool = match t { FType.Undef => true, _ => false }
+/// Whether it is the type `Any`.
 export fn is_any(t: FType) -> Bool = match t { FType.Any => true, _ => false }
 
-// Whether `undef` is a value of the type.
+/// Whether `undef` is a value of the type.
 export fn admits_undef(t: FType) -> Bool = match t {
     FType.Undef => true,
     FType.Optional(_) => true,
@@ -90,14 +98,14 @@ export fn admits_undef(t: FType) -> Bool = match t {
     _ => false,
 }
 
-// The type without the `undef` of an optional.
+/// The type without the `undef` of an optional.
 export fn unwrapped(t: FType) -> FType = match t {
     FType.Optional(inner) => inner,
     _ => t,
 }
 
-// `T?` without nesting: `T??` is `T?`, and `Any?` and `Undef?` are
-// themselves.
+/// `T?` without nesting: `T??` is `T?`, and `Any?` and `Undef?` are
+/// themselves.
 export fn optional_of(t: FType) -> FType = match t {
     FType.Optional(_) => t,
     FType.Any => t,
@@ -107,21 +115,23 @@ export fn optional_of(t: FType) -> FType = match t {
     _ => FType.Optional(t),
 }
 
-// A substitution of type parameters: pairs of a type parameter and its
-// type, as Swift's `Dictionary(uniqueKeysWithValues: zip(params, args))`.
+/// A substitution of type parameters: pairs of a type parameter and its
+/// type, as Swift's `Dictionary(uniqueKeysWithValues: zip(params, args))`.
 export record Subst(param: Fixnum, ty: FType)
 
+/// Binds each type parameter to the argument at the same place.
 export fn zip_bindings(params: [Fixnum], args: [FType]) -> [Subst] = match (params, args) {
     ([p, ...ps], [a, ...rest]) => [Subst(p, a), ...zip_bindings(ps, rest)],
     _ => [],
 }
 
+/// The type that a type parameter is bound to, or `undef`.
 export fn lookup_binding(map: [Subst], param: Fixnum) -> FType? = match map {
     [] => undef,
     [b, ...rest] => if b.param == param { b.ty } else { lookup_binding(rest, param) },
 }
 
-// Replaces type parameters by types.
+/// Replaces type parameters by types.
 export fn substitute(t: FType, map: [Subst]) -> FType {
     if map == [] { return t }
     match t {
@@ -140,12 +150,13 @@ export fn substitute(t: FType, map: [Subst]) -> FType {
     }
 }
 
+/// The types with the type parameters replaced.
 export fn substitute_all(ts: [FType], map: [Subst]) -> [FType] = match ts {
     [] => [],
     [x, ...rest] => [substitute(x, map), ...substitute_all(rest, map)],
 }
 
-// Whether a type parameter occurs in `t`.
+/// Whether a type parameter occurs in `t`.
 export fn mentions(t: FType, param: Fixnum) -> Bool = match t {
     FType.TypeParam(id) => id == param,
     FType.Nominal(_, args) => mentions_any(args, param),
@@ -161,6 +172,7 @@ export fn mentions(t: FType, param: Fixnum) -> Bool = match t {
     _ => false,
 }
 
+/// Whether one of the types mentions the type parameter.
 export fn mentions_any(ts: [FType], param: Fixnum) -> Bool = match ts {
     [] => false,
     [x, ...rest] => mentions(x, param) || mentions_any(rest, param),

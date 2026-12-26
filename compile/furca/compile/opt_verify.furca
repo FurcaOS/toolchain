@@ -7,9 +7,10 @@ import { IntMap, int_lookup } from furca.compile.intmap
 import { IRValue, Op, Link, Instruction, IRModule, op_name, stack_effect, has_continuation,
     definitions_of } from furca.compile.ir
 
+/// Whether the module has an instruction with the id `id`.
 fn exists(m: IRModule, id: Fixnum) -> Bool = id >= 0 && id < m.count && int_lookup(m.instrs, id) != undef
 
-// The first instruction id that `v` names and the module lacks, or -1.
+/// The first instruction id that `v` names and the module lacks, or -1.
 fn missing_in(m: IRModule, v: IRValue) -> Fixnum = match v {
     IRValue.Instr(id) => if exists(m, id) { -1 } else { id },
     IRValue.Site(id) => if exists(m, id) { -1 } else { id },
@@ -35,6 +36,7 @@ fn missing_in(m: IRModule, v: IRValue) -> Fixnum = match v {
     _ => -1,
 }
 
+/// The value in an instruction, or `undef` if it holds none.
 fn op_value(op: Op) -> IRValue? = match op {
     Op.Typeq(v) => v,
     Op.Push(v) => v,
@@ -43,11 +45,12 @@ fn op_value(op: Op) -> IRValue? = match op {
     _ => undef,
 }
 
+/// The report of a problem with an instruction.
 fn problem_at(id: Fixnum, i: Instruction, what: String) -> String =
     join(["instruction ", decimal(id), " (", op_name(i.op), "): ", what], "")
 
-// The problem of one link of instruction `id`: `expected` is the depth
-// that its target must have.
+/// The problem of one link of instruction `id`: `expected` is the depth
+/// that its target must have.
 fn link_problem(m: IRModule, id: Fixnum, i: Instruction, name: String, l: Link, expected: Fixnum) -> String? = match l {
     Link.Instr(t) => {
         match int_lookup(m.instrs, t) {
@@ -64,6 +67,7 @@ fn link_problem(m: IRModule, id: Fixnum, i: Instruction, name: String, l: Link, 
     },
 }
 
+/// What is wrong with an instruction, or `undef`.
 fn instruction_problem(m: IRModule, id: Fixnum, i: Instruction) -> String? {
     match op_value(i.op) {
         undef => {},
@@ -101,7 +105,7 @@ fn instruction_problem(m: IRModule, id: Fixnum, i: Instruction) -> String? {
     }
 }
 
-// The first problem of the module, or `undef` when it has none.
+/// The first problem of the module, or `undef` when it has none.
 export fn verify(m: IRModule) -> String? {
     var id = 0
     while id < m.count {

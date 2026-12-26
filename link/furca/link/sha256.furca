@@ -3,8 +3,10 @@
 // intermediate value.
 import { Bytes, Order, byte_count, read_u8, read_u32 } from furca.link.bytes
 
+/// The largest unsigned 32-bit number.
 const mask = 16#FFFF_FFFF
 
+/// The 64 constants of the rounds.
 const k_table: [Fixnum] = [
     16#428a_2f98, 16#7137_4491, 16#b5c0_fbcf, 16#e9b5_dba5, 16#3956_c25b, 16#59f1_11f1, 16#923f_82a4, 16#ab1c_5ed5,
     16#d807_aa98, 16#1283_5b01, 16#2431_85be, 16#550c_7dc3, 16#72be_5d74, 16#80de_b1fe, 16#9bdc_06a7, 16#c19b_f174,
@@ -16,15 +18,20 @@ const k_table: [Fixnum] = [
     16#748f_82ee, 16#78a5_636f, 16#84c8_7814, 16#8cc7_0208, 16#90be_fffa, 16#a450_6ceb, 16#bef9_a3f7, 16#c671_78f2,
 ]
 
+/// `x` rotated right by `n` bits.
 fn rotr(x: Fixnum, n: Fixnum) -> Fixnum = ((x >> n) | (x << (32 - n))) & mask
 
+/// The function Σ0 of the standard.
 fn big_sigma0(x: Fixnum) -> Fixnum = rotr(x, 2) ^ rotr(x, 13) ^ rotr(x, 22)
+/// The function Σ1 of the standard.
 fn big_sigma1(x: Fixnum) -> Fixnum = rotr(x, 6) ^ rotr(x, 11) ^ rotr(x, 25)
+/// The function σ0 of the standard.
 fn small_sigma0(x: Fixnum) -> Fixnum = rotr(x, 7) ^ rotr(x, 18) ^ (x >> 3)
+/// The function σ1 of the standard.
 fn small_sigma1(x: Fixnum) -> Fixnum = rotr(x, 17) ^ rotr(x, 19) ^ (x >> 10)
 
-// Byte `j` of the padded message: the message, `16#80`, zeros, and the
-// length in bits as a big-endian 64-bit number at the end of `total`.
+/// Byte `j` of the padded message: the message, `16#80`, zeros, and the
+/// length in bits as a big-endian 64-bit number at the end of `total`.
 fn padded_byte(message: Bytes, size: Fixnum, total: Fixnum, j: Fixnum) -> Fixnum {
     if j < size { return read_u8(message, j) }
     if j == size { return 16#80 }
@@ -32,13 +39,15 @@ fn padded_byte(message: Bytes, size: Fixnum, total: Fixnum, j: Fixnum) -> Fixnum
     0
 }
 
+/// The big-endian word at byte `j` of the padded message, which has `total`
+/// bytes.
 fn word(message: Bytes, size: Fixnum, total: Fixnum, j: Fixnum) -> Fixnum {
     if j + 4 <= size { return read_u32(message, j, Order.Big) }
     (padded_byte(message, size, total, j) << 24) | (padded_byte(message, size, total, j + 1) << 16)
         | (padded_byte(message, size, total, j + 2) << 8) | padded_byte(message, size, total, j + 3)
 }
 
-// The digest of `message`: 32 bytes.
+/// The digest of `message`: 32 bytes.
 export fn sha256(message: Bytes) -> [Fixnum] {
     let size = byte_count(message)
     let total = (size + 9 + 63) / 64 * 64

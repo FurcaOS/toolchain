@@ -16,30 +16,36 @@ import { IRValue, IRType, IRRef, IRModule, Instruction, ImportEntry, Definition,
     cmp_op_name, actor_op_name, deque_op_name, sponsor_op_name, end_op_name, empty_module } from furca.compile.ir
 import { Tok, TokKind, AsmLine, lex } from furca.compile.asm_lex
 
+/// An error at a place in the source.
 record Problem(message: String, start: Fixnum, end: Fixnum)
 
-// A name where it stands in the source.
+/// A name where it stands in the source.
 record Named(text: String, start: Fixnum, end: Fixnum)
 
+/// `s` in single quotes.
 fn quoted(s: String) -> String = join(["'", s, "'"], "")
 
+/// The elements of `xs`, then those of `ys`.
 fn joined<T>(xs: [T], ys: [T]) -> [T] = match xs {
     [] => ys,
     [x, ...rest] => [x, ...joined(rest, ys)],
 }
 
+/// `xs` in reverse order.
 fn reversed<T>(xs: [T]) -> [T] {
     var out: [T] = []
     for x in xs { out = [x, ...out] }
     out
 }
 
+/// The number of elements of `xs`.
 fn count_of<T>(xs: [T]) -> Fixnum {
     var n = 0
     for _ in xs { n += 1 }
     n
 }
 
+/// The name that a token stands for, quoted or not.
 fn name_of(t: Tok) -> Named? = match t.kind {
     TokKind.Name => Named(t.text, t.start, t.end),
     TokKind.Quoted => Named(t.text, t.start, t.end),
@@ -48,22 +54,28 @@ fn name_of(t: Tok) -> Named? = match t.kind {
 
 // ---- The outline: directives, labels and statements
 
+/// A label, or a statement with its tokens.
 enum Part {
     case Label(name: Named)
     case Statement(toks: [Tok], start: Fixnum, end: Fixnum)
 }
 
+/// The part of a module that a line belongs to.
 enum Section {
     case Code
     case Imports
     case Exports
 }
 
-// `imports` gives each import name its URL. `parts` starts with the last.
+/// `imports` gives each import name its URL. `parts` starts with the last.
 record Outline(imports: Map<String>, entries: [ImportEntry], exports: [Named], parts: [Part], problems: [Problem])
 
+/// A line of the section `.import`: a local name and the module that it
+/// stands for.
 record Import(name: Named, src: Named)
 
+/// Reads a line of the section `.import`; `undef` when it is something
+/// else.
 fn import_line(toks: [Tok]) -> Import? = match toks {
     [n, c, s] => match name_of(n) {
         undef => undef,
@@ -76,6 +88,7 @@ fn import_line(toks: [Tok]) -> Import? = match toks {
     _ => undef,
 }
 
+/// The label on a line `name:`; `undef` when the line is something else.
 fn label_line(toks: [Tok]) -> Named? = match toks {
     [n, c] => match c.kind {
         TokKind.Colon => if c.spaced { undef } else { name_of(n) },
@@ -84,7 +97,7 @@ fn label_line(toks: [Tok]) -> Named? = match toks {
     _ => undef,
 }
 
-// The name of the directive on a line that starts with a dot.
+/// The name of the directive on a line that starts with a dot.
 fn directive_line(toks: [Tok]) -> String? = match toks {
     [d, n] => match (d.kind, n.kind) {
         (TokKind.Dot, TokKind.Name) => if n.spaced { undef } else { n.text },
@@ -93,6 +106,7 @@ fn directive_line(toks: [Tok]) -> String? = match toks {
     _ => undef,
 }
 
+/// Whether one of the names is `s`.
 fn has_name(names: [Named], s: String) -> Bool {
     for n in names {
         if equal(n.text, s) { return true }
@@ -100,6 +114,8 @@ fn has_name(names: [Named], s: String) -> Bool {
     false
 }
 
+/// Sorts the lines of a module into its imports, exports, labels and
+/// statements.
 fn outline(lines: [AsmLine], url: String) -> Outline {
     var imports: Map<String> = empty()
     var entries: [ImportEntry] = []  // reversed
@@ -177,22 +193,26 @@ fn outline(lines: [AsmLine], url: String) -> Outline {
 
 // ---- Operands
 
-// What the numbers of the target hold: `bits`, and its name for messages.
+/// What the numbers of the target hold: `bits`, and its name for messages.
 record Context(imports: Map<String>, bits: Fixnum, target: String)
 
+/// What an operand can be.
 enum Arg {
     case Number(n: Fixnum)
     case Value(v: IRValue)
     case Type(t: IRType)
-    // The name of a label, or of an operation, which has no quotes.
+    /// The name of a label, or of an operation, which has no quotes.
     case Name(name: String, quotes: Bool)
     case Imported(module: String, name: String)
 }
 
+/// An operand and its place.
 record Operand(arg: Arg, start: Fixnum, end: Fixnum)
 
+/// The operands of a statement, and the errors in them.
 record Operands(list: [Operand], problems: [Problem])
 
+/// The meaning of a name with `#`, or `undef` when there is none.
 fn hash_arg(s: String) -> Arg? =
     if equal(s, "#?") { Arg.Value(v_undef) } else if equal(s, "#nil") { Arg.Value(v_nil) }
     else if equal(s, "#t") { Arg.Value(v_true) } else if equal(s, "#f") { Arg.Value(v_false) }
@@ -201,12 +221,14 @@ fn hash_arg(s: String) -> Arg? =
     else if equal(s, "#instr_t") { Arg.Type(IRType.Instr) } else if equal(s, "#actor_t") { Arg.Type(IRType.Actor) }
     else if equal(s, "#sponsor_t") { Arg.Type(IRType.Sponsor) } else { undef }
 
+/// Whether `n` is a signed number of `bits` bits.
 fn fits(n: Fixnum, bits: Fixnum) -> Bool {
     if bits >= 63 { return true }
     let limit = 1 << (bits - 1)
     n >= -limit && n < limit
 }
 
+/// Reads the operands that follow an operator.
 fn operands(toks: [Tok], c: Context) -> Operands {
     var out: [Operand] = []  // reversed
     var problems: [Problem] = []
@@ -245,7 +267,7 @@ fn operands(toks: [Tok], c: Context) -> Operands {
     Operands(reversed(out), problems)
 }
 
-// The name after the dot at the front of `toks`, as in `std.commit`.
+/// The name after the dot at the front of `toks`, as in `std.commit`.
 fn import_part(toks: [Tok]) -> Named? = match toks {
     [d, n, ..._] => match d.kind {
         TokKind.Dot => if d.spaced || n.spaced { undef } else { name_of(n) },
@@ -254,6 +276,7 @@ fn import_part(toks: [Tok]) -> Named? = match toks {
     _ => undef,
 }
 
+/// The value of an operand in the IR.
 fn value_of(o: Operand) -> IRValue = match o.arg {
     Arg.Number(n) => IRValue.Fix(n),
     Arg.Value(v) => v,
@@ -264,30 +287,33 @@ fn value_of(o: Operand) -> IRValue = match o.arg {
 
 // ---- Statements
 
-// What the use of a label asks of the statement of the label.
+/// What the use of a label asks of the statement of the label.
 enum Need {
     case Anything
     case Code
     case Type
 }
 
+/// A use of a name that must be declared as `need` says.
 record Use(name: String, need: Need, start: Fixnum, end: Fixnum)
 
-// What follows a statement or a label.
+/// What follows a statement or a label.
 enum After {
     case Nothing
     case Label(name: String)
-    // `v` is `undef` when the statement has an error.
+    /// `v` is `undef` when the statement has an error.
     case Statement(v: IRValue?, start: Fixnum, end: Fixnum)
 }
 
-// How many operands an operator takes, and whether another one, which may
-// be left out, says where it continues or what its last field is. `code`:
-// whether it is an instruction.
+/// How many operands an operator takes, and whether another one, which may
+/// be left out, says where it continues or what its last field is. `code`:
+/// whether it is an instruction.
 record Shape(count: Fixnum, continues: Bool, code: Bool)
 
+/// One operand and the next instruction.
 const one_and_next: Shape = Shape(1, true, true)
 
+/// Whether one of the names is `s`.
 fn is_one_of(s: String, names: [String]) -> Bool {
     for n in names {
         if equal(n, s) { return true }
@@ -295,6 +321,8 @@ fn is_one_of(s: String, names: [String]) -> Bool {
     false
 }
 
+/// The operands that an operator takes, or `undef` when there is no such
+/// operator.
 fn shape_of(op: String) -> Shape? {
     if is_one_of(op, ["roll", "push", "pick", "state", "msg", "if", "if_not", "call", "dup", "drop", "eq", "alu", "cmp",
                       "actor", "typeq", "pair", "part", "nth", "dict", "deque", "quad", "assert", "sponsor"]) {
@@ -312,7 +340,7 @@ fn shape_of(op: String) -> Shape? {
     undef
 }
 
-// Whether the statement becomes an instruction.
+/// Whether the statement becomes an instruction.
 fn is_instruction(toks: [Tok]) -> Bool = match toks {
     [t, ..._] => match t.kind {
         TokKind.Name => match shape_of(t.text) { undef => false, s => s.code },
@@ -321,8 +349,8 @@ fn is_instruction(toks: [Tok]) -> Bool = match toks {
     [] => false,
 }
 
-// The operation `name` of a kind of instruction, by the names of all of
-// them.
+/// The operation `name` of a kind of instruction, by the names of all of
+/// them.
 fn operation<T>(name: String, all: [T], name_of_op: fn(T) -> String) -> T? {
     for x in all {
         if equal(name_of_op(x), name) { return x }
@@ -330,19 +358,27 @@ fn operation<T>(name: String, all: [T], name_of_op: fn(T) -> String) -> T? {
     undef
 }
 
+/// The operations of `alu`.
 const alu_ops: [AluOp] = [AluOp.Not, AluOp.And, AluOp.Or, AluOp.Xor, AluOp.Add, AluOp.Sub, AluOp.Mul, AluOp.Div,
                           AluOp.Lsl, AluOp.Lsr, AluOp.Asr, AluOp.Rol, AluOp.Ror]
+/// The operations of `cmp`.
 const cmp_ops: [CmpOp] = [CmpOp.Eq, CmpOp.Ge, CmpOp.Gt, CmpOp.Lt, CmpOp.Le, CmpOp.Ne]
+/// The operations of `dict`.
 const dict_ops: [DictOp] = [DictOp.Has, DictOp.Get, DictOp.Add, DictOp.Set, DictOp.Del]
+/// The operations of `actor`.
 const actor_ops: [ActorOp] = [ActorOp.Send, ActorOp.Post, ActorOp.Create, ActorOp.Become, ActorOp.Self]
+/// The operations of `deque`.
 const deque_ops: [DequeOp] = [DequeOp.New, DequeOp.Empty, DequeOp.Push, DequeOp.Pop, DequeOp.Put, DequeOp.Pull, DequeOp.Len]
+/// The operations of `sponsor`.
 const sponsor_ops: [SponsorOp] = [SponsorOp.New, SponsorOp.Memory, SponsorOp.Events, SponsorOp.Cycles, SponsorOp.Reclaim,
                                   SponsorOp.Start, SponsorOp.Stop]
+/// The operations of `end`.
 const end_ops: [EndOp] = [EndOp.Abort, EndOp.Stop, EndOp.Commit]
 
+/// `make` of `x`, or `undef` when `x` is.
 fn or_op<T>(x: T?, make: fn(T) -> Op) -> Op? = match x { undef => undef, y => make(y) }
 
-// The instruction `op name`, such as `alu add`.
+/// The instruction `op name`, such as `alu add`.
 fn named_op(op: String, name: String) -> Op? =
     if equal(op, "alu") {
         or_op(operation(name, alu_ops, alu_op_name), fn (x: AluOp) -> Op => Op.Alu(x))
@@ -362,13 +398,14 @@ fn named_op(op: String, name: String) -> Op? =
         undef
     }
 
+/// The instruction of an operator that takes a number.
 fn number_op(op: String, n: Fixnum) -> Op? =
     if equal(op, "pick") { Op.Pick(n) } else if equal(op, "roll") { Op.Roll(n) } else if equal(op, "dup") { Op.Dup(n) }
     else if equal(op, "drop") { Op.Drop(n) } else if equal(op, "msg") { Op.Msg(n) } else if equal(op, "state") { Op.State(n) }
     else if equal(op, "pair") { Op.Pair(n) } else if equal(op, "part") { Op.Part(n) } else if equal(op, "nth") { Op.Nth(n) }
     else if equal(op, "quad") { Op.Quad(n) } else { undef }
 
-// What is wrong with the number `n` of `op`, `undef` for nothing.
+/// What is wrong with the number `n` of `op`, `undef` for nothing.
 fn range_problem(op: String, n: Fixnum) -> String? {
     if equal(op, "quad") && (n < -4 || n > 4) { return "'quad' takes a number from -4 to 4" }
     if equal(op, "type_t") && (n < 0 || n > 3) { return "'type_t' takes a number from 0 to 3" }
@@ -376,23 +413,26 @@ fn range_problem(op: String, n: Fixnum) -> String? {
     undef
 }
 
-// A statement as read: its value, `undef` after an error; the instruction
-// that gets the index `id`, if it is one.
+/// A statement as read: its value, `undef` after an error; the instruction
+/// that gets the index `id`, if it is one.
 record Read(v: IRValue?, instr: Instruction?, uses: [Use], problems: [Problem])
 
+/// The link to a value: the instruction itself where the value is one.
 fn link_of(v: IRValue) -> Link = match v {
     IRValue.Instr(id) => Link.Instr(id),
     _ => Link.Value(v),
 }
 
+/// The value that a link leads to.
 fn value_at(l: Link) -> IRValue = match l {
     Link.Instr(id) => IRValue.Instr(id),
     Link.Value(v) => v,
 }
 
-// Checks that `v`, named or continued at from `start` to `end`, is code.
+/// Checks that `v`, named or continued at from `start` to `end`, is code.
 record Checked(ok: Bool, uses: [Use], problems: [Problem])
 
+/// Checks that a value can stand where an instruction is expected.
 fn check_code(v: IRValue, start: Fixnum, end: Fixnum) -> Checked = match v {
     IRValue.Instr(_) => Checked(true, [], []),
     IRValue.Ref(r) => match r.module {
@@ -402,12 +442,15 @@ fn check_code(v: IRValue, start: Fixnum, end: Fixnum) -> Checked = match v {
     _ => Checked(false, [], [Problem("expected an instruction, not data", start, end)]),
 }
 
+/// The end of the message for a wrong number of operands.
 fn numbers_text(shape: Shape, given: Fixnum) -> String {
     let least = decimal(shape.count)
     let range = if shape.continues { join([least, " or ", decimal(shape.count + 1)], "") } else { least }
     join([" takes ", range, if shape.count == 1 && !shape.continues { " operand, not " } else { " operands, not " }, decimal(given)], "")
 }
 
+/// Reads a statement. `after` is what follows it, and `id` the number of
+/// its instruction.
 fn statement(toks: [Tok], after: After, id: Fixnum, c: Context) -> Read {
     let first = toks[0]
     let start = first.start
@@ -516,7 +559,7 @@ fn statement(toks: [Tok], after: After, id: Fixnum, c: Context) -> Read {
     Read(v, undef, uses, problems)
 }
 
-// The first `count` operands and `last`, `undef` when that is missing.
+/// The first `count` operands and `last`, `undef` when that is missing.
 fn values_of(list: [Operand], count: Fixnum, last: IRValue?) -> [IRValue]? {
     let l = match last { undef => { return undef }, v => v }
     var out: [IRValue] = []  // reversed
@@ -528,6 +571,8 @@ fn values_of(list: [Operand], count: Fixnum, last: IRValue?) -> [IRValue]? {
     reversed([l, ...out])
 }
 
+/// Makes the instruction of an operator from its operands. `last` is the
+/// instruction after it, if any.
 fn instruction(op: String, list: [Operand], last: IRValue?, id: Fixnum, start: Fixnum, end: Fixnum, uses0: [Use],
                problems0: [Problem]) -> Read {
     var uses = uses0
@@ -600,8 +645,8 @@ fn instruction(op: String, list: [Operand], last: IRValue?, id: Fixnum, start: F
 
 // ---- Labels
 
-// The value of the label `name` behind other labels: `undef` for a label
-// that is not declared, or one that leads back to itself.
+/// The value of the label `name` behind other labels: `undef` for a label
+/// that is not declared, or one that leads back to itself.
 fn behind(defs: Map<Definition>, name: String, limit: Fixnum) -> IRValue? {
     var label = name
     var steps = 0
@@ -616,7 +661,7 @@ fn behind(defs: Map<Definition>, name: String, limit: Fixnum) -> IRValue? {
     undef
 }
 
-// Whether the references of the label `name` lead back to it.
+/// Whether the references of the label `name` lead back to it.
 fn is_circular(defs: Map<Definition>, name: String, limit: Fixnum) -> Bool {
     var label = name
     var steps = 0
@@ -634,6 +679,7 @@ fn is_circular(defs: Map<Definition>, name: String, limit: Fixnum) -> Bool {
     false
 }
 
+/// What is wrong with a use of a name, if anything.
 fn use_problem(defs: Map<Definition>, u: Use, limit: Fixnum) -> Problem? {
     if lookup(defs, u.name) == undef {
         return Problem(concat("undeclared name ", quoted(u.name)), u.start, u.end)
@@ -651,6 +697,7 @@ fn use_problem(defs: Map<Definition>, u: Use, limit: Fixnum) -> Problem? {
 
 // ---- The module
 
+/// `ps`, ordered by their places, with `p`, unless it is there already.
 fn insert_problem(ps: [Problem], p: Problem) -> [Problem] = match ps {
     [] => [p],
     [q, ...rest] => if p.start < q.start { [p, ...ps] }
@@ -658,6 +705,7 @@ fn insert_problem(ps: [Problem], p: Problem) -> [Problem] = match ps {
         else { [q, ...insert_problem(rest, p)] },
 }
 
+/// Reports the problems in the order of the source, each once.
 fn report_all(diag: Engine, src: Source, problems: [Problem]) -> Engine {
     var ordered: [Problem] = []
     for p in problems { ordered = insert_problem(ordered, p) }
@@ -666,10 +714,11 @@ fn report_all(diag: Engine, src: Source, problems: [Problem]) -> Engine {
     e
 }
 
+/// An assembled module and the errors in it.
 export record Assembled(module: IRModule, diag: Engine)
 
-// Assembles the module `url`. `bits` is the width of a fixnum of `target`.
-// The module counts only when the diagnostics have no errors.
+/// Assembles the module `url`. `bits` is the width of a fixnum of `target`.
+/// The module counts only when the diagnostics have no errors.
 export fn assemble(src: Source, url: String, bits: Fixnum, target: String, diag: Engine) -> Assembled {
     let lexed = lex(src, diag)
     if has_errors(lexed.diag) { return Assembled(empty_module(src.name), lexed.diag) }

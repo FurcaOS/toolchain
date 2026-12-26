@@ -9,17 +9,19 @@ import { DSec, DTarget, Layout, CodeSection, dsec, dsize, d_u8, d_u32, d_uleb, d
     quad_bytes, address_bytes, dw_cfa_advance_loc, dw_cfa_offset, dw_cfa_advance_loc1, dw_cfa_advance_loc2,
     dw_cfa_advance_loc4, dw_cfa_undefined, dw_cfa_def_cfa, dw_cfa_def_cfa_offset, d_u16 } from furca.compile.dwarf
 
-// The section so far, and the offsets of its CIEs by the slot of the
-// return address, -1 for a frame without a caller.
+/// The section so far, and the offsets of its CIEs by the slot of the
+/// return address, -1 for a frame without a caller.
 record F(s: DSec, cies: IntMap<Fixnum>)
 
-// The entry, with its length and padded to the size of an address.
+/// The entry, with its length and padded to the size of an address.
 fn put_entry(s: DSec, l: Layout, entry0: DSec) -> DSec {
     var entry = entry0
     while (dsize(entry) + 4) % address_bytes(l) != 0 { entry = d_u8(entry, 0) }
     d_append(d_u32(s, dsize(entry), l.order), entry)
 }
 
+/// Adds the common information entry for code whose return address is in
+/// the slot `ret`.
 fn cie(f: F, l: Layout, ret: Fixnum) -> F {
     let start = dsize(f.s)
     var e = d_u32(dsec(), 16#ffff_ffff, l.order)
@@ -31,9 +33,11 @@ fn cie(f: F, l: Layout, ret: Fixnum) -> F {
     F(put_entry(f.s, l, e), int_insert(f.cies, ret, start))
 }
 
+/// Adds the rule for the return address: its slot, or none.
 fn put_return(e: DSec, slot: Fixnum) -> DSec =
     if slot < 0 { d_uleb(d_u8(e, dw_cfa_undefined), 0) } else { d_uleb(d_u8(e, dw_cfa_offset), slot + 1) }
 
+/// Adds an instruction that advances by `quads`.
 fn advance(e: DSec, l: Layout, quads: Fixnum) -> DSec =
     if quads == 0 { e }
     else if quads < 64 { d_u8(e, dw_cfa_advance_loc | quads) }
@@ -41,15 +45,17 @@ fn advance(e: DSec, l: Layout, quads: Fixnum) -> DSec =
     else if quads < 65536 { d_u16(d_u8(e, dw_cfa_advance_loc2), quads, l.order) }
     else { d_u32(d_u8(e, dw_cfa_advance_loc4), quads, l.order) }
 
-// The frame that an instruction runs in: that of the body for a call
-// frame, -1 for a frame started by a message or a reply.
+/// The frame that an instruction runs in: that of the body for a call
+/// frame, -1 for a frame started by a message or a reply.
 fn frame_of(d: Dbg, p: Point?) -> Fixnum = match p {
     undef => -1,
     x => if x.body >= 0 && body_of(d, x.body).ret >= 0 { x.body } else { -1 },
 }
 
+/// A frame description that is being written.
 record Open(frame: Fixnum, start: Fixnum, e: DSec)
 
+/// Adds the frame descriptions of a section of code.
 fn section_frames(f0: F, l: Layout, m: IRModule, d: Dbg, flows: Flows, section: CodeSection) -> F {
     let first = match section.instrs { [] => { return f0 }, [id, ..._] => id }
     var f = f0
@@ -89,6 +95,7 @@ fn section_frames(f0: F, l: Layout, m: IRModule, d: Dbg, flows: Flows, section: 
     fde(f, l, first, start, index, ret, e)
 }
 
+/// Adds the frame description of the instructions from `start` to `stop`.
 fn fde(f0: F, l: Layout, first: Fixnum, start: Fixnum, stop: Fixnum, ret: Fixnum, e: DSec) -> F {
     let f = if int_lookup(f0.cies, ret) == undef { cie(f0, l, ret) } else { f0 }
     let at_cie = match int_lookup(f.cies, ret) { undef => 0, x => x }
@@ -100,6 +107,7 @@ fn fde(f0: F, l: Layout, first: Fixnum, start: Fixnum, stop: Fixnum, ret: Fixnum
     F(put_entry(f.s, l, d_append(entry, e)), f.cies)
 }
 
+/// The section `.debug_frame`.
 export fn frame_section(l: Layout, m: IRModule, d: Dbg, flows: Flows) -> DSec {
     let cies: IntMap<Fixnum> = int_empty()
     var f = F(dsec(), cies)

@@ -6,16 +6,19 @@ import { Item, g_member, g_entry } from furca.docc.decls
 import { anchor_text, element, escape, link, url_segment } from furca.docc.html
 import { render } from furca.docc.markdown
 
+/// A module with its declarations.
 export record ModuleDoc(name: String, items: [Item])
 
-// An item with its anchor.
+/// An item with its anchor.
 record Shown(anchor: String, item: Item, members: [Shown])
 
+/// The items that a page shows, and the anchors in use.
 record Anchored(shown: [Shown], used: Map<Bool>)
 
+/// The parts as one text.
 fn cat(parts: [String]) -> String = join(parts, "")
 
-// `base`, or `base-2`, `base-3` and so on when it is taken.
+/// `base`, or `base-2`, `base-3` and so on when it is taken.
 fn free_anchor(used: Map<Bool>, base: String) -> String {
     var anchor = base
     var n = 2
@@ -26,8 +29,8 @@ fn free_anchor(used: Map<Bool>, base: String) -> String {
     anchor
 }
 
-// Gives the items that the page shows their anchors, such as
-// `record-Point` and `record-Point.fn-area`.
+/// Gives the items that the page shows their anchors, such as
+/// `record-Point` and `record-Point.fn-area`.
 fn anchored(items: [Item], prefix: String, used0: Map<Bool>, with_private: Bool) -> Anchored {
     var used = used0
     var shown: [Shown] = []  // reversed
@@ -43,12 +46,15 @@ fn anchored(items: [Item], prefix: String, used0: Map<Bool>, with_private: Bool)
     Anchored(rev(shown), used)
 }
 
+/// The items of a module that its page shows.
 fn shown_items(m: ModuleDoc, with_private: Bool) -> [Shown] = anchored(m.items, "", empty(), with_private).shown
 
+/// The headings of the groups, by the numbers `g_constant` and so on.
 fn group_titles() -> [String] = [
     "Constants", "Type aliases", "Functions", "Records", "Enums", "Protocols", "Mixins", "Actors", "Entry points",
 ]
 
+/// The items of one group.
 fn of_group(shown: [Shown], group: Fixnum) -> [Shown] {
     var out: [Shown] = []  // reversed
     for s in shown {
@@ -57,7 +63,7 @@ fn of_group(shown: [Shown], group: Fixnum) -> [Shown] {
     rev(out)
 }
 
-// A page; `root` leads from it to the output directory.
+/// A page; `root` leads from it to the output directory.
 fn page(title: String, root: String, body: [String]) -> String = cat([
     "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n",
     "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n",
@@ -65,8 +71,8 @@ fn page(title: String, root: String, body: [String]) -> String = cat([
     cat(body), "</body>\n</html>\n",
 ])
 
-// A declaration under a heading of `level`; its members are one level
-// below.
+/// A declaration under a heading of `level`; its members are one level
+/// below.
 fn article(s: Shown, level: Fixnum) -> String {
     let i = s.item
     let heading = ['h', '0' + level]
@@ -78,10 +84,10 @@ fn article(s: Shown, level: Fixnum) -> String {
     cat(rev(["</article>\n", ...parts]))
 }
 
-// How a list of contents names an item.
+/// How a list of contents names an item.
 fn label(i: Item) -> String = escape(if i.name == [] { i.kind } else { i.name })
 
-// Links to the items at `page`, each name of a kind once.
+/// Links to the items at `page`, each name of a kind once.
 fn contents(shown: [Shown], target: String) -> String {
     var parts: [String] = []  // reversed
     var seen: Map<Bool> = empty()
@@ -96,6 +102,7 @@ fn contents(shown: [Shown], target: String) -> String {
     cat(["<ul class=\"names\">\n", cat(rev(parts)), "</ul>\n"])
 }
 
+/// The page of a module.
 export fn module_page(m: ModuleDoc, with_private: Bool) -> String {
     let shown = shown_items(m, with_private)
     var body = ["<h1>Module <code>", "<main>\n", "<nav><a href=\"../index.html\">All modules</a></nav>\n"]  // reversed
@@ -114,9 +121,10 @@ export fn module_page(m: ModuleDoc, with_private: Bool) -> String {
     page(m.name, "../", rev(["</main>\n", ...body]))
 }
 
-// The path of the page of a module below the output directory.
+/// The path of the page of a module below the output directory.
 export fn page_path(module: String) -> String = cat(["modules/", module, ".html"])
 
+/// The page that lists all modules with their declarations.
 export fn index_page(modules: [ModuleDoc], with_private: Bool) -> String {
     var body = ["<h1>Modules</h1>\n", "<main>\n"]  // reversed
     for m in modules {

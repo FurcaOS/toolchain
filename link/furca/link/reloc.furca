@@ -10,50 +10,62 @@ import { Relocation } from furca.link.elf
 import { Format, format_name, Object } from furca.link.objects
 import { SymbolTable, SectionRef, Resolved, ref_key, resolve } from furca.link.symbols
 
+/// No relocation.
 export const r_none = 0
+/// A 32-bit word that holds a value.
 export const r_value32 = 1
+/// A 32-bit word that holds a tag.
 export const r_tag32 = 2
+/// A 16-bit word that holds a value.
 export const r_value16 = 3
+/// A 16-bit word that holds a tag.
 export const r_tag16 = 4
+/// A 32-bit plain number in the debug sections, such as an address.
 export const r_abs32 = 5
+/// A 64-bit word that holds a value.
 export const r_value64 = 6
+/// A 64-bit word that holds a tag.
 export const r_tag64 = 7
+/// A 64-bit plain number in the debug sections, such as an address.
 export const r_abs64 = 8
 
+/// The largest unsigned 32-bit number.
 const mask32 = 16#FFFF_FFFF
 
-// *W*, the size of a word in bytes.
+/// *W*, the size of a word in bytes.
 export fn word_size(f: Format) -> Fixnum = match f {
     Format.Word16 => 2,
     Format.Word32 => 4,
     Format.Word64 => 8,
 }
 
-// *Q*, the size of a quad in bytes.
+/// *Q*, the size of a quad in bytes.
 export fn quad_size(f: Format) -> Fixnum = 4 * word_size(f)
 
-// The largest quad a ROM pointer reaches, plus one.
+/// The largest quad a ROM pointer reaches, plus one.
 export fn rom_limit(f: Format) -> Fixnum = match f {
     Format.Word16 => 1 << 14,
     Format.Word32 => 1 << 28,
     Format.Word64 => 1 << 60,
 }
 
+/// Whether files of this word format are big-endian.
 export fn big_endian(f: Format) -> Bool = match f {
     Format.Word16 => true,
     _ => false,
 }
 
-// The word of `n` as a 64-bit pattern: two's complement for a negative `n`.
+/// The word of `n` as a 64-bit pattern: two's complement for a negative `n`.
 export fn word_of(n: Fixnum) -> Word64 = Word64((n >> 32) & mask32, n & mask32)
 
+/// `w` plus `n`, modulo 2^64.
 export fn add64(w: Word64, n: Fixnum) -> Word64 {
     let lo = w.lo + (n & mask32)
     Word64((w.hi + ((n >> 32) & mask32) + (lo >> 32)) & mask32, lo & mask32)
 }
 
-// The word of the fixnum `n` (object format §4.1), or undef when `n` is out
-// of the fixnums of `f`. The fixnums of 64-bit words are Furca's own.
+/// The word of the fixnum `n` (object format §4.1), or undef when `n` is out
+/// of the fixnums of `f`. The fixnums of 64-bit words are Furca's own.
 export fn encode_fixnum(f: Format, n: Fixnum) -> Word64? {
     match f {
         Format.Word64 => { return Word64(16#8000_0000 | ((n >> 32) & 16#7FFF_FFFF), n & mask32) },
@@ -65,7 +77,7 @@ export fn encode_fixnum(f: Format, n: Fixnum) -> Word64? {
     Word64(0, top | (n & (top - 1)))
 }
 
-// The lowest `width` bytes of `w`, in the given byte order.
+/// The lowest `width` bytes of `w`, in the given byte order.
 export fn word_bytes(w: Word64, width: Fixnum, big: Bool) -> [Fixnum] {
     var result: [Fixnum] = []  // the last first
     var i = 0
@@ -80,16 +92,17 @@ export fn word_bytes(w: Word64, width: Fixnum, big: Bool) -> [Fixnum] {
     ordered
 }
 
-// The size in bytes of the word that a relocation fills in, 0 for none.
+/// The size in bytes of the word that a relocation fills in, 0 for none.
 export fn size_of(kind: Fixnum) -> Fixnum =
     if kind == r_value16 || kind == r_tag16 { 2 }
     else if kind == r_value32 || kind == r_tag32 || kind == r_abs32 { 4 }
     else if kind == r_value64 || kind == r_tag64 || kind == r_abs64 { 8 }
     else { 0 }
 
+/// `n` in hexadecimal, with `-` before a negative number.
 export fn signed_hex(n: Fixnum) -> String = if n < 0 { concat("-", hex(-n, 0)) } else { hex(n, 0) }
 
-// The message for a relocation that cannot be applied.
+/// The message for a relocation that cannot be applied.
 export fn relocation_error(t: SymbolTable, o: Object, section: SectionRef, r: Relocation, why: String) -> String {
     let symbol_name = match get(t.symbols, section.object) {
         undef => "",
@@ -100,12 +113,12 @@ export fn relocation_error(t: SymbolTable, o: Object, section: SectionRef, r: Re
           ": ", why], "")
 }
 
-// What a relocation needs of the layout: the first quad of each kept
-// section, by `ref_key`, and the size of the ROM in quads.
+/// What a relocation needs of the layout: the first quad of each kept
+/// section, by `ref_key`, and the size of the ROM in quads.
 export record Placement(format: Format, address: Map<Fixnum>, quads: Fixnum)
 
-// The word that `r`, a relocation of `section` of `o` that is not
-// `r_none`, puts at its offset. `size` is the size of the section.
+/// The word that `r`, a relocation of `section` of `o` that is not
+/// `r_none`, puts at its offset. `size` is the size of the section.
 export fn relocated(p: Placement, t: SymbolTable, o: Object, section: SectionRef, size: Fixnum,
                     r: Relocation) -> Result<Word64> {
     fn failed(why: String) -> Result<Word64> = Result.Failed([relocation_error(t, o, section, r, why)])

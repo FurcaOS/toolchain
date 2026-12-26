@@ -6,30 +6,34 @@
 // to a power of two, so the bits of a chunk's index, from the top, name
 // the path to it. Reading any byte takes O(log n).
 
+/// The order of the bytes of a number in a file.
 export enum Order {
     case Little, Big
 }
 
-// A 64-bit word as two 32-bit halves: a fixnum has 63 bits.
+/// A 64-bit word as two 32-bit halves: a fixnum has 63 bits.
 export record Word64(hi: Fixnum, lo: Fixnum)
 
+/// The tree of chunks.
 export enum Chunks {
     case Leaf(chunk: Fixnum)
     case Branch(left: Chunks, right: Chunks)
 }
 
-// `size` bytes from byte `offset` of a tree of depth `depth`.
+/// `size` bytes from byte `offset` of a tree of depth `depth`.
 export record Bytes(tree: Chunks, depth: Fixnum, offset: Fixnum, size: Fixnum)
 
+/// The number of bytes.
 export fn byte_count(b: Bytes) -> Fixnum = b.size
 
-// Whether `count` bytes from `offset` lie inside `b`.
+/// Whether `count` bytes from `offset` lie inside `b`.
 export fn in_range(b: Bytes, offset: Fixnum, count: Fixnum) -> Bool =
     offset >= 0 && count >= 0 && offset + count <= b.size
 
-// The bytes from `start` on, `count` of them, sharing the tree.
+/// The bytes from `start` on, `count` of them, sharing the tree.
 export fn slice(b: Bytes, start: Fixnum, count: Fixnum) -> Bytes = Bytes(b.tree, b.depth, b.offset + start, count)
 
+/// The chunk at `index` in a tree of `depth` levels.
 fn chunk(tree: Chunks, depth: Fixnum, index: Fixnum) -> Fixnum {
     var node = tree
     var bit = depth
@@ -45,12 +49,13 @@ fn chunk(tree: Chunks, depth: Fixnum, index: Fixnum) -> Fixnum {
     0
 }
 
-// The byte at `i`, counted from the start of `b`.
+/// The byte at `i`, counted from the start of `b`.
 export fn read_u8(b: Bytes, i: Fixnum) -> Fixnum {
     let position = b.offset + i
     (chunk(b.tree, b.depth, position >> 2) >> ((position & 3) * 8)) & 255
 }
 
+/// The unsigned 16-bit number at byte `i`.
 export fn read_u16(b: Bytes, i: Fixnum, order: Order) -> Fixnum {
     let position = b.offset + i
     let shift = (position & 3) * 8
@@ -63,6 +68,7 @@ export fn read_u16(b: Bytes, i: Fixnum, order: Order) -> Fixnum {
     }
 }
 
+/// The unsigned 32-bit number at byte `i`.
 export fn read_u32(b: Bytes, i: Fixnum, order: Order) -> Fixnum {
     let position = b.offset + i
     let shift = (position & 3) * 8
@@ -75,16 +81,17 @@ export fn read_u32(b: Bytes, i: Fixnum, order: Order) -> Fixnum {
     }
 }
 
-// The four bytes of `x` in the opposite order.
+/// The four bytes of `x` in the opposite order.
 export fn swapped(x: Fixnum) -> Fixnum =
     ((x & 255) << 24) | ((x & 16#FF00) << 8) | ((x >> 8) & 16#FF00) | (x >> 24)
 
+/// The 64-bit number at byte `i`.
 export fn read_u64(b: Bytes, i: Fixnum, order: Order) -> Word64 = match order {
     Order.Little => Word64(read_u32(b, i + 4, order), read_u32(b, i, order))
     Order.Big => Word64(read_u32(b, i, order), read_u32(b, i + 4, order))
 }
 
-// The bytes as a list.
+/// The bytes as a list.
 export fn to_list(b: Bytes) -> [Fixnum] {
     var reversed: [Fixnum] = []
     var left = b.size
@@ -106,7 +113,7 @@ export fn to_list(b: Bytes) -> [Fixnum] {
     result
 }
 
-// The bytes as chunks, the last one partial and padded with zeros.
+/// The bytes as chunks, the last one partial and padded with zeros.
 export fn chunks_of(b: Bytes) -> [Fixnum] {
     var reversed: [Fixnum] = []
     let shift = (b.offset & 3) * 8
@@ -130,8 +137,8 @@ export fn chunks_of(b: Bytes) -> [Fixnum] {
     result
 }
 
-// A builder that holds the bytes of `chunks`, `size` of them; the last
-// chunk is partial when `size` is not a multiple of 4.
+/// A builder that holds the bytes of `chunks`, `size` of them; the last
+/// chunk is partial when `size` is not a multiple of 4.
 export fn builder_of(chunks: [Fixnum], size: Fixnum) -> Builder {
     var full: [Fixnum] = []
     var left = size
@@ -143,7 +150,7 @@ export fn builder_of(chunks: [Fixnum], size: Fixnum) -> Builder {
     Builder(full, 0, 0, size)
 }
 
-// A tree over chunks given in order, with their number of bytes.
+/// A tree over chunks given in order, with their number of bytes.
 export fn from_chunks(chunks: [Fixnum], size: Fixnum) -> Bytes {
     var level: [Chunks] = []
     var count = 0
@@ -184,25 +191,29 @@ export fn from_chunks(chunks: [Fixnum], size: Fixnum) -> Bytes {
     Bytes(tree, depth, 0, size)
 }
 
+/// The trees in reverse order.
 fn reverse_trees(trees: [Chunks]) -> [Chunks] {
     var result: [Chunks] = []
     for t in trees { result = [t, ...result] }
     result
 }
 
-// A tree over a list of bytes.
+/// A tree over a list of bytes.
 export fn from_list(bytes: [Fixnum]) -> Bytes = finish(put_bytes(builder(), bytes))
 
 // MARK: Output
 
-// The full chunks so far, the last first, and the bytes of the chunk
-// being filled.
+/// The full chunks so far, the last first, and the bytes of the chunk
+/// being filled.
 export record Builder(full: [Fixnum], pending: Fixnum, filled: Fixnum, size: Fixnum)
 
+/// A builder without bytes.
 export fn builder() -> Builder = Builder([], 0, 0, 0)
 
+/// The number of bytes written so far.
 export fn builder_size(b: Builder) -> Fixnum = b.size
 
+/// Adds the low 8 bits of `x`.
 export fn put_u8(b: Builder, x: Fixnum) -> Builder {
     let pending = b.pending | ((x & 255) << (b.filled * 8))
     if b.filled == 3 {
@@ -211,27 +222,32 @@ export fn put_u8(b: Builder, x: Fixnum) -> Builder {
     Builder(b.full, pending, b.filled + 1, b.size + 1)
 }
 
+/// Adds the low 16 bits of `x`.
 export fn put_u16(b: Builder, x: Fixnum, order: Order) -> Builder = match order {
     Order.Little => put_u8(put_u8(b, x), x >> 8)
     Order.Big => put_u8(put_u8(b, x >> 8), x)
 }
 
+/// Adds the low 32 bits of `x`.
 export fn put_u32(b: Builder, x: Fixnum, order: Order) -> Builder = match order {
     Order.Little => put_u16(put_u16(b, x, order), x >> 16, order)
     Order.Big => put_u16(put_u16(b, x >> 16, order), x, order)
 }
 
+/// Adds a 64-bit number.
 export fn put_u64(b: Builder, w: Word64, order: Order) -> Builder = match order {
     Order.Little => put_u32(put_u32(b, w.lo, order), w.hi, order)
     Order.Big => put_u32(put_u32(b, w.hi, order), w.lo, order)
 }
 
+/// Adds a list of bytes.
 export fn put_bytes(b: Builder, bytes: [Fixnum]) -> Builder {
     var result = b
     for x in bytes { result = put_u8(result, x) }
     result
 }
 
+/// Adds `count` zero bytes.
 export fn put_zeros(b: Builder, count: Fixnum) -> Builder {
     var result = b
     var n = count
@@ -242,13 +258,13 @@ export fn put_zeros(b: Builder, count: Fixnum) -> Builder {
     result
 }
 
-// Pads with zeros to a multiple of `alignment`.
+/// Pads with zeros to a multiple of `alignment`.
 export fn pad_to(b: Builder, alignment: Fixnum) -> Builder {
     let over = b.size % alignment
     if over == 0 { b } else { put_zeros(b, alignment - over) }
 }
 
-// Appends the bytes of `src` to `dst`, a chunk at a time.
+/// Appends the bytes of `src` to `dst`, a chunk at a time.
 export fn put_builder(dst: Builder, src: Builder) -> Builder {
     var full = dst.full
     var older: [Fixnum] = []
@@ -271,12 +287,13 @@ export fn put_builder(dst: Builder, src: Builder) -> Builder {
     Builder([pending & 16#FFFF_FFFF, ...full], pending >> 32, filled - 4, size)
 }
 
-// The chunks in order, the last one partial when the size is not a
-// multiple of 4.
+/// The chunks in order, the last one partial when the size is not a
+/// multiple of 4.
 export fn chunks(b: Builder) -> [Fixnum] {
     var result: [Fixnum] = if b.filled > 0 { [b.pending] } else { [] }
     for c in b.full { result = [c, ...result] }
     result
 }
 
+/// The bytes that were written.
 export fn finish(b: Builder) -> Bytes = from_chunks(chunks(b), b.size)

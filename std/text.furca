@@ -3,7 +3,7 @@
 // are compared with `equal` or `compare`.
 import { append, reverse, reverse_onto } from std.list
 
-// `-1`, `0` or `1` as `a` sorts before, with or after `b`, by code point.
+/// `-1`, `0` or `1` as `a` sorts before, with or after `b`, by code point.
 export fn compare(a: String, b: String) -> Fixnum {
     var x = a
     var y = b
@@ -23,12 +23,13 @@ export fn compare(a: String, b: String) -> Fixnum {
     0
 }
 
+/// Whether both texts have the same characters.
 export fn equal(a: String, b: String) -> Bool = compare(a, b) == 0
 
-// `b` after `a`.
+/// `b` after `a`.
 export fn concat(a: String, b: String) -> String = append(a, b)
 
-// The parts with `separator` between them.
+/// The parts with `separator` between them.
 export fn join(parts: [String], separator: String) -> String {
     var reversed = ""
     var first = true
@@ -40,8 +41,8 @@ export fn join(parts: [String], separator: String) -> String {
     reverse(reversed)
 }
 
-// The parts of `s` between the code points `separator`, empty ones too:
-// always one more than there are separators.
+/// The parts of `s` between the code points `separator`, empty ones too:
+/// always one more than there are separators.
 export fn split(s: String, separator: Char) -> [String] {
     var parts: [String] = []
     var current = ""
@@ -56,8 +57,8 @@ export fn split(s: String, separator: Char) -> [String] {
     reverse([reverse(current), ...parts])
 }
 
-// The lines of `s`, without their line breaks. A final line break ends
-// the last line instead of starting an empty one.
+/// The lines of `s`, without their line breaks. A final line break ends
+/// the last line instead of starting an empty one.
 export fn lines(s: String) -> [String] {
     match reverse(split(s, '\n')) {
         [[], ...others] => reverse(others)
@@ -65,11 +66,11 @@ export fn lines(s: String) -> [String] {
     }
 }
 
-// Whether `c` is a space, a tab or a part of a line break.
+/// Whether `c` is a space, a tab or a part of a line break.
 export fn is_space(c: Char) -> Bool = c == ' ' || c == '\t' || c == '\n' || c == '\r'
 
-// The words of `s`: the runs of code points between spaces, tabs and line
-// breaks.
+/// The words of `s`: the runs of code points between spaces, tabs and line
+/// breaks.
 export fn words(s: String) -> [String] {
     var found: [String] = []
     var current = ""
@@ -85,9 +86,10 @@ export fn words(s: String) -> [String] {
     reverse(found)
 }
 
-// `s` without the spaces, tabs and line breaks at its ends.
+/// `s` without the spaces, tabs and line breaks at its ends.
 export fn trim(s: String) -> String = reverse(trim_start(reverse(trim_start(s))))
 
+/// `s` without the spaces at its start.
 fn trim_start(s: String) -> String {
     var rest = s
     while let [c, ...more] = rest {
@@ -97,6 +99,7 @@ fn trim_start(s: String) -> String {
     rest
 }
 
+/// Whether `s` starts with `prefix`.
 export fn starts_with(s: String, prefix: String) -> Bool {
     var x = s
     var p = prefix
@@ -112,9 +115,10 @@ export fn starts_with(s: String, prefix: String) -> Bool {
     true
 }
 
+/// Whether `s` ends with `suffix`.
 export fn ends_with(s: String, suffix: String) -> Bool = starts_with(reverse(s), reverse(suffix))
 
-// Where `part` first occurs in `s`, counted from 0, or `undef`.
+/// Where `part` first occurs in `s`, counted from 0, or `undef`.
 export fn index_of(s: String, part: String) -> Fixnum? {
     var rest = s
     var i = 0
@@ -129,9 +133,10 @@ export fn index_of(s: String, part: String) -> Fixnum? {
     undef
 }
 
+/// Whether `part` stands somewhere in `s`.
 export fn contains(s: String, part: String) -> Bool = index_of(s, part) != undef
 
-// `n` in decimal, with a minus sign when it is negative.
+/// `n` in decimal, with a minus sign when it is negative.
 export fn decimal(n: Fixnum) -> String {
     if n == 0 { return "0" }
     var digits = ""
@@ -151,8 +156,8 @@ export fn decimal(n: Fixnum) -> String {
     if n < 0 { ['-', ...digits] } else { digits }
 }
 
-// The number that `s` writes in decimal, with an optional minus sign;
-// `undef` when `s` is anything else or the number does not fit a fixnum.
+/// The number that `s` writes in decimal, with an optional minus sign;
+/// `undef` when `s` is anything else or the number does not fit a fixnum.
 export fn parse_decimal(s: String) -> Fixnum? {
     var digits = s
     var negative = false
@@ -174,8 +179,8 @@ export fn parse_decimal(s: String) -> Fixnum? {
     -n
 }
 
-// `n`, which is not negative, in lower-case hex with at least `width`
-// digits.
+/// `n`, which is not negative, in lower-case hex with at least `width`
+/// digits.
 export fn hex(n: Fixnum, width: Fixnum) -> String {
     var digits = ""
     var m = n
@@ -189,7 +194,7 @@ export fn hex(n: Fixnum, width: Fixnum) -> String {
     if digits == [] { "0" } else { digits }
 }
 
-// The UTF-8 bytes of `s`.
+/// The UTF-8 bytes of `s`.
 export fn to_utf8(s: String) -> [Fixnum] {
     var reversed: [Fixnum] = []
     for c in s {
@@ -207,16 +212,16 @@ export fn to_utf8(s: String) -> [Fixnum] {
     reverse(reversed)
 }
 
-// U+FFFD, or `?` for the target fpga, whose numbers are smaller. The
-// compiler accepts no literal that does not fit a target.
+/// U+FFFD, or `?` for the target fpga, whose numbers are smaller. The
+/// compiler accepts no literal that does not fit a target.
 fn replacement() -> Fixnum {
     let c = (63 << 10) | 16#3FD
     if c > 0 { c } else { '?' }
 }
 
-// The string that UTF-8 `bytes` encode. A malformed sequence gives
-// U+FFFD for its first byte. For the target fpga, the characters from
-// U+4000 do not fit a number, and come out wrong.
+/// The string that UTF-8 `bytes` encode. A malformed sequence gives
+/// U+FFFD for its first byte. For the target fpga, the characters from
+/// U+4000 do not fit a number, and come out wrong.
 export fn from_utf8(bytes: [Fixnum]) -> String {
     var reversed = ""
     var rest = bytes

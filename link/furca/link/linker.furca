@@ -23,14 +23,14 @@ import { map_text } from furca.link.mapfile
 import { utf8 } from furca.link.io
 import { join } from furca.link.text
 
-// A file to write: its path below the --fs directory and its bytes.
+/// A file to write: its path below the --fs directory and its bytes.
 export record Output(path: String, data: Builder)
 
-// What a link gives: errors, or the files to write. The files are written
-// only when there is no error.
+/// What a link gives: errors, or the files to write. The files are written
+/// only when there is no error.
 export record Outcome(errors: [String], outputs: [Output])
 
-// The word format of a target (object format §2).
+/// The word format of a target (object format §2).
 export fn format_of(t: Target) -> Format = match t {
     Target.Js => Format.Word32,
     Target.Rust => Format.Word32,
@@ -38,11 +38,12 @@ export fn format_of(t: Target) -> Format = match t {
     Target.Os => Format.Word64,
 }
 
+/// The outcome of a link that failed.
 fn failed(errors: [String]) -> Outcome = Outcome(errors, [])
 
-// What the request asks that the linker cannot do: shared objects need the
-// words of an operating system (addendum A §1, §3.1); images link no
-// libraries, and the loader checks the room of a shared object.
+/// What the request asks that the linker cannot do: shared objects need the
+/// words of an operating system (addendum A §1, §3.1); images link no
+/// libraries, and the loader checks the room of a shared object.
 export fn unsupported(r: Request) -> [String] {
     var errors: [String] = []  // the last first
     let shared = match r.kind { Kind.Image => false, _ => true }
@@ -68,11 +69,11 @@ export fn unsupported(r: Request) -> [String] {
     reverse_list(errors)
 }
 
-// Links the image that `r` asks for from `loaded`, the objects that the
-// Loader read from the root.
+/// Links the image that `r` asks for from `loaded`, the objects that the
+/// Loader read from the root.
 export fn link_loaded(r: Request, loaded: Map<Loaded>) -> Outcome = link_inputs(r, Inputs(loaded, []))
 
-// Links what `r` asks for from `inputs`: an image, or a shared object.
+/// Links what `r` asks for from `inputs`: an image, or a shared object.
 export fn link_inputs(r: Request, inputs: Inputs) -> Outcome {
     let refused = unsupported(r)
     if refused != [] { return failed(refused) }
@@ -82,6 +83,7 @@ export fn link_inputs(r: Request, inputs: Inputs) -> Outcome {
     }
 }
 
+/// Links an image, step by step; the first step with errors ends it.
 fn link_image(r: Request, loaded: Map<Loaded>) -> Outcome {
     let root = match r.root { undef => { return failed(["the request has no root"]) }, x => x }
     let f = format_of(r.target)
@@ -101,7 +103,7 @@ fn link_image(r: Request, loaded: Map<Loaded>) -> Outcome {
     }
 }
 
-// The DWARF of a debug build, none for a release build.
+/// The DWARF of a debug build, none for a release build.
 fn dwarf_of(r: Request, t: SymbolTable, laid: Laid, shared: Bool) -> Result<[DebugSection]> {
     let none: [DebugSection] = []
     match r.profile {
@@ -110,8 +112,8 @@ fn dwarf_of(r: Request, t: SymbolTable, laid: Laid, shared: Bool) -> Result<[Deb
     }
 }
 
-// The steps of addendum A §9: a program from its root's `boot`, a library
-// from the exports of its modules; the tags are left to the loader.
+/// The steps of addendum A §9: a program from its root's `boot`, a library
+/// from the exports of its modules; the tags are left to the loader.
 fn link_shared(r: Request, inputs: Inputs) -> Outcome {
     var errors: [String] = []  // the last first
     var read: [Library] = []  // the last first
@@ -154,8 +156,8 @@ fn link_shared(r: Request, inputs: Inputs) -> Outcome {
     }
 }
 
-// The `.symtab` of a debug shared object: the symbols of a debug image at
-// their addresses in the file, with the tag blocks as `.dynsym` has them.
+/// The `.symtab` of a debug shared object: the symbols of a debug image at
+/// their addresses in the file, with the tag blocks as `.dynsym` has them.
 fn debug_symbols(t: SymbolTable, k: Kept, in_file: Laid, laid: SharedLaid) -> [DynSymbol] {
     var out: [DynSymbol] = []  // the last first
     for s in image_symbols(t, k, in_file) {

@@ -18,12 +18,13 @@ import { parse_request } from furca.docc.request
 import { declarations } from furca.docc.decls
 import { ModuleDoc, index_page, module_page, page_path } from furca.docc.pages
 
-// The declarations of a module, or its errors as text.
+/// The declarations of a module, or its errors as text.
 enum ReadModule {
     case Ok(module: ModuleDoc)
     case Failed(diagnostics: String)
 }
 
+/// Reads the declarations of a module, or reports its errors.
 fn read_module(name: String, src: Source) -> ReadModule {
     let parsed = parse(src, report_issues(engine(), src), 0, false)
     if has_errors(parsed.diag) { return ReadModule.Failed(rendered(parsed.diag, [src])) }
@@ -32,11 +33,14 @@ fn read_module(name: String, src: Source) -> ReadModule {
     ReadModule.Ok(ModuleDoc(name, found.items))
 }
 
+/// A file to write, with its path below the output directory.
 record Page(path: String, html: String)
 
+/// `path` in `directory`, where `.` is the root of the file system.
 fn path_join(directory: String, path: String) -> String =
     if equal(directory, ".") { path } else { join([directory, path], "/") }
 
+/// Reads the request and the modules, then writes the pages or the errors.
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
     let fs is Requestor<Any, Any> = caps[fs_key]

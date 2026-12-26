@@ -22,26 +22,29 @@ import { IntMap } from furca.compile.intmap
 import { DebugInput } from furca.compile.dwarf_info
 import { Optimized, optimize } from furca.compile.opt
 
-// The version that the IR JSON names, the Swift compiler's.
+/// The version that the IR JSON names, the Swift compiler's.
 const version = "0.1.0"
 
+/// A file to write.
 export record Output(path: String, bytes: Builder)
 
-// What the pipeline gives main: the text for standard error, and the
-// files to write when it succeeded. `Internal` is an internal error, such
-// as optimized IR that the verifier rejects.
+/// What the pipeline gives main: the text for standard error, and the
+/// files to write when it succeeded. `Internal` is an internal error, such
+/// as optimized IR that the verifier rejects.
 export enum Compiled {
     case Failed(diagnostics: String)
     case Done(diagnostics: String, outputs: [Output])
     case Internal(message: String)
 }
 
+/// `s` in reverse order.
 fn reversed(s: String) -> String {
     var out = ""
     for c in s { out = [c, ...out] }
     out
 }
 
+/// `s` without `prefix`, if it starts with it.
 fn drop_prefix(s: String, prefix: String) -> String {
     var rest = s
     for c in prefix {
@@ -56,8 +59,8 @@ fn drop_prefix(s: String, prefix: String) -> String {
     rest
 }
 
-// The module name: `--module`, or the input path without `./` and
-// `.furca`, its slashes made dots.
+/// The module name: `--module`, or the input path without `./` and
+/// `.furca`, its slashes made dots.
 export fn module_name(r: Request) -> String {
     match r.module {
         undef => {},
@@ -70,7 +73,7 @@ export fn module_name(r: Request) -> String {
     reversed(out)
 }
 
-// The last dotted part of the module name: the outputs' base name.
+/// The last dotted part of the module name: the outputs' base name.
 export fn base_name(module: String) -> String {
     var last = ""
     for c in module {
@@ -79,14 +82,15 @@ export fn base_name(module: String) -> String {
     reversed(last)
 }
 
-// The path of the source file in its package, as the DWARF names it, so
-// that no path of the machine that compiles gets into the object.
+/// The path of the source file in its package, as the DWARF names it, so
+/// that no path of the machine that compiles gets into the object.
 export fn package_path(module: String) -> String {
     var out: [Fixnum] = []
     for c in module { out = [if c == '.' { '/' } else { c }, ...out] }
     concat(reversed(out), ".furca")
 }
 
+/// The word format of a target.
 export fn format_of(t: Target) -> WordFormat = match t {
     Target.Os => WordFormat.W64,
     Target.Fpga => WordFormat.W16,
@@ -94,7 +98,7 @@ export fn format_of(t: Target) -> WordFormat = match t {
     Target.Rust => WordFormat.W32,
 }
 
-// A fixnum is a word without its fixnum bit (grammar §3.5).
+/// A fixnum is a word without its fixnum bit (grammar §3.5).
 export fn fixnum_bits(t: Target) -> Fixnum = match t {
     Target.Os => 63,
     Target.Fpga => 15,
@@ -102,11 +106,14 @@ export fn fixnum_bits(t: Target) -> Fixnum = match t {
     Target.Rust => 31,
 }
 
+/// The interfaces of the modules that were loaded.
 export fn imported_of(loaded: Map<LoadedImport>) -> Map<Imported> {
     let start: Map<Imported> = empty()
     fold(loaded, start, fn (acc: Map<Imported>, name: String, l: LoadedImport) -> Map<Imported> => insert(acc, name, l.imported))
 }
 
+/// The modules that the object of `m` imports, with the hashes of their
+/// interfaces.
 export fn object_imports(m: IRModule, loaded: Map<LoadedImport>) -> Map<ObjImport> {
     var out: Map<ObjImport> = empty()
     for e in imports_of(m) {
@@ -118,9 +125,9 @@ export fn object_imports(m: IRModule, loaded: Map<LoadedImport>) -> Map<ObjImpor
     out
 }
 
-// Everything after the imports were loaded: `src` is the source as read,
-// `module` its syntax tree, `loaded` the imports with the diagnostics so
-// far.
+/// Everything after the imports were loaded: `src` is the source as read,
+/// `module` its syntax tree, `loaded` the imports with the diagnostics so
+/// far.
 export fn compile(r: Request, src: Source, module: Module, loaded: Loaded) -> Compiled {
     let a = analyze(module, src, imported_of(loaded.imports), fixnum_bits(r.target), loaded.diag)
     let diagnostics = rendered(a.diag, loaded.sources)

@@ -15,12 +15,15 @@ import { DSec, DTarget, Layout, CodeSection, dsec, dsize, d_u8, d_u16, d_u32, d_
     dw_lns_set_file, dw_lns_set_column, dw_lns_negate_stmt, dw_lns_set_prologue_end, dw_lne_end_sequence,
     dw_lne_set_address, dw_lne_ufork_set_extent } from furca.compile.dwarf
 
+/// The smallest advance of the line in a special opcode.
 const line_base: Fixnum = -5
+/// The number of advances of the line in special opcodes.
 const line_range: Fixnum = 14
+/// The number of the first special opcode.
 const opcode_base: Fixnum = 13
 
-// The source range of an instruction: its own, or for code without one
-// that of the declaration it serves.
+/// The source range of an instruction: its own, or for code without one
+/// that of the declaration it serves.
 export fn row_range(m: IRModule, d: Dbg, p: Point?, id: Fixnum) -> Range = match instr_at(m, id).debug {
     undef => match p {
         undef => Range(0, 0),
@@ -29,15 +32,19 @@ export fn row_range(m: IRModule, d: Dbg, p: Point?, id: Fixnum) -> Range = match
     r => r,
 }
 
+/// Whether a statement starts at this point.
 fn starts_stmt(p: Point?) -> Bool = match p { undef => false, x => x.is_stmt }
+/// Whether a prologue ends at this point.
 fn ends_prologue(p: Point?) -> Bool = match p { undef => false, x => x.prologue_end }
 
+/// Starts an extended opcode of `size` bytes.
 fn extended(s: DSec, size: Fixnum, code: Fixnum) -> DSec = d_u8(d_uleb(d_u8(s, 0), size), code)
 
+/// The number of bytes of `n` in the encoding ULEB128.
 fn uleb_bytes(n: Fixnum) -> Fixnum = if n < 128 { 1 } else { 1 + uleb_bytes(n >> 7) }
 
-// Appends the row at the current address plus `quads`, `lines` below the
-// last one, as a special opcode when both are small enough.
+/// Appends the row at the current address plus `quads`, `lines` below the
+/// last one, as a special opcode when both are small enough.
 fn put_row(s0: DSec, quads0: Fixnum, lines0: Fixnum) -> DSec {
     var s = s0
     var quads = quads0
@@ -54,6 +61,7 @@ fn put_row(s0: DSec, quads0: Fixnum, lines0: Fixnum) -> DSec {
     d_u8(s, lines - line_base + line_range * quads + opcode_base)
 }
 
+/// Adds the rows for a section of code.
 fn sequence(s0: DSec, l: Layout, m: IRModule, d: Dbg, flows: Flows, src: Source, section: CodeSection) -> DSec {
     let first = match section.instrs { [] => { return s0 }, [id, ..._] => id }
     let width = address_bytes(l)
@@ -93,7 +101,7 @@ fn sequence(s0: DSec, l: Layout, m: IRModule, d: Dbg, flows: Flows, src: Source,
     extended(s, 1, dw_lne_end_sequence)
 }
 
-// `path` names the source file, relative to its package.
+/// `path` names the source file, relative to its package.
 export fn line_section(l: Layout, m: IRModule, d: Dbg, flows: Flows, src: Source, path: String) -> DSec {
     // What follows the length of the header.
     var h = d_u8(d_u8(d_u8(dsec(), quad_bytes(l)), 1), 0)

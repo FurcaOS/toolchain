@@ -14,39 +14,48 @@ import { Placement, relocated, big_endian, encode_fixnum, quad_size, r_none, rom
          word_size } from furca.link.reloc
 import { Patch, in_order, patched } from furca.link.patch
 
-// The first quad of each kept section, by `ref_key`; the size of the ROM in
-// quads; the ROM from quad 0, relocated; and the quad of the root.
+/// The first quad of each kept section, by `ref_key`; the size of the ROM in
+/// quads; the ROM from quad 0, relocated; and the quad of the root.
 export record Laid(format: Format, address: Map<Fixnum>, quads: Fixnum, rom: Builder, entry: Fixnum)
 
-// The first quad after the reserved quads and the entry.
+/// The first quad after the reserved quads and the entry.
 export const first_section_quad = 17
 
 // The quads of the reserved ROM and of the entry: a word is a ROM pointer
 // (a quad number) or, as `fix(n)`, a fixnum.
+/// The reserved quad `#?`.
 const undef_q = 0
+/// The reserved quad `#nil`.
 const nil_q = 1
+/// The reserved quad `#type_t`.
 const type_t = 5
+/// The reserved quad `#instr_t`.
 const instr_t = 11
+/// The reserved quad `#pair_t`.
 const pair_t = 12
+/// The operation code of `dup`.
 const dup_op = 22
 
+/// A word of a quad: a ROM pointer or a fixnum.
 enum W {
     case Rom(quad: Fixnum)
     case Fix(n: Fixnum)
 }
 
+/// The bits of a word in the format `f`.
 fn word(f: Format, w: W) -> Word64 = match w {
     W.Rom(q) => word_of(q),
     W.Fix(n) => match encode_fixnum(f, n) { undef => Word64(0, 0), x => x },
 }
 
+/// Writes the words of a quad.
 fn put_quad(b: Builder, f: Format, quad: [W]) -> Builder {
     var result = b
     for w in quad { result = put_bytes(result, word_bytes(word(f, w), word_size(f), big_endian(f))) }
     result
 }
 
-// The reserved quads 0 to 15, as uFork's machines build them.
+/// The reserved quads 0 to 15, as uFork's machines build them.
 fn reserved() -> [[W]] {
     let u = W.Rom(undef_q)
     let literal = [u, u, u, u]
@@ -60,17 +69,18 @@ fn reserved() -> [[W]] {
     ]
 }
 
-// The reserved quads 0 to 15, as uFork's machines build them, in the words
-// of `f`.
+/// The reserved quads 0 to 15, as uFork's machines build them, in the words
+/// of `f`.
 export fn reserved_rom(f: Format) -> Builder {
     var rom = builder()
     for quad in reserved() { rom = put_quad(rom, f, quad) }
     rom
 }
 
+/// The object with the number `i`.
 fn object_at(t: SymbolTable, i: Fixnum) -> Object? = get(t.objects, i)
 
-// Lays out the kept sections of `t` and relocates them.
+/// Lays out the kept sections of `t` and relocates them.
 export fn lay_out(t: SymbolTable, k: Kept, f: Format) -> Result<Laid> {
     let q = quad_size(f)
     let none: Map<Fixnum> = empty()

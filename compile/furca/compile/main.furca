@@ -17,6 +17,7 @@ import { Importer } from furca.compile.imports
 import { parse } from furca.compile.parse_module
 import { Compiled, compile } from furca.compile.driver
 
+/// Reads the request, compiles, and writes the outputs and the diagnostics.
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
     let fs is Requestor<Any, Any> = caps[fs_key]

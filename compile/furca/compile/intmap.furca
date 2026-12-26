@@ -2,37 +2,42 @@
 // furca.link.map is for strings. The semantic model keeps its tables by
 // node and symbol id in them.
 
+/// An ordered map from fixnums to values.
 export enum IntMap<V> {
     case Empty
     case Node(left: IntMap<V>, key: Fixnum, value: V, right: IntMap<V>, height: Fixnum)
 }
 
+/// A map without entries.
 export fn int_empty<V>() -> IntMap<V> = IntMap.Empty
 
-// The height of the tree: 0 for an empty map.
+/// The height of the tree: 0 for an empty map.
 export fn int_height<V>(m: IntMap<V>) -> Fixnum = match m {
     IntMap.Empty => 0
     IntMap.Node(_, _, _, _, h) => h
 }
 
+/// A node with the height that follows from its subtrees.
 fn node<V>(left: IntMap<V>, key: Fixnum, value: V, right: IntMap<V>) -> IntMap<V> {
     let hl = int_height(left)
     let hr = int_height(right)
     IntMap.Node(left, key, value, right, if hl > hr { hl + 1 } else { hr + 1 })
 }
 
+/// Turns the left subtree up to become the root.
 fn rotate_right<V>(m: IntMap<V>) -> IntMap<V> = match m {
     IntMap.Node(IntMap.Node(a, k1, v1, b, _), k2, v2, c, _) => node(a, k1, v1, node(b, k2, v2, c))
     _ => m
 }
 
+/// Turns the right subtree up to become the root.
 fn rotate_left<V>(m: IntMap<V>) -> IntMap<V> = match m {
     IntMap.Node(a, k1, v1, IntMap.Node(b, k2, v2, c, _), _) => node(node(a, k1, v1, b), k2, v2, c)
     _ => m
 }
 
-// Restores the balance of a node whose subtrees differ in height by at
-// most two.
+/// Restores the balance of a node whose subtrees differ in height by at
+/// most two.
 fn balance<V>(left: IntMap<V>, key: Fixnum, value: V, right: IntMap<V>) -> IntMap<V> {
     let hl = int_height(left)
     let hr = int_height(right)
@@ -53,7 +58,7 @@ fn balance<V>(left: IntMap<V>, key: Fixnum, value: V, right: IntMap<V>) -> IntMa
     node(left, key, value, right)
 }
 
-// The map with `key` bound to `value`, replacing an earlier binding.
+/// The map with `key` bound to `value`, replacing an earlier binding.
 export fn int_insert<V>(m: IntMap<V>, key: Fixnum, value: V) -> IntMap<V> = match m {
     IntMap.Empty => node(IntMap.Empty, key, value, IntMap.Empty)
     IntMap.Node(l, k, v, r, h) => {
@@ -68,7 +73,7 @@ export fn int_insert<V>(m: IntMap<V>, key: Fixnum, value: V) -> IntMap<V> = matc
     }
 }
 
-// The value bound to `key`, or `undef`.
+/// The value bound to `key`, or `undef`.
 export fn int_lookup<V>(m: IntMap<V>, key: Fixnum) -> V? {
     var current = m
     while let IntMap.Node(l, k, v, r, _) = current {
@@ -79,6 +84,7 @@ export fn int_lookup<V>(m: IntMap<V>, key: Fixnum) -> V? {
     undef
 }
 
+/// Whether the map has an entry for `key`.
 export fn int_contains<V>(m: IntMap<V>, key: Fixnum) -> Bool {
     var current = m
     while let IntMap.Node(l, k, _, r, _) = current {
@@ -89,22 +95,23 @@ export fn int_contains<V>(m: IntMap<V>, key: Fixnum) -> Bool {
     false
 }
 
-// The map with `key` bound to `f` of its value, or of `undef` when it has
-// none.
+/// The map with `key` bound to `f` of its value, or of `undef` when it has
+/// none.
 export fn int_update<V>(m: IntMap<V>, key: Fixnum, f: fn(V?) -> V) -> IntMap<V> = int_insert(m, key, f(int_lookup(m, key)))
 
-// Folds `f` over the bindings in the order of their keys.
+/// Folds `f` over the bindings in the order of their keys.
 export fn int_fold<V, A>(m: IntMap<V>, initial: A, f: fn(A, Fixnum, V) -> A) -> A = match m {
     IntMap.Empty => initial
     IntMap.Node(l, k, v, r, _) => int_fold(r, f(int_fold(l, initial, f), k, v), f)
 }
 
+/// The number of entries of the map.
 export fn int_size<V>(m: IntMap<V>) -> Fixnum = match m {
     IntMap.Empty => 0
     IntMap.Node(l, _, _, r, _) => int_size(l) + 1 + int_size(r)
 }
 
-// The keys in order.
+/// The keys in order.
 export fn int_keys<V>(m: IntMap<V>) -> [Fixnum] {
     let reversed = int_fold(m, [], fn (acc: [Fixnum], k: Fixnum, v: V) -> [Fixnum] => [k, ...acc])
     var result: [Fixnum] = []
@@ -112,7 +119,7 @@ export fn int_keys<V>(m: IntMap<V>) -> [Fixnum] {
     result
 }
 
-// The value of the largest key up to `key`, if there is one.
+/// The value of the largest key up to `key`, if there is one.
 export fn int_floor<V>(m: IntMap<V>, key: Fixnum) -> V? {
     var current = m
     var best: V? = undef
@@ -127,8 +134,8 @@ export fn int_floor<V>(m: IntMap<V>, key: Fixnum) -> V? {
     return best
 }
 
-// Folds `f` over the bindings whose keys are above `after` and up to
-// `last`, in the order of their keys.
+/// Folds `f` over the bindings whose keys are above `after` and up to
+/// `last`, in the order of their keys.
 export fn int_fold_range<V, A>(m: IntMap<V>, after: Fixnum, last: Fixnum, initial: A, f: fn(A, Fixnum, V) -> A) -> A =
     match m {
         IntMap.Empty => initial

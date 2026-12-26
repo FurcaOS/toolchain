@@ -14,6 +14,7 @@ import { Token, t_lower, t_upper, t_quoted, t_integer, t_character, t_string, t_
          op_greater, op_shift_right, op_shift_right_unsigned, op_minus, op_tilde, op_bang,
          is_operator } from furca.compile.token
 
+/// The tokens with a `;` inserted at each line break that ends a statement.
 export fn insert_semicolons(tokens: [Token]) -> [Token] {
     var result: [Token] = []  // reversed
     for token in tokens {
@@ -35,9 +36,9 @@ export fn insert_semicolons(tokens: [Token]) -> [Token] {
     ordered
 }
 
-// Tokens after which a line break ends the statement: identifiers, `_`,
-// literals, some keywords, closing brackets, `?` and the tokens that close
-// type argument lists.
+/// Tokens after which a line break ends the statement: identifiers, `_`,
+/// literals, some keywords, closing brackets, `?` and the tokens that close
+/// type argument lists.
 fn is_ending(tag: Fixnum) -> Bool =
     tag == t_lower || tag == t_upper || tag == t_quoted || tag == t_integer || tag == t_character
     || tag == t_string || tag == t_symbol
@@ -47,9 +48,9 @@ fn is_ending(tag: Fixnum) -> Bool =
     || tag == p_question
     || tag == op_greater || tag == op_shift_right || tag == op_shift_right_unsigned
 
-// Tokens that continue the previous line: binary operators except `-`,
-// assignment operators, `.`, `,`, `=>`, `->`, closing brackets and some
-// keywords.
+/// Tokens that continue the previous line: binary operators except `-`,
+/// assignment operators, `.`, `,`, `=>`, `->`, closing brackets and some
+/// keywords.
 fn is_continuing(tag: Fixnum) -> Bool {
     if is_operator(tag) { return tag != op_minus && tag != op_tilde && tag != op_bang }
     tag == p_dot || tag == p_comma || tag == p_fat_arrow || tag == p_arrow || tag == p_right_paren

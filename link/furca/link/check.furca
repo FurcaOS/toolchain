@@ -11,23 +11,33 @@ import { SymbolTable, Resolved, module_part, ref_key, lookup } from furca.link.s
 import { quad_size, word_size } from furca.link.reloc
 import { Laid, first_section_quad } from furca.link.layout
 
-// A word of the ROM: a fixnum, a ROM pointer of the format's range (not
-// necessarily inside the image) or another word, kept for its name.
+/// A word of the ROM: a fixnum, a ROM pointer of the format's range (not
+/// necessarily inside the image) or another word, kept for its name.
 enum Word {
     case Fix(n: Fixnum)
     case Ptr(quad: Fixnum)
     case Other(raw: Word64)
 }
 
+/// The reserved quad `#?`.
 const undef_q = 0
+/// The reserved quad `#nil`.
 const nil_q = 1
+/// The reserved quad `#type_t`.
 const type_t = 5
+/// The reserved quad `#instr_t`.
 const instr_t = 11
+/// The reserved quad `#pair_t`.
 const pair_t = 12
+/// The reserved quad `#dict_t`.
 const dict_t = 13
 
+/// The ROM that is checked: its words in `format`, and how many quads it
+/// has.
 record Rom(format: Format, bytes: Bytes, quads: Fixnum)
 
+/// What the word `w` of a ROM means: a fixnum, a ROM pointer or something
+/// else.
 fn decode(f: Format, w: Word64) -> Word = match f {
     Format.Word64 =>
         if (w.hi & 16#8000_0000) != 0 {
@@ -50,7 +60,7 @@ fn decode(f: Format, w: Word64) -> Word = match f {
         } else if (w.lo >> 12) == 0 { Word.Ptr(w.lo) } else { Word.Other(w) },
 }
 
-// Field `field` of quad `quad`.
+/// Field `field` of quad `quad`.
 fn word(r: Rom, quad: Fixnum, field: Fixnum) -> Word {
     let pos = quad * quad_size(r.format) + field * word_size(r.format)
     match r.format {
@@ -60,16 +70,19 @@ fn word(r: Rom, quad: Fixnum, field: Fixnum) -> Word {
     }
 }
 
+/// Whether `w` is a fixnum.
 fn is_fixnum(w: Word) -> Bool = match w { Word.Fix(_) => true, _ => false }
 
+/// Whether `w` is the ROM pointer to `quad`.
 fn is_ptr(w: Word, quad: Fixnum) -> Bool = match w { Word.Ptr(q) => q == quad, _ => false }
 
-// A ROM pointer to a quad of the image, or undef.
+/// A ROM pointer to a quad of the image, or undef.
 fn pointer(r: Rom, w: Word) -> Fixnum? = match w {
     Word.Ptr(q) => if q < r.quads { q } else { undef },
     _ => undef,
 }
 
+/// `n` in hexadecimal with upper case digits, at least `width` of them.
 fn upper_hex(n: Fixnum, width: Fixnum) -> String {
     var digits = ""
     var m = n
@@ -83,17 +96,18 @@ fn upper_hex(n: Fixnum, width: Fixnum) -> String {
     digits
 }
 
-// A ROM pointer as uFork writes it, such as `^001D`.
+/// A ROM pointer as uFork writes it, such as `^001D`.
 fn name(q: Fixnum) -> String = concat("^", upper_hex(q, 4))
 
+/// A word as the messages show it.
 fn word_name(w: Word) -> String = match w {
     Word.Ptr(q) => name(q),
     Word.Fix(n) => name(n),
     Word.Other(raw) => concat("^", concat(upper_hex(raw.hi, 0), upper_hex(raw.lo, if raw.hi == 0 { 4 } else { 8 }))),
 }
 
-// Runs the checks; `capacity` is the size of the target's ROM in quads, if
-// the request gives it. The errors, or none.
+/// Runs the checks; `capacity` is the size of the target's ROM in quads, if
+/// the request gives it. The errors, or none.
 export fn check(laid: Laid, t: SymbolTable, capacity: Fixnum?) -> [String] {
     let r = Rom(laid.format, finish(laid.rom), laid.quads)
     var errors: [String] = []  // the last first
@@ -109,8 +123,8 @@ export fn check(laid: Laid, t: SymbolTable, capacity: Fixnum?) -> [String] {
     reverse_list(errors)
 }
 
-// The T field of a quad of a custom type is a type, and the fields beyond
-// the type's arity hold `#?`.
+/// The T field of a quad of a custom type is a type, and the fields beyond
+/// the type's arity hold `#?`.
 fn custom_types(r: Rom, errors: [String]) -> [String] {
     var out = errors
     var q = first_section_quad
@@ -150,6 +164,7 @@ fn custom_types(r: Rom, errors: [String]) -> [String] {
     out
 }
 
+/// `n` zeros.
 fn zeros(n: Fixnum) -> [Fixnum] {
     var result: [Fixnum] = []
     var i = 0
@@ -160,8 +175,8 @@ fn zeros(n: Fixnum) -> [Fixnum] {
     result
 }
 
-// The lists and dictionaries that instructions walk end: no chain of pairs
-// through their Y field, nor of dicts through their Z field, is a cycle.
+/// The lists and dictionaries that instructions walk end: no chain of pairs
+/// through their Y field, nor of dicts through their Z field, is a cycle.
 fn cycles(r: Rom, errors: [String]) -> [String] {
     var out = errors
     var state = array_of(zeros(r.quads))  // 0 new, 1 on the walk, 2 ends
@@ -190,12 +205,12 @@ fn cycles(r: Rom, errors: [String]) -> [String] {
     out
 }
 
-// An imported name with a type has a constant of that type (grammar §6
-// rule 19): `Fixnum` and `[Fixnum]` are checked, others taken on trust. A
-// function type of a name from a module in another language, which is
-// imported by its URL, says that the name is code. The compiler writes the
-// type's tokens with spaces between them, as in `fn ( ) -> Any`; no other
-// type starts with a small letter.
+/// An imported name with a type has a constant of that type (grammar §6
+/// rule 19): `Fixnum` and `[Fixnum]` are checked, others taken on trust. A
+/// function type of a name from a module in another language, which is
+/// imported by its URL, says that the name is code. The compiler writes the
+/// type's tokens with spaces between them, as in `fn ( ) -> Any`; no other
+/// type starts with a small letter.
 fn typed_imports(r: Rom, laid: Laid, t: SymbolTable, errors: [String]) -> [String] {
     var out = errors
     for o in elements(t.objects) {
@@ -260,6 +275,7 @@ fn typed_imports(r: Rom, laid: Laid, t: SymbolTable, errors: [String]) -> [Strin
     out
 }
 
+/// Whether a list of fixnums starts at the quad `first`.
 fn is_fixnum_list(r: Rom, first: Fixnum) -> Bool {
     var q = first
     var steps = 0

@@ -1,17 +1,21 @@
 // Persistent arrays: a perfectly balanced binary tree whose leaves hold
 // the elements in order, so that reading or replacing element `i` takes
 // O(log n). The bits of `i`, from the top, name the path to it.
+
+/// The nodes of an array: all leaves are at the same depth.
 export enum Tree<T> {
     case Empty
     case Leaf(value: T)
     case Branch(left: Tree<T>, right: Tree<T>)
 }
 
+/// An array of `size` elements in a tree of `depth` levels below its root.
 export record Array<T>(tree: Tree<T>, depth: Fixnum, size: Fixnum)
 
+/// The number of elements.
 export fn array_size<T>(a: Array<T>) -> Fixnum = a.size
 
-// An array of the elements of `xs`, in order.
+/// An array of the elements of `xs`, in order.
 export fn array_of<T>(xs: [T]) -> Array<T> {
     var level: [Tree<T>] = []  // the last first
     var size = 0
@@ -49,7 +53,7 @@ export fn array_of<T>(xs: [T]) -> Array<T> {
     }
 }
 
-// Element `i`, or `undef` outside the array.
+/// Element `i`, or `undef` outside the array.
 export fn get<T>(a: Array<T>, i: Fixnum) -> T? {
     if i < 0 || i >= a.size { return undef }
     var t = a.tree
@@ -67,6 +71,7 @@ export fn get<T>(a: Array<T>, i: Fixnum) -> T? {
     }
 }
 
+/// `t` with `v` at the leaf that the bits of `i` from `bit` down lead to.
 fn replaced<T>(t: Tree<T>, i: Fixnum, bit: Fixnum, v: T) -> Tree<T> {
     if bit < 0 { return Tree.Leaf(v) }
     match t {
@@ -77,11 +82,11 @@ fn replaced<T>(t: Tree<T>, i: Fixnum, bit: Fixnum, v: T) -> Tree<T> {
     }
 }
 
-// The array with element `i` replaced by `v`; outside, the same array.
+/// The array with element `i` replaced by `v`; outside, the same array.
 export fn set<T>(a: Array<T>, i: Fixnum, v: T) -> Array<T> =
     if i < 0 || i >= a.size { a } else { Array(replaced(a.tree, i, a.depth - 1, v), a.depth, a.size) }
 
-// The elements in order.
+/// The elements in order.
 export fn elements<T>(a: Array<T>) -> [T] {
     var result: [T] = []
     var i = a.size - 1

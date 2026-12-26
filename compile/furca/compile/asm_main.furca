@@ -12,6 +12,7 @@ import { parse_request } from furca.compile.request
 import { Compiled } from furca.compile.driver
 import { assemble_request } from furca.compile.asm_driver
 
+/// Reads the request and the source, then writes the outputs or the errors.
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
     let fs is Requestor<Any, Any> = caps[fs_key]

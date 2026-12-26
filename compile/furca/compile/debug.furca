@@ -14,63 +14,65 @@
 import { IntMap, int_empty, int_insert, int_lookup } from furca.compile.intmap
 import { Range } from furca.compile.ast
 
-// The kinds of bodies.
+/// The kinds of bodies.
 export enum BodyKind {
-    // A function or method, called with its arguments below the return
-    // address.
+    /// A function or method, called with its arguments below the return
+    /// address.
     case Function
-    // The code of a lambda: the same, with the environment on top.
+    /// The code of a lambda: the same, with the environment on top.
     case Lambda
-    // The code that enters a function through a closure.
+    /// The code that enters a function through a closure.
     case Thunk
-    // The dispatch of an actor.
+    /// The dispatch of an actor.
     case Dispatch
     case Handler
-    // `boot` or `test`.
+    /// `boot` or `test`.
     case Entry
-    // What follows an `await`.
+    /// What follows an `await`.
     case Continuation
 }
 
-// Where a parameter that is not on the stack lives in the message.
+/// Where a parameter that is not on the stack lives in the message.
 export enum ParamPlace {
-    // Where the marks say, on the stack.
+    /// Where the marks say, on the stack.
     case OnStack
-    // The message as a whole.
+    /// The message as a whole.
     case Message
-    // What `nth index` gives of the message.
+    /// What `nth index` gives of the message.
     case Part(index: Fixnum)
 }
 
+/// A parameter of a body and where it is.
 export record BodyParam(symbol: Fixnum, place: ParamPlace)
 
-// `linkage` is the definition whose symbol names the code. `parent` is the
-// body in which this one is written, or -1. The instructions from `start`
-// up to `stop` that no body in between owns are those of the body, except
-// for what its continuations run. `ret` is the slot of the return address
-// at the start, or -1. `owner` is the symbol of the actor of a dispatch or
-// a handler, or that of a function, or -1.
+/// `linkage` is the definition whose symbol names the code. `parent` is the
+/// body in which this one is written, or -1. The instructions from `start`
+/// up to `stop` that no body in between owns are those of the body, except
+/// for what its continuations run. `ret` is the slot of the return address
+/// at the start, or -1. `owner` is the symbol of the actor of a dispatch or
+/// a handler, or that of a function, or -1.
 export record Body(kind: BodyKind, name: String, linkage: String?, range: Range, parent: Fixnum, start: Fixnum,
     stop: Fixnum, ret: Fixnum, owner: Fixnum, params: [BodyParam])
 
-// The instructions from the id of the mark up to `stop` are a statement.
+/// The instructions from the id of the mark up to `stop` are a statement.
 export record StmtMark(stop: Fixnum, root: Fixnum)
 
-// From the mark on, `symbol` is in `slot` of the stack.
+/// From the mark on, `symbol` is in `slot` of the stack.
 export record BindMark(symbol: Fixnum, slot: Fixnum, root: Fixnum)
 
-// A generated abort: its kind (object format §8.7) and the source range of
-// what failed.
+/// A generated abort: its kind (object format §8.7) and the source range of
+/// what failed.
 export record FaultMark(kind: Fixnum, what: Range?)
 
-// `current`: the body being lowered, or -1. `roots`: from each id on, the
-// body that owns the instructions. `stops`: where the scope of a symbol
-// ends, by `scope_key`. `prologues`: where a body's prologue ends.
-// `awaits`: the continuation whose address an instruction pushes.
+/// `current`: the body being lowered, or -1. `roots`: from each id on, the
+/// body that owns the instructions. `stops`: where the scope of a symbol
+/// ends, by `scope_key`. `prologues`: where a body's prologue ends.
+/// `awaits`: the continuation whose address an instruction pushes.
 export record Dbg(bodies: IntMap<Body>, body_count: Fixnum, current: Fixnum, roots: IntMap<Fixnum>,
     stmts: IntMap<[StmtMark]>, binds: IntMap<[BindMark]>, stops: IntMap<Fixnum>, prologues: IntMap<Fixnum>,
     faults: IntMap<FaultMark>, awaits: IntMap<Fixnum>)
 
+/// A table without entries.
 export fn empty_dbg() -> Dbg {
     let bodies: IntMap<Body> = int_empty()
     let ids: IntMap<Fixnum> = int_empty()
@@ -80,18 +82,19 @@ export fn empty_dbg() -> Dbg {
     Dbg(bodies, 0, -1, ids, stmts, binds, ids, ids, faults, ids)
 }
 
-// The mark of the return address in the analysis of the stack.
+/// The mark of the return address in the analysis of the stack.
 export const return_symbol: Fixnum = -1
 
+/// The body with this number.
 export fn body_of(d: Dbg, index: Fixnum) -> Body = match int_lookup(d.bodies, index) {
     undef => { abort "no such body" },
     b => b,
 }
 
-// A symbol captured by another body has a scope there too.
+/// A symbol captured by another body has a scope there too.
 export fn scope_key(root: Fixnum, symbol: Fixnum) -> Fixnum = (root + 1) * 16#1000000 + symbol + 2
 
-// Begins a body: the next instruction, `id`, is its first.
+/// Begins a body: the next instruction, `id`, is its first.
 export fn enter_body(d: Dbg, id: Fixnum, kind: BodyKind, name: String, linkage: String?, range: Range, ret: Fixnum,
         owner: Fixnum, params: [BodyParam]) -> Dbg {
     let n = d.body_count
@@ -100,7 +103,7 @@ export fn enter_body(d: Dbg, id: Fixnum, kind: BodyKind, name: String, linkage: 
         d.faults, d.awaits)
 }
 
-// Ends the current body before the instruction `id`.
+/// Ends the current body before the instruction `id`.
 export fn leave_body(d: Dbg, id: Fixnum) -> Dbg {
     if d.current < 0 { return d }
     let b = body_of(d, d.current)
@@ -109,6 +112,7 @@ export fn leave_body(d: Dbg, id: Fixnum) -> Dbg {
         d.binds, d.stops, d.prologues, d.faults, d.awaits)
 }
 
+/// Sets the parameters of the current body.
 export fn set_params(d: Dbg, params: [BodyParam]) -> Dbg {
     let b = body_of(d, d.current)
     let done = Body(b.kind, b.name, b.linkage, b.range, b.parent, b.start, b.stop, b.ret, b.owner, params)
@@ -116,8 +120,8 @@ export fn set_params(d: Dbg, params: [BodyParam]) -> Dbg {
         d.prologues, d.faults, d.awaits)
 }
 
-// The instructions from `start` up to `id` are a statement; it is no
-// place to stop when there are none.
+/// The instructions from `start` up to `id` are a statement; it is no
+/// place to stop when there are none.
 export fn mark_stmt(d: Dbg, start: Fixnum, id: Fixnum) -> Dbg {
     if id == start { return d }
     let marks = match int_lookup(d.stmts, start) { undef => [], ms => ms }
@@ -125,29 +129,35 @@ export fn mark_stmt(d: Dbg, start: Fixnum, id: Fixnum) -> Dbg {
         d.binds, d.stops, d.prologues, d.faults, d.awaits)
 }
 
-// Marks at one id are newest first.
+/// Marks at one id are newest first.
 export fn mark_bind(d: Dbg, id: Fixnum, symbol: Fixnum, slot: Fixnum) -> Dbg {
     let marks = match int_lookup(d.binds, id) { undef => [], ms => ms }
     Dbg(d.bodies, d.body_count, d.current, d.roots, d.stmts,
         int_insert(d.binds, id, [BindMark(symbol, slot, d.current), ...marks]), d.stops, d.prologues, d.faults, d.awaits)
 }
 
+/// Notes that the variable `symbol` of the current body ends before the
+/// instruction `id`.
 export fn mark_stop(d: Dbg, id: Fixnum, symbol: Fixnum) -> Dbg =
     Dbg(d.bodies, d.body_count, d.current, d.roots, d.stmts, d.binds, int_insert(d.stops, scope_key(d.current, symbol), id),
         d.prologues, d.faults, d.awaits)
 
+/// Notes that the prologue of the current body ends at the instruction
+/// `id`.
 export fn mark_prologue(d: Dbg, id: Fixnum) -> Dbg =
     Dbg(d.bodies, d.body_count, d.current, d.roots, d.stmts, d.binds, d.stops, int_insert(d.prologues, id, d.current),
         d.faults, d.awaits)
 
+/// Notes the kind of the abort at the instruction `id`, and the source that
+/// it is about.
 export fn mark_fault(d: Dbg, id: Fixnum, kind: Fixnum, what: Range?) -> Dbg =
     Dbg(d.bodies, d.body_count, d.current, d.roots, d.stmts, d.binds, d.stops, d.prologues,
         int_insert(d.faults, id, FaultMark(kind, what)), d.awaits)
 
-// The continuation of the `await` at `range`, whose address `push` pushes
-// and which starts at the next instruction, `id`. It belongs to the body
-// around it: the instructions that it runs are found by following the
-// code.
+/// The continuation of the `await` at `range`, whose address `push` pushes
+/// and which starts at the next instruction, `id`. It belongs to the body
+/// around it: the instructions that it runs are found by following the
+/// code.
 export fn mark_await(d: Dbg, push: Fixnum, id: Fixnum, range: Range) -> Dbg {
     let n = d.body_count
     let b = Body(BodyKind.Continuation, "await", undef, range, d.current, id, id, -1, -1, [])
@@ -155,7 +165,7 @@ export fn mark_await(d: Dbg, push: Fixnum, id: Fixnum, range: Range) -> Dbg {
         int_insert(d.awaits, push, n))
 }
 
-// The kinds of generated aborts, by their atoms.
+/// The kinds of generated aborts, by their atoms.
 export fn fault_kind(atom: String) -> Fixnum = match atom {
     ['a', 's', ..._] => 0,
     ['p', ..._] => 1,

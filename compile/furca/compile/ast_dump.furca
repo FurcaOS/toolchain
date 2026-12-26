@@ -21,33 +21,34 @@ import { Range, Ident, Literal, TypeExpr, TypeKind, NamedType, Pattern, PatternK
          ProtocolMember, EventDecl, ProjectionDecl, ActorDecl, MixinDecl, ActorBody, ActorMember, FieldDecl, Handler,
          HandlerHead, BootDecl, TestDecl, TestName } from furca.compile.ast
 
-// What Swift's Mirror shows of a value.
+/// What Swift's Mirror shows of a value.
 enum V {
-    // A leaf of ASTDumper.leafText: a string, a range, a literal, an
-    // operator, a number or an enum case without values.
+    /// A leaf of ASTDumper.leafText: a string, a range, a literal, an
+    /// operator, a number or an enum case without values.
     case Leaf(text: String)
-    // An `Ident`: a leaf, `name @range`, that shows as `name` alone where
-    // its range is that of its node.
+    /// An `Ident`: a leaf, `name @range`, that shows as `name` alone where
+    /// its range is that of its node.
     case Id(name: String, range: String)
-    // A `Bool`: a leaf, left out when false.
+    /// A `Bool`: a leaf, left out when false.
     case Flag(value: Bool)
-    // A struct; `kind` is an `Enum` or `undef`, `range` is empty without
-    // one.
+    /// A struct; `kind` is an `Enum` or `undef`, `range` is empty without
+    /// one.
     case Struct(type_name: String, kind: V?, range: String, fields: [Field])
-    // An enum case and its associated values: one value, or a `Tuple`.
+    /// An enum case and its associated values: one value, or a `Tuple`.
     case Enum(name: String, payload: V?)
     case Tuple(children: [Field])
     case Coll(items: [V])
-    // An optional: `Some` with a value, or `None`.
+    /// An optional: `Some` with a value, or `None`.
     case Some(value: V)
     case None
 }
 
-// A labelled child; the label is empty for an unlabelled tuple element.
+/// A labelled child; the label is empty for an unlabelled tuple element.
 record Field(label: String, value: V)
 
 // MARK: Writing, as ASTDumper
 
+/// The text of a value that is written on one line; `undef` for others.
 fn leaf_text(v: V) -> String? = match v {
     V.Leaf(text) => text,
     V.Id(name, range) => join([name, " @", range], ""),
@@ -57,6 +58,7 @@ fn leaf_text(v: V) -> String? = match v {
     _ => undef,
 }
 
+/// Whether a field with this value is left out.
 fn is_omitted(v: V) -> Bool = match v {
     V.Flag(value) => !value,
     V.None => true,
@@ -65,9 +67,10 @@ fn is_omitted(v: V) -> Bool = match v {
     _ => false,
 }
 
-// The lines written so far, the last first.
+/// The lines written so far, the last first.
 fn put(out: [String], text: String) -> [String] = [text, ...out]
 
+/// The spaces before a line at `depth`.
 fn indent(depth: Fixnum) -> String {
     var s = ""
     var k = depth
@@ -78,6 +81,8 @@ fn indent(depth: Fixnum) -> String {
     s
 }
 
+/// Writes a value with its label and what is in it; `out` holds the lines
+/// in reverse order.
 fn write(out: [String], v: V, label: String, depth: Fixnum) -> [String] {
     let ind = indent(depth)
     let prefix = match label {
@@ -124,7 +129,7 @@ fn write(out: [String], v: V, label: String, depth: Fixnum) -> [String] {
     }
 }
 
-// A node's header line, with its kind's payload inline or below it.
+/// A node's header line, with its kind's payload inline or below it.
 fn write_kind(out: [String], header: String, payload: V?, node_range: String?, depth: Fixnum) -> [String] = match payload {
     undef => put(out, header),
     p => match inline_text(p, node_range) {
@@ -133,8 +138,8 @@ fn write_kind(out: [String], header: String, payload: V?, node_range: String?, d
     },
 }
 
-// The associated values of an enum case: a tuple's elements by label, the
-// fields of a struct without a range, or a single node.
+/// The associated values of an enum case: a tuple's elements by label, the
+/// fields of a struct without a range, or a single node.
 fn write_payload(out: [String], p: V, depth: Fixnum) -> [String] = match p {
     V.Tuple(children) => {
         var o = out
@@ -147,6 +152,7 @@ fn write_payload(out: [String], p: V, depth: Fixnum) -> [String] = match p {
     _ => write(out, p, "", depth),
 }
 
+/// Writes the fields that are not left out.
 fn write_fields(out: [String], fields: [Field], depth: Fixnum) -> [String] {
     var o = out
     for f in fields {
@@ -155,6 +161,7 @@ fn write_fields(out: [String], fields: [Field], depth: Fixnum) -> [String] {
     o
 }
 
+/// Whether two texts have the same characters.
 fn same_text(a: String, b: String) -> Bool {
     var x = a
     var y = b
@@ -172,8 +179,8 @@ fn same_text(a: String, b: String) -> Bool {
     false
 }
 
-// One line for a payload of leaves: a leaf, or a tuple whose elements are
-// all leaves. A name at the range of its node shows without range.
+/// One line for a payload of leaves: a leaf, or a tuple whose elements are
+/// all leaves. A name at the range of its node shows without range.
 fn inline_text(p: V, node_range: String?) -> String? {
     let ident = match p { V.Some(x) => x, _ => p }
     match ident {
@@ -205,6 +212,7 @@ fn inline_text(p: V, node_range: String?) -> String? {
 
 // MARK: Leaves
 
+/// `n` in hexadecimal with upper case digits, at least `width` of them.
 fn hex_upper(n: Fixnum, width: Fixnum) -> String {
     var digits = ""
     var m = n
@@ -218,7 +226,7 @@ fn hex_upper(n: Fixnum, width: Fixnum) -> String {
     digits
 }
 
-// `Unicode.Scalar.escaped(asASCII: true)`.
+/// `Unicode.Scalar.escaped(asASCII: true)`.
 fn escaped_ascii(c: Fixnum) -> String {
     if c == 0 { return "\\0" }
     if c == 9 { return "\\t" }
@@ -232,9 +240,9 @@ fn escaped_ascii(c: Fixnum) -> String {
     join(["\\u{", hex_upper(c, width), "}"], "")
 }
 
-// `String.debugDescription`: in quotes, with `"`, `\`, `'`, the four
-// control escapes and the other ASCII controls escaped, and the rest as
-// it is.
+/// `String.debugDescription`: in quotes, with `"`, `\`, `'`, the four
+/// control escapes and the other ASCII controls escaped, and the rest as
+/// it is.
 fn debug_description(s: String) -> String {
     var out = ['"']  // reversed
     for c in s {
@@ -249,6 +257,7 @@ fn debug_description(s: String) -> String {
     reverse_onto(['"', ...out], "")
 }
 
+/// An unsigned 64-bit number in decimal.
 fn u64_decimal(v: U64) -> String {
     var hi = v.hi
     var lo = v.lo
@@ -263,6 +272,7 @@ fn u64_decimal(v: U64) -> String {
     digits
 }
 
+/// A literal as the dump shows it.
 fn literal_text(l: Literal) -> String = match l {
     Literal.Integer(magnitude, negative) => if negative { concat("-", u64_decimal(magnitude)) } else { u64_decimal(magnitude) },
     Literal.Character(c) => join(["'", escaped_ascii(c), "'"], ""),
@@ -277,42 +287,54 @@ fn literal_text(l: Literal) -> String = match l {
     Literal.Undef => "undef",
 }
 
+/// A range as Swift prints it.
 fn range_text(r: Range) -> String = join([decimal(r.start), "..<", decimal(r.end)], "")
 
+/// A value with this text.
 fn leaf(text: String) -> V = V.Leaf(text)
 
+/// An identifier.
 fn id(i: Ident) -> V = V.Id(i.name, range_text(i.range))
 
+/// An operator, given its tag.
 fn op(tag: Fixnum) -> V = V.Leaf(join(["'", spelling(tag), "'"], ""))
 
+/// A field with its label.
 fn f(label: String, value: V) -> Field = Field(label, value)
 
-// An unlabelled tuple element.
+/// An unlabelled tuple element.
 fn u(value: V) -> Field = Field("", value)
 
+/// A node of the tree with a kind.
 fn node(type_name: String, kind_name: String, payload: V?, r: Range) -> V =
     V.Struct(type_name, V.Enum(kind_name, payload), range_text(r), [])
 
+/// A node of the tree without a kind.
 fn plain(type_name: String, r: Range, fields: [Field]) -> V = V.Struct(type_name, undef, range_text(r), fields)
 
+/// A struct without a range.
 fn rangeless(type_name: String, fields: [Field]) -> V = V.Struct(type_name, undef, "", fields)
 
+/// A list of identifiers.
 fn ids(xs: [Ident]) -> V {
     var r: [V] = []
     for x in xs { r = [id(x), ...r] }
     V.Coll(reversed(r))
 }
 
+/// `xs` in reverse order.
 fn reversed<T>(xs: [T]) -> [T] {
     var r: [T] = []
     for x in xs { r = [x, ...r] }
     r
 }
 
+/// An identifier or none.
 fn opt_id(x: Ident?) -> V = match x { undef => V.None, v => V.Some(id(v)) }
 
 // MARK: Mirrors of the nodes
 
+/// A type.
 fn type_expr(t: TypeExpr) -> V = match t.kind {
     TypeKind.Named(n) => node("TypeExpr", "named", named_type(n), t.range),
     TypeKind.Function(params, result) =>
@@ -325,23 +347,28 @@ fn type_expr(t: TypeExpr) -> V = match t.kind {
     TypeKind.Error => node("TypeExpr", "error", undef, t.range),
 }
 
+/// A list of types.
 fn type_exprs(xs: [TypeExpr]) -> V {
     var r: [V] = []
     for x in xs { r = [type_expr(x), ...r] }
     V.Coll(reversed(r))
 }
 
+/// A type or none.
 fn opt_type(x: TypeExpr?) -> V = match x { undef => V.None, v => V.Some(type_expr(v)) }
 
+/// The name of a type with its arguments.
 fn named_type(n: NamedType) -> V =
     plain("NamedType", n.range, [f("modulePath", ids(n.module_path)), f("name", id(n.name)), f("args", type_exprs(n.args))])
 
+/// A list of names of types.
 fn named_types(xs: [NamedType]) -> V {
     var r: [V] = []
     for x in xs { r = [named_type(x), ...r] }
     V.Coll(reversed(r))
 }
 
+/// A pattern.
 fn pattern(p: Pattern) -> V = match p.kind {
     PatternKind.Wildcard => node("Pattern", "wildcard", undef, p.range),
     PatternKind.Binding(name) => node("Pattern", "binding", id(name), p.range),
@@ -360,20 +387,24 @@ fn pattern(p: Pattern) -> V = match p.kind {
     PatternKind.Error => node("Pattern", "error", undef, p.range),
 }
 
+/// A list of patterns.
 fn patterns(xs: [Pattern]) -> V {
     var r: [V] = []
     for x in xs { r = [pattern(x), ...r] }
     V.Coll(reversed(r))
 }
 
+/// A pattern or none.
 fn opt_pattern(x: Pattern?) -> V = match x { undef => V.None, v => V.Some(pattern(v)) }
 
+/// The arguments of a constructor pattern.
 fn pattern_args(xs: [PatternArg]) -> V {
     var r: [V] = []
     for x in xs { r = [plain("PatternArg", x.range, [f("label", opt_id(x.label)), f("pattern", pattern(x.pattern))]), ...r] }
     V.Coll(reversed(r))
 }
 
+/// An operator before an operand.
 fn unary_op(o: UnaryOp) -> V = match o {
     UnaryOp.Negate => leaf("'-'"),
     UnaryOp.Not => leaf("'!'"),
@@ -381,6 +412,7 @@ fn unary_op(o: UnaryOp) -> V = match o {
     UnaryOp.Create => leaf("'create'"),
 }
 
+/// An expression.
 fn expr(e: Expr) -> V = match e.kind {
     ExprKind.Literal(value) => node("Expr", "literal", leaf(literal_text(value)), e.range),
     ExprKind.Name(name) => node("Expr", "name", id(name), e.range),
@@ -424,33 +456,40 @@ fn expr(e: Expr) -> V = match e.kind {
     ExprKind.Error => node("Expr", "error", undef, e.range),
 }
 
+/// A list of expressions.
 fn exprs(xs: [Expr]) -> V {
     var r: [V] = []
     for x in xs { r = [expr(x), ...r] }
     V.Coll(reversed(r))
 }
 
+/// An expression or none.
 fn opt_expr(x: Expr?) -> V = match x { undef => V.None, v => V.Some(expr(v)) }
 
+/// The arguments of a call.
 fn arguments(xs: [Argument]) -> V {
     var r: [V] = []
     for x in xs { r = [plain("Argument", x.range, [f("label", opt_id(x.label)), f("value", expr(x.value))]), ...r] }
     V.Coll(reversed(r))
 }
 
+/// The condition of an `if` or `while`.
 fn condition(c: Condition) -> V = match c {
     Condition.Plain(value) => V.Enum("expr", expr(value)),
     Condition.Let(p, value) => V.Enum("let", V.Tuple([u(pattern(p)), u(expr(value))])),
 }
 
+/// A block.
 fn block(b: Block) -> V {
     var r: [V] = []
     for s in b.statements { r = [stmt(s), ...r] }
     plain("Block", b.range, [f("statements", V.Coll(reversed(r)))])
 }
 
+/// A block or none.
 fn opt_block(x: Block?) -> V = match x { undef => V.None, v => V.Some(block(v)) }
 
+/// A statement.
 fn stmt(s: Stmt) -> V = match s.kind {
     StmtKind.Let(p, ty, value) =>
         node("Stmt", "let", V.Tuple([u(pattern(p)), f("type", opt_type(ty)), f("value", expr(value))]), s.range),
@@ -475,13 +514,16 @@ fn stmt(s: Stmt) -> V = match s.kind {
     StmtKind.Fn(decl) => node("Stmt", "fn", fn_decl(decl), s.range),
 }
 
+/// What an import names after `from`.
 fn module_ref(m: ModuleRef) -> V = match m {
     ModuleRef.Url(text, r) => V.Enum("string", V.Tuple([u(leaf(debug_description(text))), u(leaf(range_text(r)))])),
     ModuleRef.Package(path) => V.Enum("package", package_path(path)),
 }
 
+/// The path of a package.
 fn package_path(p: PackagePath) -> V = plain("PackagePath", p.range, [f("segments", ids(p.segments))])
 
+/// An import.
 fn import_decl(i: ImportDecl) -> V = match i.kind {
     ImportKind.Whole(local, source) =>
         node("ImportDecl", "module", V.Tuple([f("local", id(local)), f("from", module_ref(source))]), i.range),
@@ -496,18 +538,21 @@ fn import_decl(i: ImportDecl) -> V = match i.kind {
     ImportKind.Package(path) => node("ImportDecl", "package", package_path(path), i.range),
 }
 
+/// A list of type parameters.
 fn type_params(xs: [TypeParam]) -> V {
     var r: [V] = []
     for x in xs { r = [plain("TypeParam", x.range, [f("name", id(x.name)), f("bounds", named_types(x.bounds))]), ...r] }
     V.Coll(reversed(r))
 }
 
+/// How a parameter is bound.
 fn binding(b: Binding) -> V = match b {
     Binding.Plain => leaf("plain"),
     Binding.Let => leaf("let"),
     Binding.Var => leaf("var"),
 }
 
+/// A list of parameters.
 fn param_list(xs: [Param]) -> V {
     var r: [V] = []
     for x in xs {
@@ -517,25 +562,30 @@ fn param_list(xs: [Param]) -> V {
     V.Coll(reversed(r))
 }
 
+/// A list of parameters or none.
 fn opt_params(x: [Param]?) -> V = match x { undef => V.None, v => V.Some(param_list(v)) }
 
+/// The body of a function.
 fn fn_body(b: FnBody) -> V = match b {
     FnBody.Block(x) => V.Enum("block", block(x)),
     FnBody.Expr(value) => V.Enum("expr", expr(value)),
 }
 
+/// A function.
 fn fn_decl(d: FnDecl) -> V {
     let body = match d.body { undef => V.None, b => V.Some(fn_body(b)) }
     plain("FnDecl", d.range, [f("name", id(d.name)), f("typeParams", type_params(d.type_params)),
                               f("params", param_list(d.params)), f("returnType", opt_type(d.return_type)), f("body", body)])
 }
 
+/// A list of functions.
 fn fn_decls(xs: [FnDecl]) -> V {
     var r: [V] = []
     for x in xs { r = [fn_decl(x), ...r] }
     V.Coll(reversed(r))
 }
 
+/// A handler.
 fn handler(h: Handler) -> V {
     let head = match h.head {
         HandlerHead.Selector(name, params, return_type) =>
@@ -548,6 +598,7 @@ fn handler(h: Handler) -> V {
     plain("Handler", h.range, [f("head", head), f("guardExpr", opt_expr(h.guard_expr)), f("body", opt_block(h.body))])
 }
 
+/// The body of an actor or mixin.
 fn actor_body(b: ActorBody) -> V {
     var r: [V] = []
     for m in b.members {
@@ -563,6 +614,7 @@ fn actor_body(b: ActorBody) -> V {
     plain("ActorBody", b.range, [f("members", V.Coll(reversed(r)))])
 }
 
+/// A declaration.
 fn decl_kind(k: DeclKind) -> V = match k {
     DeclKind.Const(d) => V.Enum("const", rangeless("ConstDecl", [f("name", id(d.name)), f("type", opt_type(d.ty)),
                                                                 f("value", expr(d.value))])),
@@ -623,6 +675,7 @@ fn decl_kind(k: DeclKind) -> V = match k {
     },
 }
 
+/// A module.
 fn module_mirror(m: Module) -> V {
     var imports: [V] = []
     for i in m.imports { imports = [import_decl(i), ...imports] }
@@ -635,16 +688,21 @@ fn module_mirror(m: Module) -> V {
     plain("Module", m.range, [f("imports", V.Coll(reversed(imports))), f("items", V.Coll(reversed(items)))])
 }
 
+/// The lines, given in reverse order, as one text.
 fn text_of(lines: [String]) -> String {
     var out = ""  // reversed
     for line in reversed(lines) { out = ['\n', ...reverse_onto(line, out)] }
     reverse_onto(out, "")
 }
 
+/// The dump of a module.
 export fn dump_module(m: Module) -> String = text_of(write([], module_mirror(m), "", 0))
 
+/// The dump of an expression.
 export fn dump_expr(e: Expr) -> String = text_of(write([], expr(e), "", 0))
 
+/// The dump of a type.
 export fn dump_type(t: TypeExpr) -> String = text_of(write([], type_expr(t), "", 0))
 
+/// The dump of a pattern.
 export fn dump_pattern(p: Pattern) -> String = text_of(write([], pattern(p), "", 0))

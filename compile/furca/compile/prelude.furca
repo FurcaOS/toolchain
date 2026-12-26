@@ -3,6 +3,7 @@
 import { Map, empty, insert } from furca.link.map
 import { Model, add_symbol, set_prelude, builtin_names, k_builtin } from furca.compile.symbols
 
+/// `m` with a symbol for each predefined name.
 export fn install_prelude(m: Model) -> Model {
     var next = m
     var names: Map<Fixnum> = empty()

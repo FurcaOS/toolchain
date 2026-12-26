@@ -11,6 +11,7 @@ import { Loader } from furca.link.collect
 import { Console, Files } from furca.link.io
 import { Outcome, link_inputs } from furca.link.linker
 
+/// Reads the request, links, and writes the outputs or the errors.
 boot(caps) {
     let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
     let fs is Requestor<Any, Any> = caps[fs_key]

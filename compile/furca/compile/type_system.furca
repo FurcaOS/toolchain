@@ -15,6 +15,7 @@ import { Model, Symbol, SymbolDecl, sym, declared_of, first_ref, symbol_type, bu
 
 // MARK: Names of types
 
+/// The type as it is written in messages.
 export fn describe(m: Model, t: FType) -> String = match t {
     FType.Any => "Any",
     FType.Bool => "Bool",
@@ -43,6 +44,7 @@ export fn describe(m: Model, t: FType) -> String = match t {
     FType.Error => "<error>",
 }
 
+/// The types as they are written in messages, with commas between them.
 export fn describe_all(m: Model, ts: [FType]) -> String {
     var parts: [String] = []
     for t in ts { parts = [describe(m, t), ...parts] }
@@ -53,22 +55,24 @@ export fn describe_all(m: Model, ts: [FType]) -> String {
 
 // MARK: Types as source text
 
-// What the names of a type are looked up in: the module, and the type
-// parameters in scope, which hide its names.
+/// What the names of a type are looked up in: the module, and the type
+/// parameters in scope, which hide its names.
 record Naming(m: Model, params: [String], keywords: Map<Fixnum>)
 
+/// Whether `names` contains `name`.
 fn has_name(names: [String], name: String) -> Bool = match names {
     [] => false,
     [n, ...rest] => equal(n, name) || has_name(rest, name),
 }
 
+/// Whether `ids` contains `id`.
 fn has_id(ids: [Fixnum], id: Fixnum) -> Bool = match ids {
     [] => false,
     [x, ...rest] => x == id || has_id(rest, id),
 }
 
-// Whether `name` is written without backticks. A name with characters
-// beyond ASCII counts as one that is not.
+/// Whether `name` is written without backticks. A name with characters
+/// beyond ASCII counts as one that is not.
 fn is_plain(n: Naming, name: String) -> Bool {
     if lookup(n.keywords, name) != undef { return false }
     for c in name {
@@ -77,13 +81,17 @@ fn is_plain(n: Naming, name: String) -> Bool {
     true
 }
 
+/// The name as it is written in the source: between backquotes unless it is
+/// a plain identifier.
 fn name_token(n: Naming, name: String) -> String = if is_plain(n, name) { name } else { join(["`", name, "`"], "") }
 
+/// The tokens of a predefined type, or `undef` if a type parameter or a
+/// declaration hides its name.
 fn builtin_token(n: Naming, name: String) -> [String]? =
     if has_name(n.params, name) || lookup(n.m.top_level, name) != undef { undef } else { [name] }
 
-// The name of a declared type in this module: its own, that of an import
-// item, or one of an imported module. `undef` when it has none.
+/// The name of a declared type in this module: its own, that of an import
+/// item, or one of an imported module. `undef` when it has none.
 fn declared_token(n: Naming, id: Fixnum) -> [String]? {
     let none: [String] = []
     let m = n.m
@@ -102,6 +110,7 @@ fn declared_token(n: Naming, id: Fixnum) -> [String]? {
     if found == [] { undef } else { found }
 }
 
+/// The name by which the module exports the symbol, or `undef`.
 fn member_name(m: Model, module: Fixnum, id: Fixnum) -> String? {
     let name = sym(m, id).name
     match int_lookup(m.members, module) {
@@ -113,12 +122,13 @@ fn member_name(m: Model, module: Fixnum, id: Fixnum) -> String? {
     }
 }
 
+/// The tokens of `a`, followed by those of `b`.
 fn append_tokens(a: [String], b: [String]) -> [String] = match a {
     [] => b,
     [x, ...rest] => [x, ...append_tokens(rest, b)],
 }
 
-// `before types… after`, with commas between the types.
+/// `before types… after`, with commas between the types.
 fn list_tokens(n: Naming, before: [String], ts: [FType], after: [String]) -> [String]? {
     var result = before
     var first = true
@@ -131,13 +141,15 @@ fn list_tokens(n: Naming, before: [String], ts: [FType], after: [String]) -> [St
     append_tokens(result, after)
 }
 
+/// The tokens of a type with its arguments between `<` and `>`, or `undef`
+/// if one of them has none.
 fn generic_tokens(n: Naming, name: [String]?, args: [FType]) -> [String]? = match name {
     undef => undef,
     tokens => if args == [] { tokens } else { list_tokens(n, append_tokens(tokens, ["<"]), args, [">"]) },
 }
 
-// The tokens of a type as this module writes it, or `undef` when it
-// cannot: the type has no name here, or no value at all.
+/// The tokens of a type as this module writes it, or `undef` when it
+/// cannot: the type has no name here, or no value at all.
 fn type_tokens(n: Naming, t: FType) -> [String]? = match t {
     FType.Any => builtin_token(n, "Any"),
     FType.Bool => builtin_token(n, "Bool"),
@@ -171,14 +183,15 @@ fn type_tokens(n: Naming, t: FType) -> [String]? = match t {
     FType.Error => undef,
 }
 
+/// The names of `params`, followed by `others`.
 fn param_names(params: [TypeParam], others: [String]) -> [String] = match params {
     [] => others,
     [p, ...rest] => [p.name.name, ...param_names(rest, others)],
 }
 
-// The return types that the functions, and the methods of records and
-// enums, of a checked module leave out, as tokens by the node of the
-// function: the interface gives them to other modules.
+/// The return types that the functions, and the methods of records and
+/// enums, of a checked module leave out, as tokens by the node of the
+/// function: the interface gives them to other modules.
 export fn inferred_returns(m: Model, module: Module) -> IntMap<[String]> {
     let keywords = keyword_map()
     var result: IntMap<[String]> = int_empty()
@@ -193,6 +206,7 @@ export fn inferred_returns(m: Model, module: Module) -> IntMap<[String]> {
     result
 }
 
+/// Adds the inferred return types of methods to `found`.
 fn add_returns(found: IntMap<[String]>, m: Model, keywords: Map<Fixnum>, params: [TypeParam], methods: [FnDecl])
     -> IntMap<[String]> {
     var result = found
@@ -201,6 +215,8 @@ fn add_returns(found: IntMap<[String]>, m: Model, keywords: Map<Fixnum>, params:
     result
 }
 
+/// Adds the inferred return type of a function to `found`, if its source
+/// does not give one.
 fn add_return(found: IntMap<[String]>, n: Naming, f: FnDecl) -> IntMap<[String]> {
     if f.return_type != undef || f.body == undef { return found }
     let id = match declared_of(n.m, f.id) { undef => { return found }, x => x }
@@ -216,6 +232,7 @@ fn add_return(found: IntMap<[String]>, n: Naming, f: FnDecl) -> IntMap<[String]>
 
 // MARK: Declarations
 
+/// The symbols of type parameters.
 fn declared_ids(m: Model, params: [TypeParam]) -> [Fixnum] = match params {
     [] => [],
     [p, ...rest] => match declared_of(m, p.id) {
@@ -224,7 +241,7 @@ fn declared_ids(m: Model, params: [TypeParam]) -> [Fixnum] = match params {
     },
 }
 
-// The type parameters of a generic declaration.
+/// The type parameters of a generic declaration.
 export fn type_params(m: Model, id: Fixnum) -> [Fixnum] = match sym(m, id).decl {
     SymbolDecl.OfDecl(decl) => match decl.kind {
         DeclKind.TypeAlias(t) => declared_ids(m, t.type_params),
@@ -241,19 +258,21 @@ export fn type_params(m: Model, id: Fixnum) -> [Fixnum] = match sym(m, id).decl 
     _ => [],
 }
 
+/// The types that a list of named types stands for.
 fn named_types(m: Model, named: [NamedType]) -> [FType] = match named {
     [] => [],
     [n, ...rest] => [type_of_named(m, n, []).ty, ...named_types(m, rest)],
 }
 
+/// The named types of `a`, followed by those of `b`.
 fn concat_named(a: [NamedType], b: [NamedType]) -> [NamedType] = match a {
     [] => b,
     [x, ...rest] => [x, ...concat_named(rest, b)],
 }
 
-// The protocols and actors that a record, enum, protocol or actor
-// declares after its colon (grammar §6 rule 21), with its own type
-// parameters in them.
+/// The protocols and actors that a record, enum, protocol or actor
+/// declares after its colon (grammar §6 rule 21), with its own type
+/// parameters in them.
 export fn declared_supertypes(m: Model, id: Fixnum) -> [FType] = match sym(m, id).decl {
     SymbolDecl.OfDecl(decl) => match decl.kind {
         DeclKind.Record(r) => named_types(m, r.conformances),
@@ -266,7 +285,7 @@ export fn declared_supertypes(m: Model, id: Fixnum) -> [FType] = match sym(m, id
     _ => [],
 }
 
-// The bounds of a type parameter (grammar §6 rule 17).
+/// The bounds of a type parameter (grammar §6 rule 17).
 export fn bounds(m: Model, param: Fixnum) -> [FType] = match sym(m, param).decl {
     SymbolDecl.OfTypeParam(decl) => named_types(m, decl.bounds),
     _ => [],
@@ -274,13 +293,17 @@ export fn bounds(m: Model, param: Fixnum) -> [FType] = match sym(m, param).decl 
 
 // MARK: Type expressions
 
+/// An error found while converting a type, with its place.
 export record Report(message: String, range: Range)
 
-// A type and the reports so far, in reverse order.
+/// A type and the reports so far, in reverse order.
 export record TyRes(ty: FType, rev: [Report])
 
+/// Converted types, with the reports in reverse order.
 record TysRes(tys: [FType], rev: [Report])
 
+/// The type that a type expression stands for. Errors are added to the
+/// front of `rev`.
 export fn type_of(m: Model, e: TypeExpr, rev: [Report]) -> TyRes = match e.kind {
     TypeKind.Named(n) => type_of_named(m, n, rev),
     TypeKind.Function(ps, r) => {
@@ -308,6 +331,7 @@ export fn type_of(m: Model, e: TypeExpr, rev: [Report]) -> TyRes = match e.kind 
     TypeKind.Error => TyRes(FType.Error, rev),
 }
 
+/// The types that type expressions stand for.
 fn types_of(m: Model, es: [TypeExpr], rev: [Report]) -> TysRes = match es {
     [] => TysRes([], rev),
     [e, ...rest] => {
@@ -317,28 +341,33 @@ fn types_of(m: Model, es: [TypeExpr], rev: [Report]) -> TysRes = match es {
     },
 }
 
+/// The number of elements of `ts`.
 fn length(ts: [FType]) -> Fixnum {
     var n = 0
     for _ in ts { n = n + 1 }
     n
 }
 
+/// The number of elements of `ids`.
 fn ids_length(ids: [Fixnum]) -> Fixnum {
     var n = 0
     for _ in ids { n = n + 1 }
     n
 }
 
+/// The type at `i`, counted from 0, or the error type.
 fn nth(ts: [FType], i: Fixnum) -> FType = match ts {
     [t, ...rest] => if i == 0 { t } else { nth(rest, i - 1) },
     _ => FType.Error,
 }
 
+/// The report for a wrong number of type arguments.
 fn arity_report(s: Symbol, expected: Fixnum, got: Fixnum, range: Range) -> Report {
     let noun = if expected == 1 { "type argument" } else { "type arguments" }
     Report(join(["'", s.name, "' takes ", decimal(expected), " ", noun, ", not ", decimal(got)], ""), range)
 }
 
+/// The type that a named type with its arguments stands for.
 export fn type_of_named(m: Model, named: NamedType, rev0: [Report]) -> TyRes {
     let a = types_of(m, named.args, rev0)
     let args = a.tys
@@ -423,8 +452,8 @@ export fn type_of_named(m: Model, named: NamedType, rev0: [Report]) -> TyRes {
     }
 }
 
-// A type for the start of a message: "the record 'R'" for a declared
-// type, "'Fixnum'" for others.
+/// A type for the start of a message: "the record 'R'" for a declared
+/// type, "'Fixnum'" for others.
 export fn subject(m: Model, t: FType) -> String = match t {
     FType.Nominal(id, _) => {
         let k = sym(m, id).kind
@@ -437,35 +466,44 @@ export fn subject(m: Model, t: FType) -> String = match t {
 
 // MARK: Subtyping
 
-// Whether a value of type `a` can be used where `b` is expected (grammar
-// §4.10).
+/// Whether a value of type `a` can be used where `b` is expected (grammar
+/// §4.10).
 export fn is_subtype(m: Model, a: FType, b: FType) -> Bool = subtype(m, a, b, [])
 
+/// Whether `ids` contains `id`.
 fn contains_id(ids: [Fixnum], id: Fixnum) -> Bool = match ids {
     [] => false,
     [x, ...rest] => x == id || contains_id(rest, id),
 }
 
+/// Whether one of the types `xs` is a subtype of `b`.
 fn any_subtype(m: Model, xs: [FType], b: FType, visited: [Fixnum]) -> Bool = match xs {
     [] => false,
     [x, ...rest] => subtype(m, x, b, visited) || any_subtype(m, rest, b, visited),
 }
 
+/// Whether each type of `xs` is a subtype of the one of `ys` at the same
+/// place.
 fn all_subtypes(m: Model, xs: [FType], ys: [FType], visited: [Fixnum]) -> Bool = match (xs, ys) {
     ([x, ...xr], [y, ...yr]) => subtype(m, x, y, visited) && all_subtypes(m, xr, yr, visited),
     _ => true,
 }
 
+/// Whether type arguments fit: each is equal to the other one, or the type
+/// without values.
 fn args_fit(xs: [FType], ys: [FType]) -> Bool = match (xs, ys) {
     ([x, ...xr], [y, ...yr]) => (teq(x, y) || match x { FType.Never => true, _ => false }) && args_fit(xr, yr),
     _ => true,
 }
 
+/// The types with the type parameters replaced.
 fn substitute_each(ts: [FType], map: [Subst]) -> [FType] = match ts {
     [] => [],
     [t, ...rest] => [substitute(t, map), ...substitute_each(rest, map)],
 }
 
+/// Whether `a` is a subtype of `b`. `visited` holds the symbols that were
+/// looked at already.
 fn subtype(m: Model, a: FType, b: FType, visited: [Fixnum]) -> Bool {
     if teq(a, b) { return true }
     match (a, b) {
@@ -513,14 +551,14 @@ fn subtype(m: Model, a: FType, b: FType, visited: [Fixnum]) -> Bool {
     }
 }
 
-// Whether values of the nominal type are actors: protocols and actors.
+/// Whether values of the nominal type are actors: protocols and actors.
 export fn is_capability(m: Model, id: Fixnum) -> Bool {
     let k = sym(m, id).kind
     k == k_protocol || k == k_projection || k == k_actor
 }
 
-// The closest common supertype of two types, for the branches of an `if`
-// or a `match` (§4.10).
+/// The closest common supertype of two types, for the branches of an `if`
+/// or a `match` (§4.10).
 export fn type_join(m: Model, a: FType, b: FType) -> FType {
     if is_subtype(m, a, b) { return b }
     if is_subtype(m, b, a) { return a }
@@ -543,15 +581,17 @@ export fn type_join(m: Model, a: FType, b: FType) -> FType {
     }
 }
 
+/// The joins of the types at the same places.
 fn join_each(m: Model, xs: [FType], ys: [FType]) -> [FType] = match (xs, ys) {
     ([x, ...xr], [y, ...yr]) => [type_join(m, x, y), ...join_each(m, xr, yr)],
     _ => [],
 }
 
-// The supertypes in Swift's order, and the visited set, which grows
-// along the walk as Swift's `inout` set does.
+/// The supertypes in Swift's order, and the visited set, which grows
+/// along the walk as Swift's `inout` set does.
 record Supers(tys: [FType], visited: [Fixnum])
 
+/// The supertypes of `t`, direct and indirect.
 fn all_supertypes(m: Model, t: FType, visited: [Fixnum]) -> Supers = match t {
     FType.Nominal(id, args) => {
         if contains_id(visited, id) { return Supers([], visited) }

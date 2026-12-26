@@ -22,35 +22,40 @@ import { r_none, r_value16, r_value32, r_value64, r_tag16, r_tag32, r_tag64, r_a
          quad_size, relocation_error, rom_limit, word_of, word_size } from furca.link.reloc
 import { stt_atom } from furca.link.library
 
+/// The relocation type for a 32-bit ROM pointer relative to the file's own
+/// ROM.
 export const r_relative32 = 9
+/// The relocation type for a 64-bit ROM pointer relative to the file's own
+/// ROM.
 export const r_relative64 = 10
 
+/// The symbol type of an undefined symbol.
 const stt_notype = 0
 
-// The quads below 16 are the machine's; the loader never places a file
-// there (addendum A §3.2).
+/// The quads below 16 are the machine's; the loader never places a file
+/// there (addendum A §3.2).
 const reserved_quads = 16
 
-// A symbol of `.dynsym`: `shndx` is 0 for an undefined symbol, 1 for
-// `.rom`, `SHN_ABS` or `SHN_UFORK_TAGS`.
+/// A symbol of `.dynsym`: `shndx` is 0 for an undefined symbol, 1 for
+/// `.rom`, `SHN_ABS` or `SHN_UFORK_TAGS`.
 export record DynSymbol(name: String, value: Word64, size: Fixnum, binding: Fixnum, kind: Fixnum, shndx: Fixnum)
 
-// A relocation of `.rela.dyn`; `symbol` is the index of its symbol in
-// `.dynsym`, where the null symbol is 0.
+/// A relocation of `.rela.dyn`; `symbol` is the index of its symbol in
+/// `.dynsym`, where the null symbol is 0.
 export record DynReloc(offset: Fixnum, kind: Fixnum, symbol: Fixnum, addend: Fixnum)
 
-// A shared object laid out: the first quad of each kept section, by
-// `ref_key`; the size of the ROM in quads; the ROM, relocated; the quad of
-// a program's `boot`, 0 for a library; the addresses of the relative
-// relocations, ascending; the relocations of `.rela.dyn`; the dynamic
-// symbols after the null symbol, the local ones first, with the index of
-// the first global one; and the objects of the file's modules, by their
-// position in layout order.
+/// A shared object laid out: the first quad of each kept section, by
+/// `ref_key`; the size of the ROM in quads; the ROM, relocated; the quad of
+/// a program's `boot`, 0 for a library; the addresses of the relative
+/// relocations, ascending; the relocations of `.rela.dyn`; the dynamic
+/// symbols after the null symbol, the local ones first, with the index of
+/// the first global one; and the objects of the file's modules, by their
+/// position in layout order.
 export record SharedLaid(format: Format, address: Map<Fixnum>, quads: Fixnum, rom: Builder, entry: Fixnum,
                          relative: [Fixnum], rela: [DynReloc], symbols: [DynSymbol], first_global: Fixnum,
                          modules: [Fixnum])
 
-// What one relocation does to the ROM.
+/// What one relocation does to the ROM.
 enum Action {
     case Skip
     case Write(word: Word64)
@@ -59,11 +64,13 @@ enum Action {
     case Block(kind: Fixnum, block: Fixnum, addend: Fixnum)
 }
 
+/// A 64-bit number as a fixnum.
 fn small(w: Word64) -> Fixnum = (w.hi << 32) | w.lo
 
+/// The key of a number in a map.
 fn key(n: Fixnum) -> String = decimal(n)
 
-// What `r`, a relocation of `section` of `o`, does, or why it cannot be.
+/// What `r`, a relocation of `section` of `o`, does, or why it cannot be.
 fn classify(f: Format, t: SymbolTable, address: Map<Fixnum>, quads: Fixnum, o: Object, section: SectionRef,
             size: Fixnum, r: Relocation) -> Result<Action> {
     fn failed(why: String) -> Result<Action> = Result.Failed([relocation_error(t, o, section, r, why)])
@@ -122,12 +129,12 @@ fn classify(f: Format, t: SymbolTable, address: Map<Fixnum>, quads: Fixnum, o: O
     Result.Ok(action)
 }
 
-// The modules of the file (addendum A §8.1), as positions of objects: those
-// with a kept section, the `listed` modules of a library, and those that
-// own a tag block that a kept section uses. A module that only defines
-// absolute symbols, such as ufork.dev, is copied into every file that uses
-// it, as into images: it has no quad and no tag whose identity could
-// differ between copies.
+/// The modules of the file (addendum A §8.1), as positions of objects: those
+/// with a kept section, the `listed` modules of a library, and those that
+/// own a tag block that a kept section uses. A module that only defines
+/// absolute symbols, such as ufork.dev, is copied into every file that uses
+/// it, as into images: it has no quad and no tag whose identity could
+/// differ between copies.
 fn file_modules(t: SymbolTable, k: Kept, listed: Map<Bool>) -> Map<Bool> {
     let none: Map<Bool> = empty()
     var in_file = none
@@ -149,22 +156,26 @@ fn file_modules(t: SymbolTable, k: Kept, listed: Map<Bool>) -> Map<Bool> {
     in_file
 }
 
+/// The number of the object that defines a tag block.
 record TagBlockOwner(object: Fixnum)
 
+/// The object that defines the tag block `b`, if any.
 fn owner(t: SymbolTable, b: Fixnum) -> TagBlockOwner? = match get(t.blocks, b) {
     undef => undef,
     block => TagBlockOwner(block.object),
 }
 
+/// The dynamic symbol of the tag block `b`: absolute when its place is
+/// fixed.
 fn block_symbol(t: SymbolTable, b: Fixnum, binding: Fixnum) -> DynSymbol {
     let block = match get(t.blocks, b) { undef => { return DynSymbol("", Word64(0, 0), 0, binding, stt_tags, shn_tags) }, x => x }
     DynSymbol(block.name, if block.fixed { word_of(block.base) } else { Word64(0, 0) }, block.size, binding, stt_tags,
               if block.fixed { shn_abs } else { shn_tags })
 }
 
-// Lays out the kept sections of `t` from address 0 and relocates them. A
-// program (`program`) exports nothing; a library exports every global
-// symbol of its `listed` modules (addendum A §6.1).
+/// Lays out the kept sections of `t` from address 0 and relocates them. A
+/// program (`program`) exports nothing; a library exports every global
+/// symbol of its `listed` modules (addendum A §6.1).
 export fn lay_out_shared(t: SymbolTable, k: Kept, f: Format, program: Bool, listed: [String]) -> Result<SharedLaid> {
     let q = quad_size(f)
     let no_quads: Map<Fixnum> = empty()
@@ -327,11 +338,11 @@ export fn lay_out_shared(t: SymbolTable, k: Kept, f: Format, program: Bool, list
                          reverse_list(modules)))
 }
 
-// The ROM of `s` as the loader makes it at the base 16, right after the
-// reserved quads, with the relocations of `.relr.dyn` applied, so that the
-// checks of object format §6 step 8 see ROM pointers as in an image. The
-// words of `.rela.dyn` stay 0, `#?`, which no check follows. Quads are
-// named by their address in this view.
+/// The ROM of `s` as the loader makes it at the base 16, right after the
+/// reserved quads, with the relocations of `.relr.dyn` applied, so that the
+/// checks of object format §6 step 8 see ROM pointers as in an image. The
+/// words of `.rela.dyn` stay 0, `#?`, which no check follows. Quads are
+/// named by their address in this view.
 export fn loader_view(s: SharedLaid) -> Laid {
     let w = word_size(s.format)
     let order = if big_endian(s.format) { Order.Big } else { Order.Little }
@@ -349,13 +360,14 @@ export fn loader_view(s: SharedLaid) -> Laid {
     Laid(s.format, address, s.quads + reserved_quads, rom, s.entry + reserved_quads)
 }
 
-// `xs` in ascending order: a merge sort.
+/// `xs` in ascending order: a merge sort.
 export fn sorted(xs: [Fixnum]) -> [Fixnum] {
     let (left, right) = halves(xs)
     if right == [] { return left }
     merge(sorted(left), sorted(right))
 }
 
+/// The elements of `xs`, alternately in two lists.
 fn halves(xs: [Fixnum]) -> ([Fixnum], [Fixnum]) {
     var left: [Fixnum] = []
     var right: [Fixnum] = []
@@ -367,6 +379,7 @@ fn halves(xs: [Fixnum]) -> ([Fixnum], [Fixnum]) {
     (left, right)
 }
 
+/// Two ordered lists as one.
 fn merge(a: [Fixnum], b: [Fixnum]) -> [Fixnum] {
     var out: [Fixnum] = []  // the last first
     var x = a
@@ -384,10 +397,10 @@ fn merge(a: [Fixnum], b: [Fixnum]) -> [Fixnum] {
     reverse_list(out)
 }
 
-// The entries of `.relr.dyn` for the word addresses `offsets`, ascending
-// (the gABI's `DT_RELR`): an address entry relocates its word, and each
-// bitmap that follows, with its lowest bit set, relocates the words of the
-// next 8 × `word` − 1 words that its other bits name.
+/// The entries of `.relr.dyn` for the word addresses `offsets`, ascending
+/// (the gABI's `DT_RELR`): an address entry relocates its word, and each
+/// bitmap that follows, with its lowest bit set, relocates the words of the
+/// next 8 × `word` − 1 words that its other bits name.
 export fn encode_relr(offsets: [Fixnum], word: Fixnum) -> [Word64] {
     let span = (word * 8 - 1) * word
     var out: [Word64] = []  // the last first

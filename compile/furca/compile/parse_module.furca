@@ -14,27 +14,33 @@ import { P, ROk, RIdent, start_parse, rev, current, peek_tag, is_at, at_end, adv
 import { RTypeOpt, parse_annotation } from furca.compile.parse_type
 import { RDecl, parse_declaration } from furca.compile.parse_decl
 
-// A parsed module and the diagnostics with the lexer's and parser's
-// errors added.
+/// A parsed module and the diagnostics with the lexer's and parser's
+/// errors added.
 export record Parsed(module: Module, diag: Engine)
 
-// Parses a source as a module (grammar §4.1); its node ids start at
-// `node_id_base`. With `bodies_optional`, the interface mode of object
-// format §5.7, functions, methods and handlers may omit their bodies.
+/// Parses a source as a module (grammar §4.1); its node ids start at
+/// `node_id_base`. With `bodies_optional`, the interface mode of object
+/// format §5.7, functions, methods and handlers may omit their bodies.
 export fn parse(src: Source, diag: Engine, node_id_base: Fixnum, bodies_optional: Bool) -> Parsed {
     let lexed = tokenize(src, diag)
     let p = start_parse(insert_semicolons(lexed.tokens), src, lexed.diag, node_id_base, bodies_optional)
     parse_module(p)
 }
 
+/// The result of parsing an import.
 record RImport(value: ImportDecl?, p: P)
+/// The result of parsing the items of an import.
 record RItems(value: [ImportItem]?, p: P)
+/// The result of parsing one item of an import.
 record RItem(value: ImportItem?, p: P)
+/// The result of parsing the reference to a module.
 record RRef(value: ModuleRef?, p: P)
+/// The result of parsing the path of a package.
 record RPath(value: PackagePath?, p: P)
+/// The result of parsing an item at the top level.
 record RTop(value: TopItem?, p: P)
 
-// `Module ::= ';'* ( ImportDecl ';'* )* ( TopItem ';'* )*`
+/// `Module ::= ';'* ( ImportDecl ';'* )* ( TopItem ';'* )*`
 fn parse_module(p0: P) -> Parsed {
     let id = p0.next_id
     var p = skip_semicolons(bump(p0))
@@ -71,9 +77,9 @@ fn parse_module(p0: P) -> Parsed {
 
 // MARK: Imports
 
-// `import std from "…"`, `import { a as b: T } from …` or `import
-// collections.list`. After an error, it skips the rest of the import and
-// gives nothing.
+/// `import std from "…"`, `import { a as b: T } from …` or `import
+/// collections.list`. After an error, it skips the rest of the import and
+/// gives nothing.
 fn parse_import(p0: P) -> RImport {
     let start = next_start(p0)
     let id = p0.next_id
@@ -109,7 +115,7 @@ fn parse_import(p0: P) -> RImport {
     }
 }
 
-// `ImportItem ( ',' ImportItem )* ','? '}'`, after the `{`.
+/// `ImportItem ( ',' ImportItem )* ','? '}'`, after the `{`.
 fn parse_import_items(p0: P) -> RItems {
     var p = p0
     var items: [ImportItem] = []
@@ -133,7 +139,7 @@ fn parse_import_items(p0: P) -> RItems {
     RItems(rev(items), close.p)
 }
 
-// `Identifier ( 'as' Identifier )? TypeAnnotation?`
+/// `Identifier ( 'as' Identifier )? TypeAnnotation?`
 fn parse_import_item(p0: P) -> RItem {
     let start = next_start(p0)
     let id = p0.next_id
@@ -157,7 +163,7 @@ fn parse_import_item(p0: P) -> RItem {
     }
 }
 
-// `StringLiteral | PackagePath`
+/// `StringLiteral | PackagePath`
 fn parse_module_ref(p: P) -> RRef {
     let t = current(p)
     if t.tag == t_string {
@@ -170,7 +176,7 @@ fn parse_module_ref(p: P) -> RRef {
     }
 }
 
-// `LowerId ( '.' LowerId )*`
+/// `LowerId ( '.' LowerId )*`
 fn parse_package_path(p0: P, what: String) -> RPath {
     let start = next_start(p0)
     let first = parse_lower_id(p0, what)
@@ -194,7 +200,7 @@ fn parse_package_path(p0: P, what: String) -> RPath {
 
 // MARK: Declarations
 
-// `'export'? Declaration | BootDecl | TestDecl`
+/// `'export'? Declaration | BootDecl | TestDecl`
 fn parse_top_item(p0: P) -> RTop {
     var p = p0
     let exported = is_at(p, kw_export)

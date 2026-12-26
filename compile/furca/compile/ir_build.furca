@@ -13,64 +13,80 @@ import { IRValue, Op, Link, Instruction, IRModule, Definition, instr_at, put_ins
 // The slots of a hole: the `k` or the `f` of an instruction that does not
 // yet name where it goes, or a `push` of a return address that does not
 // yet name its code.
+/// The link `k` of an instruction.
 export const slot_k: Fixnum = 0
+/// The link `f` of an instruction.
 export const slot_f: Fixnum = 1
+/// The value of an instruction that pushes an address.
 export const slot_address: Fixnum = 2
 
+/// A link of an instruction that is not known yet.
 export record Hole(instr: Fixnum, slot: Fixnum)
 
-// The state of the code being built at one point: the continuations that
-// the next instruction fills, and the depth of the stack there. A flow
-// without holes is unreachable.
+/// The state of the code being built at one point: the continuations that
+/// the next instruction fills, and the depth of the stack there. A flow
+/// without holes is unreachable.
 export record Flow(holes: [Hole], depth: Fixnum)
 
+/// The flow of code that cannot be reached.
 export const unreachable: Flow = Flow([], 0)
 
+/// Whether the code after the flow can be reached.
 export fn flow_reachable(f: Flow) -> Bool = match f.holes { [] => false, _ => true }
 
-// `at_entry`: code was begun and nothing was emitted yet, so the next
-// instruction is the entry of the code. `debug` is the source range that
-// new instructions record.
+/// `at_entry`: code was begun and nothing was emitted yet, so the next
+/// instruction is the entry of the code. `debug` is the source range that
+/// new instructions record.
 export record B(module: IRModule, flow: Flow, at_entry: Bool, debug: Range?)
 
+/// `b` with the module `m`.
 export fn set_module(b: B, m: IRModule) -> B = B(m, b.flow, b.at_entry, b.debug)
+/// `b` with the source range `d` for the instructions that follow.
 export fn set_debug(b: B, d: Range?) -> B = B(b.module, b.flow, b.at_entry, d)
+/// `b` with the flow `f`. `at_entry` tells whether it is at the start of a
+/// body.
 fn set_flow(b: B, f: Flow, at_entry: Bool) -> B = B(b.module, f, at_entry, b.debug)
 
+/// A builder for the module `m`, at a place that cannot be reached.
 export fn builder(m: IRModule) -> B = B(m, unreachable, false, undef)
 
+/// The depth of the stack at the current place.
 export fn depth(b: B) -> Fixnum = b.flow.depth
+/// Whether the current place can be reached.
 export fn is_reachable(b: B) -> Bool = flow_reachable(b.flow) || b.at_entry
 
-// The index the next instruction gets.
+/// The index the next instruction gets.
 export fn next_id(b: B) -> Fixnum = b.module.count
 
-// Starts a new piece of code with `d` items on the stack; the next
-// instruction emitted is its entry.
+/// Starts a new piece of code with `d` items on the stack; the next
+/// instruction emitted is its entry.
 export fn begin(b: B, d: Fixnum) -> B = set_flow(b, Flow([], d), true)
 
+/// The holes for the addresses that the instructions `ids` push.
 fn address_holes(ids: [Fixnum]) -> [Hole] = match ids {
     [] => [],
     [id, ...rest] => [Hole(id, slot_address), ...address_holes(rest)]
 }
 
-// Starts the code to which a call returns: the `push` instructions in
-// `return_addresses` get the address of its first instruction.
+/// Starts the code to which a call returns: the `push` instructions in
+/// `return_addresses` get the address of its first instruction.
 export fn begin_return(b: B, d: Fixnum, return_addresses: [Fixnum]) -> B =
     set_flow(b, Flow(address_holes(return_addresses), d), false)
 
-// The largest index that `pick`, `roll`, `drop` and `dup` take: the
-// machine accepts -32 to +31 (vm.md).
+/// The largest index that `pick`, `roll`, `drop` and `dup` take: the
+/// machine accepts -32 to +31 (vm.md).
 export const max_index: Fixnum = 31
 
-// An emitted instruction and the builder after it.
+/// An emitted instruction and the builder after it.
 export record BI(b: B, id: Fixnum)
 
+/// Links all of `holes` to `link`.
 fn fill(m: IRModule, holes: [Hole], link: Link) -> IRModule = match holes {
     [] => m,
     [h, ...rest] => fill(fill_one(m, h, link), rest, link)
 }
 
+/// Links one hole to `link`.
 fn fill_one(m: IRModule, h: Hole, link: Link) -> IRModule {
     let i = instr_at(m, h.instr)
     if h.slot == slot_k { return put_instr(m, h.instr, set_k(i, link)) }
@@ -79,6 +95,7 @@ fn fill_one(m: IRModule, h: Hole, link: Link) -> IRModule {
     return put_instr(m, h.instr, set_op(i, Op.Push(v)))
 }
 
+/// Emits one instruction at the current place, which must be reachable.
 fn emit_one(b: B, op: Op, range: Range?) -> BI {
     if !is_reachable(b) { abort "emitting an instruction in unreachable code" }
     let id = b.module.count
@@ -97,12 +114,13 @@ fn emit_one(b: B, op: Op, range: Range?) -> BI {
     return BI(B(m2, Flow(holes, after), false, b.debug), id)
 }
 
+/// The smaller of two numbers.
 fn min(a: Fixnum, b: Fixnum) -> Fixnum = if a < b { a } else { b }
 
-// Emits `op` as the continuation of the open holes. A `pick`, `roll`,
-// `drop` or `dup` that reaches deeper than `max_index` becomes a sequence
-// that sets the top 30 items aside as one list (`pair 29`) until the item
-// is in reach, and restores them with `part 29`.
+/// Emits `op` as the continuation of the open holes. A `pick`, `roll`,
+/// `drop` or `dup` that reaches deeper than `max_index` becomes a sequence
+/// that sets the top 30 items aside as one list (`pair 29`) until the item
+/// is in reach, and restores them with `part 29`.
 export fn emit_at(b: B, op: Op, range: Range?) -> BI = match op {
     Op.Pick(n) => if n > max_index { emit_deep(b, n, false, range) } else { emit_one(b, op, range) },
     Op.Roll(n) => if n > max_index {
@@ -117,6 +135,7 @@ export fn emit_at(b: B, op: Op, range: Range?) -> BI = match op {
     _ => emit_one(b, op, range)
 }
 
+/// Emits as many `drop` instructions as it takes to drop `n` values.
 fn emit_drops(b: B, n: Fixnum, range: Range?) -> BI {
     var r = emit_one(b, Op.Drop(max_index), range)
     var left = n - max_index
@@ -127,7 +146,7 @@ fn emit_drops(b: B, n: Fixnum, range: Range?) -> BI {
     return r
 }
 
-// Each `pick n` copies the next of the n items.
+/// Each `pick n` copies the next of the n items.
 fn emit_dups(b: B, n: Fixnum, range: Range?) -> BI {
     var r = emit_at(b, Op.Pick(n), range)
     var i = 1
@@ -138,7 +157,7 @@ fn emit_dups(b: B, n: Fixnum, range: Range?) -> BI {
     return r
 }
 
-// `pick d` or `roll d` for any depth.
+/// `pick d` or `roll d` for any depth.
 fn emit_deep(b: B, d: Fixnum, roll: Bool, range: Range?) -> BI {
     if d <= max_index { return emit_one(b, if roll { Op.Roll(d) } else { Op.Pick(d) }, range) }
     let r1 = emit_one(b, Op.Pair(29), range)
@@ -148,7 +167,7 @@ fn emit_deep(b: B, d: Fixnum, roll: Bool, range: Range?) -> BI {
     return emit_one(r4.b, Op.Roll(31), range)
 }
 
-// `roll -n` for any depth: the top item moves below n - 1 others.
+/// `roll -n` for any depth: the top item moves below n - 1 others.
 fn emit_deep_roll_down(b: B, n: Fixnum, range: Range?) -> BI {
     if n <= max_index { return emit_one(b, Op.Roll(0 - n), range) }
     let r1 = emit_one(b, Op.Roll(-31), range)
@@ -158,13 +177,16 @@ fn emit_deep_roll_down(b: B, n: Fixnum, range: Range?) -> BI {
     return emit_one(r4.b, Op.Part(29), range)
 }
 
+/// Emits an instruction and gives its id as well.
 export fn emit_id(b: B, op: Op) -> BI = emit_at(b, op, undef)
+/// Emits an instruction.
 export fn emit_op(b: B, op: Op) -> B = emit_at(b, op, undef).b
+/// Emits an instruction with a source range.
 export fn emit_r(b: B, op: Op, range: Range?) -> B = emit_at(b, op, range).b
 
-// Packs the top `count` items into one value, as `pair (count - 1)` does
-// when it can reach them; deeper stacks become nested lists of 30.
-// `unpack` with the same count restores them.
+/// Packs the top `count` items into one value, as `pair (count - 1)` does
+/// when it can reach them; deeper stacks become nested lists of 30.
+/// `unpack` with the same count restores them.
 export fn pack(b: B, count: Fixnum, range: Range?) -> B {
     if count <= 1 { return b }
     var r = b
@@ -176,6 +198,7 @@ export fn pack(b: B, count: Fixnum, range: Range?) -> B {
     return emit_one(r, Op.Pair(k - 1), range).b
 }
 
+/// Emits the instructions that take a tuple of `count` values apart.
 export fn unpack(b: B, count: Fixnum, range: Range?) -> B {
     if count <= 1 { return b }
     var k = count
@@ -193,32 +216,37 @@ export fn unpack(b: B, count: Fixnum, range: Range?) -> B {
     return r
 }
 
-// Emits `if`: the builder is left unreachable, and `then_flow` and
-// `else_flow` are the flows of the two branches; `resume` one to continue.
+/// Emits `if`: the builder is left unreachable, and `then_flow` and
+/// `else_flow` are the flows of the two branches; `resume` one to continue.
 export record IfFlows(b: B, then_flow: Flow, else_flow: Flow)
 
+/// Emits an `if` and gives the flows of its two branches.
 export fn emit_if(b: B, range: Range?) -> IfFlows {
     let r = emit_at(b, Op.If, range)
     let d = r.b.flow.depth
     return IfFlows(r.b, Flow([Hole(r.id, slot_k)], d), Flow([Hole(r.id, slot_f)], d))
 }
 
-// Everything that says where the next instruction goes, to lower other
-// code in between and come back.
+/// Everything that says where the next instruction goes, to lower other
+/// code in between and come back.
 export record BState(flow: Flow, at_entry: Bool)
 
+/// The current place, to come back to with `restore`.
 export fn state(b: B) -> BState = BState(b.flow, b.at_entry)
 
+/// Goes back to a place that `state` gave.
 export fn restore(b: B, s: BState) -> B = set_flow(b, s.flow, s.at_entry)
 
-// Continues building at `f`.
+/// Continues building at `f`.
 export fn resume(b: B, f: Flow) -> B = set_flow(b, f, false)
 
+/// The holes of `xs`, followed by those of `ys`.
 fn append_holes(xs: [Hole], ys: [Hole]) -> [Hole] = match xs {
     [] => ys,
     [x, ...rest] => [x, ...append_holes(rest, ys)]
 }
 
+/// The holes of all reachable flows, which must have the depth of `first`.
 fn merged(flows: [Flow], first: Flow) -> [Hole] = match flows {
     [] => [],
     [f, ...rest] => if !flow_reachable(f) {
@@ -230,30 +258,32 @@ fn merged(flows: [Flow], first: Flow) -> [Hole] = match flows {
     }
 }
 
+/// The first reachable flow, or `undef`.
 fn first_reachable(flows: [Flow]) -> Flow? = match flows {
     [] => undef,
     [f, ...rest] => if flow_reachable(f) { f } else { first_reachable(rest) }
 }
 
-// Joins flows: the next instruction continues all of them. Their stacks
-// must have the same depth.
+/// Joins flows: the next instruction continues all of them. Their stacks
+/// must have the same depth.
 export fn merge(b: B, flows: [Flow]) -> B = match first_reachable(flows) {
     undef => set_flow(b, unreachable, false),
     first => set_flow(b, Flow(merged(flows, first), first.depth), false)
 }
 
-// Closes the current flow by continuing at an instruction emitted before,
-// such as the head of a loop.
+/// Closes the current flow by continuing at an instruction emitted before,
+/// such as the head of a loop.
 export fn link_to(b: B, target: Fixnum) -> B {
     if !flow_reachable(b.flow) { return b }
     if instr_at(b.module, target).depth != b.flow.depth { abort "linking stacks of different depths" }
     return B(fill(b.module, b.flow.holes, Link.Instr(target)), unreachable, b.at_entry, b.debug)
 }
 
-// Closes the current flow by continuing in code outside this module's
-// arena, such as an imported definition.
+/// Closes the current flow by continuing in code outside this module's
+/// arena, such as an imported definition.
 export fn link_value(b: B, v: IRValue) -> B =
     B(fill(b.module, b.flow.holes, Link.Value(v)), unreachable, b.at_entry, b.debug)
 
+/// Adds a definition to the module.
 export fn define(b: B, name: String, value: IRValue, range: Range?) -> B =
     set_module(b, add_definition(b.module, Definition(name, value, range)))

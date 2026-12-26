@@ -14,6 +14,7 @@ import { module_text } from furca.compile.asm_text
 import { builder, put_bytes } from furca.link.bytes
 import { utf8 } from furca.link.io
 
+/// The name of a target as the command line has it.
 fn target_name(t: Target) -> String = match t {
     Target.Os => "os",
     Target.Fpga => "fpga",
@@ -21,8 +22,8 @@ fn target_name(t: Target) -> String = match t {
     Target.Rust => "rust",
 }
 
-// The assembler's own characters are ASCII; comments may hold any others,
-// so only text that is no UTF-8 is an error.
+/// The assembler's own characters are ASCII; comments may hold any others,
+/// so only text that is no UTF-8 is an error.
 fn report_utf8(e: Engine, s: Source) -> Engine {
     var r = e
     for issue in s.issues {
@@ -34,12 +35,13 @@ fn report_utf8(e: Engine, s: Source) -> Engine {
     r
 }
 
+/// The outcome for an error that has no place in the source.
 fn failed(r: Request, message: String) -> Compiled = Compiled.Failed(join([r.file, ": error: ", message, "\n"], ""))
 
-// Assembles `src` as the request says. The object of the module
-// `https://ufork.org/lib/dev.asm` is `https/ufork.org/lib/dev.asm.o` in the
-// output directory; with `emit-ir`, its quads as text are
-// `dev.asm.quads` beside it.
+/// Assembles `src` as the request says. The object of the module
+/// `https://ufork.org/lib/dev.asm` is `https/ufork.org/lib/dev.asm.o` in the
+/// output directory; with `emit-ir`, its quads as text are
+/// `dev.asm.quads` beside it.
 export fn assemble_request(r: Request, src: Source) -> Compiled {
     let name = match r.module {
         undef => { return failed(r, "the URL of the module is missing") },

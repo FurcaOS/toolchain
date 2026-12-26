@@ -10,29 +10,30 @@ import {
     len as asm_len: fn(Any) -> Fixnum,
 } from "https://ufork.org/lib/dict.asm"
 
-// Whether `d` binds `key`.
+/// Whether `d` binds `key`.
 export fn has<K, V>(d: [K: V], key: K) -> Bool = asm_has(d, key)
 
-// The value bound to `key`, or `undef` when there is none.
+/// The value bound to `key`, or `undef` when there is none.
 export fn get<K, V>(d: [K: V], key: K) -> V? {
     let r = asm_get(d, key)
     if r is V? { return r }
     abort #bad_result
 }
 
-// `d` with a new binding in front, which hides an earlier one of `key`.
+/// `d` with a new binding in front, which hides an earlier one of `key`.
 export fn add<K, V>(d: [K: V], key: K, value: V) -> [K: V] = checked(asm_add(d, key, value))
 
-// `d` with `key` bound to `value` in place of its first binding, if any.
+/// `d` with `key` bound to `value` in place of its first binding, if any.
 export fn set<K, V>(d: [K: V], key: K, value: V) -> [K: V] = checked(asm_set(d, key, value))
 
-// `d` without the first binding of `key`. A binding that `add` had hidden
-// is visible again.
+/// `d` without the first binding of `key`. A binding that `add` had hidden
+/// is visible again.
 export fn delete<K, V>(d: [K: V], key: K) -> [K: V] = checked(asm_del(d, key))
 
-// The number of bindings, hidden ones too.
+/// The number of bindings, hidden ones too.
 export fn size<K, V>(d: [K: V]) -> Fixnum = asm_len(d)
 
+/// `d` as a dict; aborts when the assembly module gave something else.
 fn checked<K, V>(d: Any) -> [K: V] {
     if d is [K: V] { return d }
     abort #bad_result

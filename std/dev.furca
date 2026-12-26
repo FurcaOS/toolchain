@@ -3,29 +3,47 @@
 // again because dev.asm does not fit the target fpga; a test compares them.
 
 // The keys of the devices in the dict that `boot` gets.
+/// The debug device, which prints each message it gets.
 export const debug_key: Fixnum = 0
+/// The clock device, which gives the time.
 export const clock_key: Fixnum = 1
+/// The timer device, which sends a message after a delay.
 export const timer_key: Fixnum = 2
+/// The I/O device: characters from standard input and to standard output.
 export const io_key: Fixnum = 3
+/// The blob device, which makes blobs.
 export const blob_key: Fixnum = 4
+/// The random number device.
 export const random_key: Fixnum = 5
+/// The host device, which gives access to the program that runs the
+/// machine.
 export const host_key: Fixnum = 11
+/// The AWP device, for messages to actors on other machines.
 export const awp_key: Fixnum = 100
 
 // The requests of the AWP device: an introduction to a store, listening
 // for one.
+/// The tag of a request for an introduction to a store.
 export const intro_tag: Fixnum = 0
+/// The tag of a request to listen for introductions.
 export const listen_tag: Fixnum = 1
 
 // More devices.
+/// The SVG device, which draws.
 export const svg_key: Fixnum = 101
+/// The TCP device, for network connections.
 export const tcp_key: Fixnum = 102
+/// The file-system device.
 export const fs_key: Fixnum = 103
 
 // The requests of the file-system device: opening a file, and its
 // metadata, a dict with the size of the file under `fs_size`. A seek of an
 // open file counts from `fs_begin`.
+/// The request to open a file.
 export const fs_file: Fixnum = 0
+/// The origin of a seek: the beginning of the file.
 export const fs_begin: Fixnum = 0
+/// The request for the metadata of a file.
 export const fs_meta: Fixnum = 1
+/// The key of the size of a file in its metadata.
 export const fs_size: Fixnum = 0

@@ -19,13 +19,18 @@ import { RExpr, RPat, RBlock, RParams, RFn, RBody, RHead, RFields, parse_express
          parse_param_list, parse_field_list_if_present, parse_fn_decl, parse_actor_body, parse_handler_signature,
          open_member_list, more_members, after_member, close_member_list } from furca.compile.parse_expr
 
+/// The result of parsing a declaration.
 export record RDecl(value: Decl?, p: P)
+/// The result of parsing what a declaration declares.
 record RKind(value: DeclKind?, p: P)
+/// The result of parsing the cases of an enum.
 record RCases(value: [EnumCase]?, p: P)
+/// The result of parsing a member of a protocol.
 record RProtoMember(value: ProtocolMember?, p: P)
+/// The result of parsing the base of the tags of a protocol or enum.
 record RTagBase(value: TagBase?, p: P)
 
-// A declaration; `boot` and `test` only at the top of a module.
+/// A declaration; `boot` and `test` only at the top of a module.
 export fn parse_declaration(p0: P, top_level: Bool) -> RDecl {
     let start = next_start(p0)
     let id = p0.next_id
@@ -48,9 +53,10 @@ export fn parse_declaration(p0: P, top_level: Bool) -> RDecl {
     }
 }
 
+/// A parsed function as a kind of declaration.
 fn fn_kind(f: RFn) -> RKind = match f.value { undef => RKind(undef, f.p), d => RKind(DeclKind.Fn(d), f.p) }
 
-// `'const' ( LowerId | UpperId ) TypeAnnotation? '=' Expression`
+/// `'const' ( LowerId | UpperId ) TypeAnnotation? '=' Expression`
 fn parse_const(p0: P) -> RKind {
     let p = advance(p0)  // 'const'
     if !is_at(p, t_lower) && !is_at(p, t_upper) { return RKind(undef, error_expected(p, "the name of the constant")) }
@@ -62,7 +68,7 @@ fn parse_const(p0: P) -> RKind {
     RKind(DeclKind.Const(ConstDecl(name, ty.value, value.value)), value.p)
 }
 
-// `'type' UpperId TypeParams? '=' Type`
+/// `'type' UpperId TypeParams? '=' Type`
 fn parse_type_alias(p0: P) -> RKind {
     let name = parse_identifier(advance(p0), "the name of the type")  // 'type'
     match name.value {
@@ -79,8 +85,8 @@ fn parse_type_alias(p0: P) -> RKind {
 
 // MARK: Records and enums
 
-// `'record' UpperId TypeParams? FieldList? Conformance? RecordBody?` with
-// `RecordBody ::= '{' ( FnDecl | ';' )* '}'`.
+/// `'record' UpperId TypeParams? FieldList? Conformance? RecordBody?` with
+/// `RecordBody ::= '{' ( FnDecl | ';' )* '}'`.
 fn parse_record(p0: P) -> RKind {
     let name = parse_identifier(advance(p0), "the name of the record")  // 'record'
     match name.value {
@@ -122,8 +128,8 @@ fn parse_record(p0: P) -> RKind {
     }
 }
 
-// `'enum' UpperId TypeParams? Conformance? '{' ( EnumMember | ';' )* '}'`
-// with `EnumMember ::= 'case' EnumCase ( ',' EnumCase )* | FnDecl`.
+/// `'enum' UpperId TypeParams? Conformance? '{' ( EnumMember | ';' )* '}'`
+/// with `EnumMember ::= 'case' EnumCase ( ',' EnumCase )* | FnDecl`.
 fn parse_enum(p0: P) -> RKind {
     let name = parse_identifier(advance(p0), "the name of the enum")  // 'enum'
     match name.value {
@@ -173,8 +179,8 @@ fn parse_enum(p0: P) -> RKind {
     }
 }
 
-// `EnumCase ( ',' EnumCase )*` after `case`, with `EnumCase ::= Identifier
-// FieldList?`.
+/// `EnumCase ( ',' EnumCase )*` after `case`, with `EnumCase ::= Identifier
+/// FieldList?`.
 fn parse_cases(p0: P) -> RCases {
     var p = p0
     var cases: [EnumCase] = []
@@ -201,9 +207,9 @@ fn parse_cases(p0: P) -> RCases {
 
 // MARK: Protocols and projections
 
-// `'protocol' UpperId TypeParams? TagBase? Conformance? '{' ( ProtocolMember
-// | ';' )* '}'` or the projection `'protocol' UpperId TypeParams? '='
-// NamedType Projection`.
+/// `'protocol' UpperId TypeParams? TagBase? Conformance? '{' ( ProtocolMember
+/// | ';' )* '}'` or the projection `'protocol' UpperId TypeParams? '='
+/// NamedType Projection`.
 fn parse_protocol(p0: P) -> RKind {
     let name = parse_identifier(advance(p0), "the name of the protocol")  // 'protocol'
     match name.value {
@@ -238,7 +244,7 @@ fn parse_protocol(p0: P) -> RKind {
     }
 }
 
-// `TagBase ::= 'at' '-'? IntegerLiteral`
+/// `TagBase ::= 'at' '-'? IntegerLiteral`
 fn parse_tag_base_if_present(p0: P) -> RTagBase {
     if !is_at(p0, kw_at) { return RTagBase(undef, p0) }
     let start = next_start(p0)
@@ -252,7 +258,7 @@ fn parse_tag_base_if_present(p0: P) -> RTagBase {
     RTagBase(undef, p)
 }
 
-// `NamedType '{' LowerId ( ',' LowerId )* ','? '}'` after the `=`.
+/// `NamedType '{' LowerId ( ',' LowerId )* ','? '}'` after the `=`.
 fn parse_projection(p0: P, name: Ident, type_params: [TypeParam]) -> RKind {
     let base = parse_named_type(p0)
     match base.value {
@@ -285,7 +291,7 @@ fn parse_projection(p0: P, name: Ident, type_params: [TypeParam]) -> RKind {
     }
 }
 
-// `FnSignature FnBody? | HandlerSignature Block? | EventDecl`
+/// `FnSignature FnBody? | HandlerSignature Block? | EventDecl`
 fn parse_protocol_member(p0: P) -> RProtoMember {
     let tag = current(p0).tag
     if tag == kw_fn {
@@ -332,7 +338,7 @@ fn parse_protocol_member(p0: P) -> RProtoMember {
 
 // MARK: Actors and mixins
 
-// `'actor' UpperId TypeParams? StateParams? Conformance? MixinUse? ActorBody`
+/// `'actor' UpperId TypeParams? StateParams? Conformance? MixinUse? ActorBody`
 fn parse_actor(p0: P) -> RKind {
     let name = parse_identifier(advance(p0), "the name of the actor")  // 'actor'
     match name.value {
@@ -366,7 +372,7 @@ fn parse_actor(p0: P) -> RKind {
     }
 }
 
-// `'mixin' UpperId TypeParams? Conformance? ActorBody`
+/// `'mixin' UpperId TypeParams? Conformance? ActorBody`
 fn parse_mixin(p0: P) -> RKind {
     let name = parse_identifier(advance(p0), "the name of the mixin")  // 'mixin'
     match name.value {
@@ -389,7 +395,7 @@ fn parse_mixin(p0: P) -> RKind {
 
 // MARK: Entry points (§4.6)
 
-// `'boot' '(' Pattern ')' Block`
+/// `'boot' '(' Pattern ')' Block`
 fn parse_boot(p0: P) -> RKind {
     let open = expect(advance(p0), p_left_paren, "'(' and the pattern of the capabilities")  // 'boot'
     if !open.ok { return RKind(undef, open.p) }
@@ -400,7 +406,7 @@ fn parse_boot(p0: P) -> RKind {
     RKind(DeclKind.Boot(BootDecl(pattern.value, body.value)), body.p)
 }
 
-// `'test' ( LowerId | StringLiteral ) ( '(' Pattern ')' )? Block`
+/// `'test' ( LowerId | StringLiteral ) ( '(' Pattern ')' )? Block`
 fn parse_test(p0: P) -> RKind {
     var p = advance(p0)  // 'test'
     let t = current(p)

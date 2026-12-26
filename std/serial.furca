@@ -2,7 +2,7 @@
 import { beh as serial_beh } from "https://ufork.org/lib/serial.asm"
 import { behavior } from std.assembly
 
-// Sends requests on to `service`, each only after the reply to the one
-// before, in the order in which they came. For services that must not get
-// a second request while they work on one.
+/// Sends requests on to `service`, each only after the reply to the one
+/// before, in the order in which they came. For services that must not get
+/// a second request while they work on one.
 export fn serializer<A, R>(service: Service<A, R>) -> Behavior<Service<A, R>> = behavior(serial_beh, service)

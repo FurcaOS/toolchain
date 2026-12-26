@@ -38,61 +38,78 @@ import { evaluate_constants } from furca.compile.check_const
 
 // MARK: Small helpers
 
+/// Whether `ids` contains `id`.
 fn has_id(ids: [Fixnum], id: Fixnum) -> Bool = match ids {
     [] => false,
     [x, ...rest] => x == id || has_id(rest, id),
 }
 
+/// `ids` without the first `id`.
 fn without(ids: [Fixnum], id: Fixnum) -> [Fixnum] = match ids {
     [] => [],
     [x, ...rest] => if x == id { rest } else { [x, ...without(rest, id)] },
 }
 
+/// The number of elements of `xs`.
 fn count_ids(xs: [Fixnum]) -> Fixnum {
     var n = 0
     for _ in xs { n = n + 1 }
     n
 }
 
+/// The number of elements of `xs`.
 fn count_types(xs: [FType]) -> Fixnum {
     var n = 0
     for _ in xs { n = n + 1 }
     n
 }
 
+/// The number of elements of `xs`.
 fn count_args(xs: [Argument]) -> Fixnum {
     var n = 0
     for _ in xs { n = n + 1 }
     n
 }
 
+/// `xs` in reverse order.
 fn reversed_types(xs: [FType]) -> [FType] {
     var out: [FType] = []
     for x in xs { out = [x, ...out] }
     out
 }
 
+/// The element of `xs` at `i`, counted from 0, or `undef`.
 fn nth_type(xs: [FType], i: Fixnum) -> FType? = match xs {
     [] => undef,
     [x, ...rest] => if i == 0 { x } else { nth_type(rest, i - 1) },
 }
 
+/// Whether `t` is the type of an error.
 fn is_error(t: FType) -> Bool = match t { FType.Error => true, _ => false }
+/// Whether `t` is the type of no value.
 fn is_never(t: FType) -> Bool = match t { FType.Never => true, _ => false }
 
+/// `s` in single quotes.
 fn q(s: String) -> String = join(["'", s, "'"], "")
 
+/// Notes the type of a node of the tree.
 fn note_type(k: K, node: Fixnum, t: FType) -> K = ck_model(k, set_node_type(k.model, node, t))
+/// Notes the symbol that a node of the tree refers to.
 fn note_target(k: K, node: Fixnum, id: Fixnum) -> K = ck_model(k, set_target(k.model, node, id))
+/// Notes the type of a symbol.
 fn note_symbol_type(k: K, id: Fixnum, t: FType) -> K = ck_model(k, set_symbol_type(k.model, id, t))
 
+/// The state with other narrowed types.
 fn set_narrowed(k: K, n: IntMap<FType>) -> K = ck_ctx(k, cx_narrowed(k.ctx, n))
+/// The state with the type of one more `return`.
 fn add_return(k: K, t: FType) -> K = ck_ctx(k, cx_returns(k.ctx, [t, ...k.ctx.returns]))
+/// The state after an `await`.
 fn set_awaited(k: K) -> K = ck_ctx(k, cx_awaited(k.ctx, true))
 
-// Restores a saved context but keeps the returns found since.
+/// Restores a saved context but keeps the returns found since.
 fn restore_keeping_returns(k: K, saved: Ctx) -> K = ck_ctx(k, cx_returns(saved, k.ctx.returns))
 
+/// Checks arguments for which no parameters are known.
 fn check_each(k0: K, args: [Argument]) -> K {
     var k = k0
     for a in args { k = check_expr(k, a.value, undef).k }
@@ -101,7 +118,7 @@ fn check_each(k0: K, args: [Argument]) -> K {
 
 // MARK: Types of symbols
 
-// The type of a symbol where a name refers to it.
+/// The type of a symbol where a name refers to it.
 export fn symbol_type_of(k: K, id: Fixnum) -> KT {
     match symbol_type(k.model, id) { undef => {}, known => { return KT(k, known) } }
     let s = sym(k.model, id)
@@ -123,6 +140,7 @@ export fn symbol_type_of(k: K, id: Fixnum) -> KT {
     KT(note_symbol_type(r.k, id, r.ty), r.ty)
 }
 
+/// The type of a symbol that is no value of its own.
 fn other_symbol_type(k: K, s: Symbol) -> KT =
     if s.kind == k_function { function_type(k, s.id) }
     else if s.kind == k_module { KT(k, FType.Any) }
@@ -130,6 +148,7 @@ fn other_symbol_type(k: K, s: Symbol) -> KT =
     // declaration had an error.
     else { KT(k, FType.Error) }
 
+/// The type of a field: what is written, or that of its initial value.
 fn field_type(k: K, f: FieldDecl, id: Fixnum) -> KT {
     if has_id(k.in_progress, id) {
         return KT(kerr(k, join(["the field '", f.name.name, "' is used in its own initial value"], ""), f.name.range),
@@ -145,6 +164,7 @@ fn field_type(k: K, f: FieldDecl, id: Fixnum) -> KT {
     KT(note_symbol_type(ck_in_progress(k2, without(k2.in_progress, id)), id, t), t)
 }
 
+/// The type of a constant: what is written, or that of its value.
 fn constant_type(k: K, c: ConstDecl, id: Fixnum) -> KT {
     if has_id(k.in_progress, id) {
         return KT(kerr(k, join(["the constant '", c.name.name, "' refers to itself"], ""), c.name.range), FType.Error)
@@ -158,9 +178,9 @@ fn constant_type(k: K, c: ConstDecl, id: Fixnum) -> KT {
     KT(note_symbol_type(ck_in_progress(k2, without(k2.in_progress, id)), id, t), t)
 }
 
-// The function type of a function or method. A function without a return
-// type is checked here to infer it; one that is reached again while its
-// body is checked calls itself and must declare it (rule 15).
+/// The function type of a function or method. A function without a return
+/// type is checked here to infer it; one that is reached again while its
+/// body is checked calls itself and must declare it (rule 15).
 export fn function_type(k: K, id: Fixnum) -> KT {
     match symbol_type(k.model, id) { undef => {}, known => { return KT(k, known) } }
     let f = match fn_decl_of(k.model, id) { undef => { return KT(k, FType.Error) }, x => x }
@@ -190,8 +210,8 @@ export fn function_type(k: K, id: Fixnum) -> KT {
     KT(note_symbol_type(k2, id, t), t)
 }
 
-// Another module gives the return type of a function in its interface,
-// unless it cannot name the type.
+/// Another module gives the return type of a function in its interface,
+/// unless it cannot name the type.
 fn check_result_known(k: K, id: Fixnum, range: Range) -> K {
     let s = sym(k.model, id)
     let f = match fn_decl_of(k.model, id) { undef => { return k }, x => x }
@@ -203,6 +223,7 @@ fn check_result_known(k: K, id: Fixnum, range: Range) -> K {
     }
 }
 
+/// Whether a body ends with a value or never ends.
 fn block_ends_with_value(body: FnBody) -> Bool = match body {
     FnBody.Block(b) => match last_stmt(b.statements) {
         undef => false,
@@ -216,14 +237,15 @@ fn block_ends_with_value(body: FnBody) -> Bool = match body {
     _ => false,
 }
 
+/// The last statement, if there is one.
 fn last_stmt(ss: [Stmt]) -> Stmt? = match ss {
     [] => undef,
     [s] => s,
     [_, ...rest] => last_stmt(rest),
 }
 
-// Checks the body of a function and gives its result type: the declared
-// one, or the one inferred from the body and its returns.
+/// Checks the body of a function and gives its result type: the declared
+/// one, or the one inferred from the body and its returns.
 fn check_function_body(k0: K, f: FnDecl, owner: Fixnum) -> KT {
     let saved = k0.ctx
     var k = ck_ctx(k0, cx_closure(function_context(k0, owner), f.id))
@@ -281,6 +303,7 @@ fn check_function_body(k0: K, f: FnDecl, owner: Fixnum) -> KT {
 
 // MARK: Declarations
 
+/// Checks all declarations of a module.
 export fn check_module(k0: K, m: Module) -> K {
     var k = k0
     for item in m.items {
@@ -360,11 +383,14 @@ export fn check_module(k0: K, m: Module) -> K {
     evaluate_constants(check_conformances(k, m), m)
 }
 
+/// Checks a function of the module.
 fn check_declared_function(k: K, f: FnDecl) -> K = match declared_of(k.model, f.id) {
     undef => k,
     id => check_function(k, f, id),
 }
 
+/// Checks a function. One without a written type is checked when its type
+/// is computed.
 fn check_function(k: K, f: FnDecl, id: Fixnum) -> K {
     var k1 = k
     if f.return_type != undef || symbol_type(k1.model, id) == undef { k1 = function_type(k1, id).k }
@@ -372,6 +398,7 @@ fn check_function(k: K, f: FnDecl, id: Fixnum) -> K {
     k1
 }
 
+/// Checks the members of an actor or mixin.
 fn check_actor_body(k0: K, body: ActorBody, act: Fixnum?) -> K {
     var k = k0
     for am in body.members {
@@ -386,8 +413,8 @@ fn check_actor_body(k0: K, body: ActorBody, act: Fixnum?) -> K {
 
 // MARK: Blocks and statements
 
-// Checks `e` against `expected` and gives `Error` when it does not fit, so
-// that the enclosing expression does not report it again.
+/// Checks `e` against `expected` and gives `Error` when it does not fit, so
+/// that the enclosing expression does not report it again.
 fn check_hinted(k: K, e: Expr, expected: FType?) -> KT {
     let r = check_expr(k, e, expected)
     match expected {
@@ -396,9 +423,9 @@ fn check_hinted(k: K, e: Expr, expected: FType?) -> KT {
     }
 }
 
-// The value of a block: that of its last statement if it is an
-// expression, `Undef` otherwise, and `Never` when it does not complete.
-// The narrowings that an assignment in the block ended stay ended.
+/// The value of a block: that of its last statement if it is an
+/// expression, `Undef` otherwise, and `Never` when it does not complete.
+/// The narrowings that an assignment in the block ended stay ended.
 fn check_block(k0: K, b: Block, expected: FType?) -> KT {
     var k = k0
     var value = FType.Undef
@@ -415,9 +442,9 @@ fn check_block(k0: K, b: Block, expected: FType?) -> KT {
     KT(k, value)
 }
 
-// What is known after a branch: what was known before it, without the
-// variables that it assigned. A branch that does not complete takes
-// nothing away.
+/// What is known after a branch: what was known before it, without the
+/// variables that it assigned. A branch that does not complete takes
+/// nothing away.
 fn after_branch(before: IntMap<FType>, branch: KT) -> IntMap<FType> {
     if is_never(branch.ty) { return before }
     let left = branch.k.ctx.narrowed
@@ -425,8 +452,8 @@ fn after_branch(before: IntMap<FType>, branch: KT) -> IntMap<FType> {
         if int_contains(left, key) { acc } else { without_key(acc, key) })
 }
 
-// Forgets the narrowings of the variables that a loop assigns: they do not
-// hold in its next iteration, nor after it.
+/// Forgets the narrowings of the variables that a loop assigns: they do not
+/// hold in its next iteration, nor after it.
 fn enter_loop(k: K, node: Fixnum) -> K {
     var narrowed = k.ctx.narrowed
     for id in effects_of(k.model, node).assigned {
@@ -435,14 +462,15 @@ fn enter_loop(k: K, node: Fixnum) -> K {
     set_narrowed(k, narrowed)
 }
 
+/// `n` without the entry for `id`.
 fn without_key(n: IntMap<FType>, id: Fixnum) -> IntMap<FType> {
     let start: IntMap<FType> = int_empty()
     int_fold(n, start, fn (acc: IntMap<FType>, key: Fixnum, v: FType) -> IntMap<FType> =>
         if key == id { acc } else { int_insert(acc, key, v) })
 }
 
-// Checks a statement; gives the value of an expression statement, `Never`
-// for one that does not complete, and `Undef` otherwise.
+/// Checks a statement; gives the value of an expression statement, `Never`
+/// for one that does not complete, and `Undef` otherwise.
 fn check_statement(k: K, s: Stmt, expected: FType?) -> KT = match s.kind {
     StmtKind.Let(p, te, value) => {
         let declared = opt_type_expr(k, te)
@@ -517,8 +545,10 @@ fn check_statement(k: K, s: Stmt, expected: FType?) -> KT = match s.kind {
     },
 }
 
+/// The state and what a condition says about types.
 record KN(k: K, narrowing: Narrowing)
 
+/// Checks the condition of an `if` or `while`.
 fn check_condition(k: K, c: Condition) -> KN = match c {
     Condition.Let(p, value) => {
         let v = check_expr(k, value, undef)
@@ -540,6 +570,7 @@ fn check_condition(k: K, c: Condition) -> KN = match c {
 
 // MARK: Assignments and returns
 
+/// Checks an assignment.
 fn check_assignment(k0: K, s: Stmt, target: Ident, op: Fixnum, value: Expr) -> K {
     let id = match first_ref(k0.model, s.id) { undef => { return check_expr(k0, value, undef).k }, x => x }
     let symbol = sym(k0.model, id)
@@ -583,15 +614,15 @@ fn check_assignment(k0: K, s: Stmt, target: Ident, op: Fixnum, value: Expr) -> K
     check_expr(k, value, FType.Fixnum).k
 }
 
-// Whether the node is a method: it works on the fields themselves, while
-// a lambda or local function has copies.
+/// Whether the node is a method: it works on the fields themselves, while
+/// a lambda or local function has copies.
 fn is_method_node(m: Model, node: Fixnum) -> Bool = match declared_of(m, node) {
     undef => false,
     id => sym(m, id).kind == k_function && sym(m, id).parent != undef,
 }
 
-// The call of a method that assigns fields is an assignment to them
-// (rules 4 and 7).
+/// The call of a method that assigns fields is an assignment to them
+/// (rules 4 and 7).
 fn check_method_effects(k: K, id: Fixnum, range: Range) -> K {
     let field = match assigned_fields(k.model, id) { [x, ..._] => x, _ => { return k } }
     let what = join(["'", sym(k.model, id).name, "', which assigns the field '", sym(k.model, field).name, "'"], "")
@@ -606,15 +637,15 @@ fn check_method_effects(k: K, id: Fixnum, range: Range) -> K {
     }
 }
 
-// A method as a value is a closure too.
+/// A method as a value is a closure too.
 fn check_method_value(k: K, id: Fixnum, range: Range) -> K = match assigned_fields(k.model, id) {
     [] => k,
     [field, ..._] => kerr(k, join(["'", sym(k.model, id).name, "' assigns the field '", sym(k.model, field).name,
                                    "', so it is called, not used as a value (rule 7)"], ""), range),
 }
 
-// The initial values of the fields are computed in order, each from the
-// state parameters and the fields before it.
+/// The initial values of the fields are computed in order, each from the
+/// state parameters and the fields before it.
 fn check_field_order(k: K, f: FieldDecl, id: Fixnum) -> K {
     let act = match sym(k.model, id).parent { undef => { return k }, x => x }
     match state_assigned(k.model, f.id) {
@@ -637,7 +668,7 @@ fn check_field_order(k: K, f: FieldDecl, id: Fixnum) -> K {
     k
 }
 
-// Grammar §6 rule 5.
+/// Grammar §6 rule 5.
 fn check_return(k: K, value: Expr?, range: Range) -> K {
     if !k.ctx.returns_value {
         return match value {
@@ -670,11 +701,13 @@ fn check_return(k: K, value: Expr?, range: Range) -> K {
 
 // MARK: Actor statements
 
+/// Whether an expression is a call such as `x.f()`.
 fn is_member_call(e: Expr) -> Bool = match e.kind {
     ExprKind.Call(callee, _) => match callee.kind { ExprKind.Member(_, _) => true, _ => false },
     _ => false,
 }
 
+/// Checks a `send`.
 fn check_send(k0: K, s: Stmt, message: Expr, receiver: Expr?, sponsor: Expr?) -> K {
     var k = require_effects(k0, "'send'", s.range)
     match receiver {
@@ -693,6 +726,7 @@ fn check_send(k0: K, s: Stmt, message: Expr, receiver: Expr?, sponsor: Expr?) ->
     match sponsor { undef => k, given => check_expr(k, given, FType.Sponsor).k }
 }
 
+/// Checks a `become`.
 fn check_become(k0: K, behavior: Expr, range: Range) -> K {
     var k = require_effects(k0, "'become'", range)
     if k.ctx.awaited {
@@ -717,6 +751,7 @@ fn check_become(k0: K, behavior: Expr, range: Range) -> K {
 
 // MARK: Handlers and entry points
 
+/// Checks a handler of an actor, mixin or protocol.
 fn check_handler(k0: K, h: Handler, act: Fixnum?, protocol_member: Bool) -> K {
     let saved = k0.ctx
     var k = ck_ctx(k0, context(if protocol_member { kd_actor_fn } else { kd_handler }, act))
@@ -758,6 +793,7 @@ fn check_handler(k0: K, h: Handler, act: Fixnum?, protocol_member: Bool) -> K {
     ck_ctx(k, saved)
 }
 
+/// Checks `boot` or a `test`.
 fn check_entry_point(k: K, decl: Decl) -> K {
     let saved = k.ctx
     // The message of `boot` is the dict of device capabilities (§4.6).
@@ -778,8 +814,8 @@ fn check_entry_point(k: K, decl: Decl) -> K {
 
 // MARK: Expressions
 
-// Checks `e`, against `expected` where one is known, records its type and
-// gives it.
+/// Checks `e`, against `expected` where one is known, records its type and
+/// gives it.
 export fn check_expr(k: K, e: Expr, expected: FType?) -> KT {
     let r = infer(k, e, expected)
     let k1 = note_type(r.k, e.id, r.ty)
@@ -789,6 +825,7 @@ export fn check_expr(k: K, e: Expr, expected: FType?) -> KT {
     }
 }
 
+/// The type of an expression, by its form.
 fn infer(k: K, e: Expr, expected: FType?) -> KT = match e.kind {
     ExprKind.Literal(l) => check_literal(k, l, e.range),
     ExprKind.Name(name) => check_name(k, e, name, expected),
@@ -832,6 +869,7 @@ fn infer(k: K, e: Expr, expected: FType?) -> KT = match e.kind {
     ExprKind.Error => KT(k, FType.Error),
 }
 
+/// The number of elements of `xs`.
 fn count_exprs(xs: [Expr]) -> Fixnum {
     var n = 0
     for _ in xs { n = n + 1 }
@@ -840,11 +878,13 @@ fn count_exprs(xs: [Expr]) -> Fixnum {
 
 // MARK: Leaves
 
+/// Whether an expression is an integer literal.
 fn is_integer_literal(e: Expr) -> Bool = match e.kind {
     ExprKind.Literal(l) => match l { Literal.Integer(_, _) => true, _ => false },
     _ => false,
 }
 
+/// The type of a literal; an integer must fit the target's fixnums.
 fn check_literal(k: K, l: Literal, range: Range) -> KT = match l {
     Literal.Integer(magnitude, negative) => KT(check_fixnum(k, magnitude, negative, range), FType.Fixnum),
     Literal.Character(c) => KT(check_fixnum(k, U64(c / 4294967296, c % 4294967296), false, range), FType.Fixnum),
@@ -855,6 +895,7 @@ fn check_literal(k: K, l: Literal, range: Range) -> KT = match l {
     Literal.Undef => KT(k, FType.Undef),
 }
 
+/// The type of `self`.
 fn check_self(k: K, range: Range) -> KT {
     match k.ctx.record_self { undef => {}, t => { return KT(k, t) } }
     match k.ctx.actor_id {
@@ -863,16 +904,19 @@ fn check_self(k: K, range: Range) -> KT {
     }
 }
 
+/// Whether a case is declared with parentheses.
 fn case_has_fields(m: Model, id: Fixnum) -> Bool = match sym(m, id).decl {
     SymbolDecl.OfCase(c) => c.fields != undef,
     _ => false,
 }
 
+/// Whether a record is declared with parentheses.
 fn record_has_field_list(m: Model, id: Fixnum) -> Bool = match sym(m, id).decl {
     SymbolDecl.OfDecl(d) => match d.kind { DeclKind.Record(r) => r.fields != undef, _ => true },
     _ => true,
 }
 
+/// The type of a name.
 fn check_name(k: K, e: Expr, name: Ident, expected: FType?) -> KT {
     let ids = refs(k.model, e.id)
     let first = match ids { [x, ..._] => x, _ => { return KT(k, FType.Error) } }
@@ -923,8 +967,8 @@ fn check_name(k: K, e: Expr, name: Ident, expected: FType?) -> KT {
     KT(kerr(k1, join(["'", name.name, "' is a type, not a value"], ""), name.range), FType.Error)
 }
 
-// The type of a record, actor or enum case where its name is a value: its
-// constructor, or the one value of a type without a field list.
+/// The type of a record, actor or enum case where its name is a value: its
+/// constructor, or the one value of a type without a field list.
 fn constructor_value(k: K, id: Fixnum, range: Range) -> KT {
     let s = sym(k.model, id)
     let c = constructor(k, id, undef)
@@ -941,6 +985,7 @@ fn constructor_value(k: K, id: Fixnum, range: Range) -> KT {
 
 // MARK: Operators
 
+/// The type of an operation with one operand.
 fn check_unary(k: K, op: UnaryOp, operand: Expr, e: Expr) -> KT = match op {
     UnaryOp.Negate => {
         if is_integer_literal(operand) {
@@ -968,6 +1013,7 @@ fn check_unary(k: K, op: UnaryOp, operand: Expr, e: Expr) -> KT = match op {
     },
 }
 
+/// The type of an operation with two operands.
 fn check_binary(k: K, op: Fixnum, left: Expr, right: Expr, e: Expr) -> KT {
     if op == op_plus || op == op_minus || op == op_star || op == op_slash || op == op_percent || op == op_ampersand
         || op == op_bar || op == op_caret || op == op_shift_left || op == op_shift_right || op == op_shift_right_unsigned {
@@ -994,7 +1040,7 @@ fn check_binary(k: K, op: Fixnum, left: Expr, right: Expr, e: Expr) -> KT {
     KT(k, FType.Error)
 }
 
-// `x |> f(a)` is `f(x, a)` and `x |> f` is `f(x)` (§4.8).
+/// `x |> f(a)` is `f(x, a)` and `x |> f` is `f(x)` (§4.8).
 fn check_pipe(k: K, value: Expr, target: Expr, e: Expr) -> KT {
     let argument = Argument(value.range, undef, value)
     match target.kind {
@@ -1008,10 +1054,12 @@ fn check_pipe(k: K, value: Expr, target: Expr, e: Expr) -> KT {
 
 // MARK: Member access and indexing
 
+/// A declaration whose members are named directly, such as an enum, and the
+/// members with a name.
 record Static(owner: Fixnum, members: [Fixnum])
 
-// The symbol that a static member such as `Shape.Circle`, `Cell.read` or
-// `std.name` denotes, when `target` names a type or a module.
+/// The symbol that a static member such as `Shape.Circle`, `Cell.read` or
+/// `std.name` denotes, when `target` names a type or a module.
 fn static_member(m: Model, target: Expr, name: Ident) -> Static? = match target.kind {
     ExprKind.Name(_) => match refs(m, target.id) {
         [owner] => {
@@ -1040,8 +1088,10 @@ fn static_member(m: Model, target: Expr, name: Ident) -> Static? = match target.
     _ => undef,
 }
 
+/// The first of the symbols, if there is one.
 fn first_member(ids: [Fixnum]) -> Fixnum? = match ids { [x, ..._] => x, _ => undef }
 
+/// The type of `target.name`.
 fn check_member(k: K, e: Expr, target: Expr, name: Ident) -> KT {
     match static_member(k.model, target, name) {
         undef => {},
@@ -1113,6 +1163,7 @@ fn check_member(k: K, e: Expr, target: Expr, name: Ident) -> KT {
     }
 }
 
+/// Reports that a value has no such member, with a hint where there is one.
 fn member_error(k: K, t: FType, name: Ident) -> KT {
     if is_capability_type(k.model, t) {
         return KT(kerr(k, join(["'", name.name, "' of an actor is a selector message: send it with 'send ", name.name, "(…)'"], ""),
@@ -1127,6 +1178,7 @@ fn member_error(k: K, t: FType, name: Ident) -> KT {
     KT(kerr(k, join(["a value of type '", kdescribe(k, t), "' has no member '", name.name, "'"], ""), name.range), FType.Error)
 }
 
+/// The type of `target[key]`.
 fn check_index(k: K, target: Expr, key: Expr) -> KT {
     let t = check_expr(k, target, undef)
     match t.ty {
@@ -1144,6 +1196,7 @@ fn check_index(k: K, target: Expr, key: Expr) -> KT {
 
 // MARK: Collections
 
+/// The type of a list.
 fn check_list(k0: K, es: [Expr], rest: Expr?, expected: FType?) -> KT {
     var element_expected: FType? = undef
     match expected { undef => {}, x => match unwrapped(x) { FType.List(el) => { element_expected = el }, _ => {} } }
@@ -1174,6 +1227,7 @@ fn check_list(k0: K, es: [Expr], rest: Expr?, expected: FType?) -> KT {
     KT(k, FType.List(match element_expected { undef => element, el => el }))
 }
 
+/// The type of a dictionary.
 fn check_dict(k0: K, entries: [DictEntry], expected: FType?) -> KT {
     var key_expected: FType? = undef
     var value_expected: FType? = undef
@@ -1200,6 +1254,7 @@ fn check_dict(k0: K, entries: [DictEntry], expected: FType?) -> KT {
 
 // MARK: if and lambdas
 
+/// The type of an `if`.
 fn check_if(k0: K, c: Condition, then: Block, otherwise: Expr?, expected: FType?) -> KT {
     let has_else = otherwise != undef
     let n = check_condition(k0, c)
@@ -1217,6 +1272,8 @@ fn check_if(k0: K, c: Condition, then: Block, otherwise: Expr?, expected: FType?
     KT(k2, type_join(k2.model, t.ty, o.ty))
 }
 
+/// The type of a function value. What it is expected to be gives the types
+/// that are not written.
 fn check_lambda(k0: K, e: Expr, params: [Param], return_type: TypeExpr?, body: FnBody, expected: FType?) -> KT {
     var expected_params: [FType]? = undef
     var expected_result: FType? = undef
@@ -1276,6 +1333,7 @@ fn check_lambda(k0: K, e: Expr, params: [Param], return_type: TypeExpr?, body: F
     }))
 }
 
+/// The number of elements of `xs`.
 fn count_params(xs: [Param]) -> Fixnum {
     var n = 0
     for _ in xs { n = n + 1 }
@@ -1284,22 +1342,25 @@ fn count_params(xs: [Param]) -> Fixnum {
 
 // MARK: Calls
 
+/// The first label among the arguments, if there is one.
 fn first_label(args: [Argument]) -> Ident? = match args {
     [] => undef,
     [a, ...rest] => match a.label { undef => first_label(rest), l => l },
 }
 
+/// The arguments without their labels.
 fn unlabeled(args: [Argument]) -> [Argument] = match args {
     [] => [],
     [a, ...rest] => [Argument(a.range, undef, a.value), ...unlabeled(rest)],
 }
 
-// Parameters named by position, "#0", "#1", …, for function values.
+/// Parameters named by position, "#0", "#1", …, for function values.
 fn positional(ts: [FType], i: Fixnum) -> [ParamInfo] = match ts {
     [] => [],
     [t, ...rest] => [ParamInfo(concat("#", decimal(i)), t, false), ...positional(rest, i + 1)],
 }
 
+/// The type of a call.
 fn check_call(k: K, e: Expr, callee: Expr, args: [Argument], expected: FType?) -> KT {
     match callee.kind {
         ExprKind.Name(_) => match refs(k.model, callee.id) {
@@ -1353,6 +1414,7 @@ fn check_call(k: K, e: Expr, callee: Expr, args: [Argument], expected: FType?) -
 
 // MARK: Constructors and static members
 
+/// The type of a call of a record, a case or an actor.
 fn call_constructor(k: K, e: Expr, id: Fixnum, args: [Argument], expected: FType?) -> KT {
     let s = sym(k.model, id)
     let owner = if s.kind == k_case { match s.parent { undef => id, p => p } } else { id }
@@ -1371,6 +1433,8 @@ fn call_constructor(k: K, e: Expr, id: Fixnum, args: [Argument], expected: FType
     apply_arguments(k1, e, args, ctor.params, ctor.result, tps, q(s.name), expected)
 }
 
+/// The type of a call such as `Enum.name(…)`, whose target is a
+/// declaration.
 fn call_static(k: K, e: Expr, callee: Expr, owner: Fixnum, members: [Fixnum], name: Ident, args: [Argument],
                expected: FType?) -> KT {
     let kind = sym(k.model, owner).kind
@@ -1412,11 +1476,13 @@ fn call_static(k: K, e: Expr, callee: Expr, owner: Fixnum, members: [Fixnum], na
 
 // MARK: Methods and selector messages
 
+/// The symbols of the methods.
 fn method_ids(ms: [Method]) -> [Fixnum] = match ms {
     [] => [],
     [x, ...rest] => [x.id, ...method_ids(rest)],
 }
 
+/// The type of a call of a method.
 fn call_member(k: K, e: Expr, callee: Expr, target_type: FType, target: Expr, name: Ident, args: [Argument],
                expected: FType?) -> KT {
     match target_type {
@@ -1442,12 +1508,14 @@ fn call_member(k: K, e: Expr, callee: Expr, target_type: FType, target: Expr, na
     }
 }
 
-// How the parameters of the candidates of a call are found: those of a
-// selector handler or of a function, with the substitution of its receiver.
+/// How the parameters of the candidates of a call are found: those of a
+/// selector handler or of a function, with the substitution of its receiver.
 record Params(handler: Bool, receiver: [Subst])
 
+/// The state and the parameters of a function or handler.
 record KInfos(k: K, infos: [ParamInfo])
 
+/// The parameters of a function or handler.
 fn params_of(k: K, id: Fixnum, mode: Params) -> KInfos {
     if mode.handler {
         return match sym(k.model, id).decl {
@@ -1464,6 +1532,8 @@ fn params_of(k: K, id: Fixnum, mode: Params) -> KInfos {
     }
 }
 
+/// The parameters with their types, after replacing the type parameters in
+/// `map`.
 fn infos_of(k0: K, params: [Param], map: [Subst]) -> KInfos {
     var k = k0
     var rev: [ParamInfo] = []
@@ -1477,8 +1547,8 @@ fn infos_of(k0: K, params: [Param], map: [Subst]) -> KInfos {
     KInfos(k, out)
 }
 
-// `target.name(args)` to an actor: a selector message, which may only
-// follow `send` or `await` (grammar §6 rule 6).
+/// `target.name(args)` to an actor: a selector message, which may only
+/// follow `send` or `await` (grammar §6 rule 6).
 fn selector_message(k0: K, e: Expr, target_type: FType, target: Expr, name: Ident, args: [Argument]) -> KT {
     let sent = k0.pending == e.id
     var k = k0
@@ -1501,6 +1571,8 @@ fn selector_message(k0: K, e: Expr, target_type: FType, target: Expr, name: Iden
 
 // MARK: Functions and overloads
 
+/// The type of a call of the function `ids`, or of one of several with the
+/// same name.
 fn call_functions(k: K, e: Expr, callee: Expr, ids: [Fixnum], args: [Argument], receiver: [Subst]?, expected: FType?) -> KT {
     let first = match ids { [x, ..._] => x, _ => { return KT(k, FType.Error) } }
     let name = sym(k.model, first).name
@@ -1524,14 +1596,18 @@ fn call_functions(k: K, e: Expr, callee: Expr, ids: [Fixnum], args: [Argument], 
     apply_arguments(ft.k, e, args, ps.infos, substitute(result, map), type_params(ft.k.model, id), q(name), expected)
 }
 
+/// A function that fits the arguments, with the argument of each parameter.
 record Fitting(id: Fixnum, order: [Fixnum?])
+/// The state and the function that was chosen, if one was.
 record KChosen(k: K, chosen: Fixnum?)
 
+/// The element of `xs` at `i`, counted from 0, or `undef`.
 fn nth_info(xs: [ParamInfo], i: Fixnum) -> ParamInfo? = match xs {
     [] => undef,
     [x, ...rest] => if i == 0 { x } else { nth_info(rest, i - 1) },
 }
 
+/// Whether each argument fits its parameter.
 fn all_fit(m: Model, order: [Fixnum?], arg_types: [FType], infos: [ParamInfo]) -> Bool {
     var i = 0
     for a in order {
@@ -1550,20 +1626,22 @@ fn all_fit(m: Model, order: [Fixnum?], arg_types: [FType], infos: [ParamInfo]) -
     true
 }
 
+/// Whether each type in `a` is a subtype of the one in `b`.
 fn infos_subtypes(m: Model, a: [ParamInfo], b: [ParamInfo]) -> Bool = match (a, b) {
     ([x, ...xs], [y, ...ys]) => is_subtype(m, x.ty, y.ty) && infos_subtypes(m, xs, ys),
     _ => true,
 }
 
+/// The number of elements of `xs`.
 fn count_fitting(xs: [Fitting]) -> Fixnum {
     var n = 0
     for _ in xs { n = n + 1 }
     n
 }
 
-// Picks the one overload whose parameters fit the arguments (rule 27).
-// `by_result` lets the expected type pick among overloads that differ in
-// results, as for functions.
+/// Picks the one overload whose parameters fit the arguments (rule 27).
+/// `by_result` lets the expected type pick among overloads that differ in
+/// results, as for functions.
 fn choose_overload(k0: K, e: Expr, ids: [Fixnum], args: [Argument], name: String, mode: Params, by_result: Bool,
                    expected: FType?) -> KChosen {
     match ids {
@@ -1653,10 +1731,11 @@ fn choose_overload(k0: K, e: Expr, ids: [Fixnum], args: [Argument], name: String
     }
 }
 
+/// The state and the handlers that fit.
 record Handlers(k: K, fitting: [Fitting])
 
-// The handlers without those that have the signature of an earlier one;
-// `kept` are those before them.
+/// The handlers without those that have the signature of an earlier one;
+/// `kept` are those before them.
 fn first_of_each(k: K, handlers: [Fitting], kept: [Fitting], map: [Subst]) -> Handlers = match handlers {
     [] => Handlers(k, kept),
     [f, ...rest] => {
@@ -1672,7 +1751,7 @@ fn first_of_each(k: K, handlers: [Fitting], kept: [Fitting], map: [Subst]) -> Ha
     },
 }
 
-// The types of the parameters and of the reply of a selector handler.
+/// The types of the parameters and of the reply of a selector handler.
 fn handler_signature(k: K, id: Fixnum, map: [Subst]) -> KTs = match sym(k.model, id).decl {
     SymbolDecl.OfHandler(h) => match h.head {
         HandlerHead.Selector(_, params, reply) => {
@@ -1685,16 +1764,19 @@ fn handler_signature(k: K, id: Fixnum, map: [Subst]) -> KTs = match sym(k.model,
     _ => KTs(k, []),
 }
 
+/// `xs` with `x` at the end.
 fn append_fitting(xs: [Fitting], x: Fitting) -> [Fitting] = match xs {
     [] => [x],
     [y, ...rest] => [y, ...append_fitting(rest, x)],
 }
 
+/// `xs` with `x` at the end.
 fn append_infos(xs: [[ParamInfo]], x: [ParamInfo]) -> [[ParamInfo]] = match xs {
     [] => [x],
     [y, ...rest] => [y, ...append_infos(rest, x)],
 }
 
+/// The element of `xs` at `i`, counted from 0, or `undef`.
 fn nth_fitting(xs: [Fitting], i: Fixnum) -> Fitting? = match xs {
     [] => undef,
     [x, ...rest] => if i == 0 { x } else { nth_fitting(rest, i - 1) },
@@ -1702,29 +1784,36 @@ fn nth_fitting(xs: [Fitting], i: Fixnum) -> Fitting? = match xs {
 
 // MARK: Arguments
 
+/// The argument of each parameter, or `undef` when they do not match, and
+/// the errors.
 record Matched(order: [Fixnum?]?, errors: [Report2])
+/// An error that is reported later.
 record Report2(message: String, range: Range)
 
+/// `n` parameters without arguments.
 fn nones(n: Fixnum) -> [Fixnum?] = if n <= 0 { [] } else { [undef, ...nones(n - 1)] }
 
+/// The element of `xs` at `i`, counted from 0, or `undef`.
 fn nth_slot(xs: [Fixnum?], i: Fixnum) -> Fixnum? = match xs {
     [] => undef,
     [x, ...rest] => if i == 0 { x } else { nth_slot(rest, i - 1) },
 }
 
+/// `xs` with `v` at `i`.
 fn put_slot(xs: [Fixnum?], i: Fixnum, v: Fixnum) -> [Fixnum?] = match xs {
     [] => [],
     [x, ...rest] => if i == 0 { [v, ...rest] } else { [x, ...put_slot(rest, i - 1, v)] },
 }
 
+/// The number of the parameter with this name, counted from `i`.
 fn slot_named(ps: [ParamInfo], name: String, i: Fixnum) -> Fixnum? = match ps {
     [] => undef,
     [p, ...rest] => if equal(p.name, name) { i } else { slot_named(rest, name, i + 1) },
 }
 
-// Matches the arguments of a call to parameters: first by position, then
-// by name (grammar §4.2). Gives, for each parameter, the index of its
-// argument, or undef where the default value is used.
+/// Matches the arguments of a call to parameters: first by position, then
+/// by name (grammar §4.2). Gives, for each parameter, the index of its
+/// argument, or undef where the default value is used.
 fn match_arguments(args: [Argument], params: [ParamInfo], range: Range) -> Matched {
     let count = infos_length(params)
     var rev: [Report2] = []
@@ -1776,31 +1865,34 @@ fn match_arguments(args: [Argument], params: [ParamInfo], range: Range) -> Match
     Matched(if errors == [] { order } else { undef }, errors)
 }
 
+/// The element of `args` at `i`, counted from 0, or `undef`.
 fn nth_arg(args: [Argument], i: Fixnum) -> Argument? = match args {
     [] => undef,
     [a, ...rest] => if i == 0 { a } else { nth_arg(rest, i - 1) },
 }
 
+/// The bindings whose types do not contain the type of no value.
 fn without_never(map: [Subst]) -> [Subst] = match map {
     [] => [],
     [b, ...rest] => if contains_never(b.ty) { without_never(rest) } else { [b, ...without_never(rest)] },
 }
 
-// Adds the bindings of `extra` whose parameters `map` lacks.
+/// Adds the bindings of `extra` whose parameters `map` lacks.
 fn merge_absent(map: [Subst], extra: [Subst]) -> [Subst] {
     var out = map
     for b in extra { if lookup_binding(out, b.param) == undef { out = append_subst(out, b) } }
     out
 }
 
+/// `xs` with `x` at the end.
 fn append_subst(xs: [Subst], x: Subst) -> [Subst] = match xs {
     [] => [x],
     [y, ...rest] => [y, ...append_subst(rest, x)],
 }
 
-// Checks the arguments of a call against its parameters, infers the type
-// arguments of a generic callee from left to right (§4.10), and gives the
-// result type.
+/// Checks the arguments of a call against its parameters, infers the type
+/// arguments of a generic callee from left to right (§4.10), and gives the
+/// result type.
 fn apply_arguments(k0: K, e: Expr, args: [Argument], params: [ParamInfo], result: FType, tps: [Fixnum], name: String,
                    expected: FType?) -> KT {
     let mr = match_arguments(args, params, e.range)
@@ -1870,9 +1962,9 @@ fn apply_arguments(k0: K, e: Expr, args: [Argument], params: [ParamInfo], result
     KT(k, substitute(result, merge_absent(map, zip_bindings(tps, type_args))))
 }
 
-// The expected type for an argument whose parameter type still names type
-// parameters: a function type with what is known, so that a lambda gets
-// the types of its parameters (§4.10).
+/// The expected type for an argument whose parameter type still names type
+/// parameters: a function type with what is known, so that a lambda gets
+/// the types of its parameters (§4.10).
 fn lambda_hint(param_type: FType, generic: [Fixnum]) -> FType? = match param_type {
     FType.Function(ps, result) => {
         for p in ps { if mentions_set(p, generic) { return undef } }
@@ -1885,21 +1977,25 @@ fn lambda_hint(param_type: FType, generic: [Fixnum]) -> FType? = match param_typ
 
 // MARK: Patterns
 
-// Checks a pattern against the type of the values it is matched with,
-// types its bindings and gives the type of the values it matches.
+/// Checks a pattern against the type of the values it is matched with,
+/// types its bindings and gives the type of the values it matches.
 fn check_pattern(k: K, p: Pattern, against: FType) -> KT {
     let r = infer_pattern(k, p, against)
     KT(note_type(r.k, p.id, r.ty), r.ty)
 }
 
+/// `n` times the type `t`.
 fn repeat_type(t: FType, n: Fixnum) -> [FType] = if n <= 0 { [] } else { [t, ...repeat_type(t, n - 1)] }
 
+/// The number of elements of `xs`.
 fn count_patterns(xs: [Pattern]) -> Fixnum {
     var n = 0
     for _ in xs { n = n + 1 }
     n
 }
 
+/// Checks a pattern against the values of type `t`, and gives the type of
+/// what it matches.
 fn infer_pattern(k: K, p: Pattern, t: FType) -> KT = match p.kind {
     PatternKind.Wildcard => KT(k, t),
     PatternKind.Error => KT(k, t),
@@ -1995,6 +2091,7 @@ fn infer_pattern(k: K, p: Pattern, t: FType) -> KT = match p.kind {
     },
 }
 
+/// A path with its dots.
 fn path_text(path: [Ident]) -> String {
     var rev: [String] = []
     for i in path { rev = [i.name, ...rev] }
@@ -2003,13 +2100,14 @@ fn path_text(path: [Ident]) -> String {
     join(ordered, ".")
 }
 
+/// The number of elements of `xs`.
 fn count_idents(xs: [Ident]) -> Fixnum {
     var n = 0
     for _ in xs { n = n + 1 }
     n
 }
 
-// `$x`, `$Cell.read`: the value of an existing name or a tag.
+/// `$x`, `$Cell.read`: the value of an existing name or a tag.
 fn check_tag_path(k: K, p: Pattern, path: [Ident]) -> KT {
     let first = match first_ref(k.model, p.id) { undef => { return KT(k, FType.Error) }, x => x }
     let n = count_idents(path)
@@ -2036,16 +2134,18 @@ fn check_tag_path(k: K, p: Pattern, path: [Ident]) -> KT {
     KT(kerr(k, join(["'$", path_text(path), "' names no value"], ""), p.range), FType.Error)
 }
 
+/// The state and the record or case that a pattern names, if there is one.
 record KTarget(k: K, target: Fixnum?)
 
+/// The last name of a path.
 fn last_ident(path: [Ident]) -> Ident = match path {
     [x] => x,
     [_, ...rest] => last_ident(rest),
     _ => Ident("", Range(0, 0)),
 }
 
-// The record or enum case that a constructor pattern names: through its
-// path, or by its bare name among the cases of the matched enum.
+/// The record or enum case that a constructor pattern names: through its
+/// path, or by its bare name among the cases of the matched enum.
 fn constructor_target(k: K, p: Pattern, path: [Ident], t: FType) -> KTarget {
     let name = last_ident(path)
     match first_ref(k.model, p.id) {
@@ -2094,17 +2194,20 @@ fn constructor_target(k: K, p: Pattern, path: [Ident], t: FType) -> KTarget {
     }
 }
 
+/// Checks the arguments of a pattern whose record or case is not known.
 fn check_pattern_args_against(k0: K, args: [PatternArg], t: FType) -> K {
     var k = k0
     for a in args { k = check_pattern(k, a.pattern, t).k }
     k
 }
 
+/// The number of the parameter with this name, counted from `i`.
 fn info_slot(ps: [ParamInfo], name: String, i: Fixnum) -> Fixnum? = match ps {
     [] => undef,
     [p, ...rest] => if equal(p.name, name) { i } else { info_slot(rest, name, i + 1) },
 }
 
+/// Checks a pattern such as `Circle(_, r)`.
 fn check_constructor_pattern(k: K, p: Pattern, path: [Ident], args: [PatternArg]?, t: FType) -> KT {
     let ct = constructor_target(k, p, path, t)
     let target = match ct.target {
@@ -2172,6 +2275,7 @@ fn check_constructor_pattern(k: K, p: Pattern, path: [Ident], args: [PatternArg]
 
 // MARK: match
 
+/// The type of a `match`.
 fn check_match(k0: K, subject_expr: Expr, arms: [MatchArm], expected: FType?) -> KT {
     let st = check_expr(k0, subject_expr, undef)
     var k = st.k
@@ -2217,6 +2321,7 @@ fn check_match(k0: K, subject_expr: Expr, arms: [MatchArm], expected: FType?) ->
 // MARK: await (grammar §4.7): the static type of the callee decides the
 // request, and the reply has the type that the callee declares.
 
+/// The type of an `await`.
 fn check_await(k0: K, e: Expr, operand: Expr, failure: AwaitElse?) -> KT {
     var k = k0
     let kind = k.ctx.kind
@@ -2254,10 +2359,11 @@ fn check_await(k0: K, e: Expr, operand: Expr, failure: AwaitElse?) -> KT {
     KT(k, match ak.kind { undef => FType.Error, a => await_reply(a) })
 }
 
+/// The state and what is awaited, if that is known.
 record KAwait(k: K, kind: AwaitKind?)
 
-// Checks the operand of an `await` and gives the request it makes, or
-// undef after an error.
+/// Checks the operand of an `await` and gives the request it makes, or
+/// undef after an error.
 fn await_kind(k: K, operand: Expr) -> KAwait {
     let parts = match operand.kind {
         ExprKind.Call(callee, args) => CallParts(callee, args),
@@ -2336,10 +2442,11 @@ fn await_kind(k: K, operand: Expr) -> KAwait {
     match kind { undef => KAwait(k1, undef), a => KAwait(note_type(k1, operand.id, await_reply(a)), a) }
 }
 
+/// A call in its parts.
 record CallParts(callee: Expr, args: [Argument])
 
-// The arguments of a requestor or service form its input: `undef` without
-// arguments, the one argument, or the tuple of them.
+/// The arguments of a requestor or service form its input: `undef` without
+/// arguments, the one argument, or the tuple of them.
 fn check_request(k: K, args: [Argument], input: FType, range: Range) -> K = match args {
     [] => if is_subtype(k.model, FType.Undef, input) { k }
         else { kerr(k, join(["the request needs an input of type '", kdescribe(k, input), "'"], ""), range) },

@@ -5,53 +5,64 @@ import { concat } from furca.link.text
 import { Source } from furca.compile.source
 import { Engine, error } from furca.compile.diag
 
+/// What a token is.
 export enum TokKind {
     case Name
-    // A name in double quotes; `text` is what stands between them.
+    /// A name in double quotes; `text` is what stands between them.
     case Quoted
-    // `#?`, `#nil`, `#pair_t` and so on, with the `#`.
+    /// `#?`, `#nil`, `#pair_t` and so on, with the `#`.
     case Hash
-    // A fixnum or a character, with its value.
+    /// A fixnum or a character, with its value.
     case Number(value: Fixnum)
     case Dot
     case Colon
 }
 
-// `spaced`: whether spaces stand before the token.
+/// `spaced`: whether spaces stand before the token.
 export record Tok(kind: TokKind, text: String, start: Fixnum, end: Fixnum, spaced: Bool)
 
-// A line that has tokens. `end` is where its last token ends.
+/// A line that has tokens. `end` is where its last token ends.
 export record AsmLine(toks: [Tok], end: Fixnum)
 
+/// The lines of a module with their tokens, and the errors in them.
 export record Lexed(lines: [AsmLine], diag: Engine)
 
+/// Whether `c` is an ASCII letter.
 fn is_letter(c: Fixnum) -> Bool = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+/// Whether `c` is a decimal digit.
 fn is_digit(c: Fixnum) -> Bool = c >= '0' && c <= '9'
+/// Whether `c` is an ASCII letter or a digit.
 fn is_alnum(c: Fixnum) -> Bool = is_letter(c) || is_digit(c)
+/// Whether `c` can follow the `#` of a name such as `#pair_t`.
 fn is_hash_char(c: Fixnum) -> Bool = (c >= 'a' && c <= 'z') || c == '_' || c == '?'
+/// Whether `c` is part of a line break.
 fn is_break(c: Fixnum) -> Bool = c == 10 || c == 13
 
+/// `s` in reverse order.
 fn reversed(s: String) -> String {
     var out = ""
     for c in s { out = [c, ...out] }
     out
 }
 
+/// `ts` in reverse order.
 fn reversed_toks(ts: [Tok]) -> [Tok] {
     var out: [Tok] = []
     for t in ts { out = [t, ...out] }
     out
 }
 
+/// `ls` in reverse order.
 fn reversed_lines(ls: [AsmLine]) -> [AsmLine] {
     var out: [AsmLine] = []
     for l in ls { out = [l, ...out] }
     out
 }
 
-// What was read from the text: `count` code points; `rest` is what follows.
+/// What was read from the text: `count` code points; `rest` is what follows.
 record Read(text: String, count: Fixnum, rest: [Fixnum])
 
+/// The characters at the start of `cs` that `ok` accepts.
 fn take_while(cs: [Fixnum], ok: fn(Fixnum) -> Bool) -> Read {
     var out = ""  // reversed
     var n = 0
@@ -65,7 +76,7 @@ fn take_while(cs: [Fixnum], ok: fn(Fixnum) -> Bool) -> Read {
     Read(reversed(out), n, rest)
 }
 
-// Letters and digits, in groups that single `_` or `-` separate.
+/// Letters and digits, in groups that single `_` or `-` separate.
 fn take_name(cs: [Fixnum]) -> Read {
     var out = ""  // reversed
     var n = 0
@@ -88,14 +99,15 @@ fn take_name(cs: [Fixnum]) -> Read {
     Read(reversed(out), n, rest)
 }
 
+/// The value of a digit of a radix up to 36.
 fn digit_value(c: Fixnum) -> Fixnum =
     if is_digit(c) { c - '0' } else if c >= 'a' && c <= 'z' { c - 'a' + 10 } else { c - 'A' + 10 }
 
-// The largest fixnum of 64-bit words, 2^62 - 1.
+/// The largest fixnum of 64-bit words, 2^62 - 1.
 const largest: Fixnum = 4611686018427387903
 
-// The value of `digits` in `base`, negated if `negative`: `undef` when a
-// digit is none of the base, and more than any fixnum gives `undef` too.
+/// The value of `digits` in `base`, negated if `negative`: `undef` when a
+/// digit is none of the base, and more than any fixnum gives `undef` too.
 fn number_value(digits: String, base: Fixnum, negative: Bool) -> Fixnum? {
     if base < 2 || base > 36 || digits == [] { return undef }
     var v = 0  // not positive, since there is one negative fixnum more
@@ -109,10 +121,11 @@ fn number_value(digits: String, base: Fixnum, negative: Bool) -> Fixnum? {
     if negative { v } else if v < -largest { undef } else { -v }
 }
 
+/// A number that was read; `tok` is `undef` when it is malformed.
 record Number(tok: Tok?, count: Fixnum, rest: [Fixnum])
 
-// `0`, or an optional sign and digits without a leading zero, or a base and
-// `#` and digits of it.
+/// `0`, or an optional sign and digits without a leading zero, or a base and
+/// `#` and digits of it.
 fn take_number(cs: [Fixnum], pos: Fixnum, spaced: Bool) -> Number {
     let negative = match cs { ['-', ..._] => true, _ => false }
     let after_sign = match cs { ['-', ...more] => more, _ => cs }
@@ -135,18 +148,21 @@ fn take_number(cs: [Fixnum], pos: Fixnum, spaced: Bool) -> Number {
     }, count, run.rest)
 }
 
+/// The value of a decimal number, which has no leading zeros and no `-0`.
 fn decimal_value(digits: String, negative: Bool) -> Fixnum? = match digits {
     ['0'] => if negative { undef } else { 0 },
     ['0', ..._] => undef,
     _ => number_value(digits, 10, negative),
 }
 
+/// The character that an escape such as `\n` stands for, given what follows
+/// the `\`.
 fn escape_value(c: Fixnum) -> Fixnum? =
     if c == '\\' || c == 39 { c } else if c == 'b' { 8 } else if c == 't' { 9 } else if c == 'n' { 10 }
     else if c == 'r' { 13 } else { undef }
 
-// The lines of `src` that have tokens. Text that is no token is reported,
-// and the rest of its line left out.
+/// The lines of `src` that have tokens. Text that is no token is reported,
+/// and the rest of its line left out.
 export fn lex(src: Source, diag0: Engine) -> Lexed {
     var diag = diag0
     var lines: [AsmLine] = []  // reversed

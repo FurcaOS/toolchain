@@ -13,38 +13,45 @@ import { Source, Location, issue_message, issue_offset, forbidden, code_point_no
          location } from furca.compile.source
 import { cells_of } from furca.compile.unicode
 
+/// How serious a diagnostic is.
 export enum Severity {
     case Error
     case Warning
     case Note
 }
 
-// A message about the code points from `start` up to `end` of the file
-// `file`; an empty range marks a position.
+/// A message about the code points from `start` up to `end` of the file
+/// `file`; an empty range marks a position.
 export record Diagnostic(severity: Severity, message: String, file: String, start: Fixnum, end: Fixnum)
 
-// The diagnostics, the last first, and how many are errors.
+/// The diagnostics, the last first, and how many are errors.
 export record Engine(reversed: [Diagnostic], errors: Fixnum)
 
+/// An engine without diagnostics.
 export fn engine() -> Engine = Engine([], 0)
 
+/// Whether an error was reported.
 export fn has_errors(e: Engine) -> Bool = e.errors > 0
 
+/// Adds a diagnostic.
 export fn report(e: Engine, d: Diagnostic) -> Engine = match d.severity {
     Severity.Error => Engine([d, ...e.reversed], e.errors + 1),
     _ => Engine([d, ...e.reversed], e.errors),
 }
 
+/// Reports an error at a place in a source.
 export fn error(e: Engine, message: String, s: Source, start: Fixnum, end: Fixnum) -> Engine =
     report(e, Diagnostic(Severity.Error, message, s.name, start, end))
 
+/// Reports a warning at a place in a source.
 export fn warning(e: Engine, message: String, s: Source, start: Fixnum, end: Fixnum) -> Engine =
     report(e, Diagnostic(Severity.Warning, message, s.name, start, end))
 
+/// Reports a note at a place in a source.
 export fn note(e: Engine, message: String, s: Source, start: Fixnum, end: Fixnum) -> Engine =
     report(e, Diagnostic(Severity.Note, message, s.name, start, end))
 
-// Reports the issues of the source text (grammar §3.1) as errors.
+/// Reports the issues of the source text (grammar §3.1) as errors.
 export fn report_issues(e: Engine, s: Source) -> Engine {
     var r = e
     for issue in s.issues {
@@ -54,22 +61,23 @@ export fn report_issues(e: Engine, s: Source) -> Engine {
     r
 }
 
-// The diagnostics in the order of reporting.
+/// The diagnostics in the order of reporting.
 export fn diagnostics(e: Engine) -> [Diagnostic] {
     var r: [Diagnostic] = []
     for d in e.reversed { r = [d, ...r] }
     r
 }
 
+/// The name of a severity in the output.
 fn severity_name(s: Severity) -> String = match s {
     Severity.Error => "error",
     Severity.Warning => "warning",
     Severity.Note => "note",
 }
 
-// All diagnostics rendered in order. A diagnostic of a file that is not
-// among `sources` gets its header line only; of two sources with the same
-// name, the last counts.
+/// All diagnostics rendered in order. A diagnostic of a file that is not
+/// among `sources` gets its header line only; of two sources with the same
+/// name, the last counts.
 export fn rendered(e: Engine, sources: [Source]) -> String {
     var parts: [String] = []  // reversed
     for d in e.reversed {
@@ -86,9 +94,9 @@ export fn rendered(e: Engine, sources: [Source]) -> String {
     join(parts, "")
 }
 
-// How a code point of the source line is shown: forbidden characters as
-// `<U+202E>`, so that a diagnostic never passes a bidirectional or control
-// character to the terminal.
+/// How a code point of the source line is shown: forbidden characters as
+/// `<U+202E>`, so that a diagnostic never passes a bidirectional or control
+/// character to the terminal.
 fn display_onto(c: Fixnum, out: String) -> String {
     if c != 9 && forbidden(c) != undef {
         return reverse_onto(concat(concat("<", code_point_notation(c)), ">"), out)
@@ -96,8 +104,8 @@ fn display_onto(c: Fixnum, out: String) -> String {
     [c, ...out]
 }
 
-// The terminal cells of a code point; a forbidden one takes the cells of
-// its notation.
+/// The terminal cells of a code point; a forbidden one takes the cells of
+/// its notation.
 fn cells(c: Fixnum) -> Fixnum {
     if c != 9 && forbidden(c) != undef {
         var n = 0
@@ -107,9 +115,10 @@ fn cells(c: Fixnum) -> Fixnum {
     cells_of(c)
 }
 
+/// `s` in reverse order.
 fn reversed(s: String) -> String = reverse_onto(s, "")
 
-// One diagnostic of the source `s`.
+/// One diagnostic of the source `s`.
 export fn render(d: Diagnostic, s: Source) -> String {
     let start: Location = location(s, d.start)
     let header = join([s.name, ":", decimal(start.line), ":", decimal(start.column), ": ", severity_name(d.severity),

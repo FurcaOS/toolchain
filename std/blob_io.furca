@@ -6,35 +6,35 @@ import {
 import { behavior } from std.assembly
 import { Blob } from std.blob
 
-// A stream to read: `await s()` gives the next value, or `nil` at the end.
+/// A stream to read: `await s()` gives the next value, or `nil` at the end.
 export type Input = Requestor<Undef, Any>
 
-// A stream of bytes to write: `await s(byte)` adds a byte, and `await s()`
-// gives the blob of all bytes so far.
+/// A stream of bytes to write: `await s(byte)` adds a byte, and `await s()`
+/// gives the blob of all bytes so far.
 export type Output = Requestor<Fixnum?, Blob?>
 
-// A service that gives the bytes of a blob as a stream.
+/// A service that gives the bytes of a blob as a stream.
 export fn reader() -> Behavior<Service<Blob, Input>> = behavior(reader_factory, undef)
 
-// A service that makes a stream to write to a new blob. It gets the number
-// of bytes by which the blob grows, and answers `undef` when the blob
-// device `blobs` has no room.
+/// A service that makes a stream to write to a new blob. It gets the number
+/// of bytes by which the blob grows, and answers `undef` when the blob
+/// device `blobs` has no room.
 export fn writer(blobs: Actor) -> Behavior<Service<Fixnum, Output?>> = behavior(writer_factory, blobs)
 
-// Copies `input` to `output` up to the end. It starts with the message
-// `(true, undef)`, and `callback` gets the result: `(true, nil)`, or
-// `(false, error)` when a stream fails.
+/// Copies `input` to `output` up to the end. It starts with the message
+/// `(true, undef)`, and `callback` gets the result: `(true, nil)`, or
+/// `(false, error)` when a stream fails.
 export fn copy(callback: Actor, output: Requestor<Fixnum?, Any>, input: Input) -> Behavior<Actor> =
     behavior(stream_copy, (callback, output, input))
 
-// A blob that grows with the blobs that the stream `input` gives, behind
-// `first` if there is one. It is the callback of a request that starts it:
-// `send (undef, b, undef) to input`. `watcher` gets `undef` whenever the blob
-// has grown, and the last result of the stream.
+/// A blob that grows with the blobs that the stream `input` gives, behind
+/// `first` if there is one. It is the callback of a request that starts it:
+/// `send (undef, b, undef) to input`. `watcher` gets `undef` whenever the blob
+/// has grown, and the last result of the stream.
 export fn from_stream(first: Blob?, input: Input, watcher: Actor?) -> Behavior<Blob> =
     behavior(blobstr, (first, input, watcher))
 
-// A stream of the parts of `blob` from `offset` on, each a blob of at most
-// `length` bytes.
+/// A stream of the parts of `blob` from `offset` on, each a blob of at most
+/// `length` bytes.
 export fn parts(offset: Fixnum, length: Fixnum, blob: Blob) -> Behavior<Input> =
     behavior(strsource, (offset, length, blob))

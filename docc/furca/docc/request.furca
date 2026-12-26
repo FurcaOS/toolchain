@@ -12,11 +12,15 @@
 import { concat, equal, lines, words } from furca.link.text
 import { rev } from furca.compile.parse
 
+/// A module: the file as the user wrote it, its path below the file-system
+/// root, and the module's name.
 export record Input(name: String, path: String, module: String)
 
-// `error` is a line of the request that is no directive.
+/// `error` is a line of the request that is no directive.
 export record Request(inputs: [Input], output: String, with_private: Bool, error: String?)
 
+/// Reads a request. A directive that is not understood gives the
+/// error.
 export fn parse_request(text: String) -> Request {
     var inputs: [Input] = []  // reversed
     var output = "."

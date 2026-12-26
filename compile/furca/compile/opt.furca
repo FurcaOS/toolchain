@@ -19,24 +19,31 @@ import { Lit, IRType, IRValue, Op, AluOp, CmpOp, Link, Instruction, Definition, 
 import { verify } from furca.compile.opt_verify
 import { max_index } from furca.compile.ir_build
 
+/// The result of the optimization.
 export enum Optimized {
-    // `origin` maps the instructions to those of the module before.
+    /// `origin` maps the instructions to those of the module before.
     case Ok(m: IRModule, origin: IntMap<Fixnum>)
     case Failed(message: String)
 }
 
+/// The module after a pass, and whether the pass changed it.
 record Pass(m: IRModule, changed: Bool)
 
+/// The largest number of rounds of passes.
 const rounds = 16
 
+/// `m` with other instructions and definitions.
 fn with_code(m: IRModule, instrs: IntMap<Instruction>, count: Fixnum, definitions_rev: [Definition]) -> IRModule =
     IRModule(m.imports_rev, definitions_rev, m.exports_rev, instrs, count, m.tag_blocks_rev, m.source)
 
+/// The instruction with the id `id`, or `undef`.
 fn instr(m: IRModule, id: Fixnum) -> Instruction? = int_lookup(m.instrs, id)
 
+/// `m` with the instruction `i` at the id `id`.
 fn put(m: IRModule, id: Fixnum, i: Instruction) -> IRModule =
     with_code(m, int_insert(m.instrs, id, i), m.count, m.definitions_rev)
 
+/// The value in an instruction, or `undef` if it holds none.
 fn op_value(op: Op) -> IRValue? = match op {
     Op.Typeq(v) => v,
     Op.Push(v) => v,
@@ -45,6 +52,7 @@ fn op_value(op: Op) -> IRValue? = match op {
     _ => undef,
 }
 
+/// `op` with the value `v`, if it holds one.
 fn with_value(op: Op, v: IRValue) -> Op = match op {
     Op.Typeq(_) => Op.Typeq(v),
     Op.Push(_) => Op.Push(v),
@@ -53,7 +61,7 @@ fn with_value(op: Op, v: IRValue) -> Op = match op {
     _ => op,
 }
 
-// The instruction that a link leads to in this module, if any.
+/// The instruction that a link leads to in this module, if any.
 fn next_id(l: Link?) -> Fixnum? = match l {
     undef => undef,
     x => match x { Link.Instr(id) => id, Link.Value(_) => undef },
@@ -62,7 +70,7 @@ fn next_id(l: Link?) -> Fixnum? = match l {
 // ---------------------------------------------------------------------
 // Replacements.
 
-// Where a link leads once the vanished instructions are skipped.
+/// Where a link leads once the vanished instructions are skipped.
 fn resolve(rep: IntMap<Link>, l: Link) -> Link {
     var current = l
     while true {
@@ -77,8 +85,8 @@ fn resolve(rep: IntMap<Link>, l: Link) -> Link {
     current
 }
 
-// Records that the links to `id` lead to `target`, unless that would make
-// a cycle of vanished instructions.
+/// Records that the links to `id` lead to `target`, unless that would make
+/// a cycle of vanished instructions.
 fn redirect(rep: IntMap<Link>, id: Fixnum, target: Link) -> IntMap<Link> {
     let t = resolve(rep, target)
     match t {
@@ -88,6 +96,7 @@ fn redirect(rep: IntMap<Link>, id: Fixnum, target: Link) -> IntMap<Link> {
     int_insert(rep, id, t)
 }
 
+/// The value with its references replaced.
 fn map_value(rep: IntMap<Link>, v: IRValue) -> IRValue = match v {
     IRValue.Instr(id) => match resolve(rep, Link.Instr(id)) {
         Link.Instr(t) => IRValue.Instr(t),
@@ -111,6 +120,7 @@ fn map_value(rep: IntMap<Link>, v: IRValue) -> IRValue = match v {
     _ => v,
 }
 
+/// The link with its references replaced.
 fn map_link(rep: IntMap<Link>, l: Link?) -> Link? = match l {
     undef => undef,
     x => match resolve(rep, x) {
@@ -119,19 +129,22 @@ fn map_link(rep: IntMap<Link>, l: Link?) -> Link? = match l {
     },
 }
 
+/// The operation with the references in its value replaced.
 fn map_op(rep: IntMap<Link>, op: Op) -> Op = match op_value(op) {
     undef => op,
     v => with_value(op, map_value(rep, v)),
 }
 
+/// The definitions with the references in their values replaced.
 fn map_definitions(rep: IntMap<Link>, ds: [Definition]) -> [Definition] = match ds {
     [] => [],
     [d, ...rest] => [Definition(d.name, map_value(rep, d.value), d.debug), ...map_definitions(rep, rest)],
 }
 
+/// Whether nothing is to be replaced.
 fn is_empty(rep: IntMap<Link>) -> Bool = match rep { IntMap.Empty => true, _ => false }
 
-// Rewrites the module through the replacements.
+/// Rewrites the module through the replacements.
 fn apply(m: IRModule, rep: IntMap<Link>) -> IRModule {
     if is_empty(rep) { return m }
     var instrs: IntMap<Instruction> = int_empty()
@@ -152,8 +165,8 @@ fn apply(m: IRModule, rep: IntMap<Link>) -> IRModule {
 // ---------------------------------------------------------------------
 // 1. Jump threading.
 
-// 1 when `if` takes `k` on the value, 0 when it takes `f`, -1 when the
-// value is not known here: `false`, `undef`, `nil` and 0 are falsy.
+/// 1 when `if` takes `k` on the value, 0 when it takes `f`, -1 when the
+/// value is not known here: `false`, `undef`, `nil` and 0 are falsy.
 fn truth(v: IRValue) -> Fixnum = match v {
     IRValue.Lit(l) => match l { Lit.True => 1, _ => 0 },
     IRValue.Fix(n) => if n == 0 { 0 } else { 1 },
@@ -161,6 +174,8 @@ fn truth(v: IRValue) -> Fixnum = match v {
     _ => -1,
 }
 
+/// Links each `push` directly to where the `if` or `jump` after it goes, if
+/// that is known.
 fn thread(m: IRModule) -> Pass {
     var rep: IntMap<Link> = int_empty()
     var id = 0
@@ -203,15 +218,17 @@ fn thread(m: IRModule) -> Pass {
 // ---------------------------------------------------------------------
 // 2. Constant folding.
 
-// The largest fixnum of a target whose fixnums have `bits` bits.
+/// The largest fixnum of a target whose fixnums have `bits` bits.
 fn largest(bits: Fixnum) -> Fixnum = ((1 << (bits - 2)) - 1) * 2 + 1
 
+/// Whether `n` is a fixnum of `bits` bits.
 fn fits(n: Fixnum, bits: Fixnum) -> Bool = n <= largest(bits) && n >= 0 - largest(bits) - 1
 
+/// Whether `n` is small enough to be multiplied without an overflow.
 fn small(n: Fixnum) -> Bool = n <= 1073741824 && n >= -1073741824
 
-// The exact result of `a op b`, when it fits the target's fixnums; never
-// a division, nor a shift or rotation, which depend on the word.
+/// The exact result of `a op b`, when it fits the target's fixnums; never
+/// a division, nor a shift or rotation, which depend on the word.
 fn fold_binary(op: AluOp, a: Fixnum, b: Fixnum, bits: Fixnum) -> Fixnum? {
     if !fits(a, bits) || !fits(b, bits) { return undef }
     let top = largest(bits)
@@ -231,6 +248,7 @@ fn fold_binary(op: AluOp, a: Fixnum, b: Fixnum, bits: Fixnum) -> Fixnum? {
     }
 }
 
+/// The result of a comparison.
 fn compare(op: CmpOp, a: Fixnum, b: Fixnum) -> Bool = match op {
     CmpOp.Eq => a == b,
     CmpOp.Ge => a >= b,
@@ -240,6 +258,7 @@ fn compare(op: CmpOp, a: Fixnum, b: Fixnum) -> Bool = match op {
     CmpOp.Ne => a != b,
 }
 
+/// The fixnum that an instruction pushes, or `undef`.
 fn fixnum_pushed(i: Instruction?) -> Fixnum? = match i {
     undef => undef,
     x => match x.op {
@@ -248,13 +267,14 @@ fn fixnum_pushed(i: Instruction?) -> Fixnum? = match i {
     },
 }
 
-// The instruction that follows `i`.
+/// The instruction that follows `i`.
 fn next_of(i: Instruction?) -> Fixnum? = match i { undef => undef, x => next_id(x.k) }
 
-// What `push a` followed by `second` (and `third`) folds to, with the
-// instruction whose continuation and range the result takes.
+/// What `push a` followed by `second` (and `third`) folds to, with the
+/// instruction whose continuation and range the result takes.
 record Folded(value: IRValue, last: Instruction)
 
+/// Folds the push of `a` with the instructions after it, or gives `undef`.
 fn fold_at(m: IRModule, i: Instruction, a: Fixnum, bits: Fixnum) -> Folded? {
     let jid = next_id(i.k)
     let j = match jid { undef => undef, x => instr(m, x) }
@@ -291,6 +311,7 @@ fn fold_at(m: IRModule, i: Instruction, a: Fixnum, bits: Fixnum) -> Folded? {
     }
 }
 
+/// Folds operations on constants.
 fn fold(m0: IRModule, bits: Fixnum) -> Pass {
     var m = m0
     var changed = false
@@ -319,6 +340,8 @@ fn fold(m0: IRModule, bits: Fixnum) -> Pass {
 // ---------------------------------------------------------------------
 // 3. Stack peepholes.
 
+/// Simplifies stack instructions, such as a `push` whose value is dropped
+/// at once.
 fn peephole(m0: IRModule) -> Pass {
     var m = m0
     var rep: IntMap<Link> = int_empty()
@@ -392,10 +415,13 @@ fn peephole(m0: IRModule) -> Pass {
 // ---------------------------------------------------------------------
 // 4. Sharing.
 
+/// A key for a string: its length and its characters.
 fn text_key(s: String) -> String = join([decimal(length(s)), ":", s], "")
 
+/// A key for an optional string.
 fn opt_key(s: String?) -> String = match s { undef => "-", x => text_key(x) }
 
+/// A key for a literal.
 fn lit_key(l: Lit) -> String = match l {
     Lit.Undef => "u",
     Lit.Nil => "n",
@@ -403,14 +429,15 @@ fn lit_key(l: Lit) -> String = match l {
     Lit.False => "f",
 }
 
+/// A key for a type.
 fn type_key(t: IRType) -> String = match t {
     IRType.Custom(arity) => concat("c", decimal(arity)),
     _ => match ir_type_name(t) { undef => "?", name => name },
 }
 
-// The value as text, the instructions it names as they are after the
-// replacements, and a site of the instruction itself as `S`, so that two
-// generated aborts of the same kind can merge.
+/// The value as text, the instructions it names as they are after the
+/// replacements, and a site of the instruction itself as `S`, so that two
+/// generated aborts of the same kind can merge.
 fn value_key(rep: IntMap<Link>, me: Fixnum, v: IRValue) -> String = match v {
     IRValue.Lit(l) => concat("L", lit_key(l)),
     IRValue.Fix(n) => concat("F", decimal(n)),
@@ -441,6 +468,7 @@ fn value_key(rep: IntMap<Link>, me: Fixnum, v: IRValue) -> String = match v {
     IRValue.SymbolType => "Y",
 }
 
+/// A key for an operation. `me` is the instruction that holds it.
 fn op_key(rep: IntMap<Link>, me: Fixnum, op: Op) -> String {
     let immediate = match op {
         Op.Typeq(v) => value_key(rep, me, v),
@@ -471,6 +499,7 @@ fn op_key(rep: IntMap<Link>, me: Fixnum, op: Op) -> String {
     join([op_name(op), "/", immediate], "")
 }
 
+/// A key for a link. `me` is the instruction that holds it.
 fn link_key(rep: IntMap<Link>, me: Fixnum, l: Link?) -> String = match l {
     undef => "-",
     x => match resolve(rep, x) {
@@ -479,19 +508,21 @@ fn link_key(rep: IntMap<Link>, me: Fixnum, l: Link?) -> String = match l {
     },
 }
 
+/// A key for a source range.
 fn range_key(r: Range?) -> String = match r {
     undef => "-",
     x => join([decimal(x.start), ":", decimal(x.end)], ""),
 }
 
+/// A key for an instruction. Instructions with equal keys do the same.
 fn instruction_key(rep: IntMap<Link>, id: Fixnum, i: Instruction, debug: Bool) -> String {
     let last = if debug { [decimal(i.depth), range_key(i.debug)] } else { [decimal(i.depth)] }
     join([op_key(rep, id, i.op), link_key(rep, id, i.k), link_key(rep, id, i.f), join(last, "|")], "|")
 }
 
-// Merges equal instructions with equal successors, from the last id to
-// the first, so that successors, which mostly come later, merge first.
-// In a debug build the ranges must be equal too.
+/// Merges equal instructions with equal successors, from the last id to
+/// the first, so that successors, which mostly come later, merge first.
+/// In a debug build the ranges must be equal too.
 fn share(m: IRModule, debug: Bool) -> Pass {
     var rep: IntMap<Link> = int_empty()
     var seen: Map<Fixnum> = empty()
@@ -515,6 +546,7 @@ fn share(m: IRModule, debug: Bool) -> Pass {
 // ---------------------------------------------------------------------
 // 5. Dead instructions.
 
+/// The instructions that a value refers to, followed by `acc`.
 fn ids_in(v: IRValue, acc: [Fixnum]) -> [Fixnum] = match v {
     IRValue.Instr(id) => [id, ...acc],
     IRValue.Site(id) => [id, ...acc],
@@ -528,12 +560,13 @@ fn ids_in(v: IRValue, acc: [Fixnum]) -> [Fixnum] = match v {
     _ => acc,
 }
 
+/// The instructions that a link refers to, followed by `acc`.
 fn link_ids(l: Link?, acc: [Fixnum]) -> [Fixnum] = match l {
     undef => acc,
     x => match x { Link.Instr(id) => [id, ...acc], Link.Value(v) => ids_in(v, acc) },
 }
 
-// The instructions that a definition reaches.
+/// The instructions that a definition reaches.
 fn live(m: IRModule) -> IntMap<Bool> {
     var marked: IntMap<Bool> = int_empty()
     var pending: [Fixnum] = []
@@ -560,6 +593,7 @@ fn live(m: IRModule) -> IntMap<Bool> {
     marked
 }
 
+/// The value with the new numbers of the instructions.
 fn renumber_value(nm: IntMap<Fixnum>, v: IRValue) -> IRValue = match v {
     IRValue.Instr(id) => match int_lookup(nm, id) { undef => v, n => IRValue.Instr(n) },
     IRValue.Site(id) => match int_lookup(nm, id) { undef => v, n => IRValue.Site(n) },
@@ -575,6 +609,7 @@ fn renumber_value(nm: IntMap<Fixnum>, v: IRValue) -> IRValue = match v {
     _ => v,
 }
 
+/// The link with the new numbers of the instructions.
 fn renumber_link(nm: IntMap<Fixnum>, l: Link?) -> Link? = match l {
     undef => undef,
     x => match x {
@@ -583,14 +618,17 @@ fn renumber_link(nm: IntMap<Fixnum>, l: Link?) -> Link? = match l {
     },
 }
 
+/// The definitions with the new numbers of the instructions.
 fn renumber_definitions(nm: IntMap<Fixnum>, ds: [Definition]) -> [Definition] = match ds {
     [] => [],
     [d, ...rest] => [Definition(d.name, renumber_value(nm, d.value), d.debug), ...renumber_definitions(nm, rest)],
 }
 
+/// The module without unreachable instructions, and the old number of each
+/// instruction.
 record Pruned(m: IRModule, changed: Bool, origin: IntMap<Fixnum>)
 
-// `origin0`: the ids that the instructions had at first.
+/// `origin0`: the ids that the instructions had at first.
 fn remove_dead(m: IRModule, origin0: IntMap<Fixnum>) -> Pruned {
     let marked = live(m)
     var nm: IntMap<Fixnum> = int_empty()
@@ -628,9 +666,9 @@ fn remove_dead(m: IRModule, origin0: IntMap<Fixnum>) -> Pruned {
 // ---------------------------------------------------------------------
 // The rounds.
 
-// Optimizes the module of a target whose fixnums have `bits` bits; in a
-// debug build (`debug`) sharing keeps instructions of different ranges
-// apart.
+/// Optimizes the module of a target whose fixnums have `bits` bits; in a
+/// debug build (`debug`) sharing keeps instructions of different ranges
+/// apart.
 export fn optimize(m0: IRModule, debug: Bool, bits: Fixnum) -> Optimized {
     match verify(m0) {
         undef => {},

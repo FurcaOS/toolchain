@@ -13,42 +13,55 @@ import { read_text } from furca.docc.doc_text
 import { Code, code_of, token_before, body_start, is_multiline, signature } from furca.docc.signature
 
 // The groups of a page, in its order.
+/// The constants.
 export const g_constant: Fixnum = 0
+/// The type aliases.
 export const g_type: Fixnum = 1
+/// The functions.
 export const g_function: Fixnum = 2
+/// The records.
 export const g_record: Fixnum = 3
+/// The enums.
 export const g_enum: Fixnum = 4
+/// The protocols and projections.
 export const g_protocol: Fixnum = 5
+/// The mixins.
 export const g_mixin: Fixnum = 6
+/// The actors.
 export const g_actor: Fixnum = 7
+/// The entry points, `boot` and `test`.
 export const g_entry: Fixnum = 8
+/// Not a group of its own: the members of a declaration.
 export const g_member: Fixnum = 9
 
-// A declaration. `start` is the start of its first token, `export` and
-// `case` included; `kind` is its keyword and `name` its name, for the
-// anchor. `hidden` ones are shown only on request. `doc` is empty without
-// documentation.
+/// A declaration. `start` is the start of its first token, `export` and
+/// `case` included; `kind` is its keyword and `name` its name, for the
+/// anchor. `hidden` ones are shown only on request. `doc` is empty without
+/// documentation.
 export record Item(start: Fixnum, group: Fixnum, kind: String, name: String, signature: String, doc: String,
                    hidden: Bool, members: [Item])
 
-// The documentation comments by the start of the token after them.
+/// The documentation comments by the start of the token after them.
 record Cx(code: Code, docs: IntMap<[Comment]>)
 
+/// The text of the documentation before the token at `start`; empty when
+/// there is none.
 fn doc_at(cx: Cx, start: Fixnum) -> String = match int_lookup(cx.docs, start) {
     undef => "",
     comments => read_text(rev(comments)),
 }
 
-// A member, or a declaration at the top without `export`, from `start`
-// with its signature up to `end`.
+/// A member, or a declaration at the top without `export`, from `start`
+/// with its signature up to `end`.
 fn item(cx: Cx, start: Fixnum, kind: String, name: String, end: Fixnum, hidden: Bool) -> Item =
     Item(start, g_member, kind, name, signature(cx.code, start, end), doc_at(cx, start), hidden, [])
 
-// The end of a signature with a value: all of it when it is on one line,
-// else up to the `=`.
+/// The end of a signature with a value: all of it when it is on one line,
+/// else up to the `=`.
 fn value_end(cx: Cx, range: Range, value: Expr) -> Fixnum =
     if is_multiline(cx.code, range.start, range.end) { token_before(cx.code, value.range.start).start } else { range.end }
 
+/// A function or method.
 fn function(cx: Cx, f: FnDecl) -> Item {
     let end = match f.body {
         undef => f.range.end,
@@ -58,13 +71,14 @@ fn function(cx: Cx, f: FnDecl) -> Item {
     item(cx, f.range.start, "fn", f.name.name, end, false)
 }
 
+/// The functions or methods, in order.
 fn functions(cx: Cx, fs: [FnDecl]) -> [Item] {
     var out: [Item] = []  // reversed
     for f in fs { out = [function(cx, f), ...out] }
     rev(out)
 }
 
-// The cases of an enum. `case A, B` starts both of them.
+/// The cases of an enum. `case A, B` starts both of them.
 fn cases(cx: Cx, xs: [EnumCase]) -> [Item] {
     var out: [Item] = []  // reversed
     var start = 0
@@ -77,7 +91,7 @@ fn cases(cx: Cx, xs: [EnumCase]) -> [Item] {
     rev(out)
 }
 
-// Two lists of members in the order of the source.
+/// Two lists of members in the order of the source.
 fn merged(xs: [Item], ys: [Item]) -> [Item] {
     var out: [Item] = []  // reversed
     var a = xs
@@ -102,6 +116,7 @@ fn merged(xs: [Item], ys: [Item]) -> [Item] {
     rev(out)
 }
 
+/// A handler. One that matches a pattern has the name `message`.
 fn handler(cx: Cx, h: Handler) -> Item {
     let name = match h.head {
         HandlerHead.Selector(name, _, _) => name.name,
@@ -115,9 +130,11 @@ fn handler(cx: Cx, h: Handler) -> Item {
     item(cx, h.range.start, "on", name, end, false)
 }
 
+/// A field of an actor or mixin.
 fn field(cx: Cx, f: FieldDecl) -> Item =
     item(cx, f.range.start, if f.is_var { "var" } else { "let" }, f.name.name, value_end(cx, f.range, f.value), true)
 
+/// The members of an actor or mixin, in order.
 fn actor_members(cx: Cx, body: ActorBody) -> [Item] {
     var out: [Item] = []  // reversed
     for m in body.members {
@@ -130,6 +147,7 @@ fn actor_members(cx: Cx, body: ActorBody) -> [Item] {
     rev(out)
 }
 
+/// The members of a protocol, in order.
 fn protocol_members(cx: Cx, members: [ProtocolMember]) -> [Item] {
     var out: [Item] = []  // reversed
     for m in members {
@@ -142,9 +160,10 @@ fn protocol_members(cx: Cx, members: [ProtocolMember]) -> [Item] {
     rev(out)
 }
 
-// What the kinds of declarations differ in; the signature ends at `end`.
+/// What the kinds of declarations differ in; the signature ends at `end`.
 record Shape(group: Fixnum, kind: String, name: String, end: Fixnum, members: [Item])
 
+/// What a page says of a declaration, by its kind.
 fn shape(cx: Cx, d: Decl) -> Shape {
     let r = d.range
     let body = body_start(cx.code, r.start, r.end)
@@ -177,6 +196,8 @@ fn shape(cx: Cx, d: Decl) -> Shape {
     }
 }
 
+/// A declaration at the top of a module; its documentation stands before
+/// its `export`.
 fn top_item(cx: Cx, t: TopItem) -> Item {
     let s = shape(cx, t.decl)
     let own = t.decl.range.start
@@ -185,16 +206,19 @@ fn top_item(cx: Cx, t: TopItem) -> Item {
     Item(start, s.group, s.kind, s.name, signature(cx.code, own, s.end), doc_at(cx, start), !t.is_exported, s.members)
 }
 
+/// `starts` with the starts of the items and of their members.
 fn add_starts(starts: IntMap<Bool>, items: [Item]) -> IntMap<Bool> {
     var out = starts
     for i in items { out = add_starts(int_insert(out, i.start, true), i.members) }
     out
 }
 
-// The declarations of a module in the order of the source, and `diag` with
-// an error for each documentation comment that belongs to none of them.
+/// The declarations of a module in the order of the source, and `diag` with
+/// an error for each documentation comment that belongs to none of them.
 export record Declared(items: [Item], diag: Engine)
 
+/// The declarations of a module with their documentation, and an error for
+/// each documentation comment that belongs to none.
 export fn declarations(m: Module, src: Source, tokens: [Token], diag: Engine) -> Declared {
     let comments = doc_comments(src, tokens)
     var docs: IntMap<[Comment]> = int_empty()  // each list reversed

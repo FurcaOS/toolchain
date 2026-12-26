@@ -9,16 +9,20 @@ import { Range, Module, DeclKind, Param, FnDecl, FnBody, ActorBody, ActorMember,
          Block, Stmt, StmtKind, Condition, Pattern, PatternKind, Expr, ExprKind } from furca.compile.ast
 import { Model, sym, first_ref, builtin_names, k_builtin, b_requestor, b_service } from furca.compile.symbols
 
+/// What the checks need: the model and the source.
 record C(model: Model, src: Source)
 
+/// Reports that `what` is not supported yet.
 fn unsupported(c: C, d: Engine, what: String, range: Range) -> Engine =
     error(d, concat(what, " not supported yet"), c.src, range.start, range.end)
 
+/// The name at `i`, counted from 0, or an empty string.
 fn nth_name(names: [String], i: Fixnum) -> String = match names {
     [n, ...rest] => if i == 0 { n } else { nth_name(rest, i - 1) },
     _ => "",
 }
 
+/// Reports each construct of a module that the compiler does not support.
 export fn check_subset(m: Module, model: Model, src: Source, d0: Engine) -> Engine {
     let c = C(model, src)
     var d = d0
@@ -73,14 +77,17 @@ export fn check_subset(m: Module, model: Model, src: Source, d0: Engine) -> Engi
     d
 }
 
+/// Checks the default value of a parameter.
 fn param(c: C, p: Param, d: Engine) -> Engine = match p.default_value { undef => d, v => expr(c, v, d) }
 
+/// Checks parameters.
 fn params(c: C, ps: [Param], d0: Engine) -> Engine {
     var d = d0
     for p in ps { d = param(c, p, d) }
     d
 }
 
+/// Checks a function.
 fn function(c: C, f: FnDecl, d: Engine) -> Engine {
     let d1 = params(c, f.params, d)
     match f.body {
@@ -90,6 +97,7 @@ fn function(c: C, f: FnDecl, d: Engine) -> Engine {
     }
 }
 
+/// Checks the members of an actor or a mixin.
 fn body(c: C, b: ActorBody, d0: Engine) -> Engine {
     var d = d0
     for am in b.members {
@@ -102,6 +110,7 @@ fn body(c: C, b: ActorBody, d0: Engine) -> Engine {
     d
 }
 
+/// Checks a handler. Event handlers are not supported.
 fn handler(c: C, h: Handler, d0: Engine) -> Engine {
     var d = d0
     match h.head {
@@ -113,14 +122,17 @@ fn handler(c: C, h: Handler, d0: Engine) -> Engine {
     match h.body { undef => d, b => block(c, b, d) }
 }
 
+/// Checks the statements of a block.
 fn block(c: C, b: Block, d0: Engine) -> Engine {
     var d = d0
     for s in b.statements { d = statement(c, s, d) }
     d
 }
 
+/// Checks an expression, if there is one.
 fn opt(c: C, e: Expr?, d: Engine) -> Engine = match e { undef => d, x => expr(c, x, d) }
 
+/// Checks a statement.
 fn statement(c: C, s: Stmt, d: Engine) -> Engine = match s.kind {
     StmtKind.Let(p, _, value) => expr(c, value, pattern(c, p, d)),
     StmtKind.Var(_, _, value) => expr(c, value, d),
@@ -139,17 +151,20 @@ fn statement(c: C, s: Stmt, d: Engine) -> Engine = match s.kind {
     StmtKind.Fn(f) => function(c, f, d),
 }
 
+/// Checks a condition.
 fn condition(c: C, cond: Condition, d: Engine) -> Engine = match cond {
     Condition.Plain(e) => expr(c, e, d),
     Condition.Let(p, value) => expr(c, value, pattern(c, p, d)),
 }
 
+/// Checks patterns.
 fn patterns(c: C, ps: [Pattern], d0: Engine) -> Engine {
     var d = d0
     for p in ps { d = pattern(c, p, d) }
     d
 }
 
+/// Checks a pattern.
 fn pattern(c: C, p: Pattern, d0: Engine) -> Engine = match p.kind {
     PatternKind.TagExpr(e) => expr(c, e, d0),
     PatternKind.Constructor(_, args) => match args {
@@ -171,12 +186,14 @@ fn pattern(c: C, p: Pattern, d0: Engine) -> Engine = match p.kind {
     _ => d0,
 }
 
+/// Checks expressions.
 fn exprs(c: C, es: [Expr], d0: Engine) -> Engine {
     var d = d0
     for e in es { d = expr(c, e, d) }
     d
 }
 
+/// Checks an expression.
 fn expr(c: C, e: Expr, d0: Engine) -> Engine = match e.kind {
     ExprKind.Literal(_) => d0,
     ExprKind.Name(_) => d0,

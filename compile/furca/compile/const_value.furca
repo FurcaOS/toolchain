@@ -1,20 +1,21 @@
 // A value computed at compile time (grammar §6 rule 2), as the Swift
 // compiler's ConstValue.swift.
 
+/// The value of a constant.
 export enum ConstValue {
     case Fix(value: Fixnum)
     case Boolean(value: Bool)
     case Undef
     case Nil
     case Sym(name: String)
-    // A string: a list of code points.
+    /// A string: a list of code points.
     case Text(chars: [Fixnum])
     case Tuple(elements: [ConstValue])
     case List(elements: [ConstValue], rest: ConstValue?)
     case Dict(keys: [ConstValue], values: [ConstValue])
-    // A record or enum case with its field values.
+    /// A record or enum case with its field values.
     case Record(symbol: Fixnum, fields: [ConstValue])
-    // A reference to a function, a behavior, an enum case without fields
-    // or another constant.
+    /// A reference to a function, a behavior, an enum case without fields
+    /// or another constant.
     case Reference(symbol: Fixnum)
 }

@@ -26,38 +26,45 @@ import { L, LI, LIf, Local, FrameKind, lw_b, lw_kind, em, em_id, ldepth, name_of
 
 // MARK: Small helpers
 
+/// Whether `ids` contains `id`.
 export fn has_id(ids: [Fixnum], id: Fixnum) -> Bool = match ids {
     [] => false,
     [x, ...rest] => x == id || has_id(rest, id)
 }
 
+/// `ids` with `id` at the end.
 export fn append_id(ids: [Fixnum], id: Fixnum) -> [Fixnum] = match ids {
     [] => [id],
     [x, ...rest] => [x, ...append_id(rest, id)]
 }
 
+/// The number of elements of `ids`.
 export fn ids_length(ids: [Fixnum]) -> Fixnum = match ids {
     [] => 0,
     [_, ...rest] => 1 + ids_length(rest)
 }
 
+/// The number of elements of `ps`.
 export fn params_length(ps: [Param]) -> Fixnum = match ps {
     [] => 0,
     [_, ...rest] => 1 + params_length(rest)
 }
 
+/// The number of elements of `vs`.
 fn values_length(vs: [IRValue]) -> Fixnum = match vs {
     [] => 0,
     [_, ...rest] => 1 + values_length(rest)
 }
 
+/// The smaller of two numbers.
 fn min(a: Fixnum, b: Fixnum) -> Fixnum = if a < b { a } else { b }
 
+/// A 64-bit number as a fixnum.
 fn u64_value(u: U64) -> Fixnum = u.hi * 4294967296 + u.lo
 
 // MARK: Constants and literals
 
-// The IR value of a compile-time constant.
+/// The IR value of a compile-time constant.
 export fn constant(l: L, v: ConstValue) -> IRValue = match v {
     ConstValue.Fix(n) => IRValue.Fix(n),
     ConstValue.Boolean(b) => v_bool(b),
@@ -88,11 +95,13 @@ export fn constant(l: L, v: ConstValue) -> IRValue = match v {
     }
 }
 
+/// The IR values of constant values.
 fn constants(l: L, vs: [ConstValue]) -> [IRValue] = match vs {
     [] => [],
     [v, ...rest] => [constant(l, v), ...constants(l, rest)]
 }
 
+/// The IR value of a constant dictionary.
 fn const_dict(l: L, keys: [ConstValue], values: [ConstValue]) -> IRValue = match keys {
     [] => v_nil,
     [k, ...ks] => match values {
@@ -101,20 +110,21 @@ fn const_dict(l: L, keys: [ConstValue], values: [ConstValue]) -> IRValue = match
     }
 }
 
-// The pairs `a,b,c` of a tuple.
+/// The pairs `a,b,c` of a tuple.
 export fn tuple(elements: [IRValue]) -> IRValue = match elements {
     [] => v_nil,
     [x] => x,
     [x, ...rest] => IRValue.Pair(x, tuple(rest))
 }
 
-// The fields of a quad: up to three, the third a pair-list of the rest
-// beyond three (grammar §7).
+/// The fields of a quad: up to three, the third a pair-list of the rest
+/// beyond three (grammar §7).
 export fn packed_fields(fields: [IRValue]) -> [IRValue] = match fields {
     [a, b, c, d, ...rest] => [a, b, v_list([c, d, ...rest])],
     _ => fields
 }
 
+/// The IR value of a literal.
 export fn literal(lit: Literal) -> IRValue = match lit {
     Literal.Integer(m, negative) => IRValue.Fix(if negative { (0 - m.hi) * 4294967296 - m.lo } else { u64_value(m) }),
     Literal.Character(c) => IRValue.Fix(c),
@@ -127,8 +137,8 @@ export fn literal(lit: Literal) -> IRValue = match lit {
 
 // MARK: Building data at run time
 
-// Turns the top `count` items, pushed left to right, into the pairs of a
-// tuple, or of a list when the tail is on top of them.
+/// Turns the top `count` items, pushed left to right, into the pairs of a
+/// tuple, or of a list when the tail is on top of them.
 export fn build_pairs(l0: L, count: Fixnum, range: Range?) -> L {
     var l = l0
     var i = 0
@@ -139,8 +149,8 @@ export fn build_pairs(l0: L, count: Fixnum, range: Range?) -> L {
     return l
 }
 
-// Builds a quad of the custom type `t` from the top `count` fields,
-// pushed in order.
+/// Builds a quad of the custom type `t` from the top `count` fields,
+/// pushed in order.
 export fn build_quad(l0: L, t: IRValue, count: Fixnum, range: Range?) -> L {
     var l = l0
     if count > 3 {
@@ -154,7 +164,7 @@ export fn build_quad(l0: L, t: IRValue, count: Fixnum, range: Range?) -> L {
     return em(l, Op.Quad(stored + 1), range)
 }
 
-// Replaces the quad on top of the stack by its field `index` of `count`.
+/// Replaces the quad on top of the stack by its field `index` of `count`.
 export fn select_field(l0: L, index: Fixnum, count: Fixnum, range: Range?) -> L {
     let arity = min(count, 3)
     let stored = if count > 3 { min(index, 2) } else { index }
@@ -167,8 +177,8 @@ export fn select_field(l0: L, index: Fixnum, count: Fixnum, range: Range?) -> L 
     return l
 }
 
-// The fields of a record or enum case, or the state parameters of an
-// actor.
+/// The fields of a record or enum case, or the state parameters of an
+/// actor.
 export fn constructor_params(m: Model, id: Fixnum) -> [Param] = match sym(m, id).decl {
     SymbolDecl.OfCase(c) => match c.fields { undef => [], fs => fs },
     SymbolDecl.OfDecl(d) => match d.kind {
@@ -179,22 +189,27 @@ export fn constructor_params(m: Model, id: Fixnum) -> [Param] = match sym(m, id)
     _ => []
 }
 
+/// Whether the case is declared without a list of fields.
 export fn case_has_no_fields(m: Model, id: Fixnum) -> Bool = match sym(m, id).decl {
     SymbolDecl.OfCase(c) => c.fields == undef,
     _ => false
 }
 
+/// The index of a field, and the number of fields.
 export record FieldIndex(index: Fixnum, count: Fixnum)
 
+/// The index of the parameter `name`, where `ps` starts at the index `i`,
+/// or -1.
 fn param_index(ps: [Param], name: String, i: Fixnum) -> Fixnum = match ps {
     [] => -1,
     [p, ...rest] => if equal(p.name.name, name) { i } else { param_index(rest, name, i + 1) }
 }
 
+/// The index of the parameter `name`, or -1.
 export fn index_of_param(ps: [Param], name: String) -> Fixnum = param_index(ps, name, 0)
 
-// The index of field `name` of a record or enum case, and the number of
-// its fields.
+/// The index of field `name` of a record or enum case, and the number of
+/// its fields.
 export fn field_index(m: Model, owner: Fixnum, name: String) -> FieldIndex? {
     let params = constructor_params(m, owner)
     let index = param_index(params, name, 0)
@@ -204,6 +219,8 @@ export fn field_index(m: Model, owner: Fixnum, name: String) -> FieldIndex? {
 
 // MARK: Operators
 
+/// Emits the operation of a binary operator whose operands are on the
+/// stack.
 export fn emit_binary_operator(l: L, op: Fixnum, range: Range?) -> L {
     if op == op_plus { return em(l, Op.Alu(AluOp.Add), range) }
     if op == op_minus { return em(l, Op.Alu(AluOp.Sub), range) }
@@ -223,15 +240,15 @@ export fn emit_binary_operator(l: L, op: Fixnum, range: Range?) -> L {
 
 // MARK: Aborts and returns
 
-// Pushes the reason `kind,site` and aborts (object format §8.7); `what`
-// is the source of what failed.
+/// Pushes the reason `kind,site` and aborts (object format §8.7); `what`
+/// is the source of what failed.
 export fn lower_abort(l0: L, kind: String, range: Range?, what: Range?) -> L {
     let p = em_id(l_fault(l0, l_next_id(l0), kind, what), Op.Push(v_undef), range)
     let l = l_set_op(p.l, p.id, Op.Push(IRValue.Pair(IRValue.Atom(kind), IRValue.Site(p.id))))
     return em(l, Op.End(EndOp.Abort), range)
 }
 
-// With the value of the function on top, returns to the caller.
+/// With the value of the function on top, returns to the caller.
 export fn lower_return(l0: L, range: Range?) -> L = match l0.kind {
     FrameKind.Function(arguments) => {
         var l = l0
@@ -256,8 +273,8 @@ export fn lower_return(l0: L, range: Range?) -> L = match l0.kind {
     _ => l0
 }
 
-// With a list and a count on the stack, leaves the tail after that many
-// elements.
+/// With a list and a count on the stack, leaves the tail after that many
+/// elements.
 export fn lower_list_walk(l0: L, range: Range?) -> L {
     // list n → loop: while n > 0 { list = list.tail; n -= 1 }
     let h = em_id(l0, Op.Dup(1), range)
@@ -277,6 +294,7 @@ export fn lower_list_walk(l0: L, range: Range?) -> L {
 
 // MARK: Type tests
 
+/// Whether a test for the type always succeeds.
 export fn is_trivial_test(t: FType) -> Bool = match t {
     FType.Any => true,
     FType.Error => true,
@@ -285,9 +303,12 @@ export fn is_trivial_test(t: FType) -> Bool = match t {
     _ => false
 }
 
+/// A test for a type of the machine.
 fn typeq(t: IRType, range: Range?) -> fn(L) -> L = fn (l: L) -> L => em(l, Op.Typeq(IRValue.Ty(t)), range)
+/// A test for one value.
 fn eqv(v: IRValue, range: Range?) -> fn(L) -> L = fn (l: L) -> L => em(l, Op.Eq(v), range)
 
+/// The tests for the cases of an enum.
 fn case_tests(l: L, cases: [Fixnum], range: Range?) -> [fn(L) -> L] = match cases {
     [] => [],
     [c, ...rest] => {
@@ -296,12 +317,13 @@ fn case_tests(l: L, cases: [Fixnum], range: Range?) -> [fn(L) -> L] = match case
     }
 }
 
+/// The symbols of `ids` that are cases.
 fn cases_of(m: Model, ids: [Fixnum]) -> [Fixnum] = match ids {
     [] => [],
     [id, ...rest] => if sym(m, id).kind == k_case { [id, ...cases_of(m, rest)] } else { cases_of(m, rest) }
 }
 
-// Replaces the value on top of the stack by whether it has type `t`.
+/// Replaces the value on top of the stack by whether it has type `t`.
 export fn lower_type_test(l: L, t: FType, range: Range?) -> L = match t {
     FType.Any => em(em(l, Op.Drop(1), range), Op.Push(v_true), range),
     FType.Error => em(em(l, Op.Drop(1), range), Op.Push(v_true), range),
@@ -336,7 +358,7 @@ export fn lower_type_test(l: L, t: FType, range: Range?) -> L = match t {
     }
 }
 
-// With a value on top, pushes whether one of the tests holds for it.
+/// With a value on top, pushes whether one of the tests holds for it.
 fn lower_any(l0: L, tests: [fn(L) -> L], range: Range?) -> L = match tests {
     [] => em(em(l0, Op.Drop(1), range), Op.Push(v_false), range),
     _ => {
@@ -366,13 +388,14 @@ fn lower_any(l0: L, tests: [fn(L) -> L], range: Range?) -> L = match tests {
     }
 }
 
+/// `xs` in reverse order, followed by `acc`.
 export fn reversed_flows(xs: [Flow], acc: [Flow]) -> [Flow] = match xs {
     [] => acc,
     [x, ...rest] => reversed_flows(rest, [x, ...acc])
 }
 
-// `#type_check`: a typed parameter of a handler holds a value of its type,
-// or the transaction aborts (grammar §7).
+/// `#type_check`: a typed parameter of a handler holds a value of its type,
+/// or the transaction aborts (grammar §7).
 export fn check_parameter_type(l0: L, t: FType, range: Range?, what: Range?) -> L {
     if is_trivial_test(t) { return l0 }
     var l = em(l0, Op.Dup(1), range)
@@ -385,15 +408,15 @@ export fn check_parameter_type(l0: L, t: FType, range: Range?, what: Range?) -> 
 
 // MARK: Functions
 
-// Whether a function is a method of a record or enum, which takes its
-// receiver as a first argument.
+/// Whether a function is a method of a record or enum, which takes its
+/// receiver as a first argument.
 export fn takes_receiver(m: Model, id: Fixnum) -> Bool = match sym(m, id).parent {
     undef => false,
     parent => sym(m, parent).kind == k_record || sym(m, parent).kind == k_enum
 }
 
-// The variables that a local function captures: it takes them as
-// parameters after its own (lambda lifting).
+/// The variables that a local function captures: it takes them as
+/// parameters after its own (lambda lifting).
 export fn lifted_captures(m: Model, id: Fixnum) -> [Fixnum] {
     // A method of an actor gets the fields that it uses.
     match actor_method(m, id) {
@@ -408,16 +431,17 @@ export fn lifted_captures(m: Model, id: Fixnum) -> [Fixnum] {
     }
 }
 
+/// The parameters of a function.
 export fn fn_params(m: Model, id: Fixnum) -> [Param] = match sym(m, id).decl {
     SymbolDecl.OfFn(f) => f.params,
     SymbolDecl.OfDecl(d) => match d.kind { DeclKind.Fn(f) => f.params, _ => [] },
     _ => []
 }
 
-// The number of arguments of a procedure from a module in another
-// language: an import item from a source string with a function type. Such
-// a name is the code itself, while a function value is a closure. `undef`
-// for every other symbol.
+/// The number of arguments of a procedure from a module in another
+/// language: an import item from a source string with a function type. Such
+/// a name is the code itself, while a function value is a closure. `undef`
+/// for every other symbol.
 export fn foreign_arity(m: Model, id: Fixnum) -> Fixnum? {
     if sym(m, id).kind != k_imported { return undef }
     return match symbol_type(m, id) {
@@ -427,24 +451,25 @@ export fn foreign_arity(m: Model, id: Fixnum) -> Fixnum? {
     }
 }
 
+/// The number of elements of `ts`.
 fn types_length(ts: [FType]) -> Fixnum = match ts {
     [] => 0,
     [_, ...rest] => 1 + types_length(rest)
 }
 
-// The definition of the closure that stands for a function used as a
-// value; `name_imported` has named an imported function.
+/// The definition of the closure that stands for a function used as a
+/// value; `name_imported` has named an imported function.
 export fn closure_name(l: L, id: Fixnum) -> String = concat(name_of(l, id), ".closure")
 
-// The definition of the closure that stands for a foreign procedure used
-// as a value, such as `list#len.closure`.
+/// The definition of the closure that stands for a foreign procedure used
+/// as a value, such as `list#len.closure`.
 export fn foreign_closure_name(l: L, id: Fixnum) -> String = match ref(l, id) {
     IRValue.Ref(r) => join([match r.module { undef => "", key => key }, "#", r.name, ".closure"], ""),
     _ => name_of(l, id)
 }
 
-// Whether the symbol as a value is a constructor: that of an actor, or of
-// a record or enum case with fields.
+/// Whether the symbol as a value is a constructor: that of an actor, or of
+/// a record or enum case with fields.
 export fn is_constructor(m: Model, id: Fixnum) -> Bool = match sym(m, id).decl {
     SymbolDecl.OfCase(c) => c.fields != undef,
     SymbolDecl.OfDecl(d) => match d.kind {
@@ -455,25 +480,27 @@ export fn is_constructor(m: Model, id: Fixnum) -> Bool = match sym(m, id).decl {
     _ => false
 }
 
-// The definition of the closure that stands for a constructor used as a
-// value, such as `Shape.Circle.closure`.
+/// The definition of the closure that stands for a constructor used as a
+/// value, such as `Shape.Circle.closure`.
 export fn constructor_closure_name(l: L, id: Fixnum) -> String =
     if sym(l.model, id).origin == undef { concat(name_of(l, id), ".closure") } else { foreign_closure_name(l, id) }
 
 // MARK: Tags
 
-// The tag block of a protocol or of an actor's own handlers.
+/// The tag block of a protocol or of an actor's own handlers.
 export fn tag_block_name(l: L, owner: Fixnum) -> String = concat(name_of(l, owner), "#tags")
 
+/// Whether the symbol is a handler for a selector.
 fn is_selector_handler(m: Model, id: Fixnum) -> Bool = match sym(m, id).decl {
     SymbolDecl.OfHandler(h) => match h.head { HandlerHead.Selector(_, _, _) => true, _ => false },
     _ => false
 }
 
-// The members of a protocol, or the own selector handlers of an actor,
-// that take tags, in order.
+/// The members of a protocol, or the own selector handlers of an actor,
+/// that take tags, in order.
 export fn tagged_members(m: Model, owner: Fixnum) -> [Fixnum] = tagged(m, member_order_of(m, owner))
 
+/// The symbols of `ids` that have a tag: events and handlers for selectors.
 fn tagged(m: Model, ids: [Fixnum]) -> [Fixnum] = match ids {
     [] => [],
     [id, ...rest] => {
@@ -482,13 +509,14 @@ fn tagged(m: Model, ids: [Fixnum]) -> [Fixnum] = match ids {
     }
 }
 
+/// The index of `id`, where `ids` starts at the index `i`, or -1.
 fn position_of(ids: [Fixnum], id: Fixnum, i: Fixnum) -> Fixnum = match ids {
     [] => -1,
     [x, ...rest] => if x == id { i } else { position_of(rest, id, i + 1) }
 }
 
-// The tag of a protocol member, or the first tag that an actor's
-// selector handler answers.
+/// The tag of a protocol member, or the first tag that an actor's
+/// selector handler answers.
 export fn tag_value(l: L, member: Fixnum) -> IRValue = match sym(l.model, member).parent {
     undef => v_undef,
     owner => {
@@ -505,7 +533,7 @@ export fn tag_value(l: L, member: Fixnum) -> IRValue = match sym(l.model, member
     }
 }
 
-// The protocols and actors in the type of `act`, transitively.
+/// The protocols and actors in the type of `act`, transitively.
 export fn supertypes(m: Model, act: Fixnum) -> [Fixnum] {
     var result: [Fixnum] = []
     var queue = [act]
@@ -532,8 +560,10 @@ export fn supertypes(m: Model, act: Fixnum) -> [Fixnum] {
     return result
 }
 
+/// The mixins of an actor.
 fn mixins_of(m: Model, act: Fixnum) -> [Fixnum] = mixin_ids(m, declared_supertypes(m, act))
 
+/// The symbols of the mixins among the types.
 fn mixin_ids(m: Model, ts: [FType]) -> [Fixnum] = match ts {
     [] => [],
     [t, ...rest] => match t {
@@ -542,54 +572,63 @@ fn mixin_ids(m: Model, ts: [FType]) -> [Fixnum] = match ts {
     }
 }
 
+/// The symbols of `ids` that have the kind `k`.
 fn of_kind(m: Model, ids: [Fixnum], k: Fixnum) -> [Fixnum] = match ids {
     [] => [],
     [id, ...rest] => if sym(m, id).kind == k { [id, ...of_kind(m, rest, k)] } else { of_kind(m, rest, k) }
 }
 
+/// The ids of `a`, followed by those of `b`.
 fn concat_ids(a: [Fixnum], b: [Fixnum]) -> [Fixnum] = match a {
     [] => b,
     [x, ...rest] => [x, ...concat_ids(rest, b)]
 }
 
-// The handlers of an actor, then those of its mixins.
+/// The handlers of an actor, then those of its mixins.
 export fn own_handlers(m: Model, act: Fixnum) -> [Fixnum] {
     var result = of_kind(m, member_order_of(m, act), k_handler)
     for mx in mixins_of(m, act) { result = concat_ids(result, of_kind(m, member_order_of(m, mx), k_handler)) }
     return result
 }
 
+/// The parameters of a handler for a selector.
 export fn selector_params(m: Model, handler: Fixnum) -> [Param] = match sym(m, handler).decl {
     SymbolDecl.OfHandler(h) => match h.head { HandlerHead.Selector(_, ps, _) => ps, _ => [] },
     _ => []
 }
 
+/// Whether a handler for a selector gives a reply.
 export fn has_reply(m: Model, handler: Fixnum) -> Bool = match sym(m, handler).decl {
     SymbolDecl.OfHandler(h) => match h.head { HandlerHead.Selector(_, _, r) => r != undef, _ => false },
     _ => false
 }
 
+/// Whether the handler implements the member of a protocol: with the same
+/// name and number of parameters.
 export fn implements(m: Model, handler: Fixnum, member: Fixnum) -> Bool =
     equal(sym(m, handler).name, sym(m, member).name)
         && params_length(selector_params(m, handler)) == params_length(selector_params(m, member))
 
+/// The first handler that implements the member, or `undef`.
 fn first_implementing(m: Model, handlers: [Fixnum], member: Fixnum) -> Fixnum? = match handlers {
     [] => undef,
     [h, ...rest] => if implements(m, h, member) { h } else { first_implementing(m, rest, member) }
 }
 
+/// Whether the handler implements one of the members.
 fn implemented_by_any(m: Model, handler: Fixnum, members: [Fixnum]) -> Bool = match members {
     [] => false,
     [x, ...rest] => implements(m, handler, x) || implemented_by_any(m, handler, rest)
 }
 
+/// Whether one of the protocols declares what the handler implements.
 fn declared_by_protocol(m: Model, handler: Fixnum, protocols: [Fixnum]) -> Bool = match protocols {
     [] => false,
     [p, ...rest] => implemented_by_any(m, handler, tagged_members(m, p)) || declared_by_protocol(m, handler, rest)
 }
 
-// The selector handlers of an actor that none of its protocols declares:
-// they form the actor's own protocol.
+/// The selector handlers of an actor that none of its protocols declares:
+/// they form the actor's own protocol.
 export fn own_tagged(m: Model, act: Fixnum) -> [Fixnum] {
     let protocols = of_kind(m, supertypes(m, act), k_protocol)
     var result: [Fixnum] = []
@@ -599,19 +638,23 @@ export fn own_tagged(m: Model, act: Fixnum) -> [Fixnum] {
     return result
 }
 
+/// The symbols of `ids` that are handlers for selectors.
 fn selector_handlers_of(m: Model, ids: [Fixnum]) -> [Fixnum] = match ids {
     [] => [],
     [id, ...rest] => if is_selector_handler(m, id) { [id, ...selector_handlers_of(m, rest)] } else { selector_handlers_of(m, rest) }
 }
 
+/// Adds a tag to those of a handler.
 fn append_tag(tags: IntMap<[TagRef]>, handler: Fixnum, t: TagRef) -> IntMap<[TagRef]> =
     int_insert(tags, handler, match int_lookup(tags, handler) { undef => [t], ts => append_tag_ref(ts, t) })
 
+/// `ts` with `t` at the end.
 fn append_tag_ref(ts: [TagRef], t: TagRef) -> [TagRef] = match ts {
     [] => [t],
     [x, ...rest] => [x, ...append_tag_ref(rest, t)]
 }
 
+/// Adds the tags that the handlers get from the members of `owner`.
 fn tags_for(l: L, tags0: IntMap<[TagRef]>, handlers: [Fixnum], owner: Fixnum, members: [Fixnum]) -> IntMap<[TagRef]> {
     var tags = tags0
     var position = 0
@@ -625,9 +668,9 @@ fn tags_for(l: L, tags0: IntMap<[TagRef]>, handlers: [Fixnum], owner: Fixnum, me
     return tags
 }
 
-// The tags that each selector handler of an actor answers: those of the
-// members of its protocols that have its name and number of parameters
-// (rule 27), and otherwise a position in the actor's own block.
+/// The tags that each selector handler of an actor answers: those of the
+/// members of its protocols that have its name and number of parameters
+/// (rule 27), and otherwise a position in the actor's own block.
 export fn handler_tags(l: L, act: Fixnum) -> IntMap<[TagRef]> {
     let handlers = selector_handlers_of(l.model, own_handlers(l.model, act))
     var tags: IntMap<[TagRef]> = int_empty()
@@ -647,12 +690,13 @@ export fn handler_tags(l: L, act: Fixnum) -> IntMap<[TagRef]> {
     return tags
 }
 
+/// The names of the symbols.
 fn names_of(m: Model, ids: [Fixnum]) -> [String] = match ids {
     [] => [],
     [id, ...rest] => [sym(m, id).name, ...names_of(m, rest)]
 }
 
-// Declares the tag blocks of the protocols and actors of the module.
+/// Declares the tag blocks of the protocols and actors of the module.
 export fn declare_tag_blocks(l0: L, module: Module) -> L {
     var l = l0
     for item in module.items {
@@ -684,12 +728,13 @@ export fn declare_tag_blocks(l0: L, module: Module) -> L {
     return l
 }
 
+/// The builder of `l` with the module `m`.
 fn set_module_of(l: L, m: IRModule) -> B = B(m, l.b.flow, l.b.at_entry, l.b.debug)
 
 // MARK: State
 
-// The state parameters and fields of an actor, in the order of its state
-// list.
+/// The state parameters and fields of an actor, in the order of its state
+/// list.
 export fn state_symbols(m: Model, act: Fixnum) -> [Fixnum] {
     let members = member_order_of(m, act)
     var result = concat_ids(of_kind(m, members, k_state_param), of_kind(m, members, k_actor_field))
@@ -697,16 +742,18 @@ export fn state_symbols(m: Model, act: Fixnum) -> [Fixnum] {
     return result
 }
 
-// Whether the actor declares fields, apart from those of its mixins.
+/// Whether the actor declares fields, apart from those of its mixins.
 export fn has_own_fields(m: Model, act: Fixnum) -> Bool = of_kind(m, member_order_of(m, act), k_actor_field) != []
 
-// The procedure that makes the behavior value of an exported actor with
-// fields (object format §5.2).
+/// The procedure that makes the behavior value of an exported actor with
+/// fields (object format §5.2).
 export fn constructor_name(l: L, act: Fixnum) -> String = concat(name_of(l, act), "#new")
 
+/// A reference to the constructor of an actor.
 export fn constructor_ref(l: L, act: Fixnum) -> IRValue =
     IRValue.Ref(IRRef(origin_key(l, act), concat(sym(l.model, act).name, "#new")))
 
+/// The handlers among the members of an actor.
 fn handlers_in(members: [ActorMember]) -> [Handler] = match members {
     [] => [],
     [x, ...rest] => match x {
@@ -715,13 +762,14 @@ fn handlers_in(members: [ActorMember]) -> [Handler] = match members {
     }
 }
 
+/// The handlers of `a`, followed by those of `b`.
 fn concat_handlers(a: [Handler], b: [Handler]) -> [Handler] = match a {
     [] => b,
     [x, ...rest] => [x, ...concat_handlers(rest, b)]
 }
 
-// The handlers of an actor in the order of dispatch: its own, then those
-// of its mixins in the order of `with` (§4.5).
+/// The handlers of an actor in the order of dispatch: its own, then those
+/// of its mixins in the order of `with` (§4.5).
 export fn handler_decls(m: Model, a: ActorDecl, id: Fixnum) -> [Handler] {
     var result = handlers_in(a.body.members)
     for mx in mixins_of(m, id) {
@@ -738,10 +786,10 @@ export fn handler_decls(m: Model, a: ActorDecl, id: Fixnum) -> [Handler] {
 
 // MARK: Ending handlers
 
-// Stores the fields that the handler assigned with `become`. In a handler
-// that awaits, the same instructions may run in the continuation actor,
-// which must keep its behavior: they store only when `self` is the actor
-// of the handler.
+/// Stores the fields that the handler assigned with `become`. In a handler
+/// that awaits, the same instructions may run in the continuation actor,
+/// which must keep its behavior: they store only when `self` is the actor
+/// of the handler.
 export fn lower_store_fields(l0: L, range: Range?) -> L = match l0.assigned {
     undef => l0,
     state => match state {
@@ -775,8 +823,8 @@ export fn lower_store_fields(l0: L, range: Range?) -> L = match l0.assigned {
     }
 }
 
-// Ends a handler: sends the value on top to the customer when the handler
-// replies, stores assigned fields with `become`, and commits.
+/// Ends a handler: sends the value on top to the customer when the handler
+/// replies, stores assigned fields with `become`, and commits.
 export fn lower_commit(l0: L, range: Range?) -> L {
     let reply = match l0.kind { FrameKind.Handler(r) => r, _ => undef }
     var l = match reply {
@@ -787,5 +835,5 @@ export fn lower_commit(l0: L, range: Range?) -> L {
     return em(l, Op.End(EndOp.Commit), range)
 }
 
-// Assignments to fields outside a handler that copies them.
+/// Assignments to fields outside a handler that copies them.
 export fn store_field(l: L, index: Fixnum, range: Range?) -> L = em(l, Op.Drop(1), range)

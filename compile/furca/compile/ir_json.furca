@@ -24,6 +24,7 @@ import { IRValue, IRType, Lit, Op, Link, Instruction, IRModule, Definition, TagB
 
 // MARK: JSON values and printing
 
+/// A JSON value.
 export enum JV {
     case Str(s: String)
     case Num(n: Fixnum)
@@ -32,8 +33,10 @@ export enum JV {
     case Arr(items: [JV])
 }
 
+/// An entry of a JSON object.
 export record JE(key: String, value: JV)
 
+/// Writes the spaces of `indent` levels, two for each.
 fn spaces(out: Builder, indent: Fixnum) -> Builder {
     var o = out
     var i = 0
@@ -44,9 +47,10 @@ fn spaces(out: Builder, indent: Fixnum) -> Builder {
     return o
 }
 
+/// The character of the hexadecimal digit `d`, in lower case.
 fn hex_digit(d: Fixnum) -> Fixnum = if d < 10 { '0' + d } else { 'a' + d - 10 }
 
-// The UTF-8 bytes of a code point.
+/// The UTF-8 bytes of a code point.
 fn put_char(out: Builder, c: Fixnum) -> Builder {
     if c < 16#80 { return put_u8(out, c) }
     if c < 16#800 { return put_u8(put_u8(out, 16#C0 | (c >> 6)), 16#80 | (c & 63)) }
@@ -57,13 +61,14 @@ fn put_char(out: Builder, c: Fixnum) -> Builder {
         16#80 | (c & 63))
 }
 
+/// Writes the characters of `s`.
 fn put(out: Builder, s: String) -> Builder {
     var o = out
     for c in s { o = put_char(o, c) }
     return o
 }
 
-// `s` as a JSON string.
+/// `s` as a JSON string.
 fn put_string(out: Builder, s: String) -> Builder {
     var o = put_u8(out, '"')
     for c in s {
@@ -86,6 +91,7 @@ fn put_string(out: Builder, s: String) -> Builder {
     return put_u8(o, '"')
 }
 
+/// Writes a JSON value at the given level of indentation.
 fn put_value(out: Builder, v: JV, indent: Fixnum) -> Builder = match v {
     JV.Str(s) => put_string(out, s),
     JV.Num(n) => put(out, decimal(n)),
@@ -118,26 +124,32 @@ fn put_value(out: Builder, v: JV, indent: Fixnum) -> Builder = match v {
 
 // MARK: Analysis
 
+/// A range of tag numbers, with both ends included.
 record Span(lo: Fixnum, hi: Fixnum)
 
+/// The first range of `used` that shares a number with `lo` to `hi`, or
+/// `undef`.
 fn overlapping(used: [Span], lo: Fixnum, hi: Fixnum) -> Span? = match used {
     [] => undef,
     [s, ...rest] => if s.lo <= hi && lo <= s.hi { s } else { overlapping(rest, lo, hi) }
 }
 
+/// The number of tag numbers a block takes: one for each member, and at
+/// least one.
 fn block_size(b: TagBlock) -> Fixnum {
     var n = 0
     for _ in b.members { n = n + 1 }
     return if n < 1 { 1 } else { n }
 }
 
+/// `xs` with `s` at the end.
 fn append_span(xs: [Span], s: Span) -> [Span] = match xs {
     [] => [s],
     [x, ...rest] => [x, ...append_span(rest, s)]
 }
 
-// The base of each tag block: the fixed ones where `at` puts them, the
-// others from 0 upward in the gaps.
+/// The base of each tag block: the fixed ones where `at` puts them, the
+/// others from 0 upward in the gaps.
 fn place_tags(blocks: [TagBlock]) -> Map<Fixnum> {
     var used: [Span] = []
     for b in blocks {
@@ -166,24 +178,28 @@ fn place_tags(blocks: [TagBlock]) -> Map<Fixnum> {
     return bases
 }
 
-// `named`: instructions written as definitions of their own.
-// `definition_of`: instructions that are the value of a definition, and
-// its name.
+/// `named`: instructions written as definitions of their own.
+/// `definition_of`: instructions that are the value of a definition, and
+/// its name.
 record A(named: IntMap<Bool>, definition_of: IntMap<String>, incoming: IntMap<Fixnum>, atoms: [String],
     uses_symbol_type: Bool)
 
+/// `a` with the instruction `id` marked as one that needs a name.
 fn a_named(a: A, id: Fixnum) -> A = A(int_insert(a.named, id, true), a.definition_of, a.incoming, a.atoms, a.uses_symbol_type)
 
+/// `a` with one more link to the instruction `id`.
 fn a_incoming(a: A, id: Fixnum) -> A {
     let n = match int_lookup(a.incoming, id) { undef => 0, c => c }
     return A(a.named, a.definition_of, int_insert(a.incoming, id, n + 1), a.atoms, a.uses_symbol_type)
 }
 
+/// Whether `xs` contains `s`.
 fn has_string(xs: [String], s: String) -> Bool = match xs {
     [] => false,
     [x, ...rest] => compare(x, s) == 0 || has_string(rest, s)
 }
 
+/// `a` with what the value `v` refers to.
 fn a_value(a: A, v: IRValue) -> A = match v {
     IRValue.Instr(id) => a_named(a, id),
     IRValue.Site(id) => a_named(a, id),
@@ -196,28 +212,34 @@ fn a_value(a: A, v: IRValue) -> A = match v {
     _ => a
 }
 
+/// `a` with what the values `vs` refer to.
 fn a_values(a: A, vs: [IRValue]) -> A = match vs {
     [] => a,
     [v, ...rest] => a_values(a_value(a, v), rest)
 }
 
+/// `a` with what a link of an instruction refers to.
 fn a_link(a: A, link: Link?) -> A = match link {
     undef => a,
     Link.Instr(id) => a_incoming(a, id),
     Link.Value(v) => a_value(a, v)
 }
 
+/// The sorted list `xs` with `s` at its place.
 fn insert_sorted(xs: [String], s: String) -> [String] = match xs {
     [] => [s],
     [x, ...rest] => if compare(s, x) < 0 { [s, x, ...rest] } else { [x, ...insert_sorted(rest, s)] }
 }
 
+/// `xs` in ascending order.
 fn sorted(xs: [String]) -> [String] {
     var out: [String] = []
     for x in xs { out = insert_sorted(out, x) }
     return out
 }
 
+/// Finds the instructions that need a name, the atoms and the use of the
+/// symbol type in a module.
 fn analyze(m: IRModule) -> A {
     let named: IntMap<Bool> = int_empty()
     let definition_of: IntMap<String> = int_empty()
@@ -268,22 +290,30 @@ fn analyze(m: IRModule) -> A {
 
 // MARK: Writing
 
+/// What the writer needs: the module, its analysis, the bases of the tag
+/// blocks and whether to write debug entries.
 record W(m: IRModule, a: A, bases: Map<Fixnum>, debug: Bool)
 
+/// The name of an instruction: the name of its definition, or `#i` and its
+/// number.
 fn name_of(w: W, index: Fixnum) -> String = match int_lookup(w.a.definition_of, index) {
     undef => concat("#i", decimal(index)),
     n => n
 }
 
+/// Whether the instruction needs a name of its own.
 fn is_named(w: W, index: Fixnum) -> Bool = int_lookup(w.a.named, index) != undef
 
+/// The entry `kind` of an object.
 fn kind(k: String) -> JE = JE("kind", JV.Str(k))
 
+/// A reference to a name, of another module if `module` is given.
 fn ref_value(module: String?, name: String) -> JV = match module {
     undef => JV.Obj([kind("ref"), JE("name", JV.Str(name))]),
     m => JV.Obj([kind("ref"), JE("module", JV.Str(m)), JE("name", JV.Str(name))])
 }
 
+/// The name of a literal in the JSON.
 fn lit_name(l: Lit) -> String = match l {
     Lit.Undef => "undef",
     Lit.Nil => "nil",
@@ -291,6 +321,7 @@ fn lit_name(l: Lit) -> String = match l {
     Lit.False => "false"
 }
 
+/// The entries of the fields of a quad, with the keys in `keys`.
 fn quad_fields(w: W, fields: [IRValue], keys: [String]) -> [JE] = match fields {
     [] => [],
     [f, ...rest] => match keys {
@@ -299,6 +330,7 @@ fn quad_fields(w: W, fields: [IRValue], keys: [String]) -> [JE] = match fields {
     }
 }
 
+/// The JSON of a value.
 fn value(w: W, v: IRValue) -> JV = match v {
     IRValue.Lit(l) => JV.Obj([kind("literal"), JE("value", JV.Str(lit_name(l)))]),
     IRValue.Fix(n) => JV.Num(n),
@@ -320,6 +352,8 @@ fn value(w: W, v: IRValue) -> JV = match v {
     IRValue.SymbolType => ref_value(undef, "#:symbol_t")
 }
 
+/// The JSON of a link: a reference if the instruction has a name, or else
+/// the instruction itself.
 fn link(w: W, l: Link?) -> JV = match l {
     undef => value(w, v_undef),
     Link.Instr(id) => if is_named(w, id) || int_lookup(w.a.definition_of, id) != undef {
@@ -330,6 +364,7 @@ fn link(w: W, l: Link?) -> JV = match l {
     Link.Value(v) => value(w, v)
 }
 
+/// The JSON of the immediate operand of an instruction.
 fn immediate(w: W, op: Op) -> JV = match op {
     Op.Typeq(v) => value(w, v),
     Op.Push(v) => value(w, v),
@@ -357,6 +392,8 @@ fn immediate(w: W, op: Op) -> JV = match op {
     Op.Debug => JV.Null
 }
 
+/// The entry with the source range of an instruction, if debug entries are
+/// wanted and the range is known.
 fn debug_entries(w: W, d: Range?) -> [JE] {
     if !w.debug { return [] }
     return match d {
@@ -366,11 +403,13 @@ fn debug_entries(w: W, d: Range?) -> [JE] {
     }
 }
 
+/// The entries of `a`, followed by those of `b`.
 fn append_entries(a: [JE], b: [JE]) -> [JE] = match a {
     [] => b,
     [x, ...rest] => [x, ...append_entries(rest, b)]
 }
 
+/// The JSON of an instruction and of what follows it.
 fn instr(w: W, index: Fixnum) -> JV {
     let i = instr_at(w.m, index)
     let head = [kind("instr"), JE("op", JV.Str(op_name(i.op)))]
@@ -384,6 +423,7 @@ fn instr(w: W, index: Fixnum) -> JV {
     return JV.Obj(append_entries(head, append_entries(body, debug_entries(w, i.debug))))
 }
 
+/// The entries of the definitions of a module.
 fn definitions(w: W, ds: [Definition]) -> [JE] = match ds {
     [] => [],
     [d, ...rest] => {
@@ -396,32 +436,38 @@ fn definitions(w: W, ds: [Definition]) -> [JE] = match ds {
     }
 }
 
+/// The entries of the instructions that need a name of their own.
 fn named_definitions(w: W, ids: [Fixnum]) -> [JE] = match ids {
     [] => [],
     [id, ...rest] => [JE(name_of(w, id), instr(w, id)), ...named_definitions(w, rest)]
 }
 
+/// The entries of the atoms, each a quad of the symbol type.
 fn atom_definitions(w: W, atoms: [String]) -> [JE] = match atoms {
     [] => [],
     [atom, ...rest] => [JE(concat("#", atom), JV.Obj([kind("quad"), JE("t", ref_value(undef, "#:symbol_t")),
         JE("x", value(w, v_string(atom)))])), ...atom_definitions(w, rest)]
 }
 
+/// The entries of the imports.
 fn import_entries(es: [ImportEntry]) -> [JE] = match es {
     [] => [],
     [e, ...rest] => [JE(e.name, JV.Str(e.src)), ...import_entries(rest)]
 }
 
+/// The names of the exports as JSON strings.
 fn export_items(names: [String]) -> [JV] = match names {
     [] => [],
     [n, ...rest] => [JV.Str(n), ...export_items(rest)]
 }
 
+/// The entries of the tag blocks with their bases.
 fn block_entries(w: W, blocks: [TagBlock]) -> [JE] = match blocks {
     [] => [],
     [b, ...rest] => [JE(b.name, JV.Num(match map_lookup(w.bases, b.name) { undef => 0, x => x })), ...block_entries(w, rest)]
 }
 
+/// The JSON of the whole module.
 fn module_value(w: W) -> JV {
     let symbol_type = if w.a.uses_symbol_type {
         [JE("#:symbol_t", JV.Obj([kind("type"), JE("arity", JV.Num(1))]))]
@@ -434,8 +480,8 @@ fn module_value(w: W) -> JV {
         JE("export", JV.Arr(export_items(exports_of(w.m))))])
 }
 
-// The IR JSON of `m` in UTF-8, ending in a newline. With `debug`, every instruction
-// carries its source range.
+/// The IR JSON of `m` in UTF-8, ending in a newline. With `debug`, every instruction
+/// carries its source range.
 export fn ir_json(m: IRModule, debug: Bool, version: String) -> Builder {
     let blocks = tag_blocks_of(m)
     let w = W(m, analyze(m), place_tags(blocks), debug)

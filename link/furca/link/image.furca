@@ -21,22 +21,27 @@ import { DebugSection } from furca.link.debug
 import { quad_size, word_of } from furca.link.reloc
 import { Request, Target, Profile } from furca.link.request
 
+/// The ELF machine number of uFork.
 const machine = 16#5546
+/// The type of the note with the build ID.
 const nt_gnu_build_id = 3
+/// The type of the note with the target.
 const nt_target = 2
+/// The type of the note with the devices.
 const nt_devices = 3
 
-// A symbol of a debug image: its name, address or value, size, binding and
-// type, and whether it is absolute.
+/// A symbol of a debug image: its name, address or value, size, binding and
+/// type, and whether it is absolute.
 export record ImageSymbol(name: String, value: Word64, size: Fixnum, binding: Fixnum, kind: Fixnum, absolute: Bool)
 
+/// A 64-bit number as a fixnum.
 fn small(w: Word64) -> Fixnum = (w.hi << 32) | w.lo
 
-// The symbols of a debug image (object format §7.1): those defined in kept
-// sections, at their addresses in .rom, the absolute symbols of objects
-// with a kept section, and the tag blocks with their bases. Objects in
-// layout order, each object's symbols in the order of its symbol table; a
-// tag block once.
+/// The symbols of a debug image (object format §7.1): those defined in kept
+/// sections, at their addresses in .rom, the absolute symbols of objects
+/// with a kept section, and the tag blocks with their bases. Objects in
+/// layout order, each object's symbols in the order of its symbol table; a
+/// tag block once.
 export fn image_symbols(t: SymbolTable, k: Kept, laid: Laid) -> [ImageSymbol] {
     let q = quad_size(laid.format)
     let no: Map<Bool> = empty()
@@ -82,40 +87,46 @@ export fn image_symbols(t: SymbolTable, k: Kept, laid: Laid) -> [ImageSymbol] {
     reverse_list(out)
 }
 
+/// The byte order of a word format.
 export fn order_of(f: Format) -> Order = match f {
     Format.Word16 => Order.Big,
     _ => Order.Little,
 }
 
+/// The flags in the ELF header: 1 for 16-bit words.
 fn flags_of(f: Format) -> Fixnum = match f {
     Format.Word16 => 1,
     _ => 0,
 }
 
+/// Whether a file of this word format is ELFCLASS64.
 export fn is64_of(f: Format) -> Bool = match f {
     Format.Word64 => true,
     _ => false,
 }
 
-// An address, offset or size: 4 bytes in ELFCLASS32, 8 in ELFCLASS64.
+/// An address, offset or size: 4 bytes in ELFCLASS32, 8 in ELFCLASS64.
 export fn addr(b: Builder, v: Fixnum, is64: Bool, order: Order) -> Builder =
     if is64 { put_u64(b, word_of(v), order) } else { put_u32(b, v & 16#FFFF_FFFF, order) }
 
+/// The bytes that were written, as a list.
 export fn bytes_of(b: Builder) -> [Fixnum] = to_list(finish(b))
 
-// A note: owner with its NUL, padded to 4, descriptor, padded to 4.
+/// A note: owner with its NUL, padded to 4, descriptor, padded to 4.
 export fn note(b: Builder, owner: String, kind: Fixnum, descriptor: [Fixnum], order: Order) -> Builder {
     let name = utf8(owner)
     let r = put_u32(put_u32(put_u32(b, length(owner) + 1, order), count(descriptor), order), kind, order)
     pad_to(put_bytes(pad_to(put_u8(put_bytes(r, name), 0), 4), descriptor), 4)
 }
 
+/// The number of elements of `xs`.
 fn count<T>(xs: [T]) -> Fixnum {
     var n = 0
     for _ in xs { n += 1 }
     n
 }
 
+/// The number of a target in the notes.
 export fn target_machine(t: Target) -> Fixnum = match t {
     Target.Js => 0,
     Target.Rust => 1,
@@ -123,15 +134,17 @@ export fn target_machine(t: Target) -> Fixnum = match t {
     Target.Os => 3,
 }
 
+/// Whether the request asks for debug information.
 export fn is_debug(r: Request) -> Bool = match r.profile {
     Profile.Debug => true,
     Profile.Release => false,
 }
 
+/// The first multiple of `a` that is not less than `n`.
 export fn align(n: Fixnum, a: Fixnum) -> Fixnum = (n + a - 1) / a * a
 
-// The bytes of an image of `laid`, for `request`, with `symbols` and
-// `dwarf` in a debug image; both are empty for a release image.
+/// The bytes of an image of `laid`, for `request`, with `symbols` and
+/// `dwarf` in a debug image; both are empty for a release image.
 export fn write_image(laid: Laid, request: Request, symbols: [ImageSymbol], dwarf: [DebugSection]) -> Builder {
     let f = laid.format
     let is64 = is64_of(f)
@@ -265,6 +278,7 @@ export fn write_image(laid: Laid, request: Request, symbols: [ImageSymbol], dwar
     out
 }
 
+/// Writes a program header. The addresses in it are 0.
 fn program_header(b: Builder, kind: Fixnum, flags: Fixnum, offset: Fixnum, size: Fixnum, alignment: Fixnum,
                   is64: Bool, order: Order) -> Builder {
     var out = put_u32(b, kind, order)
@@ -275,6 +289,7 @@ fn program_header(b: Builder, kind: Fixnum, flags: Fixnum, offset: Fixnum, size:
     addr(out, alignment, is64, order)
 }
 
+/// Writes a section header. The address in it is 0.
 fn section_header(b: Builder, name: Fixnum, kind: Fixnum, flags: Fixnum, offset: Fixnum, size: Fixnum, link: Fixnum,
                   info: Fixnum, alignment: Fixnum, entsize: Fixnum, is64: Bool, order: Order) -> Builder {
     var out = put_u32(put_u32(b, name, order), kind, order)

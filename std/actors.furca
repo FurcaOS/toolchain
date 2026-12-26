@@ -7,40 +7,40 @@ import {
 } from "https://ufork.org/lib/lib.asm"
 import { behavior } from std.assembly
 
-// Ignores every message.
+/// Ignores every message.
 export fn sink() -> Behavior<Actor> = behavior(sink_beh, undef)
 
-// Answers every request with `value`.
+/// Answers every request with `value`.
 export fn constant<T>(value: T) -> Behavior<Service<Any, T>> = behavior(const_beh, value)
 
-// Sends every message on to `target`.
+/// Sends every message on to `target`.
 export fn forward<P>(target: P) -> Behavior<P> = behavior(fwd_beh, target)
 
-// Waits for an actor as its first message, and from then on sends every
-// message to that actor.
+/// Waits for an actor as its first message, and from then on sends every
+/// message to that actor.
 export fn init_forward() -> Behavior<Actor> = behavior(init_fwd_beh, undef)
 
-// Sends the first message on to `target` and ignores all others.
+/// Sends the first message on to `target` and ignores all others.
 export fn once<P>(target: P) -> Behavior<P> = behavior(once_beh, target)
 
-// Sends `(name, message)` to `target` for every message.
+/// Sends `(name, message)` to `target` for every message.
 export fn label(target: Actor, name: Any) -> Behavior<Actor> = behavior(label_beh, (target, name))
 
-// Sends `(self, message)` to `target` for every message, where `self` is
-// the actor with this behavior.
+/// Sends `(self, message)` to `target` for every message, where `self` is
+/// the actor with this behavior.
 export fn tag(target: Actor) -> Behavior<Actor> = behavior(tag_beh, target)
 
-// Like `tag`, for the first message only.
+/// Like `tag`, for the first message only.
 export fn once_tag(target: Actor) -> Behavior<Actor> = behavior(once_tag_beh, target)
 
-// Sends `message` to `target` for every message, whatever that says.
+/// Sends `message` to `target` for every message, whatever that says.
 export fn relay(target: Actor, message: Any) -> Behavior<Actor> = behavior(relay_beh, (target, message))
 
-// Sends every message to both actors.
+/// Sends every message to both actors.
 export fn tee<P>(first: P, second: P) -> Behavior<P> = behavior(tee_beh, (first, second))
 
-// Gets a list of actors as its message, and sends `value` to each.
+/// Gets a list of actors as its message, and sends `value` to each.
 export fn broadcast(value: Any) -> Behavior<Actor> = behavior(broadcast_beh, value)
 
-// Sends each request to all `services`; the first reply is the answer.
+/// Sends each request to all `services`; the first reply is the answer.
 export fn race<A, R>(services: [Service<A, R>]) -> Behavior<Service<A, R>> = behavior(race_beh, services)

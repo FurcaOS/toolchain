@@ -9,6 +9,7 @@ import { Model, SymbolDecl, sym, declared_of, target_of, first_ref, constant_val
          member_order_of, k_constant, k_actor_field, k_function, k_case, k_actor, k_imported, k_record } from furca.compile.symbols
 import { K, kerr, ck_model, ck_in_progress } from furca.compile.check
 
+/// Computes the values of all constants of a module.
 export fn evaluate_constants(k0: K, m: Module) -> K {
     var k = k0
     for item in m.items {
@@ -23,18 +24,23 @@ export fn evaluate_constants(k0: K, m: Module) -> K {
     k
 }
 
+/// The state and the value of a constant, or `undef` after an error.
 record KC(k: K, value: ConstValue?)
 
+/// Whether `ids` contains `id`.
 fn has_id(ids: [Fixnum], id: Fixnum) -> Bool = match ids {
     [] => false,
     [x, ...rest] => x == id || has_id(rest, id),
 }
 
+/// `ids` without the first `id`.
 fn without(ids: [Fixnum], id: Fixnum) -> [Fixnum] = match ids {
     [] => [],
     [x, ...rest] => if x == id { rest } else { [x, ...without(rest, id)] },
 }
 
+/// The value of a constant, computed once. A constant that needs its own
+/// value has none; the type checker reports the cycle.
 fn constant(k: K, id: Fixnum, c: ConstDecl) -> KC {
     match constant_value(k.model, id) { undef => {}, known => { return KC(k, known) } }
     if has_id(k.in_progress, id) { return KC(k, undef) }
@@ -46,22 +52,25 @@ fn constant(k: K, id: Fixnum, c: ConstDecl) -> KC {
     }
 }
 
+/// Reports that an expression is not constant.
 fn not_constant(k: K, e: Expr) -> KC =
     KC(kerr(k, "the value of a constant is known when the module is compiled: literals, collections and records of constants, and references to constants, functions and behaviors (rule 2)",
             e.range), undef)
 
-// The value of a 64-bit magnitude with a sign, clamped as Swift's Int64.
-// A magnitude beyond the fixnums of the compiler has been reported by
-// rule 10 already.
+/// The value of a 64-bit magnitude with a sign, clamped as Swift's Int64.
+/// A magnitude beyond the fixnums of the compiler has been reported by
+/// rule 10 already.
 fn fixnum(magnitude: U64, negative: Bool) -> ConstValue {
     let half = magnitude.hi * 2147483648
     if negative { ConstValue.Fix(0 - half - half - magnitude.lo) } else { ConstValue.Fix(half + half + magnitude.lo) }
 }
 
+/// The state and several values; `complete` is false when one of them had
+/// an error.
 record KCs(k: K, values: [ConstValue], complete: Bool)
 
-// Evaluates every expression, as Swift's `compactMap`, and tells whether
-// all of them have values.
+/// Evaluates every expression, as Swift's `compactMap`, and tells whether
+/// all of them have values.
 fn evaluate_all(k0: K, es: [Expr]) -> KCs {
     var k = k0
     var rev: [ConstValue] = []
@@ -76,6 +85,7 @@ fn evaluate_all(k0: K, es: [Expr]) -> KCs {
     KCs(k, out, complete)
 }
 
+/// The value of a constant expression.
 fn evaluate(k: K, e: Expr) -> KC = match e.kind {
     ExprKind.Literal(l) => KC(k, match l {
         Literal.Integer(magnitude, negative) => fixnum(magnitude, negative),
@@ -141,12 +151,15 @@ fn evaluate(k: K, e: Expr) -> KC = match e.kind {
     _ => not_constant(k, e),
 }
 
+/// `xs` in reverse order.
 fn reversed_exprs(xs: [Expr]) -> [Expr] {
     var out: [Expr] = []
     for x in xs { out = [x, ...out] }
     out
 }
 
+/// The value of a name or member: another constant, a function, a behavior
+/// or an enum case.
 fn reference(k: K, e: Expr) -> KC {
     let m = k.model
     let target = match target_of(m, e.id) {
@@ -176,26 +189,31 @@ fn reference(k: K, e: Expr) -> KC {
     not_constant(k, e)
 }
 
+/// Whether a record is declared with parentheses.
 fn has_field_list(m: Model, id: Fixnum) -> Bool = match sym(m, id).decl {
     SymbolDecl.OfDecl(d) => match d.kind { DeclKind.Record(r) => r.fields != undef, _ => true },
     _ => true
 }
 
+/// The element of `args` at `i`, counted from 0, or `undef`.
 fn nth_arg(args: [Argument], i: Fixnum) -> Argument? = match args {
     [] => undef,
     [a, ...rest] => if i == 0 { a } else { nth_arg(rest, i - 1) },
 }
 
+/// The numbers of the arguments, starting with `i`.
 fn indices(args: [Argument], i: Fixnum) -> [Fixnum?] = match args {
     [] => [],
     [_, ...rest] => [i, ...indices(rest, i + 1)],
 }
 
+/// Whether one of the members is a field.
 fn declares_field(m: Model, members: [Fixnum]) -> Bool = match members {
     [] => false,
     [x, ...rest] => sym(m, x).kind == k_actor_field || declares_field(m, rest),
 }
 
+/// The value of a call of a record, a case or an actor.
 fn call(k: K, e: Expr, args: [Argument]) -> KC {
     let m = k.model
     let target = match target_of(m, e.id) { undef => { return not_constant(k, e) }, x => x }
@@ -238,17 +256,19 @@ fn call(k: K, e: Expr, args: [Argument]) -> KC {
     KC(k1, ConstValue.Record(target, fields))
 }
 
-// The value of a reference to a constant of this module.
+/// The value of a reference to a constant of this module.
 fn resolved(m: Model, v: ConstValue) -> ConstValue = match v {
     ConstValue.Reference(id) => match constant_value(m, id) { undef => v, known => resolved(m, known) },
     _ => v,
 }
 
+/// The element of `ps` at `i`, counted from 0, or `undef`.
 fn nth_param(ps: [Param], i: Fixnum) -> Param? = match ps {
     [] => undef,
     [p, ...rest] => if i == 0 { p } else { nth_param(rest, i - 1) },
 }
 
+/// The default value of the parameter `slot`, if it has one.
 fn default_value(m: Model, target: Fixnum, slot: Fixnum) -> Expr? {
     let params: [Param] = match sym(m, target).decl {
         SymbolDecl.OfCase(c) => match c.fields { undef => [], f => f },

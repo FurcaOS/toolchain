@@ -18,15 +18,16 @@ import { Token, keyword_names, t_lower, t_upper, t_quoted, t_eof, t_invalid, p_u
 import { State, Scan, Taken, peek, peek1, advance, fail, invalid, is_ident_char, take_while, lex_integer,
          lex_character, lex_string, lex_symbol } from furca.compile.lex_lit
 
-// The tokens of a source, ending with an `eof` token, and the engine with
-// the lexer's errors.
+/// The tokens of a source, ending with an `eof` token, and the engine with
+/// the lexer's errors.
 export record Lexed(tokens: [Token], diag: Engine)
 
-// What the steps share: the keywords by name, and the offsets of the
-// source's issues, which `report_issues` reports, so that the lexer does
-// not report them again.
+/// What the steps share: the keywords by name, and the offsets of the
+/// source's issues, which `report_issues` reports, so that the lexer does
+/// not report them again.
 record Context(keywords: Map<Fixnum>, issue_offsets: [Fixnum])
 
+/// The keywords with their token tags.
 export fn keyword_map() -> Map<Fixnum> {
     var m: Map<Fixnum> = empty()
     var code = 100
@@ -37,6 +38,8 @@ export fn keyword_map() -> Map<Fixnum> {
     m
 }
 
+/// Splits a source into tokens and reports the characters and literals that
+/// are not valid.
 export fn tokenize(src: Source, diag: Engine) -> Lexed {
     var offsets: [Fixnum] = []
     for issue in src.issues { offsets = [issue_offset(issue), ...offsets] }
@@ -61,6 +64,7 @@ export fn tokenize(src: Source, diag: Engine) -> Lexed {
     Lexed(ordered, st.diag)
 }
 
+/// Reads the token that starts with the character `c`.
 fn next(st: State, c: Fixnum, cx: Context) -> Scan {
     if (c >= 'a' && c <= 'z') || c == '_' { return lex_lower_identifier(st, cx) }
     if c >= 'A' && c <= 'Z' {
@@ -79,10 +83,12 @@ fn next(st: State, c: Fixnum, cx: Context) -> Scan {
 
 // MARK: Trivia
 
+/// The state after white space and comments, and whether they contained a
+/// line break.
 record Trivia(st: State, nl: Bool)
 
-// Skips whitespace, line breaks and comments; tells whether a line break
-// was among them.
+/// Skips whitespace, line breaks and comments; tells whether a line break
+/// was among them.
 fn skip_trivia(st0: State) -> Trivia {
     var st = st0
     var nl = false
@@ -106,8 +112,8 @@ fn skip_trivia(st0: State) -> Trivia {
     Trivia(st, nl)
 }
 
-// Skips a block comment and the comments nested in it (grammar §3.2);
-// tells whether it spans a line break.
+/// Skips a block comment and the comments nested in it (grammar §3.2);
+/// tells whether it spans a line break.
 fn skip_block_comment(st0: State) -> Trivia {
     let start = st0.pos
     var st = st0
@@ -134,6 +140,8 @@ fn skip_block_comment(st0: State) -> Trivia {
 
 // MARK: Identifiers and keywords
 
+/// Reads a name that starts with a small letter or `_`: a keyword, `_`
+/// alone or an identifier.
 fn lex_lower_identifier(st: State, cx: Context) -> Scan {
     let taken = take_while(st, is_ident_char)
     let underscore = match taken.text { ['_'] => true, _ => false }
@@ -144,7 +152,7 @@ fn lex_lower_identifier(st: State, cx: Context) -> Scan {
     }
 }
 
-// `` `name` `` with printable ASCII other than the backtick (§3.4).
+/// `` `name` `` with printable ASCII other than the backtick (§3.4).
 fn lex_quoted_identifier(st0: State) -> Scan {
     let start = st0.pos
     let taken = take_while(advance(st0, 1), fn (c: Fixnum) -> Bool => c >= 16#20 && c <= 16#7E && c != '`')
@@ -162,10 +170,12 @@ fn lex_quoted_identifier(st0: State) -> Scan {
 
 // MARK: Operators and punctuators
 
-// The tag and length of the longest operator or punctuator at the state;
-// length 0 when there is none.
+/// The tag and length of the longest operator or punctuator at the state;
+/// length 0 when there is none.
 record Op(tag: Fixnum, count: Fixnum)
 
+/// The operator or punctuator at the current position, the longest that
+/// matches.
 fn operator_or_punctuator(st: State) -> Op {
     let (c, d, e, f) = match st.rest {
         [a, b, x, y, ..._] => (a, b, x, y),
@@ -231,6 +241,8 @@ fn operator_or_punctuator(st: State) -> Op {
     Op(0, 0)
 }
 
+/// Reports a character that starts no token, unless it is reported as an
+/// issue of the source already.
 fn unexpected_character(st0: State, c: Fixnum, cx: Context) -> Scan {
     let start = st0.pos
     let st = advance(st0, 1)

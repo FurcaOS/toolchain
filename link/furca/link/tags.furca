@@ -7,10 +7,10 @@ import { Array, get, set, array_size, elements } from furca.link.array
 import { reverse_list } from furca.link.objects
 import { SymbolTable, TagBlock } from furca.link.symbols
 
-// A range of tags taken by a block.
+/// A range of tags taken by a block.
 record Taken(base: Fixnum, end: Fixnum, name: String)
 
-// The indices of the placed blocks, ordered by name, then by index.
+/// The indices of the placed blocks, ordered by name, then by index.
 fn placed_order(blocks: Array<TagBlock>) -> [Fixnum] {
     var sorted: [Fixnum] = []
     var i = 0
@@ -21,6 +21,8 @@ fn placed_order(blocks: Array<TagBlock>) -> [Fixnum] {
     sorted
 }
 
+/// Whether the block `a` comes before the block `b`: by name, then by
+/// number.
 fn before(a: Fixnum, b: Fixnum, blocks: Array<TagBlock>) -> Bool {
     let x = match get(blocks, a) { undef => { return false }, v => v }
     let y = match get(blocks, b) { undef => { return false }, v => v }
@@ -28,11 +30,13 @@ fn before(a: Fixnum, b: Fixnum, blocks: Array<TagBlock>) -> Bool {
     c < 0 || (c == 0 && a < b)
 }
 
+/// `sorted` with the block `i` in its place.
 fn insert_sorted(sorted: [Fixnum], i: Fixnum, blocks: Array<TagBlock>) -> [Fixnum] = match sorted {
     [] => [i],
     [first, ...rest] => if before(i, first, blocks) { [i, ...sorted] } else { [first, ...insert_sorted(rest, i, blocks)] },
 }
 
+/// Gives each tag block its base.
 export fn place_tags(t: SymbolTable) -> Result<SymbolTable> {
     var taken: [Taken] = []  // the last first
     var errors: [String] = []

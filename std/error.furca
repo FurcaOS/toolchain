@@ -19,20 +19,38 @@ import {
     E_STOP as asm_E_STOP: Fixnum,
 } from "https://ufork.org/lib/std.asm"
 
+/// Not an error.
 export const E_OK: Fixnum = asm_E_OK            // not an error
+/// A general failure.
 export const E_FAIL: Fixnum = asm_E_FAIL        // general failure
+/// An index or address was out of bounds.
 export const E_BOUNDS: Fixnum = asm_E_BOUNDS    // out of bounds
+/// No memory was available.
 export const E_NO_MEM: Fixnum = asm_E_NO_MEM    // no memory available
+/// A fixnum was required.
 export const E_NOT_FIX: Fixnum = asm_E_NOT_FIX  // fixnum required
+/// A capability was required.
 export const E_NOT_CAP: Fixnum = asm_E_NOT_CAP  // capability required
+/// A pointer to memory was required.
 export const E_NOT_PTR: Fixnum = asm_E_NOT_PTR  // memory pointer required
+/// A pointer to ROM was required.
 export const E_NOT_ROM: Fixnum = asm_E_NOT_ROM  // ROM pointer required
+/// A pointer to RAM was required.
 export const E_NOT_RAM: Fixnum = asm_E_NOT_RAM  // RAM pointer required
+/// An instruction was required.
 export const E_NOT_EXE: Fixnum = asm_E_NOT_EXE  // instruction required
+/// A type was required.
 export const E_NO_TYPE: Fixnum = asm_E_NO_TYPE  // type required
+/// The sponsor's memory limit was reached.
 export const E_MEM_LIM: Fixnum = asm_E_MEM_LIM  // Sponsor memory limit reached
+/// The sponsor's instruction limit was reached.
 export const E_CPU_LIM: Fixnum = asm_E_CPU_LIM  // Sponsor instruction limit reached
+/// The sponsor's event limit was reached.
 export const E_MSG_LIM: Fixnum = asm_E_MSG_LIM  // Sponsor event limit reached
+/// An assertion failed.
 export const E_ASSERT: Fixnum = asm_E_ASSERT    // assertion failed
+/// The actor was stopped.
 export const E_STOP: Fixnum = asm_E_STOP        // actor stopped
+/// The transaction of an actor was aborted. lib/std.asm does not export
+/// this code.
 export const E_ABORT: Fixnum = -16             // actor transaction aborted; lib/std.asm does not export it

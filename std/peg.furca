@@ -28,59 +28,68 @@ import {
 import { behavior } from std.assembly
 import { Blob } from std.blob
 
-// Tells whether a byte is one of a set.
+/// Tells whether a byte is one of a set.
 export type Predicate = Service<Fixnum?, Bool>
 
-// The base and the length of what matched, and its blob; the base is
-// `undef` when nothing matched, and in place of the length comes the offset
-// that was tried.
+/// The base and the length of what matched, and its blob; the base is
+/// `undef` when nothing matched, and in place of the length comes the offset
+/// that was tried.
 export type Match = (Fixnum?, Fixnum, Blob)
 
-// `await p(offset, blob)` matches from `offset` on.
+/// `await p(offset, blob)` matches from `offset` on.
 export type Pattern = Service<(Fixnum, Blob), Match>
 
 // Ranges of bytes for `pred_in`: the first and the last one.
+/// The digits, `0` to `9`.
 export const digit_range = asm_digit       // 0 to 9
+/// The upper case letters, `A` to `Z`.
 export const upper_range = asm_upper       // A to Z
+/// The lower case letters, `a` to `z`.
 export const lower_range = asm_lower       // a to z
+/// The visible ASCII characters.
 export const print_range = asm_print       // visible ASCII characters
+/// The ASCII control characters, 0 to 31.
 export const control_range = asm_control   // 0 to 31
 
 // Lists for `pred_in`.
+/// A space or a tab.
 export const space_or_tab = asm_wsp
+/// A space or a control character.
 export const blank = asm_blank             // a space or a control character
 
 // Line ends, as lists of bytes.
+/// A carriage return and a line feed, `\r\n`.
 export const crlf = asm_crlf
+/// A line feed, `\n`.
 export const newline = asm_nl
 
-// Accepts every byte, also the `undef` past the end of a blob.
+/// Accepts every byte, also the `undef` past the end of a blob.
 export fn pred_any() -> Behavior<Predicate> = behavior(any_beh, undef)
 
-// Accepts no byte.
+/// Accepts no byte.
 export fn pred_none() -> Behavior<Predicate> = behavior(none_beh, undef)
 
-// Accepts `byte`.
+/// Accepts `byte`.
 export fn pred_equal(byte: Fixnum) -> Behavior<Predicate> = behavior(eq_beh, byte)
 
-// Accepts what `predicate` does not.
+/// Accepts what `predicate` does not.
 export fn pred_not(predicate: Predicate) -> Behavior<Predicate> = behavior(not_beh, predicate)
 
-// Accepts the bytes in `set`, a list of bytes and of ranges such as
-// `(48, 57)`.
+/// Accepts the bytes in `set`, a list of bytes and of ranges such as
+/// `(48, 57)`.
 export fn pred_in(set: Any) -> Behavior<Predicate> = behavior(in_beh, set)
 
-// Matches one byte that `predicate` accepts.
+/// Matches one byte that `predicate` accepts.
 export fn match_one(predicate: Predicate) -> Behavior<Pattern> = behavior(one_beh, predicate)
 
-// Matches the `patterns` one after the other.
+/// Matches the `patterns` one after the other.
 export fn match_all(patterns: [Pattern]) -> Behavior<Pattern> = behavior(seq_beh, patterns)
 
-// Matches `pattern` as often as it can, which may be never.
+/// Matches `pattern` as often as it can, which may be never.
 export fn zero_or_more(pattern: Pattern) -> Behavior<Pattern> = behavior(star_beh, pattern)
 
-// Matches `pattern` as often as it can, at least once. Unlike the others,
-// this gives the actor and not its behavior.
+/// Matches `pattern` as often as it can, at least once. Unlike the others,
+/// this gives the actor and not its behavior.
 export fn one_or_more(pattern: Pattern) -> Pattern {
     let p = new_plus_ptrn(pattern)
     if p is Pattern { return p }

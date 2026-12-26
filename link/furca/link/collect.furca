@@ -16,29 +16,29 @@ import { Files } from furca.link.io
 import { is_module_url, url_path } from furca.link.url
 import { Library, LibraryModule, read_library } from furca.link.library
 
-// What reading the object of a module gave.
+/// What reading the object of a module gave.
 export enum Loaded {
     case Found(path: String, object: Object)
     case Bad(message: String)
     case Missing
 }
 
-// A module imported from a library (addendum A §8.2): its name, the
-// position of its library among the libraries that the link imports from,
-// and the interface hash that the importers recorded.
+/// A module imported from a library (addendum A §8.2): its name, the
+/// position of its library among the libraries that the link imports from,
+/// and the interface hash that the importers recorded.
 export record Needed(module: String, library: Fixnum, hash: [Fixnum])
 
-// The objects in layout order, the root last, and the position of each
-// module among them; for a shared object, the libraries that it imports
-// from, as positions among the request's libraries in the order of the
-// imports, and the modules that it needs from them. `absent` has the
-// modules imported by a URL that have no object, with the message for it:
-// an error only when something that is kept refers to one of them. The demos
-// in uFork's modules import more than a program needs.
+/// The objects in layout order, the root last, and the position of each
+/// module among them; for a shared object, the libraries that it imports
+/// from, as positions among the request's libraries in the order of the
+/// imports, and the modules that it needs from them. `absent` has the
+/// modules imported by a URL that have no object, with the message for it:
+/// an error only when something that is kept refers to one of them. The demos
+/// in uFork's modules import more than a program needs.
 export record Collected(objects: [Object], index: Map<Fixnum>, libraries: [Fixnum], needed: [Needed],
                         absent: Map<String>)
 
-// The path of the object of `module` relative to a search directory.
+/// The path of the object of `module` relative to a search directory.
 export fn relative_path(module: String) -> String {
     if is_module_url(module) { return concat(url_path(module), ".o") }
     var reversed = ""
@@ -48,17 +48,18 @@ export fn relative_path(module: String) -> String {
     result
 }
 
+/// The path of the file `relative` in `directory`.
 fn in_directory(directory: String, relative: String) -> String {
     var last = 0
     for c in directory { last = c }
     if last == '/' { concat(directory, relative) } else { concat(concat(directory, "/"), relative) }
 }
 
-// The inputs of a shared object: the objects that the imports reach from
-// its roots, and the libraries, in the order of the request.
+/// The inputs of a shared object: the objects that the imports reach from
+/// its roots, and the libraries, in the order of the request.
 export record Inputs(loaded: Map<Loaded>, libraries: [Result<Library>])
 
-// Reads the objects that the imports from `root` reach.
+/// Reads the objects that the imports from `root` reach.
 export actor Loader(files: Files) {
     on load(root: String, search: [String]) -> Map<Loaded> {
         let stop: Map<Fixnum> = empty()
@@ -66,8 +67,8 @@ export actor Loader(files: Files) {
         loaded
     }
 
-    // Reads the libraries at `libraries`, then the objects that the imports
-    // from `roots` reach, stopping at the modules of the libraries.
+    /// Reads the libraries at `libraries`, then the objects that the imports
+    /// from `roots` reach, stopping at the modules of the libraries.
     on load_all(roots: [String], search: [String], libraries: [String]) -> Inputs {
         var read: [Result<Library>] = []  // the last first
         var stop: Map<Fixnum> = empty()
@@ -90,8 +91,8 @@ export actor Loader(files: Files) {
         Inputs(loaded, reverse_list(read))
     }
 
-    // Reads the objects that the imports from `roots` reach, except the
-    // modules in `stop`.
+    /// Reads the objects that the imports from `roots` reach, except the
+    /// modules in `stop`.
     on walk(roots: [String], search: [String], stop: Map<Fixnum>) -> Map<Loaded> {
         var loaded: Map<Loaded> = empty()
         var stack: [String] = roots  // the next module on top
@@ -126,21 +127,25 @@ export actor Loader(files: Files) {
     }
 }
 
-// The walk of stage 0's collector. Lists are kept with the last first.
+/// The walk of stage 0's collector. Lists are kept with the last first.
 record Walk(objects: [Object], count: Fixnum, index: Map<Fixnum>, errors: [String], path: [String], failed: Map<Bool>,
             absent: Map<String>)
 
+/// The name of the module that `o` holds.
 fn module_of(o: Object) -> String = o.note.name
 
+/// Whether two word formats are the same.
 fn same_format(a: Format, b: Format) -> Bool = equal(format_name(a), format_name(b))
 
+/// `w` with one more error.
 fn add_error(w: Walk, message: String) -> Walk =
     Walk(w.objects, w.count, w.index, [message, ...w.errors], w.path, w.failed, w.absent)
 
+/// `w` with the message for a module whose object was not found.
 fn add_absent(w: Walk, module: String, message: String) -> Walk =
     Walk(w.objects, w.count, w.index, w.errors, w.path, w.failed, insert(w.absent, module, message))
 
-// The object of `module`, or the walk with its error.
+/// The object of `module`, or the walk with its error.
 fn load(w: Walk, module: String, importer: String?, loaded: Map<Loaded>, format: Format) -> (Object?, Walk) {
     let by = match importer { undef => "", i => concat(concat(", imported by ", i), ",") }
     let missing = join(["no object ", relative_path(module), " for the module ", module, by, " in the search directories"], "")
@@ -163,6 +168,9 @@ fn load(w: Walk, module: String, importer: String?, loaded: Map<Loaded>, format:
     result
 }
 
+/// Visits `module` and, before it, what it imports, unless that has
+/// happened. `importer` is the module that asks for it, or `undef` for a
+/// root.
 fn visit(walk: Walk, module: String, importer: String?, loaded: Map<Loaded>, format: Format, stop: Map<Fixnum>) -> Walk {
     var w = walk
     if contains(w.index, module) || contains(w.failed, module) || contains(stop, module) { return w }
@@ -204,6 +212,7 @@ fn visit(walk: Walk, module: String, importer: String?, loaded: Map<Loaded>, for
     }
 }
 
+/// Whether all bytes of `hash` are 0.
 fn is_zero(hash: [Fixnum]) -> Bool {
     for b in hash {
         if b != 0 { return false }
@@ -211,8 +220,8 @@ fn is_zero(hash: [Fixnum]) -> Bool {
     true
 }
 
-// Object format §6 step 2: each importer was compiled against the
-// interface that the imported object has.
+/// Object format §6 step 2: each importer was compiled against the
+/// interface that the imported object has.
 fn check_interfaces(objects: [Object], index: Map<Fixnum>) -> [String] {
     var errors: [String] = []  // the last first
     for importer in objects {
@@ -229,7 +238,7 @@ fn check_interfaces(objects: [Object], index: Map<Fixnum>) -> [String] {
     errors
 }
 
-// The objects from `root` in layout order, or the errors of stage 0.
+/// The objects from `root` in layout order, or the errors of stage 0.
 export fn collect(root: String, loaded: Map<Loaded>, format: Format) -> Result<Collected> {
     let stop: Map<Fixnum> = empty()
     let w = visit(Walk([], 0, empty(), [], [], empty(), empty()), root, undef, loaded, format, stop)
@@ -240,10 +249,10 @@ export fn collect(root: String, loaded: Map<Loaded>, format: Format) -> Result<C
     Result.Ok(Collected(objects, w.index, [], [], w.absent))
 }
 
-// The objects of a shared object (addendum A §9 step 1): from each of
-// `roots` in turn, in layout order, stopping at the modules of `libraries`.
-// Each module imported from a library must be one that the library
-// exports, with the interface that the importer was compiled against.
+/// The objects of a shared object (addendum A §9 step 1): from each of
+/// `roots` in turn, in layout order, stopping at the modules of `libraries`.
+/// Each module imported from a library must be one that the library
+/// exports, with the interface that the importer was compiled against.
 export fn collect_shared(roots: [String], loaded: Map<Loaded>, format: Format, libraries: [Library]) -> Result<Collected> {
     var errors: [String] = []  // the last first
     var stop: Map<Fixnum> = empty()
@@ -315,6 +324,7 @@ export fn collect_shared(roots: [String], loaded: Map<Loaded>, format: Format, l
     Result.Ok(Collected(objects, w.index, reverse_list(order), reverse_list(needed), w.absent))
 }
 
+/// The number of elements of `xs`.
 fn count_of<T>(xs: [T]) -> Fixnum {
     var n = 0
     for _ in xs { n += 1 }

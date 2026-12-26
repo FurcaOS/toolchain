@@ -6,20 +6,20 @@
 // operator tags of furca.compile.token.
 import { U64 } from furca.compile.token
 
-// Start and end of a node in code points from the start of the source;
-// `end` is exclusive.
+/// Start and end of a node in code points from the start of the source;
+/// `end` is exclusive.
 export record Range(start: Fixnum, end: Fixnum)
 
-// The range from the start of `a` to the end of `b`.
+/// The range from the start of `a` to the end of `b`.
 export fn through(a: Range, b: Range) -> Range =
     Range(if a.start < b.start { a.start } else { b.start }, if a.end > b.end { a.end } else { b.end })
 
-// An identifier as written: the name (for a quoted identifier, the text
-// between the backticks) and where it stands.
+/// An identifier as written: the name (for a quoted identifier, the text
+/// between the backticks) and where it stands.
 export record Ident(name: String, range: Range)
 
-// A literal (grammar §3.5). Integers carry their magnitude; `negative` is
-// set only in patterns such as `-1`.
+/// A literal (grammar §3.5). Integers carry their magnitude; `negative` is
+/// set only in patterns such as `-1`.
 export enum Literal {
     case Integer(magnitude: U64, negative: Bool)
     case Character(c: Fixnum)
@@ -32,63 +32,69 @@ export enum Literal {
 
 // MARK: Types (§4.10)
 
+/// A type as it is written.
 export record TypeExpr(id: Fixnum, range: Range, kind: TypeKind)
 
+/// The forms of a type.
 export enum TypeKind {
     case Named(t: NamedType)
-    // `fn(A, B) -> R`.
+    /// `fn(A, B) -> R`.
     case Function(params: [TypeExpr], result: TypeExpr)
-    // `T?`.
+    /// `T?`.
     case Optional(wrapped: TypeExpr)
-    // `(A, B)`; `(A)` is `A` itself.
+    /// `(A, B)`; `(A)` is `A` itself.
     case Tuple(elements: [TypeExpr])
-    // `[T]`.
+    /// `[T]`.
     case List(element: TypeExpr)
-    // `[K: V]`.
+    /// `[K: V]`.
     case Dict(key: TypeExpr, value: TypeExpr)
-    // A type the parser could not read; it has reported an error.
+    /// A type the parser could not read; it has reported an error.
     case Error
 }
 
-// `Fixnum`, `List<T>` or `std.build.Package`.
+/// `Fixnum`, `List<T>` or `std.build.Package`.
 export record NamedType(id: Fixnum, range: Range, module_path: [Ident], name: Ident, args: [TypeExpr])
 
 // MARK: Patterns (§4.9)
 
+/// A pattern.
 export record Pattern(id: Fixnum, range: Range, kind: PatternKind)
 
+/// The forms of a pattern.
 export enum PatternKind {
-    // `_`.
+    /// `_`.
     case Wildcard
-    // A `LowerId`, which binds the value.
+    /// A `LowerId`, which binds the value.
     case Binding(name: Ident)
     case Literal(value: Literal)
-    // `$Cell.read`: the tag of a selector.
+    /// `$Cell.read`: the tag of a selector.
     case TagPath(path: [Ident])
-    // `$(expression)`.
+    /// `$(expression)`.
     case TagExpr(value: Expr)
-    // `Circle(_, r)`, `Shape.Empty`; `args` is `undef` without parentheses.
+    /// `Circle(_, r)`, `Shape.Empty`; `args` is `undef` without parentheses.
     case Constructor(path: [Ident], args: [PatternArg]?)
-    // `(a, b)`; `(p)` is `p` itself.
+    /// `(a, b)`; `(p)` is `p` itself.
     case Tuple(elements: [Pattern])
-    // `[x, ...rest]`.
+    /// `[x, ...rest]`.
     case List(elements: [Pattern], rest: Pattern?)
-    // `a | b`.
+    /// `a | b`.
     case Or(alternatives: [Pattern])
-    // `p as name`.
+    /// `p as name`.
     case As(pattern: Pattern, name: Ident)
-    // `p is T`.
+    /// `p is T`.
     case Typed(pattern: Pattern, ty: TypeExpr)
     case Error
 }
 
-// `label: pattern` or `pattern` in a constructor pattern.
+/// `label: pattern` or `pattern` in a constructor pattern.
 export record PatternArg(range: Range, label: Ident?, pattern: Pattern)
 
 // MARK: Expressions (§4.8)
 
+/// An expression.
 export record Expr(id: Fixnum, range: Range, kind: ExprKind)
 
+/// The operators before an operand.
 export enum UnaryOp {
     case Negate
     case Not
@@ -96,116 +102,129 @@ export enum UnaryOp {
     case Create
 }
 
+/// The forms of an expression.
 export enum ExprKind {
     case Literal(value: Literal)
     case Name(name: Ident)
     case SelfRef
-    // `-x`, `!x`, `~x`; `create B(…)` is `Create`.
+    /// `-x`, `!x`, `~x`; `create B(…)` is `Create`.
     case Unary(op: UnaryOp, operand: Expr)
-    // A binary operator from `||` down to `*` (§4.8): an operator tag.
+    /// A binary operator from `||` down to `*` (§4.8): an operator tag.
     case Binary(op: Fixnum, left: Expr, right: Expr)
-    // `x is T`.
+    /// `x is T`.
     case Is(value: Expr, ty: TypeExpr)
     case Call(callee: Expr, args: [Argument])
     case Member(target: Expr, name: Ident)
     case Index(target: Expr, key: Expr)
-    // `(e)`: kept, so positions and the tuple rule stay visible.
+    /// `(e)`: kept, so positions and the tuple rule stay visible.
     case Paren(inner: Expr)
     case Tuple(elements: [Expr])
-    // `[a, b, ...rest]`.
+    /// `[a, b, ...rest]`.
     case List(elements: [Expr], rest: Expr?)
-    // `[k: v]`; `[:]` is the empty dictionary.
+    /// `[k: v]`; `[:]` is the empty dictionary.
     case Dict(entries: [DictEntry])
     case Block(block: Block)
-    // `if c { } else …`; the else branch is a `Block` or an `If`.
+    /// `if c { } else …`; the else branch is a `Block` or an `If`.
     case If(cond: Condition, then: Block, otherwise: Expr?)
     case Match(subject: Expr, arms: [MatchArm])
-    // `actor { … }`, a behavior value.
+    /// `actor { … }`, a behavior value.
     case Behavior(body: ActorBody)
-    // `fn (x) => x + 1` or `fn (x) { … }`.
+    /// `fn (x) => x + 1` or `fn (x) { … }`.
     case Lambda(params: [Param], return_type: TypeExpr?, body: FnBody)
-    // `await f(x)` or `await f(x) else e { … }`.
+    /// `await f(x)` or `await f(x) else e { … }`.
     case Await(call: Expr, otherwise: AwaitElse?)
     case Error
 }
 
-// `label: value` or `value` in a call.
+/// `label: value` or `value` in a call.
 export record Argument(range: Range, label: Ident?, value: Expr)
 
+/// An entry `key: value` of a dictionary.
 export record DictEntry(key: Expr, value: Expr)
 
+/// An arm of a `match`: a pattern, its `if`, and the value.
 export record MatchArm(id: Fixnum, range: Range, pattern: Pattern, guard_expr: Expr?, body: Expr)
 
-// `else err { … }` after an `await`; `binding` is `undef` for `_`.
+/// `else err { … }` after an `await`; `binding` is `undef` for `_`.
 export record AwaitElse(binding: Ident?, block: Block)
 
 // MARK: Blocks and statements (§4.7)
 
+/// The statements between braces.
 export record Block(id: Fixnum, range: Range, statements: [Stmt])
 
+/// A statement.
 export record Stmt(id: Fixnum, range: Range, kind: StmtKind)
 
+/// The forms of a statement.
 export enum StmtKind {
-    // `let pattern: T = value`; the value may be an `await`.
+    /// `let pattern: T = value`; the value may be an `await`.
     case Let(pattern: Pattern, ty: TypeExpr?, value: Expr)
     case Var(name: Ident, ty: TypeExpr?, value: Expr)
-    // `x = e`, `x += e`, …; `op` is an assignment operator tag.
+    /// `x = e`, `x += e`, …; `op` is an assignment operator tag.
     case Assign(target: Ident, op: Fixnum, value: Expr)
     case ExprStmt(value: Expr)
     case Return(value: Expr?)
     case Break
     case Continue
-    // `send m to a via s`.
+    /// `send m to a via s`.
     case Send(message: Expr, receiver: Expr?, sponsor: Expr?)
-    // `emit tick(count)`.
+    /// `emit tick(count)`.
     case Emit(name: Ident, args: [Argument])
     case Become(value: Expr)
     case Abort(reason: Expr?)
     case Assert(cond: Expr)
     case While(cond: Condition, body: Block)
     case For(pattern: Pattern, sequence: Expr, body: Block)
-    // A local function.
+    /// A local function.
     case Fn(decl: FnDecl)
 }
 
-// The condition of `if` and `while`.
+/// The condition of `if` and `while`.
 export enum Condition {
     case Plain(value: Expr)
-    // `let pattern = value`.
+    /// `let pattern = value`.
     case Let(pattern: Pattern, value: Expr)
 }
 
 // MARK: Modules and imports (§4.1)
 
+/// A module: its imports, then its declarations.
 export record Module(id: Fixnum, range: Range, imports: [ImportDecl], items: [TopItem])
 
+/// An import.
 export record ImportDecl(id: Fixnum, range: Range, kind: ImportKind)
 
+/// The forms of an import.
 export enum ImportKind {
-    // `import std from "…"`.
+    /// `import std from "…"`.
     case Whole(local: Ident, source: ModuleRef)
-    // `import { a, b as c: T } from …`.
+    /// `import { a, b as c: T } from …`.
     case Items(items: [ImportItem], source: ModuleRef)
-    // `import collections.list`.
+    /// `import collections.list`.
     case Package(path: PackagePath)
 }
 
+/// A name in the braces of an import, with its new name and its type.
 export record ImportItem(id: Fixnum, range: Range, name: Ident, alias: Ident?, ty: TypeExpr?)
 
+/// What an import names after `from`.
 export enum ModuleRef {
-    // A URL or path for the loader, as written between the quotes.
+    /// A URL or path for the loader, as written between the quotes.
     case Url(text: String, range: Range)
     case Package(path: PackagePath)
 }
 
-// `a.b.c`.
+/// `a.b.c`.
 export record PackagePath(range: Range, segments: [Ident])
 
-// A declaration at the top of a module, possibly exported.
+/// A declaration at the top of a module, possibly exported.
 export record TopItem(is_exported: Bool, decl: Decl)
 
+/// A declaration at the top of a module.
 export record Decl(id: Fixnum, range: Range, kind: DeclKind)
 
+/// The kinds of declarations.
 export enum DeclKind {
     case Const(decl: ConstDecl)
     case TypeAlias(decl: TypeAliasDecl)
@@ -222,89 +241,102 @@ export enum DeclKind {
 
 // MARK: Constants, type aliases and functions (§4.2)
 
+/// A constant.
 export record ConstDecl(name: Ident, ty: TypeExpr?, value: Expr)
 
+/// A type alias.
 export record TypeAliasDecl(name: Ident, type_params: [TypeParam], ty: TypeExpr)
 
-// `T` or `T: HasArea & Hash`.
+/// `T` or `T: HasArea & Hash`.
 export record TypeParam(id: Fixnum, range: Range, name: Ident, bounds: [NamedType])
 
-// A function, method or protocol method; protocol methods without a
-// default have no body.
+/// A function, method or protocol method; protocol methods without a
+/// default have no body.
 export record FnDecl(id: Fixnum, range: Range, name: Ident, type_params: [TypeParam], params: [Param],
                      return_type: TypeExpr?, body: FnBody?)
 
-// `var` and `let` mark actor state parameters (§4.5).
+/// `var` and `let` mark actor state parameters (§4.5).
 export enum Binding {
     case Plain
     case Let
     case Var
 }
 
-// A parameter, a record or enum case field, or an actor state parameter.
+/// A parameter, a record or enum case field, or an actor state parameter.
 export record Param(id: Fixnum, range: Range, binding: Binding, name: Ident, ty: TypeExpr?, default_value: Expr?)
 
+/// The body of a function.
 export enum FnBody {
     case Block(block: Block)
-    // `= expression`.
+    /// `= expression`.
     case Expr(value: Expr)
 }
 
 // MARK: Records and enums (§4.3)
 
-// `fields` is `undef` without a field list, `[]` for `()`.
+/// `fields` is `undef` without a field list, `[]` for `()`.
 export record RecordDecl(name: Ident, type_params: [TypeParam], fields: [Param]?, conformances: [NamedType],
                          methods: [FnDecl])
 
+/// An enum.
 export record EnumDecl(name: Ident, type_params: [TypeParam], conformances: [NamedType], cases: [EnumCase],
                        methods: [FnDecl])
 
+/// A case of an enum; `fields` is `undef` without parentheses.
 export record EnumCase(id: Fixnum, range: Range, name: Ident, fields: [Param]?)
 
 // MARK: Protocols (§4.4)
 
+/// A protocol.
 export record ProtocolDecl(name: Ident, type_params: [TypeParam], tag_base: TagBase?, conformances: [NamedType],
                            members: [ProtocolMember])
 
-// `at -1`: the first tag of the protocol's block.
+/// `at -1`: the first tag of the protocol's block.
 export record TagBase(range: Range, negative: Bool, magnitude: U64)
 
+/// A member of a protocol.
 export enum ProtocolMember {
     case Method(decl: FnDecl)
-    // A handler signature; its body, if any, is a default.
+    /// A handler signature; its body, if any, is a default.
     case Handler(handler: Handler)
     case Event(decl: EventDecl)
 }
 
+/// An event that a protocol declares.
 export record EventDecl(id: Fixnum, range: Range, name: Ident, params: [Param])
 
-// `protocol CellReader = Cell { read }`.
+/// `protocol CellReader = Cell { read }`.
 export record ProjectionDecl(name: Ident, type_params: [TypeParam], base: NamedType, members: [Ident])
 
 // MARK: Actors, mixins and handlers (§4.5)
 
+/// An actor; `state_params` is `undef` without parentheses.
 export record ActorDecl(name: Ident, type_params: [TypeParam], state_params: [Param]?, conformances: [NamedType],
                         mixins: [NamedType], body: ActorBody)
 
+/// A mixin.
 export record MixinDecl(name: Ident, type_params: [TypeParam], conformances: [NamedType], body: ActorBody)
 
-// The body of an actor, a mixin or a behavior expression.
+/// The body of an actor, a mixin or a behavior expression.
 export record ActorBody(range: Range, members: [ActorMember])
 
+/// A member of an actor or mixin.
 export enum ActorMember {
     case Field(decl: FieldDecl)
     case Method(decl: FnDecl)
     case Handler(handler: Handler)
 }
 
-// `var count = 0` in an actor body.
+/// `var count = 0` in an actor body.
 export record FieldDecl(id: Fixnum, range: Range, is_var: Bool, name: Ident, ty: TypeExpr?, value: Expr)
 
-// `on read() -> Any { … }`, `on timer.tick(count: Fixnum) { … }` or
-// `on (cust is Actor, n is Fixnum) { … }`. `body` is `undef` only for
-// handler signatures in protocols.
+/// `on read() -> Any { … }`, `on timer.tick(count: Fixnum) { … }` or
+/// `on (cust is Actor, n is Fixnum) { … }`. `body` is `undef` only for
+/// handler signatures in protocols.
 export record Handler(id: Fixnum, range: Range, head: HandlerHead, guard_expr: Expr?, body: Block?)
 
+/// What a handler handles: a selector, an event of another actor, or the
+/// messages that match a pattern.
 export enum HandlerHead {
     case Selector(name: Ident, params: [Param], return_type: TypeExpr?)
     case Event(source: Ident, name: Ident, params: [Param])
@@ -313,10 +345,13 @@ export enum HandlerHead {
 
 // MARK: Entry points (§4.6)
 
+/// The entry point of a program.
 export record BootDecl(parameter: Pattern, body: Block)
 
+/// A test.
 export record TestDecl(name: TestName, parameter: Pattern?, body: Block)
 
+/// The name of a test: an identifier or a text.
 export enum TestName {
     case Ident(name: Ident)
     case Text(text: String, range: Range)

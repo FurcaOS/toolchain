@@ -6,8 +6,10 @@ import { join } from furca.link.text
 import { rev } from furca.compile.parse
 import { Comment } from furca.docc.comments
 
+/// Whether `c` is a space or a tab.
 fn is_blank_char(c: Fixnum) -> Bool = c == ' ' || c == '\t'
 
+/// `s` without the spaces and tabs at its start.
 export fn trim_start(s: String) -> String {
     var rest = s
     while let [c, ...more] = rest {
@@ -17,9 +19,10 @@ export fn trim_start(s: String) -> String {
     rest
 }
 
+/// `s` without the spaces and tabs at its end.
 fn trim_end(s: String) -> String = rev(trim_start(rev(s)))
 
-// The lines of `s`, which `\n`, `\r` and `\r\n` end.
+/// The lines of `s`, which `\n`, `\r` and `\r\n` end.
 fn split_lines(s: String) -> [String] {
     var out: [String] = []  // reversed
     var line = ""           // reversed
@@ -42,6 +45,7 @@ fn split_lines(s: String) -> [String] {
     rev([rev(line), ...out])
 }
 
+/// `s` without its first `n` characters.
 fn drop(s: String, n: Fixnum) -> String {
     var rest = s
     var k = n
@@ -55,21 +59,25 @@ fn drop(s: String, n: Fixnum) -> String {
     rest
 }
 
+/// `s` without the space that it may start with.
 fn without_space(s: String) -> String = match s {
     [' ', ...rest] => rest,
     _ => s,
 }
 
+/// Whether the first character of a line after its indentation is `*`.
 fn has_asterisk(line: String) -> Bool = match trim_start(line) {
     ['*', ..._] => true,
     _ => false,
 }
 
+/// A line without its indentation, the `*` after it and one space.
 fn without_asterisk(line: String) -> String = match trim_start(line) {
     ['*', ...rest] => without_space(rest),
     other => other,
 }
 
+/// The number of spaces and tabs at the start of a line.
 fn indentation(line: String) -> Fixnum {
     var n = 0
     for c in line {
@@ -79,6 +87,7 @@ fn indentation(line: String) -> Fixnum {
     n
 }
 
+/// The lines from the first one that is not empty.
 fn without_leading_blanks(lines: [String]) -> [String] {
     var rest = lines
     while let [line, ...more] = rest {
@@ -88,8 +97,8 @@ fn without_leading_blanks(lines: [String]) -> [String] {
     rest
 }
 
-// The lines of a block after its first one: without `*` and one space when
-// each of them starts so, else without their common indentation.
+/// The lines of a block after its first one: without `*` and one space when
+/// each of them starts so, else without their common indentation.
 fn strip_lines(lines: [String]) -> [String] {
     var asterisks = true
     var common = -1
@@ -107,6 +116,7 @@ fn strip_lines(lines: [String]) -> [String] {
     rev(out)
 }
 
+/// The text of a block comment with its markers.
 fn block_text(raw: String) -> String {
     // Without `/**` and `*/`.
     let inner = rev(drop(rev(drop(raw, 3)), 2))
@@ -119,17 +129,18 @@ fn block_text(raw: String) -> String {
     }
 }
 
-// The text of one comment with its markers.
+/// The text of one comment with its markers.
 fn comment_text(raw: String) -> String = match raw {
     ['/', '/', ..._] => trim_end(without_space(drop(raw, 3))),
     _ => block_text(raw),
 }
 
-// The text of the comments of one declaration, joined by line breaks.
+/// The text of the comments of one declaration, joined by line breaks.
 export fn read_text(comments: [Comment]) -> String {
     var parts: [String] = []  // reversed
     for c in comments { parts = [comment_text(c.text), ...parts] }
     join(rev(parts), "\n")
 }
 
+/// The lines of a text.
 export fn text_lines(text: String) -> [String] = split_lines(text)

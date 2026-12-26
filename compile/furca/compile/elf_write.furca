@@ -11,43 +11,70 @@ import { utf8 } from furca.link.io
 import { starts_with } from furca.link.text
 import { IntMap, int_empty, int_insert, int_lookup } from furca.compile.intmap
 
+/// The type of a section with code or data.
 export const sht_progbits: Fixnum = 1
+/// The type of a symbol table.
 export const sht_symtab: Fixnum = 2
+/// The type of a string table.
 export const sht_strtab: Fixnum = 3
+/// The type of a relocation section with addends.
 export const sht_rela: Fixnum = 4
+/// The type of a note section.
 export const sht_note: Fixnum = 7
+/// The type of a section group.
 export const sht_group: Fixnum = 17
 
+/// The flag of a section that is loaded.
 export const shf_alloc: Fixnum = 2
+/// The flag of a section with instructions.
 export const shf_execinstr: Fixnum = 4
+/// The flag of a section whose header field `sh_info` names a section.
 export const shf_info_link: Fixnum = 16#40
+/// The flag of a section in a group.
 export const shf_group: Fixnum = 16#200
 
+/// The flag of a group of which the linker keeps one copy.
 export const grp_comdat: Fixnum = 1
 
+/// The section number of an undefined symbol.
 export const shn_undef: Fixnum = 0
+/// The section number of an absolute symbol.
 export const shn_abs: Fixnum = 16#FFF1
 
+/// The binding of a symbol that only its object sees.
 export const stb_local: Fixnum = 0
+/// The binding of a symbol that other objects see.
 export const stb_global: Fixnum = 1
+/// The binding of a definition that a global one replaces.
 export const stb_weak: Fixnum = 2
 
+/// The type of a symbol without a type.
 export const stt_notype: Fixnum = 0
+/// The type of a symbol for data.
 export const stt_object: Fixnum = 1
+/// The type of a symbol for code.
 export const stt_func: Fixnum = 2
+/// The type of a symbol that stands for a section.
 export const stt_section: Fixnum = 3
 
+/// The visibility that follows from the binding.
 export const stv_default: Fixnum = 0
+/// The visibility of a symbol that only its component sees.
 export const stv_hidden: Fixnum = 2
 
+/// The file type of an object.
 export const et_rel: Fixnum = 1
 
+/// The ELF header; `kind` is the file type.
 export record EHeader(is64: Bool, order: Order, kind: Fixnum, machine: Fixnum, flags: Fixnum)
 
+/// A relocation with an addend.
 export record ERel(offset: Fixnum, symbol: Fixnum, kind: Fixnum, addend: Fixnum)
 
+/// A note: its owner, its type and its contents.
 export record ENote(owner: String, kind: Fixnum, desc: [Fixnum])
 
+/// What a section holds.
 export enum Content {
     case Data(b: Builder)
     case Relocs(target: Fixnum, entries: [ERel])
@@ -55,18 +82,21 @@ export enum Content {
     case Notes(notes: [ENote])
 }
 
+/// A section with its content.
 export record ESection(name: String, kind: Fixnum, flags: Fixnum, alignment: Fixnum, content: Content)
 
-// `shndx`: `shn_undef`, `shn_abs`, a section index or a reserved index.
+/// `shndx`: `shn_undef`, `shn_abs`, a section index or a reserved index.
 export record ESym(name: String, value: Word64, size: Fixnum, kind: Fixnum, binding: Fixnum, visibility: Fixnum,
     shndx: Fixnum)
 
-// Sections from index 1, symbols from 0, in the order added.
+/// Sections from index 1, symbols from 0, in the order added.
 export record EW(header: EHeader, sections: IntMap<ESection>, section_count: Fixnum, symbols: IntMap<ESym>,
     symbol_count: Fixnum, section_symbols: IntMap<Fixnum>)
 
+/// The file and the number of what was added.
 export record EWI(w: EW, id: Fixnum)
 
+/// A file without sections and symbols.
 export fn elf_writer(h: EHeader) -> EW {
     let sections: IntMap<ESection> = int_empty()
     let symbols: IntMap<ESym> = int_empty()
@@ -74,28 +104,32 @@ export fn elf_writer(h: EHeader) -> EW {
     return EW(h, sections, 0, symbols, 0, section_symbols)
 }
 
-// A 64-bit word of a fixnum, two's complement for a negative one.
+/// A 64-bit word of a fixnum, two's complement for a negative one.
 export fn w64(n: Fixnum) -> Word64 = Word64((n >> 32) & 16#FFFFFFFF, n & 16#FFFFFFFF)
 
+/// Adds a section and gives its number.
 export fn add_section(w: EW, s: ESection) -> EWI {
     let id = w.section_count + 1
     return EWI(EW(w.header, int_insert(w.sections, id, s), id, w.symbols, w.symbol_count, w.section_symbols), id)
 }
 
+/// Replaces the section with this number.
 export fn replace_section(w: EW, id: Fixnum, s: ESection) -> EW =
     EW(w.header, int_insert(w.sections, id, s), w.section_count, w.symbols, w.symbol_count, w.section_symbols)
 
+/// The section with this number.
 export fn section_at(w: EW, id: Fixnum) -> ESection = match int_lookup(w.sections, id) {
     undef => { abort "no such section" },
     s => s
 }
 
+/// Adds a symbol and gives its number.
 export fn add_symbol(w: EW, s: ESym) -> EWI {
     let id = w.symbol_count
     return EWI(EW(w.header, w.sections, w.section_count, int_insert(w.symbols, id, s), id + 1, w.section_symbols), id)
 }
 
-// The section symbol of `section`, added on first use.
+/// The section symbol of `section`, added on first use.
 export fn section_symbol(w: EW, section: Fixnum) -> EWI = match int_lookup(w.section_symbols, section) {
     undef => {
         let r = add_symbol(w, ESym("", w64(0), 0, stt_section, stb_local, stv_default, section))
@@ -105,18 +139,20 @@ export fn section_symbol(w: EW, section: Fixnum) -> EWI = match int_lookup(w.sec
     id => EWI(w, id)
 }
 
+/// The symbol with this number.
 fn symbol_at(w: EW, id: Fixnum) -> ESym = match int_lookup(w.symbols, id) {
     undef => { abort "no such symbol" },
     s => s
 }
 
+/// Sets the size of a symbol.
 export fn set_size(w: EW, id: Fixnum, size: Fixnum) -> EW {
     let s = symbol_at(w, id)
     let resized = ESym(s.name, s.value, size, s.kind, s.binding, s.visibility, s.shndx)
     return EW(w.header, w.sections, w.section_count, int_insert(w.symbols, id, resized), w.symbol_count, w.section_symbols)
 }
 
-// The size of a section of bytes, 0 for others.
+/// The size of a section of bytes, 0 for others.
 export fn byte_count(s: ESection) -> Fixnum = match s.content {
     Content.Data(b) => builder_size(b),
     _ => 0
@@ -124,17 +160,20 @@ export fn byte_count(s: ESection) -> Fixnum = match s.content {
 
 // MARK: Writing
 
-// A string table: the empty string at 0, then each string once, in the
-// order of first use.
+/// A string table: the empty string at 0, then each string once, in the
+/// order of first use.
 record Strings(b: Builder, offsets: Map<Fixnum>)
 
+/// A string table and the offset of a name in it.
 record StrAt(t: Strings, offset: Fixnum)
 
+/// A string table with only the empty name.
 fn strings() -> Strings {
     let offsets: Map<Fixnum> = map_empty()
     return Strings(put_u8(builder(), 0), map_insert(offsets, "", 0))
 }
 
+/// Adds a name, unless the table has it already.
 fn add_string(t: Strings, s: String) -> StrAt = match map_lookup(t.offsets, s) {
     undef => {
         let offset = builder_size(t.b)
@@ -143,13 +182,15 @@ fn add_string(t: Strings, s: String) -> StrAt = match map_lookup(t.offsets, s) {
     offset => StrAt(t, offset)
 }
 
+/// A section header as numbers.
 record Header(name: Fixnum, kind: Fixnum, flags: Fixnum, link: Fixnum, info: Fixnum, align: Fixnum, entsize: Fixnum)
 
+/// Writes a number with the size of an address.
 fn put_word(b: Builder, is64: Bool, n: Fixnum, order: Order) -> Builder =
     if is64 { put_u64(b, w64(n), order) } else { put_u32(b, n & 16#FFFFFFFF, order) }
 
-// Index 0 is the null symbol, then the local symbols, then the others,
-// each in the order added.
+/// Index 0 is the null symbol, then the local symbols, then the others,
+/// each in the order added.
 fn symbol_order(w: EW) -> [Fixnum] {
     var locals: [Fixnum] = []
     var others: [Fixnum] = []
@@ -162,12 +203,14 @@ fn symbol_order(w: EW) -> [Fixnum] {
     return others
 }
 
+/// `xs` in reverse order.
 fn reversed(xs: [Fixnum]) -> [Fixnum] {
     var out: [Fixnum] = []
     for x in xs { out = [x, ...out] }
     return out
 }
 
+/// The bytes of a note section.
 fn notes_bytes(notes: [ENote], order: Order) -> Builder {
     var b = builder()
     for note in notes {
@@ -185,9 +228,10 @@ fn notes_bytes(notes: [ENote], order: Order) -> Builder {
     return b
 }
 
+/// The larger of two numbers.
 fn max(a: Fixnum, b: Fixnum) -> Fixnum = if a > b { a } else { b }
 
-// The bytes of the file.
+/// The bytes of the file.
 export fn write_elf(w: EW) -> Builder {
     let h = w.header
     let order = h.order
@@ -399,12 +443,14 @@ export fn write_elf(w: EW) -> Builder {
     return out
 }
 
+/// `xs` in reverse order.
 fn reversed_builders(xs: [Builder]) -> [Builder] {
     var out: [Builder] = []
     for x in xs { out = [x, ...out] }
     return out
 }
 
+/// `xs` in reverse order.
 fn reversed_headers(xs: [Header]) -> [Header] {
     var out: [Header] = []
     for x in xs { out = [x, ...out] }

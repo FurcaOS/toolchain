@@ -44,47 +44,56 @@ import { has_id, ids_length, params_length, index_of_param, literal, constant, b
 
 // MARK: Small helpers
 
+/// The number of elements of `args`.
 fn args_length(args: [Argument]) -> Fixnum = match args {
     [] => 0,
     [_, ...rest] => 1 + args_length(rest)
 }
 
+/// The number of elements of `es`.
 fn exprs_length(es: [Expr]) -> Fixnum = match es {
     [] => 0,
     [_, ...rest] => 1 + exprs_length(rest)
 }
 
+/// The number of elements of `ps`.
 fn patterns_length(ps: [Pattern]) -> Fixnum = match ps {
     [] => 0,
     [_, ...rest] => 1 + patterns_length(rest)
 }
 
+/// The number of elements of `ss`.
 fn stmts_length(ss: [Stmt]) -> Fixnum = match ss {
     [] => 0,
     [_, ...rest] => 1 + stmts_length(rest)
 }
 
+/// The number of elements of `ns`.
 fn names_length(ns: [String]) -> Fixnum = match ns {
     [] => 0,
     [_, ...rest] => 1 + names_length(rest)
 }
 
+/// The argument at `i`, counted from 0, which must exist.
 fn arg_at(args: [Argument], i: Fixnum) -> Argument = match args {
     [] => { abort "argument index out of range" },
     [a, ...rest] => if i == 0 { a } else { arg_at(rest, i - 1) }
 }
 
+/// The parameter at `i`, counted from 0, or `undef`.
 fn param_at(ps: [Param], i: Fixnum) -> Param? = match ps {
     [] => undef,
     [p, ...rest] => if i == 0 { p } else { param_at(rest, i - 1) }
 }
 
+/// `xs` in reverse order.
 fn reversed_ids(xs: [Fixnum]) -> [Fixnum] {
     var out: [Fixnum] = []
     for x in xs { out = [x, ...out] }
     return out
 }
 
+/// The numbers from 0 to `n - 1`.
 fn indices(n: Fixnum) -> [Fixnum?] {
     var out: [Fixnum?] = []
     var i = n - 1
@@ -95,39 +104,47 @@ fn indices(n: Fixnum) -> [Fixnum?] {
     return out
 }
 
+/// The number of elements of `xs`.
 fn order_length(xs: [Fixnum?]) -> Fixnum = match xs {
     [] => 0,
     [_, ...rest] => 1 + order_length(rest)
 }
 
-// The arguments of a call in the order of the parameters, as semantic
-// analysis matched them; `undef` where an argument is missing.
+/// The arguments of a call in the order of the parameters, as semantic
+/// analysis matched them; `undef` where an argument is missing.
 fn argument_order(l: L, node: Fixnum, args: [Argument]) -> [Fixnum?] = match int_lookup(l.model.argument_order, node) {
     undef => indices(args_length(args)),
     order => order
 }
 
+/// The number of arguments that a call passes, including those left to
+/// default values.
 fn argument_count(l: L, node: Fixnum, args: [Argument]) -> Fixnum = match int_lookup(l.model.argument_order, node) {
     undef => args_length(args),
     order => order_length(order)
 }
 
+/// Whether the pattern is `_`.
 fn is_wildcard(p: Pattern) -> Bool = match p.kind { PatternKind.Wildcard => true, _ => false }
 
+/// The type that a type expression stands for.
 fn type_of_expr(l: L, te: TypeExpr) -> FType = match node_type(l.model, te.id) {
     undef => type_of(l.model, te, []).ty,
     t => t
 }
 
-// The frame of the code being lowered, to lower other code in between and
-// come back.
+/// The frame of the code being lowered, to lower other code in between and
+/// come back.
 record Saved(scopes: [IntMap<Local>], kind: FrameKind, loops: [Loop], receiver: Local?, state: BState)
 
+/// The parts of the state that belong to the current body.
 fn save(l: L) -> Saved = Saved(l.scopes, l.kind, l.loops, l.receiver, l_state(l))
 
+/// Puts back what `save` gave.
 fn restore_frame(l: L, s: Saved) -> L =
     l_restore(lw_receiver(lw_loops(lw_kind(lw_scopes(l, s.scopes), s.kind), s.loops), s.receiver), s.state)
 
+/// `l` with one empty scope in place of all others.
 fn fresh_scopes(l: L) -> L {
     let scope: IntMap<Local> = int_empty()
     return lw_scopes(l, [scope])
@@ -135,7 +152,7 @@ fn fresh_scopes(l: L) -> L {
 
 // MARK: Expressions
 
-// Lowers `e`, which leaves its value on top of the stack.
+/// Lowers `e`, which leaves its value on top of the stack.
 fn lower_expr(l: L, e: Expr) -> L {
     let range = e.range
     return match e.kind {
@@ -172,16 +189,19 @@ fn lower_expr(l: L, e: Expr) -> L {
     }
 }
 
+/// Lowers expressions in their order.
 fn lower_exprs(l: L, es: [Expr]) -> L = match es {
     [] => l,
     [e, ...rest] => lower_exprs(lower_expr(l, e), rest)
 }
 
+/// Lowers an expression, or pushes `undef` if there is none.
 fn lower_opt(l: L, e: Expr?, range: Range?) -> L = match e {
     undef => em(l, Op.Push(v_undef), range),
     x => lower_expr(l, x)
 }
 
+/// Lowers a name: a local one, a constant, a function or a declaration.
 fn lower_name(l: L, e: Expr) -> L {
     let range = e.range
     let found = match target_of(l.model, e.id) { undef => first_ref(l.model, e.id), t => t }
@@ -215,6 +235,7 @@ fn lower_name(l: L, e: Expr) -> L {
     }
 }
 
+/// Lowers a unary operator.
 fn lower_unary(l: L, e: Expr, op: UnaryOp, operand: Expr) -> L {
     let range = e.range
     return match op {
@@ -233,11 +254,14 @@ fn lower_unary(l: L, e: Expr, op: UnaryOp, operand: Expr) -> L {
     }
 }
 
+/// Whether the operator is an arithmetic one.
 fn is_arithmetic(op: Fixnum) -> Bool =
     op == op_plus || op == op_minus || op == op_star || op == op_slash || op == op_percent || op == op_ampersand
         || op == op_bar || op == op_caret || op == op_shift_left || op == op_shift_right
         || op == op_shift_right_unsigned
 
+/// Lowers a binary operator. `&&` and `||` evaluate the right operand only
+/// if it is needed.
 fn lower_binary(l0: L, e: Expr, op: Fixnum, left: Expr, right: Expr) -> L {
     let range = e.range
     if op == op_and || op == op_or {
@@ -260,6 +284,7 @@ fn lower_binary(l0: L, e: Expr, op: Fixnum, left: Expr, right: Expr) -> L {
     return em(l, Op.Drop(1), range)
 }
 
+/// Lowers the access to a member.
 fn lower_member(l: L, e: Expr, target: Expr, name: Ident) -> L {
     let range = e.range
     match target_of(l.model, e.id) {
@@ -300,6 +325,7 @@ fn lower_member(l: L, e: Expr, target: Expr, name: Ident) -> L {
     return lower_expr(l, target)
 }
 
+/// Lowers an access by index or key.
 fn lower_index(l0: L, e: Expr, target: Expr, key: Expr) -> L {
     let range = e.range
     let target_type = match node_type(l0.model, target.id) { undef => FType.Any, t => t }
@@ -330,6 +356,7 @@ fn lower_index(l0: L, e: Expr, target: Expr, key: Expr) -> L {
     return em(l, Op.Nth(1), range)
 }
 
+/// Lowers a list.
 fn lower_list(l: L, elements: [Expr], rest: Expr?, range: Range) -> L {
     let tail = fn (x: L) -> L => match rest { undef => em(x, Op.Push(v_nil), range), r => lower_expr(x, r) }
     return match elements {
@@ -338,6 +365,7 @@ fn lower_list(l: L, elements: [Expr], rest: Expr?, range: Range) -> L {
     }
 }
 
+/// Lowers a dictionary.
 fn lower_dict(l0: L, entries: [DictEntry], range: Range) -> L {
     var l = em(l0, Op.Push(v_nil), range)
     for entry in entries {
@@ -346,8 +374,8 @@ fn lower_dict(l0: L, entries: [DictEntry], range: Range) -> L {
     return l
 }
 
-// Pushes the arguments of a call in the order of the parameters, with
-// default values where an argument is missing.
+/// Pushes the arguments of a call in the order of the parameters, with
+/// default values where an argument is missing.
 fn lower_arguments(l0: L, e: Expr, args: [Argument], params: [Param]) -> L {
     var l = l0
     var slot = 0
@@ -367,14 +395,14 @@ fn lower_arguments(l0: L, e: Expr, args: [Argument], params: [Param]) -> L {
     return l
 }
 
-// The value of a constructor call: a record, an enum case with fields, or
-// the behavior of an actor.
+/// The value of a constructor call: a record, an enum case with fields, or
+/// the behavior of an actor.
 fn lower_construction(l0: L, e: Expr, target: Fixnum, args: [Argument]) -> L {
     let l = lower_arguments(l0, e, args, constructor_params(l0.model, target))
     return construct(l, target, order_length(argument_order(l0, e.id, args)), e.range)
 }
 
-// The same, with the `count` arguments on the stack.
+/// The same, with the `count` arguments on the stack.
 fn construct(l: L, target: Fixnum, count: Fixnum, range: Range) -> L {
     if sym(l.model, target).kind == k_actor {
         // Another module does not know the initial values of the fields.
@@ -389,8 +417,8 @@ fn construct(l: L, target: Fixnum, count: Fixnum, range: Range) -> L {
 
 // MARK: Blocks and statements
 
-// Lowers a block. With `value`, leaves the value of its last expression
-// statement, or `undef`; the locals of the block are dropped at its end.
+/// Lowers a block. With `value`, leaves the value of its last expression
+/// statement, or `undef`; the locals of the block are dropped at its end.
 fn lower_block(l0: L, b: Block, value: Bool) -> L {
     var l = push_scope(l0)
     let base = ldepth(l)
@@ -433,6 +461,7 @@ fn lower_block(l0: L, b: Block, value: Bool) -> L {
     return pop_scope(l)
 }
 
+/// Lowers a statement.
 fn lower_statement(l0: L, s: Stmt) -> L {
     let range = s.range
     return match s.kind {
@@ -483,6 +512,7 @@ fn lower_statement(l0: L, s: Stmt) -> L {
     }
 }
 
+/// The operator of a compound assignment.
 fn compound_operator(op: Fixnum) -> Fixnum {
     if op == op_plus_assign { return op_plus }
     if op == op_minus_assign { return op_minus }
@@ -497,6 +527,7 @@ fn compound_operator(op: Fixnum) -> Fixnum {
     return op_shift_right_unsigned
 }
 
+/// Lowers an assignment.
 fn lower_assignment(l0: L, s: Stmt, op: Fixnum, value: Expr) -> L {
     let range = s.range
     return match first_ref(l0.model, s.id) {
@@ -515,7 +546,7 @@ fn lower_assignment(l0: L, s: Stmt, op: Fixnum, value: Expr) -> L {
     }
 }
 
-// Replaces the value of the local `id` by the one on top of the stack.
+/// Replaces the value of the local `id` by the one on top of the stack.
 fn store_local(l: L, id: Fixnum, target: Local, range: Range) -> L = match target {
     // The stack moves while the value is stored.
     Local.Stack(slot) => mark_local(store(l, slot, range), id, target),
@@ -524,6 +555,7 @@ fn store_local(l: L, id: Fixnum, target: Local, range: Range) -> L = match targe
 
 // MARK: Conditionals and loops
 
+/// Lowers `if`.
 fn lower_if(l0: L, c: Condition, then: Block, otherwise: Expr?, range: Range) -> L {
     let base = ldepth(l0)
     var l = l0
@@ -552,6 +584,7 @@ fn lower_if(l0: L, c: Condition, then: Block, otherwise: Expr?, range: Range) ->
     return l_merge(l, [then_flow, l_flow(l)])
 }
 
+/// Lowers `break` or `continue`.
 fn leave_loop(l0: L, is_break: Bool, range: Range) -> L = match l0.loops {
     [] => l0,
     [loop, ...outer] => {
@@ -567,18 +600,22 @@ fn leave_loop(l0: L, is_break: Bool, range: Range) -> L = match l0.loops {
     }
 }
 
+/// The innermost loop, with the state without it.
 record Popped(l: L, loop: Loop)
 
+/// Takes the innermost loop off, which must exist.
 fn pop_loop(l: L) -> Popped = match l.loops {
     [] => { abort "no loop" },
     [loop, ...outer] => Popped(lw_loops(l, outer), loop)
 }
 
+/// The flows of `a`, followed by those of `b`.
 fn concat_flows(a: [Flow], b: [Flow]) -> [Flow] = match a {
     [] => b,
     [x, ...rest] => [x, ...concat_flows(rest, b)]
 }
 
+/// Lowers `while`.
 fn lower_while(l0: L, c: Condition, body: Block, range: Range) -> L {
     let base = ldepth(l0)
     let head = l_next_id(l0)
@@ -605,8 +642,8 @@ fn lower_while(l0: L, c: Condition, body: Block, range: Range) -> L {
     return l_merge(l, concat_flows(exits, reversed_flows(p.loop.breaks, [])))
 }
 
-// `for p in xs`: over the elements of a list, or the `key, value` pairs
-// of a dict.
+/// `for p in xs`: over the elements of a list, or the `key, value` pairs
+/// of a dict.
 fn lower_for(l0: L, p: Pattern, sequence: Expr, body: Block, range: Range) -> L {
     let sequence_type = match node_type(l0.model, sequence.id) { undef => FType.Any, t => t }
     let is_dict = match unwrapped(sequence_type) { FType.Dict(_, _) => true, _ => false }
@@ -646,6 +683,7 @@ fn lower_for(l0: L, p: Pattern, sequence: Expr, body: Block, range: Range) -> L 
 
 // MARK: Functions
 
+/// Lowers a function with a body.
 fn lower_function(l0: L, f: FnDecl, id: Fixnum) -> L = match f.body {
     undef => l0,
     body => {
@@ -685,7 +723,7 @@ fn lower_function(l0: L, f: FnDecl, id: Fixnum) -> L = match f.body {
     }
 }
 
-// The parameters of a function, which its caller pushed.
+/// The parameters of a function, which its caller pushed.
 fn params_on_stack(m: Model, params: [Param]) -> [BodyParam] = match params {
     [] => [],
     [p, ...rest] => match declared_of(m, p.id) {
@@ -694,6 +732,7 @@ fn params_on_stack(m: Model, params: [Param]) -> [BodyParam] = match params {
     }
 }
 
+/// Lowers the body of a function and returns its value.
 fn lower_function_body(l0: L, body: FnBody) -> L = match body {
     FnBody.Expr(e) => {
         let l = l_stmt(lower_expr(l0, e), l_next_id(l0))
@@ -705,14 +744,15 @@ fn lower_function_body(l0: L, body: FnBody) -> L = match body {
     }
 }
 
-// Pushes the captured values of a local function for a call: the last
-// first, so that the first lies next to the return address.
+/// Pushes the captured values of a local function for a call: the last
+/// first, so that the first lies next to the return address.
 fn push_captures(l0: L, captured: [Fixnum], range: Range?) -> L {
     var l = l0
     for id in reversed_ids(captured) { l = load_or_ref(l, id, range) }
     return l
 }
 
+/// Lowers a call.
 fn lower_call(l0: L, e: Expr, callee: Expr, args: [Argument]) -> L {
     if is_selector_message(l0.model, e.id) { return lower_selector_message(l0, e, callee, args, false) }
     match target_of(l0.model, e.id) {
@@ -759,8 +799,8 @@ fn lower_call(l0: L, e: Expr, callee: Expr, args: [Argument]) -> L {
     return lower_closure_call(l, callee, args_length(args), e.range)
 }
 
-// With the tuple that a method returned on top, stores the new values of
-// the fields that it assigned and leaves its own value.
+/// With the tuple that a method returned on top, stores the new values of
+/// the fields that it assigned and leaves its own value.
 fn store_assigned(l0: L, fields: [Fixnum], range: Range) -> L {
     if fields == [] { return l0 }
     let count = ids_length(fields)
@@ -776,7 +816,7 @@ fn store_assigned(l0: L, fields: [Fixnum], range: Range) -> L {
     return l
 }
 
-// The foreign procedure that `callee` names, if it does.
+/// The foreign procedure that `callee` names, if it does.
 fn foreign_callee(m: Model, callee: Expr) -> Fixnum? = match callee.kind {
     ExprKind.Name(_) => match target_of(m, callee.id) {
         undef => undef,
@@ -785,8 +825,8 @@ fn foreign_callee(m: Model, callee: Expr) -> Fixnum? = match callee.kind {
     _ => undef
 }
 
-// Calls the closure that `callee` evaluates to, with `arguments` already
-// on the stack.
+/// Calls the closure that `callee` evaluates to, with `arguments` already
+/// on the stack.
 fn lower_closure_call(l0: L, callee: Expr, arguments: Fixnum, range: Range) -> L {
     let pushed = em_id(l0, Op.Push(v_undef), range)
     var l = lower_expr(pushed.l, callee)
@@ -796,8 +836,8 @@ fn lower_closure_call(l0: L, callee: Expr, arguments: Fixnum, range: Range) -> L
     return l_begin_return(l, d + 1, [pushed.id])
 }
 
-// `x |> f(args)` is `f(x, args)`; `x |> f` is `f(x)`. Semantic analysis
-// checked them as those calls, under the ids used here.
+/// `x |> f(args)` is `f(x, args)`; `x |> f` is `f(x)`. Semantic analysis
+/// checked them as those calls, under the ids used here.
 fn lower_pipe(l: L, e: Expr, left: Expr, right: Expr) -> L {
     let piped = Argument(left.range, undef, left)
     return match right.kind {
@@ -812,10 +852,11 @@ fn lower_pipe(l: L, e: Expr, left: Expr, right: Expr) -> L {
     }
 }
 
+/// The range, or an empty one if there is none.
 fn range_or(l: L, range: Range?) -> Range = match range { undef => Range(0, 0), r => r }
 
-// A named function as a value: a closure with an empty environment whose
-// code drops it and enters the function.
+/// A named function as a value: a closure with an empty environment whose
+/// code drops it and enters the function.
 fn lower_function_value(l0: L, id: Fixnum, range: Range?) -> L {
     let captured = lifted_captures(l0.model, id)
     let arity = params_length(fn_params(l0.model, id))
@@ -846,7 +887,7 @@ fn lower_function_value(l0: L, id: Fixnum, range: Range?) -> L {
     return em(l, Op.Push(IRValue.Ref(IRRef(undef, closure_name(l, id)))), range)
 }
 
-// Defines the closure of a named function without captured values.
+/// Defines the closure of a named function without captured values.
 fn define_function_closure(l0: L, id: Fixnum, range: Range?) -> L {
     let arity = params_length(fn_params(l0.model, id))
     var l = name_imported(l0, id)
@@ -861,10 +902,12 @@ fn define_function_closure(l0: L, id: Fixnum, range: Range?) -> L {
     return l_restore(l, saved)
 }
 
-// A foreign procedure as a value: a closure as for a named function.
+/// A foreign procedure as a value: a closure as for a named function.
 fn lower_foreign_value(l: L, id: Fixnum, range: Range?) -> L =
     em(define_foreign_closure(l, id, range), Op.Push(IRValue.Ref(IRRef(undef, foreign_closure_name(l, id)))), range)
 
+/// Defines the function value of a foreign function, unless it is defined
+/// already.
 fn define_foreign_closure(l0: L, id: Fixnum, range: Range?) -> L {
     let name = foreign_closure_name(l0, id)
     if has_definition(l0.b.module, name) { return l0 }
@@ -878,8 +921,8 @@ fn define_foreign_closure(l0: L, id: Fixnum, range: Range?) -> L {
     return l_restore(l, saved)
 }
 
-// The name of a record, actor or enum case as a value: a closure that
-// calls the constructor, or the one value of a type without fields.
+/// The name of a record, actor or enum case as a value: a closure that
+/// calls the constructor, or the one value of a type without fields.
 fn lower_constructor_value(l: L, id: Fixnum, range: Range?) -> L =
     if is_constructor(l.model, id) {
         em(define_constructor_closure(l, id, range), Op.Push(IRValue.Ref(IRRef(undef, constructor_closure_name(l, id)))), range)
@@ -889,6 +932,8 @@ fn lower_constructor_value(l: L, id: Fixnum, range: Range?) -> L =
         em(l, Op.Push(ref(l, id)), range)
     }
 
+/// Defines the function value of a constructor, unless it is defined
+/// already.
 fn define_constructor_closure(l0: L, id: Fixnum, range: Range?) -> L {
     let name = constructor_closure_name(l0, id)
     if has_definition(l0.b.module, name) { return l0 }
@@ -912,8 +957,8 @@ fn define_constructor_closure(l0: L, id: Fixnum, range: Range?) -> L {
     return lw_assigned(lw_self_slot(restore_frame(l, saved), saved_self), saved_assigned)
 }
 
-// Defines the closures of the functions, constructors and foreign
-// procedures that a constant holds.
+/// Defines the closures of the functions, constructors and foreign
+/// procedures that a constant holds.
 fn define_closures(l0: L, v: ConstValue, range: Range?) -> L = match v {
     ConstValue.Reference(id) => if sym(l0.model, id).kind == k_function {
         define_function_closure(l0, id, range)
@@ -934,11 +979,13 @@ fn define_closures(l0: L, v: ConstValue, range: Range?) -> L = match v {
     _ => l0
 }
 
+/// Defines the function values that the constant values need.
 fn define_all_closures(l: L, vs: [ConstValue], range: Range?) -> L = match vs {
     [] => l,
     [v, ...rest] => define_all_closures(define_closures(l, v, range), rest, range)
 }
 
+/// Lowers a lambda to a function value that holds what it captures.
 fn lower_lambda(l0: L, e: Expr, params: [Param], body: FnBody) -> L {
     let range = e.range
     let captured = match captures_of(l0.model, e.id) { undef => [], ids => ids }
@@ -985,18 +1032,19 @@ fn lower_lambda(l0: L, e: Expr, params: [Param], body: FnBody) -> L {
 
 // MARK: Patterns
 
-// A pattern is matched against a subject at a fixed stack position; the
-// parts that it takes apart stay on the stack as locals, and its names
-// are bound to them. Each failed test leaves a flow that has dropped back
-// to `cleanup_to`; `fails` are newest first.
+/// A pattern is matched against a subject at a fixed stack position; the
+/// parts that it takes apart stay on the stack as locals, and its names
+/// are bound to them. Each failed test leaves a flow that has dropped back
+/// to `cleanup_to`; `fails` are newest first.
 record PM(cleanup_to: Fixnum, fails: [Flow])
 
+/// The state of the lowering and of a match.
 record LM(l: L, pm: PM)
 
-// The lowering and the flows of failed tests, in order.
+/// The lowering and the flows of failed tests, in order.
 record LFs(l: L, fails: [Flow])
 
-// With a Bool on top, fails when it is `fail_when`.
+/// With a Bool on top, fails when it is `fail_when`.
 fn test_top(l0: L, pm: PM, fail_when: Bool, range: Range?) -> LM {
     let f = l_if(l0, range)
     var l = l_resume(f.l, if fail_when { f.yes } else { f.no })
@@ -1007,9 +1055,9 @@ fn test_top(l0: L, pm: PM, fail_when: Bool, range: Range?) -> LM {
     return LM(l, PM(pm.cleanup_to, fails))
 }
 
-// Matches the value on top of the stack against an irrefutable or checked
-// pattern of a `let`, `for` or parameter: a failure aborts with
-// `#pattern`.
+/// Matches the value on top of the stack against an irrefutable or checked
+/// pattern of a `let`, `for` or parameter: a failure aborts with
+/// `#pattern`.
 fn bind_pattern(l0: L, p: Pattern, range: Range) -> L {
     let subject = ldepth(l0) - 1
     let r = match_pattern(l0, p, subject, false, subject + 1, range)
@@ -1023,8 +1071,8 @@ fn bind_pattern(l0: L, p: Pattern, range: Range) -> L {
     }
 }
 
-// Emits the tests of `p` against the value at `subject`. Gives the flows
-// of failed tests, at depth `cleanup_to`.
+/// Emits the tests of `p` against the value at `subject`. Gives the flows
+/// of failed tests, at depth `cleanup_to`.
 fn match_pattern(l0: L, p: Pattern, subject: Fixnum, unwrap: Bool, cleanup_to: Fixnum, range: Range) -> LFs {
     var r = LM(l0, PM(cleanup_to, []))
     if unwrap {
@@ -1035,8 +1083,10 @@ fn match_pattern(l0: L, p: Pattern, subject: Fixnum, unwrap: Bool, cleanup_to: F
     return LFs(r.l, reversed_flows(r.pm.fails, []))
 }
 
+/// Pushes the subject of a pattern.
 fn load_subject(l: L, subject: Fixnum, range: Range) -> L = load(l, Local.Stack(subject), range)
 
+/// Lowers the test of the subject against a pattern.
 fn match_one(l0: L, p: Pattern, subject: Fixnum, pm0: PM) -> LM {
     let range = p.range
     return match p.kind {
@@ -1074,6 +1124,7 @@ fn match_one(l0: L, p: Pattern, subject: Fixnum, pm0: PM) -> LM {
     }
 }
 
+/// Lowers the test against a constructor and the patterns of its arguments.
 fn match_constructor(l0: L, target: Fixnum, args: [PatternArg], subject: Fixnum, pm0: PM, range: Range) -> LM {
     var l = load_subject(l0, subject, range)
     let params = constructor_params(l.model, target)
@@ -1103,6 +1154,7 @@ fn match_constructor(l0: L, target: Fixnum, args: [PatternArg], subject: Fixnum,
     return r
 }
 
+/// Lowers the test against a tuple.
 fn match_tuple(l0: L, elements: [Pattern], subject: Fixnum, pm0: PM, range: Range) -> LM {
     let n = patterns_length(elements)
     var r = LM(l0, pm0)
@@ -1131,6 +1183,7 @@ fn match_tuple(l0: L, elements: [Pattern], subject: Fixnum, pm0: PM, range: Rang
     return r
 }
 
+/// Lowers the test against a list.
 fn match_list(l0: L, elements: [Pattern], rest: Pattern?, subject: Fixnum, pm0: PM, range: Range) -> LM {
     let n = patterns_length(elements)
     let has_rest = rest != undef
@@ -1168,7 +1221,7 @@ fn match_list(l0: L, elements: [Pattern], rest: Pattern?, subject: Fixnum, pm0: 
     return r
 }
 
-// `$x`: the value of a name or a tag.
+/// `$x`: the value of a name or a tag.
 fn lower_tag_pattern_value(l: L, p: Pattern) -> L = match target_of(l.model, p.id) {
     undef => match p.kind {
         PatternKind.TagExpr(e) => lower_expr(l, e),
@@ -1187,10 +1240,11 @@ fn lower_tag_pattern_value(l: L, p: Pattern) -> L = match target_of(l.model, p.i
     }
 }
 
-// The names that the alternatives of an or-pattern bind, in order of
-// first appearance, and the symbols of each.
+/// The names that the alternatives of an or-pattern bind, in order of
+/// first appearance, and the symbols of each.
 record Names(order: [String], symbols: Map<[Fixnum]>)
 
+/// Adds the symbol that `node` declares to those of the name.
 fn add_name(m: Model, ns: Names, name: String, node: Fixnum) -> Names = match declared_of(m, node) {
     undef => ns,
     id => match map_lookup(ns.symbols, name) {
@@ -1199,16 +1253,19 @@ fn add_name(m: Model, ns: Names, name: String, node: Fixnum) -> Names = match de
     }
 }
 
+/// `xs` with `x` at the end.
 fn append_name(xs: [String], x: String) -> [String] = match xs {
     [] => [x],
     [y, ...rest] => [y, ...append_name(rest, x)]
 }
 
+/// `xs` with `x` at the end.
 fn append_symbol(xs: [Fixnum], x: Fixnum) -> [Fixnum] = match xs {
     [] => [x],
     [y, ...rest] => [y, ...append_symbol(rest, x)]
 }
 
+/// Adds the names that a pattern binds.
 fn collect_names(m: Model, ns: Names, p: Pattern) -> Names = match p.kind {
     PatternKind.Binding(name) => add_name(m, ns, name.name, p.id),
     PatternKind.As(inner, name) => add_name(m, collect_names(m, ns, inner), name.name, p.id),
@@ -1226,25 +1283,29 @@ fn collect_names(m: Model, ns: Names, p: Pattern) -> Names = match p.kind {
     _ => ns
 }
 
+/// Adds the names that the patterns bind.
 fn collect_all(m: Model, ns: Names, ps: [Pattern]) -> Names = match ps {
     [] => ns,
     [p, ...rest] => collect_all(m, collect_names(m, ns, p), rest)
 }
 
+/// Adds the names that the patterns of arguments bind.
 fn collect_arg_names(m: Model, ns: Names, args: [PatternArg]) -> Names = match args {
     [] => ns,
     [a, ...rest] => collect_arg_names(m, collect_names(m, ns, a.pattern), rest)
 }
 
+/// The symbols of a name.
 fn symbols_of(ns: Names, name: String) -> [Fixnum] = match map_lookup(ns.symbols, name) { undef => [], ids => ids }
 
+/// The place of the first of the symbols that has one, or `undef`.
 fn first_local(l: L, ids: [Fixnum]) -> Local? = match ids {
     [] => undef,
     [id, ...rest] => match local(l, id) { undef => first_local(l, rest), found => found }
 }
 
-// The alternatives of an or-pattern bind the same names: each successful
-// alternative leaves their values in the same order on top of the stack.
+/// The alternatives of an or-pattern bind the same names: each successful
+/// alternative leaves their values in the same order on top of the stack.
 fn match_alternatives(l0: L, alternatives: [Pattern], subject: Fixnum, pm0: PM, range: Range) -> LM {
     let base = ldepth(l0)
     let ns = collect_all(l0.model, Names([], map_empty()), alternatives)
@@ -1304,6 +1365,7 @@ fn match_alternatives(l0: L, alternatives: [Pattern], subject: Fixnum, pm0: PM, 
     return LM(l, pm)
 }
 
+/// Lowers `match`.
 fn lower_match(l0: L, subject: Expr, arms: [MatchArm], range: Range) -> L {
     let base = ldepth(l0)
     var l = lower_expr(l0, subject)
@@ -1345,8 +1407,8 @@ fn lower_match(l0: L, subject: Expr, arms: [MatchArm], range: Range) -> L {
 
 // MARK: Actors
 
-// With the state arguments of `act` on the stack, computes its fields and
-// leaves the behavior value `code,state`.
+/// With the state arguments of `act` on the stack, computes its fields and
+/// leaves the behavior value `code,state`.
 fn lower_behavior_value(l0: L, act: Fixnum, arguments: Fixnum, range: Range?) -> L {
     let state = state_symbols(l0.model, act)
     let base = ldepth(l0) - arguments
@@ -1371,17 +1433,17 @@ fn lower_behavior_value(l0: L, act: Fixnum, arguments: Fixnum, range: Range?) ->
     return em(l, Op.Pair(1), range)
 }
 
-// With the state arguments of the imported actor `act` on the stack, calls
-// its constructor, which gives the behavior value.
+/// With the state arguments of the imported actor `act` on the stack, calls
+/// its constructor, which gives the behavior value.
 fn call_constructor(l0: L, act: Fixnum, arguments: Fixnum, range: Range) -> L {
     let pushed = em_id(l0, Op.Push(v_undef), range)
     let d = ldepth(pushed.l) - 1 - arguments
     return l_begin_return(l_link_value(pushed.l, constructor_ref(l0, act)), d + 1, [pushed.id])
 }
 
-// The constructor of an exported actor with fields: a procedure that takes
-// the state parameters and gives the behavior value `code,state`, for the
-// modules that import the actor.
+/// The constructor of an exported actor with fields: a procedure that takes
+/// the state parameters and gives the behavior value `code,state`, for the
+/// modules that import the actor.
 fn lower_constructor(l0: L, a: ActorDecl, id: Fixnum, range: Range) -> L {
     let params = match a.state_params { undef => [], ps => ps }
     let count = params_length(params)
@@ -1407,6 +1469,7 @@ fn lower_constructor(l0: L, a: ActorDecl, id: Fixnum, range: Range) -> L {
     return restore_frame(l_leave(l), saved)
 }
 
+/// Lowers the behavior of an actor.
 fn lower_behavior(l0: L, a: ActorDecl, id: Fixnum, range: Range) -> L {
     let saved = save(l0)
     var l = l_begin(l0, 0)
@@ -1447,8 +1510,8 @@ fn lower_behavior(l0: L, a: ActorDecl, id: Fixnum, range: Range) -> L {
     return restore_frame(l, saved)
 }
 
-// The parameters of a selector handler in the message `tag,request` or
-// `tag,customer,request`, whose tail after `skipped` items is the request.
+/// The parameters of a selector handler in the message `tag,request` or
+/// `tag,customer,request`, whose tail after `skipped` items is the request.
 fn params_in_message(m: Model, params: [Param], skipped: Fixnum, index: Fixnum) -> [BodyParam] = match params {
     [] => [],
     [p, ...rest] => {
@@ -1459,20 +1522,21 @@ fn params_in_message(m: Model, params: [Param], skipped: Fixnum, index: Fixnum) 
     }
 }
 
-// The name of the whole message, when the pattern gives it one.
+/// The name of the whole message, when the pattern gives it one.
 fn message_param(m: Model, p: Pattern) -> [BodyParam] = match p.kind {
     PatternKind.Binding(_) => match declared_of(m, p.id) { undef => [], id => [BodyParam(id, ParamPlace.Message)] },
     PatternKind.Typed(inner, _) => message_param(m, inner),
     _ => []
 }
 
+/// The parameters of an entry for the debugger.
 fn entry_params(m: Model, parameter: Pattern?) -> [BodyParam] = match parameter {
     undef => [],
     p => message_param(m, p)
 }
 
-// Tests whether the message is for `handler`; on a match runs it,
-// otherwise continues with the next handler.
+/// Tests whether the message is for `handler`; on a match runs it,
+/// otherwise continues with the next handler.
 fn lower_handler(l0: L, handler: Handler, tags: [TagRef], state: [Fixnum], act: Fixnum) -> L {
     let range = handler.range
     var fails: [Flow] = []
@@ -1559,9 +1623,9 @@ fn lower_handler(l0: L, handler: Handler, tags: [TagRef], state: [Fixnum], act: 
     return l_merge(l, fails)
 }
 
-// A handler that assigns fields works on copies of them on the stack, from
-// which `commit` builds the new state. A handler that awaits reads them
-// from copies too, which the continuation actor keeps.
+/// A handler that assigns fields works on copies of them on the stack, from
+/// which `commit` builds the new state. A handler that awaits reads them
+/// from copies too, which the continuation actor keeps.
 fn load_fields_if_assigned(l0: L, node: Fixnum, body: Block, state: [Fixnum], awaits: Bool) -> L {
     let assigns = state_assigned(l0.model, node) != []
     let count = ids_length(state)
@@ -1579,6 +1643,7 @@ fn load_fields_if_assigned(l0: L, node: Fixnum, body: Block, state: [Fixnum], aw
     return l
 }
 
+/// Lowers `send`.
 fn lower_send(l0: L, message: Expr, receiver: Expr?, sponsor: Expr?, range: Range) -> L {
     var l = l0
     match receiver {
@@ -1594,16 +1659,16 @@ fn lower_send(l0: L, message: Expr, receiver: Expr?, sponsor: Expr?, range: Rang
     }
 }
 
-// Pushes the request of a selector message: `nil`, the one argument, or
-// the tuple of the arguments.
+/// Pushes the request of a selector message: `nil`, the one argument, or
+/// the tuple of the arguments.
 fn pack_request(l: L, count: Fixnum, range: Range) -> L {
     if count == 0 { return em(l, Op.Push(v_nil), range) }
     if count == 1 { return l }
     return build_pairs(l, count, range)
 }
 
-// Pushes the selector message `target.name(args)`, and the target after
-// it when `with_target` is set.
+/// Pushes the selector message `target.name(args)`, and the target after
+/// it when `with_target` is set.
 fn lower_selector_message(l0: L, e: Expr, callee: Expr, args: [Argument], with_target: Bool) -> L {
     let range = e.range
     let receiver = match callee.kind { ExprKind.Member(r, _) => r, _ => undef }
@@ -1630,14 +1695,15 @@ fn lower_selector_message(l0: L, e: Expr, callee: Expr, args: [Argument], with_t
     }
 }
 
+/// Lowers `become`.
 fn lower_become(l0: L, value: Expr, range: Range) -> L {
     let l = em(em(lower_expr(l0, value), Op.Part(1), range), Op.Actor(ActorOp.Become), range)
     // The new behavior replaces the state that `commit` would store.
     return lw_assigned(l, undef)
 }
 
-// `boot` and `test`: behaviors that receive the capabilities of the
-// program as a `Dict<Fixnum, Actor>` (grammar §4.6).
+/// `boot` and `test`: behaviors that receive the capabilities of the
+/// program as a `Dict<Fixnum, Actor>` (grammar §4.6).
 fn lower_entry_point(l0: L, name: String, parameter: Pattern?, body: Block, range: Range) -> L {
     let saved = save(l0)
     var l = l_begin(l0, 0)
@@ -1666,11 +1732,11 @@ fn lower_entry_point(l0: L, name: String, parameter: Pattern?, body: Block, rang
 
 // MARK: Await
 
-// `await` (grammar §4.7, §7): `actor create` of a continuation actor `k`
-// whose behavior is the rest of the handler. The state of `k` is a copy
-// of the whole stack at the `await`; the code of `k` is the next
-// instruction of the handler: it restores the stack from the state,
-// pushes the reply and goes on.
+/// `await` (grammar §4.7, §7): `actor create` of a continuation actor `k`
+/// whose behavior is the rest of the handler. The state of `k` is a copy
+/// of the whole stack at the `await`; the code of `k` is the next
+/// instruction of the handler: it restores the stack from the state,
+/// pushes the reply and goes on.
 fn lower_await(l0: L, e: Expr, operand: Expr, failure: AwaitElse?) -> L {
     let range = e.range
     let kind = await_of(l0.model, e.id)
@@ -1685,6 +1751,7 @@ fn lower_await(l0: L, e: Expr, operand: Expr, failure: AwaitElse?) -> L {
     }
 }
 
+/// Lowers `await` with a call as its operand.
 fn lower_await_call(l0: L, e: Expr, operand: Expr, kind: AwaitKind, callee: Expr, args: [Argument],
         failure: AwaitElse?) -> L {
     let range = e.range
@@ -1769,8 +1836,8 @@ fn lower_await_call(l0: L, e: Expr, operand: Expr, kind: AwaitKind, callee: Expr
     }
 }
 
-// Pushes the input of a requestor or service: the one argument, or the
-// tuple of them.
+/// Pushes the input of a requestor or service: the one argument, or the
+/// tuple of them.
 fn lower_request(l0: L, args: [Argument], range: Range) -> L {
     var l = l0
     for a in args { l = lower_expr(l, a.value) }
@@ -1781,10 +1848,13 @@ fn lower_request(l0: L, args: [Argument], range: Range) -> L {
 
 // MARK: Module
 
+/// The smaller of two numbers.
 fn min(a: Fixnum, b: Fixnum) -> Fixnum = if a < b { a } else { b }
 
+/// The number of fields, or 0 if there is no list of fields.
 fn fields_count(fs: [Param]?) -> Fixnum = match fs { undef => 0, ps => params_length(ps) }
 
+/// Lowers a declaration.
 fn lower_declaration(l0: L, d: Decl) -> L {
     let declared = declared_of(l0.model, d.id)
     return match d.kind {
@@ -1846,6 +1916,8 @@ fn lower_declaration(l0: L, d: Decl) -> L {
     }
 }
 
+/// Lowers the functions that are needed but not lowered yet, also those
+/// that this adds.
 fn lower_pending_functions(l0: L) -> L {
     var l = l0
     var index = 0
@@ -1861,16 +1933,18 @@ fn lower_pending_functions(l0: L) -> L {
     return l
 }
 
+/// `l` with one more export of the module.
 fn with_export(l: L, name: String) -> L = lw_b(l, set_module(l, add_export(l.b.module, name)))
 
+/// The builder of `l` with the module `m`.
 fn set_module(l: L, m: IRModule) -> B = B(m, l.b.flow, l.b.at_entry, l.b.debug)
 
-// Lowers `module` and gives its IR; `source` names its file.
+/// Lowers `module` and gives its IR; `source` names its file.
 export fn lower(module: Module, model: Model, source: String) -> IRModule = lower_module(module, model, source).b.module
 
-// The same, with everything that the lowering knows: the IR is
-// `b.module`, the names of the declarations `names`, and the side table
-// for the debug information `dbg`.
+/// The same, with everything that the lowering knows: the IR is
+/// `b.module`, the names of the declarations `names`, and the side table
+/// for the debug information `dbg`.
 export fn lower_module(module: Module, model: Model, source: String) -> L {
     var l = lowering(model, source)
     l = lower_imports(l, module.imports)

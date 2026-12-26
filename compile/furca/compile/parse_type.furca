@@ -7,20 +7,25 @@ import { Range, Ident, TypeExpr, TypeKind, NamedType, TypeParam } from furca.com
 import { P, rev, current, peek_tag, is_at, advance, next_start, range_from, bump, replace_current, expect, expect_token, ident,
          parse_identifier, parse_upper_id, error_expected } from furca.compile.parse
 
+/// The result of parsing a type.
 export record RType(value: TypeExpr, p: P)
+/// The result of parsing a type that may be missing.
 export record RTypeOpt(value: TypeExpr?, p: P)
+/// The result of parsing a named type.
 export record RNamed(value: NamedType?, p: P)
+/// The result of parsing type parameters.
 export record RTypeParams(value: [TypeParam], p: P)
+/// The result of parsing a list of named types.
 export record RNamedList(value: [NamedType], p: P)
 
-// `': ' Type` if the current token is `:`, else nothing.
+/// `': ' Type` if the current token is `:`, else nothing.
 export fn parse_annotation(p: P) -> RTypeOpt {
     if !is_at(p, p_colon) { return RTypeOpt(undef, p) }
     let r = parse_type(advance(p))
     RTypeOpt(r.value, r.p)
 }
 
-// `Type ::= FunctionType | OptionalType`
+/// `Type ::= FunctionType | OptionalType`
 export fn parse_type(p0: P) -> RType {
     let start = next_start(p0)
     if is_at(p0, kw_fn) { return parse_function_type(p0) }
@@ -35,10 +40,11 @@ export fn parse_type(p0: P) -> RType {
     r
 }
 
+/// A type that stands for one that cannot be parsed.
 fn type_error(id: Fixnum, p: P, start: Fixnum) -> RType = RType(TypeExpr(id, range_from(p, start), TypeKind.Error), p)
 
-// `'fn' '(' ( Type ( ',' Type )* )? ')' '->' Type`. An optional function
-// type needs parentheses: `(fn(A) -> B)?`.
+/// `'fn' '(' ( Type ( ',' Type )* )? ')' '->' Type`. An optional function
+/// type needs parentheses: `(fn(A) -> B)?`.
 fn parse_function_type(p0: P) -> RType {
     let start = next_start(p0)
     let id = p0.next_id
@@ -68,8 +74,8 @@ fn parse_function_type(p0: P) -> RType {
     RType(TypeExpr(id, range_from(p, start), TypeKind.Function(rev(params), result.value)), p)
 }
 
-// `NamedType | '(' Type ( ',' Type )* ')' | '[' Type ( ':' Type )? ']'`.
-// `(T)` is `T` itself.
+/// `NamedType | '(' Type ( ',' Type )* ')' | '[' Type ( ':' Type )? ']'`.
+/// `(T)` is `T` itself.
 fn parse_primary_type(p0: P) -> RType {
     let start = next_start(p0)
     if is_at(p0, p_left_paren) {
@@ -115,7 +121,7 @@ fn parse_primary_type(p0: P) -> RType {
     }
 }
 
-// `( LowerId '.' )* UpperId TypeArgs?`
+/// `( LowerId '.' )* UpperId TypeArgs?`
 export fn parse_named_type(p0: P) -> RNamed {
     let start = next_start(p0)
     let id = p0.next_id
@@ -148,7 +154,7 @@ export fn parse_named_type(p0: P) -> RNamed {
     }
 }
 
-// `( '<' TypeParam ( ',' TypeParam )* '>' )?`
+/// `( '<' TypeParam ( ',' TypeParam )* '>' )?`
 export fn parse_type_params_if_present(p0: P) -> RTypeParams {
     if !is_at(p0, op_less) { return RTypeParams([], p0) }
     var p = advance(p0)
@@ -189,13 +195,13 @@ export fn parse_type_params_if_present(p0: P) -> RTypeParams {
     RTypeParams(rev(params), expect_closing_angle(p))
 }
 
-// `Conformance ::= ':' NamedType ( ',' NamedType )*`, if present.
+/// `Conformance ::= ':' NamedType ( ',' NamedType )*`, if present.
 export fn parse_conformances_if_present(p0: P) -> RNamedList {
     if !is_at(p0, p_colon) { return RNamedList([], p0) }
     parse_named_types(advance(p0), p_comma)
 }
 
-// `NamedType ( sep NamedType )*`, up to the first that fails.
+/// `NamedType ( sep NamedType )*`, up to the first that fails.
 export fn parse_named_types(p0: P, separator: Fixnum) -> RNamedList {
     var p = p0
     var types: [NamedType] = []
@@ -215,9 +221,9 @@ export fn parse_named_types(p0: P, separator: Fixnum) -> RNamedList {
     RNamedList(rev(types), p)
 }
 
-// The `>` that closes type arguments or type parameters. A `>>` or `>>>`
-// token is split: its first `>` closes this list and the rest stays for
-// the enclosing ones (grammar §3.6).
+/// The `>` that closes type arguments or type parameters. A `>>` or `>>>`
+/// token is split: its first `>` closes this list and the rest stays for
+/// the enclosing ones (grammar §3.6).
 fn expect_closing_angle(p: P) -> P {
     let t = current(p)
     if t.tag == op_greater { return advance(p) }
