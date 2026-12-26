@@ -19,7 +19,9 @@
 #   tests that uFork's modules have for themselves. A program compares
 #   values and prints `N passed, 0 failed` as its last line; when there is a
 #   file tests/NAME_test.expected, all that it prints is compared with that.
-#   Its standard input is tests/NAME_test.input, if there is one.
+#   Its standard input is tests/NAME_test.input, if there is one;
+# - each program tests/NAME_aborts.furca, which shows the calls that abort:
+#   it prints the reasons in tests/NAME_aborts.expected.
 #
 # With names, only those steps and programs run. JOBS programs are compiled
 # and linked at once (by default the number of processors, at most 6).
@@ -167,9 +169,10 @@ fi
 
 # The programs.
 programs=
-for file in "$here"/tests/*_test.furca "$here"/tests/ufork_tests.furca; do
+for file in "$here"/tests/*_test.furca "$here"/tests/*_aborts.furca "$here"/tests/ufork_tests.furca; do
     name=$(basename "$file" .furca)
-    if is_wanted "$name" || is_wanted "${name%_test}"; then programs="$programs $name"; fi
+    module=${name%_test}
+    if is_wanted "$name" || is_wanted "${module%_aborts}"; then programs="$programs $name"; fi
 done
 if [ -n "$programs" ]; then
     cat > "$build/program.sh" <<EOF
@@ -196,11 +199,13 @@ for name in $programs; do
     input=/dev/null
     [ -f "$here/tests/$name.input" ] && input=$here/tests/$name.input
     status=0
+    aborted=0  # the exit status that --fail-on-abort gives, when it is expected
+    case "$name" in *_aborts) aborted=4 ;; esac
     # shellcheck disable=SC2086 # the options are words
     "$FURCA_EMU" run "$build/$name.elf" --deterministic --fail-on-abort --quota "$quota" \
         ${FURCA_TEST_OPTIONS:-} < "$input" > "$build/$name.actual" 2>&1 || status=$?
     last=$(tail -n 1 "$build/$name.actual")
-    if [ $status -ne 0 ]; then
+    if [ $status -ne $aborted ]; then
         fail "$name: exit status $status"
         cat "$build/$name.actual"
     elif [ -f "$here/tests/$name.expected" ]; then

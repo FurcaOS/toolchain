@@ -2,21 +2,21 @@ Each group is a chunk of at most ten minutes of work, without the time of builds
 
 ## 1. Arithmetic (D1, D3, D4, D5)
 
-- [ ] 1.1 `std/fixed.furca` with `scale`, `Fixed`, and the private function for `a * b / c`
-- [ ] 1.2 The methods `plus`, `minus`, `times`, `over`, `negated`, `compare`, `equals`, `round` and `floor`
-- [ ] 1.3 The functions `whole` and `ratio`; `#division_by_zero`
+- [x] 1.1 `std/fixed.furca` with `scale`, `Fixed`, and the private function for `a * b / c`
+- [x] 1.2 The methods `plus`, `minus`, `times`, `over`, `negated`, `compare`, `equals`, `round` and `floor`
+- [x] 1.3 The functions `whole` and `ratio`; `#division_by_zero`
 
 ## 2. Tests of the arithmetic (D8)
 
-- [ ] 2.1 `std/tests/fixed_test.furca` with the scenarios of "Fixed-point numbers", with `Fixed(raw: …)` for now
-- [ ] 2.2 A table of products and quotients with exact results: both signs, halves, and products that do not fit a fixnum
-- [ ] 2.3 A program that shows that division by zero aborts with its reason
+- [x] 2.1 `std/tests/fixed_test.furca` with the scenarios of "Fixed-point numbers", with `Fixed(raw: …)` for now
+- [x] 2.2 A table of products and quotients with exact results: both signs, halves, and products that do not fit a fixnum
+- [x] 2.3 A program that shows that division by zero aborts with its reason
 
 ## 3. Text (D7)
 
-- [ ] 3.1 `to_text` without and with `digits`; `#bad_digits`
-- [ ] 3.2 `parse_fixed`
-- [ ] 3.3 Tests with the scenarios of "Fixed-point numbers as text", with the largest and the smallest number
+- [x] 3.1 `to_text` without and with `digits`; `#bad_digits`
+- [x] 3.2 `parse_fixed`
+- [x] 3.3 Tests with the scenarios of "Fixed-point numbers as text", with the largest and the smallest number
 
 ## 4. Numbers with a point: lexer and parser (D9)
 

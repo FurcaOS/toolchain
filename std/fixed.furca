@@ -1,0 +1,266 @@
+import { abs, compare as order, pow } from std.math
+import { decimal, join } from std.text
+
+/// How many parts a `Fixed` divides 1 into: its `raw` is the number times
+/// `scale`.
+export const scale: Fixnum = 10_000
+
+// The number of decimal places that `scale` stands for.
+const places: Fixnum = 4
+
+/// A number with exactly four decimal places, such as 12.99.
+///
+/// The module has fractional numbers for amounts of money, rates and measured
+/// values. The operators `+`, `-`, `*`, `/`, the comparisons and the unary `-`
+/// work on them. Decimal numbers with up to four places are exact; products
+/// and quotients are rounded to the nearest number, halves away from zero.
+///
+/// The compiler does not mix a `Fixed` with whole numbers. `price * 3` is an
+/// error; write `price * 3.0`, or `price * whole(count)` for a variable.
+///
+/// The largest number depends on the target:
+///
+/// - `os`: 461,168,601,842,738.7903
+/// - `js` and `rust`: 107,374.1823
+/// - `fpga`: 1.6383
+///
+/// A result that does not fit wraps around, as it does for whole numbers. The
+/// smallest number has no positive counterpart: it can be added, subtracted,
+/// compared and written, but not negated, multiplied or divided.
+///
+/// Sums and comparisons cost a call and little more. A product or a quotient
+/// costs about ten times as much as a sum.
+///
+/// @param raw the number times `scale`; always write the name of the field,
+///     as in `Fixed(raw: 129900)`, so that nobody reads it as the number
+/// @see whole
+/// @see ratio
+/// @see to_text
+/// @see parse_fixed
+export record Fixed(raw: Fixnum) {
+    /// The sum, `self + other`.
+    ///
+    /// @param other the number to add
+    /// @return the sum
+    fn plus(other: Fixed) -> Fixed = Fixed(raw: raw + other.raw)
+
+    /// The difference, `self - other`.
+    ///
+    /// @param other the number to subtract
+    /// @return the difference
+    fn minus(other: Fixed) -> Fixed = Fixed(raw: raw - other.raw)
+
+    /// The product, `self * other`, rounded to four places.
+    ///
+    /// @param other the number to multiply with
+    /// @return the product
+    fn times(other: Fixed) -> Fixed = Fixed(raw: multiply_divide(raw, other.raw, scale))
+
+    /// The quotient, `self / other`, rounded to four places.
+    ///
+    /// @param other the divisor; the method aborts with `#division_by_zero`
+    ///     when it is 0
+    /// @return the quotient
+    /// @see ratio
+    fn over(other: Fixed) -> Fixed = Fixed(raw: multiply_divide(raw, scale, other.raw))
+
+    /// The number with the other sign, `-self`.
+    ///
+    /// @return the negated number
+    fn negated() -> Fixed = Fixed(raw: -raw)
+
+    /// `-1`, `0` or `1` as `self` is less than, equal to or greater than
+    /// `other`. The operators `<`, `<=`, `>` and `>=` call it.
+    ///
+    /// @param other the number to compare with
+    /// @return the order of the two, as `std.map` and others expect it
+    fn compare(other: Fixed) -> Fixnum = order(raw, other.raw)
+
+    /// Whether both are the same number. The operators `==` and `!=` call it.
+    ///
+    /// @param other the number to compare with
+    /// @return `true` when they are equal
+    fn equals(other: Fixed) -> Bool = raw == other.raw
+
+    /// The nearest whole number; a half is rounded away from zero.
+    ///
+    /// @return the whole number, 3 for 2.5 and -3 for -2.5
+    /// @see floor
+    fn round() -> Fixnum = multiply_divide(raw, 1, scale)
+
+    /// The greatest whole number that is not larger.
+    ///
+    /// @return the whole number, 2 for 2.5 and -3 for -2.5
+    /// @see round
+    fn floor() -> Fixnum = raw / scale
+}
+
+/// A whole number as `Fixed`.
+///
+/// @param count the whole number
+/// @return the same number, with four decimal places
+/// @see ratio
+export fn whole(count: Fixnum) -> Fixed = Fixed(raw: count * scale)
+
+/// The ratio of two whole numbers, `a / b`, rounded to four places.
+///
+/// @param a the dividend
+/// @param b the divisor; the function aborts with `#division_by_zero` when it
+///     is 0
+/// @return the ratio, 0.3333 for 1 and 3
+/// @see whole
+export fn ratio(a: Fixnum, b: Fixnum) -> Fixed = Fixed(raw: multiply_divide(a, scale, b))
+
+/// A number as text, such as `12.5`.
+///
+/// @param x the number
+/// @param digits how many decimal places the text has, from 0 to 4; the
+///     number is rounded to them, and the function aborts with `#bad_digits`
+///     for another number of digits. When it is left out, the text has as many
+///     places as the number needs, and no point when it needs none.
+/// @return the text, with a minus sign when it has a digit other than 0 and
+///     the number is negative
+/// @see parse_fixed
+export fn to_text(x: Fixed, digits: Fixnum? = undef) -> String {
+    let n = x.raw
+    if digits is Fixnum {
+        if digits < 0 || digits > places { abort #bad_digits }
+        let rounded = multiply_divide(abs(n), 1, pow(10, places - digits))
+        let one = pow(10, digits)
+        return with_point(n < 0 && rounded != 0, rounded / one, rounded % one, digits)
+    }
+    // `/` rounds down, so this works for the smallest number too.
+    var before = n / scale
+    var after = n % scale
+    if n < 0 {
+        before = -before
+        if after != 0 {
+            before -= 1
+            after = scale - after
+        }
+    }
+    var needed = if after == 0 { 0 } else { places }
+    while needed > 0 && after % 10 == 0 {
+        after = after / 10
+        needed -= 1
+    }
+    with_point(n < 0, before, after, needed)
+}
+
+// The text of a number: its sign, what stands before the point, and `digits`
+// digits of `after` behind the point.
+fn with_point(negative: Bool, before: Fixnum, after: Fixnum, digits: Fixnum) -> String {
+    var fraction = ""
+    var rest = after
+    var left = digits
+    while left > 0 {
+        fraction = ['0' + rest % 10, ...fraction]
+        rest = rest / 10
+        left -= 1
+    }
+    join([if negative { "-" } else { "" }, decimal(before), if digits > 0 { "." } else { "" }, fraction], "")
+}
+
+/// The number that `text` writes, such as `12.99`, `-0.5` or `7`; `undef` when
+/// `text` is anything else or the number does not fit.
+///
+/// Before and after a point there has to be a digit. More than four decimal
+/// places are rounded, halves away from zero.
+///
+/// @param text the text
+/// @return the number, or `undef`
+/// @see to_text
+export fn parse_fixed(text: String) -> Fixed? {
+    var rest = text
+    var negative = false
+    if let ['-', ...digits] = text {
+        rest = digits
+        negative = true
+    }
+    // Counts down, since there is one more negative number.
+    var n = 0
+    var has_point = false
+    var has_digit = false  // since the start or the point
+    var missing = places
+    for c in rest {
+        if c == '.' {
+            if has_point || !has_digit { return undef }
+            has_point = true
+            has_digit = false
+        } else {
+            if c < '0' || c > '9' { return undef }
+            has_digit = true
+            if missing > 0 {
+                if let longer = append_digit(n, c - '0') { n = longer } else { return undef }
+            } else if missing == 0 && c >= '5' {
+                n -= 1
+                if n > 0 { return undef }
+            }
+            // Below 0, the digit has no influence any more.
+            if has_point { missing -= 1 }
+        }
+    }
+    if !has_digit { return undef }
+    while missing > 0 {
+        if let longer = append_digit(n, 0) { n = longer } else { return undef }
+        missing -= 1
+    }
+    if negative { return Fixed(raw: n) }
+    if n < 0 && -n < 0 { return undef }
+    Fixed(raw: -n)
+}
+
+// `n`, which is not positive, with one more decimal digit, or `undef` when
+// that does not fit.
+fn append_digit(n: Fixnum, digit: Fixnum) -> Fixnum? {
+    let longer = n * 10 - digit
+    if longer > 0 || (longer + digit) / 10 != n { undef } else { longer }
+}
+
+// `a * b / c`, rounded to the nearest whole number, halves away from zero.
+// Exact whenever the result fits, also when `a * b` does not.
+fn multiply_divide(a: Fixnum, b: Fixnum, c: Fixnum) -> Fixnum {
+    if c == 0 { abort #division_by_zero }
+    let result = multiply_divide_magnitudes(abs(a), abs(b), abs(c))
+    if (a < 0) == ((b < 0) == (c < 0)) { -result } else { result }
+}
+
+// The same for numbers that are not negative. The multiples of `c` in `a` and
+// `b` give whole parts of the result; what is left is `x * y / c`.
+fn multiply_divide_magnitudes(a: Fixnum, b: Fixnum, c: Fixnum) -> Fixnum {
+    let x = a % c
+    let y = b % c
+    var quotient = 0
+    var rest = 0
+    let product = x * y
+    if y == 0 || product >= 0 && product / y == x {
+        quotient = product / c
+        rest = product % c
+    } else {
+        // The product does not fit: multiplies by one bit of `y` after the
+        // other, the highest first. `rest` stays below `c`, and is compared
+        // before it grows, so that nothing overflows.
+        var bit = 1
+        while bit <= y >> 1 { bit = bit << 1 }
+        while bit > 0 {
+            quotient = quotient << 1
+            if rest >= c - rest {
+                quotient += 1
+                rest = rest - (c - rest)
+            } else {
+                rest = rest + rest
+            }
+            if y & bit != 0 {
+                if rest >= c - x {
+                    quotient += 1
+                    rest = rest - (c - x)
+                } else {
+                    rest += x
+                }
+            }
+            bit = bit >> 1
+        }
+    }
+    let result = a / c * b + b / c * x + quotient
+    if rest >= c - rest { result + 1 } else { result }
+}

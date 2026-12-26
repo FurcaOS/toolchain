@@ -1,0 +1,205 @@
+// Tests of std.fixed. They compare `raw` and texts, so that a wrong `equals`
+// cannot hide a wrong result.
+import { io_key } from std.dev
+import { Fixed, parse_fixed, ratio, scale, to_text, whole } from std.fixed
+import { filter, map } from std.list
+import { Map, empty, insert, lookup } from std.map
+import { Report } from check
+
+const largest: Fixnum = 4611686018427387903
+const smallest: Fixnum = -4611686018427387904
+
+// Exact results, calculated with Python's integers: a.raw, b.raw and the raw
+// value of `a * b`. For many, the product of the raw values does not fit a
+// fixnum.
+const products: [(Fixnum, Fixnum, Fixnum)] = [
+    (5, 1000, 1),
+    (-5, 1000, -1),
+    (5, -3000, -2),
+    (-15000, -5, 8),
+    (1, 4999, 0),
+    (1, 5000, 1),
+    (-1, 5000, -1),
+    (0, -129900, 0),
+    (4611686018427387903, 10000, 4611686018427387903),
+    (-4611686018427387903, 10000, -4611686018427387903),
+    (4611686018427387903, 1, 461168601842739),
+    (10000000000, 20000000000, 20000000000000000),
+    (303700050000, 3037000500, 92233720370002500),
+    (658812288346769700, 70000, 4611686018427387900),
+    (9190, 48433666330840616, 44510539358042526),
+    (387, 7228588827134, 279746387610),
+    (19946596373834, 978209286, 1951194579697834622),
+    (-270066, -39966698, 1079364626),
+    (-15902471832919, -1056042175, 1679368094231201736),
+    (4, -530741277724928, -212296511090),
+    (3514813232282611, 816435, 286961654129865351),
+    (269931461941, -14111668, -380918317366603),
+    (-314562290396455, 55629982, -1749909455263356451),
+    (-2680, -45221624, 12119395),
+    (-17544146562377534, 1189866, -2087518349358990687),
+    (1, -58, 0),
+    (-1897, -854014701785879680, 162006588928781375),
+    (-10968324, -96, 105296),
+    (113628358, 136860984075, 1555128889470640),
+    (-48, 336477034586583, -1615089766016),
+]
+
+// The same for `a / b`, which is also `ratio` of the two raw values. Some need
+// the multiplication bit by bit.
+const quotients: [(Fixnum, Fixnum, Fixnum)] = [
+    (1, 3, 3333),
+    (2, 3, 6667),
+    (-2, 3, -6667),
+    (1, -8, -1250),
+    (5000, 100000000, 1),
+    (-5000, 100000000, -1),
+    (4999, 100000000, 0),
+    (4611686018427387903, 10000, 4611686018427387903),
+    (-4611686018427387903, 10000, -4611686018427387903),
+    (4611686018427387903, 4611686018427387903, 10000),
+    (4611686018427387902, 4611686018427387903, 10000),
+    (1, 4611686018427387903, 0),
+    (2305843009213693951, 4611686018427387903, 5000),
+    (2305843009213693952, 4611686018427387903, 5000),
+    (1537228672809129301, -922337203685477580, -16667),
+    (1000000000000000000, 1000000000000001, 10000000),
+    (565841234387768000, -7885889138976023, -717536),
+    (335163133094, -618, -5423351668188),
+    (13278720480486, 12038749837378318, 11),
+    (33712181986, -106252, -3172851521),
+    (-338629004535032320, -1980523986817148, 1709795),
+    (770040509892536, -2051290, -3753932939236),
+    (9193241514469, -72719004885178992, -1),
+    (1974390880385531648, -19847865, -994762348688653),
+    (2004497513036051, -851541758555646848, -24),
+    (15766643968, 7437155587, 21200),
+    (80279876800260000, 1350139964719654, 594604),
+    (712464294346, -1059225169972, -6726),
+    (1335015382268, 7416506872669276, 2),
+    (130342436038515, 3608281282903, 361231),
+    (1259485523721, -1963650112743920, -6),
+    (-43517676, 2792, -155865602),
+    (-833855759734, 3169478405639448, -3),
+    (969721, -2854777, -3397),
+]
+
+// The raw values of some results, and those that are wrong in a table.
+fn raws(numbers: [Fixed]) -> [Fixnum] = map(numbers, fn (x: Fixed) => x.raw)
+
+fn wrong(table: [(Fixnum, Fixnum, Fixnum)], f: fn(Fixed, Fixed) -> Fixed) -> [Any] {
+    var found: [Any] = []
+    for (a, b, expected) in table {
+        let result = f(Fixed(raw: a), Fixed(raw: b)).raw
+        if result != expected { found = [(a, b, result), ...found] }
+    }
+    found
+}
+
+// The texts of the number with the raw value `raw`, and the raw value that a
+// text gives.
+fn shortest(raw: Fixnum) -> String = to_text(Fixed(raw: raw))
+
+fn with_digits(raw: Fixnum, digits: Fixnum) -> String = to_text(Fixed(raw: raw), digits: digits)
+
+fn read(text: String) -> Fixnum? = if let x = parse_fixed(text) { x.raw } else { undef }
+
+boot(caps) {
+    let io is Requestor<Fixnum?, Fixnum?> = caps[io_key]
+    let t = create Report(io)
+    let zero = whole(0)
+    let one = whole(1)
+    let half = Fixed(raw: 5000)
+    let vat = Fixed(raw: 1900)
+
+    // Arithmetic.
+    await t.check("scale", scale, 10000)
+    await t.check("whole", raws([whole(3), whole(-3), zero]), [30000, -30000, 0])
+    await t.check("a chain", (whole(3) * Fixed(raw: 31416) + half).raw, 99248)
+    await t.check("a rate", (whole(100) * vat).raw, 190000)
+    let count = 3
+    await t.check("a count", (Fixed(raw: 129900) * whole(count)).raw, 389700)
+    await t.check("ratio", raws([ratio(1, 3), ratio(2, 3), ratio(-2, 3), ratio(2, -3), ratio(-2, -3)]),
+        [3333, 6667, -6667, -6667, 6667])
+    await t.check("the smallest product", raws([Fixed(raw: 1) * half, Fixed(raw: -1) * half]), [1, -1])
+    let million = whole(1_000_000)
+    let two_million = whole(2_000_000)
+    await t.check("large factors", raws([million * two_million, million * two_million / two_million]),
+        [20_000_000_000_000_000, 10_000_000_000])
+    await t.check("products", wrong(products, fn (a: Fixed, b: Fixed) => a * b), [])
+    await t.check("products the other way round", wrong(products, fn (a: Fixed, b: Fixed) => b * a), [])
+    await t.check("quotients", wrong(quotients, fn (a: Fixed, b: Fixed) => a / b), [])
+    await t.check("ratios", wrong(quotients, fn (a: Fixed, b: Fixed) => ratio(a.raw, b.raw)), [])
+    await t.check("sum and difference", raws([one + vat, one - vat, vat - one, -vat, -zero]),
+        [11900, 8100, -8100, -1900, 0])
+    let last = Fixed(raw: 1)
+    await t.check("wrapping around", raws([Fixed(raw: largest) + last, Fixed(raw: smallest) - last]), [smallest,
+        largest])
+
+    // Whole numbers.
+    let numbers = [Fixed(raw: 25000), Fixed(raw: -25000), Fixed(raw: 24999), Fixed(raw: -24999), whole(7), zero]
+    await t.check("round", map(numbers, fn (x: Fixed) => x.round()), [3, -3, 2, -2, 7, 0])
+    await t.check("floor", map(numbers, fn (x: Fixed) => x.floor()), [2, -3, 2, -3, 7, 0])
+    await t.check("round the largest", Fixed(raw: largest).round(), 461168601842739)
+    await t.check("floor the smallest", Fixed(raw: smallest).floor(), -461168601842739)
+
+    // Equality and order.
+    await t.check("==", (ratio(3, 3) == one, half == vat, half != half, half != vat), (true, false, false, true))
+    await t.check("<", (-one < half, half < half, half < -one), (true, false, false))
+    await t.check("<=", (-one <= half, half <= half, half <= -one), (true, true, false))
+    await t.check(">", (-one > half, half > half, half > -one), (false, false, true))
+    await t.check(">=", (-one >= half, half >= half, half >= -one), (false, true, true))
+    let none: Map<Fixed, String> = empty(fn (a: Fixed, b: Fixed) => a.compare(b))
+    let rates = insert(insert(none, half, "half"), vat, "vat")
+    await t.check("keys of a map", (lookup(rates, ratio(1, 2)), lookup(rates, one)), ("half", undef))
+
+    // The methods by their names, which std/check-names.sh looks for.
+    await t.check("methods", raws([one.plus(vat), one.minus(vat), half.times(vat), vat.over(half), vat.negated()]),
+        [11900, 8100, 950, 3800, -1900])
+    await t.check("compare and equals", (vat.compare(half), half.compare(half), half.compare(vat), half.equals(half),
+        half.equals(vat)), (-1, 0, 1, true, false))
+
+    // Text.
+    await t.check("shortest text", map([125_000, 30_000, -2_500, 1, 0, 100, -10_010, 1_000_000], shortest),
+        ["12.5", "3", "-0.25", "0.0001", "0", "0.01", "-1.001", "100"])
+    await t.check("text of the largest and the smallest", map([largest, smallest, smallest + 1], shortest),
+        ["461168601842738.7903", "-461168601842738.7904", "-461168601842738.7903"])
+    let numbers_for_two = [125_000, 23_450, -23_450, -40, -50, 0, 99_950, 30_000]
+    await t.check("two digits", map(numbers_for_two, fn (raw: Fixnum) => with_digits(raw, 2)),
+        ["12.50", "2.35", "-2.35", "0.00", "-0.01", "0.00", "10.00", "3.00"])
+    await t.check("every number of digits", map([0, 1, 2, 3, 4], fn (digits: Fixnum) => with_digits(-19_996, digits)),
+        ["-2", "-2.0", "-2.00", "-2.000", "-1.9996"])
+    await t.check("no digits", map([4_999, 5_000, -4_999, -5_000], fn (raw: Fixnum) => with_digits(raw, 0)),
+        ["0", "1", "0", "-1"])
+    await t.check("digits of the largest", (with_digits(largest, 0), with_digits(-largest, 3), with_digits(largest, 4)),
+        ("461168601842739", "-461168601842738.790", "461168601842738.7903"))
+
+    // Reading.
+    await t.check("reading", map(["12.5", "-0.5", "7", "3.14159", "0.05", "007.50", "-0", "0.0000"], read),
+        [125_000, -5_000, 70_000, 31_416, 500, 75_000, 0, 0])
+    await t.check("more than four places",
+        map(["0.00004", "0.00005", "-0.00005", "0.00014999", "0.99995", "-0.00004"], read), [0, 1, -1, 1, 10_000, 0])
+    let unreadable = ["", "-", ".5", "1.", "1,5", "1.2.3", " 1", "1 ", "--1", "+1", "-.5", "1.-5", "1..5", "1e3",
+        "0.00004x", "1.23456.7", "."]
+    await t.check("no numbers", filter(unreadable, fn (text: String) => read(text) != undef), [])
+    await t.check("the largest that fit", map(["461168601842738.7903", "461168601842738.79034", "-461168601842738.7904",
+        "-461168601842738.79044"], read), [largest, largest, smallest, smallest])
+    await t.check("too large", map(["461168601842738.7904", "461168601842738.79035", "-461168601842738.7905",
+        "-461168601842738.79045", "461168601842739", "4611686018427387904", "99999999999999999999999999"], read),
+        [undef, undef, undef, undef, undef, undef, undef])
+
+    // There and back, for numbers of every size.
+    var lost: [Fixnum] = []
+    var raw = 1
+    while raw > 0 && raw < largest / 7 {
+        for n in [raw, -raw, raw - 1, raw * 7 - 3] {
+            if read(shortest(n)) != n || read(with_digits(n, 4)) != n { lost = [n, ...lost] }
+        }
+        raw = raw * 7 + 3
+    }
+    for n in [largest, smallest] {
+        if read(shortest(n)) != n { lost = [n, ...lost] }
+    }
+    await t.check("there and back", lost, [])
+    await t.done()
+}

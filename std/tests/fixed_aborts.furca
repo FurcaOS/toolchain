@@ -1,0 +1,20 @@
+// The calls of std.fixed that abort. Every message makes one of them, so the
+// program prints one reason for each, and nothing else.
+import { debug_key } from std.dev
+import { ratio, to_text, whole } from std.fixed
+
+actor Caller(debug: Actor) {
+    on #over { send (whole(1) / whole(0)).raw to debug }
+    on #nothing_over_nothing { send (whole(0) / whole(0)).raw to debug }
+    on #ratio { send ratio(1, 0).raw to debug }
+    on #five_digits { send to_text(whole(1), digits: 5) to debug }
+    on #minus_one_digit { send to_text(whole(1), digits: -1) to debug }
+}
+
+boot(caps) {
+    let debug is Actor = caps[debug_key]
+    let caller = create Caller(debug)
+    for request in [#over, #nothing_over_nothing, #ratio, #five_digits, #minus_one_digit] {
+        send request to caller
+    }
+}
