@@ -5,7 +5,9 @@
 #   std/ufork/, and no other line;
 # - every wrapper that it names is exported by its module in std/;
 # - every function and constant that a module in std/ exports is imported by
-#   one of the tests in std/tests/.
+#   one of the tests in std/tests/;
+# - every method of a record or enum that a module in std/ exports is called
+#   by its name, `.method(`, in one of these tests, not only by its operator.
 #
 # Exit status: 0 when all is well, 1 with a line for each problem.
 set -eu
@@ -50,9 +52,21 @@ cat tests/*.furca | tr '\n' ' ' | sed 's/import {/\
 LC_ALL=C comm -23 "$scratch/names" "$scratch/tested" |
     awk '{ print "no test imports " $2 " of " $1 }' >> "$scratch/problems"
 
+# The methods of the exported records and enums: `std.fixed Fixed plus`.
+for file in *.furca; do
+    awk -v module="std.${file%.furca}" '
+        /^export (record|enum) / { type = $3; sub(/[^A-Za-z0-9_].*/, "", type) }
+        /^}/ { type = "" }
+        type != "" && /^    fn / { name = $2; sub(/[^A-Za-z0-9_].*/, "", name); print module, type, name }' "$file"
+done | LC_ALL=C sort -u > "$scratch/methods"
+while read -r module type name; do
+    grep -q "\\.$name(" tests/*.furca || echo "no test calls the method $name of $type of $module"
+done < "$scratch/methods" >> "$scratch/problems"
+
 if [ -s "$scratch/problems" ]; then
     cat "$scratch/problems"
     exit 1
 fi
 echo "std: $(wc -l < "$scratch/exports" | tr -d ' ') exports of uFork's library are listed," \
-    "$(wc -l < "$scratch/names" | tr -d ' ') names are tested"
+    "$(wc -l < "$scratch/names" | tr -d ' ') names" \
+    "and $(wc -l < "$scratch/methods" | tr -d ' ') methods are tested"

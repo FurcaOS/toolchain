@@ -28,7 +28,7 @@ import { K, KT, KB, KTO, KTs, Ctx, ParamInfo, Ctor, KCtor, Method, Narrowing, Lo
          returns_in_order, kd_pure, kd_actor_fn, kd_handler, kd_boot, kd_test, cx_kind, cx_reply, cx_actor_id,
          cx_record_self, cx_return_type, cx_returns_value, cx_returns, cx_loop_depth, cx_closure, cx_narrowed,
          cx_awaited, ck_model, ck_src, ck_ctx, ck_in_progress, ck_pending, kerr, kdescribe, require, requires, require_effects,
-         check_fixnum, type_expr, type_named, opt_type_expr, declared_type, declared_types, fn_decl_of, own_type,
+         check_fixnum, check_fixed, type_expr, type_named, opt_type_expr, declared_type, declared_types, fn_decl_of, own_type,
          function_context, first_of_kind, tag_member, is_capability_type, can_match, case_value_type, errors_for,
          param_types, infos_length, constructor, methods_of, selector_handlers, contains_never, mentions_set,
          put_binding, unify, local_name, narrowing_of, apply_narrowing, is_irrefutable, is_own_field,
@@ -899,7 +899,7 @@ export fn check_expr(k: K, e: Expr, expected: FType?) -> KT {
 
 /// The type of an expression, by its form.
 fn infer(k: K, e: Expr, expected: FType?) -> KT = match e.kind {
-    ExprKind.Literal(l) => check_literal(k, l, e.range),
+    ExprKind.Literal(l) => check_literal(k, l, e.id, e.range),
     ExprKind.Name(name) => check_name(k, e, name, expected),
     ExprKind.SelfRef => check_self(k, e.range),
     ExprKind.Unary(op, operand) => check_unary(k, op, operand, e, expected),
@@ -950,15 +950,25 @@ fn count_exprs(xs: [Expr]) -> Fixnum {
 
 // MARK: Leaves
 
-/// Whether an expression is an integer literal.
-fn is_integer_literal(e: Expr) -> Bool = match e.kind {
-    ExprKind.Literal(l) => match l { Literal.Integer(_, _) => true, _ => false },
-    _ => false,
+/// The number that `-` and the literal after it are together, or `undef` if
+/// `e` is no number.
+fn negated_number(e: Expr) -> Literal? = match e.kind {
+    ExprKind.Literal(l) => match l {
+        Literal.Integer(magnitude, negative) => Literal.Integer(magnitude, !negative),
+        Literal.Fixed(magnitude, negative) => Literal.Fixed(magnitude, !negative),
+        _ => undef,
+    },
+    _ => undef,
 }
 
-/// The type of a literal; an integer must fit the target's fixnums.
-fn check_literal(k: K, l: Literal, range: Range) -> KT = match l {
+/// The type of the literal at `node`; a number must fit the target's
+/// fixnums.
+fn check_literal(k: K, l: Literal, node: Fixnum, range: Range) -> KT = match l {
     Literal.Integer(magnitude, negative) => KT(check_fixnum(k, magnitude, negative, range), FType.Fixnum),
+    Literal.Fixed(magnitude, negative) => KT(check_fixed(k, magnitude, negative, range), match first_ref(k.model, node) {
+        undef => FType.Error,  // the module 'std.fixed' was not found
+        id => FType.Nominal(id, []),
+    }),
     Literal.Character(c) => KT(check_fixnum(k, U64(c / 4294967296, c % 4294967296), false, range), FType.Fixnum),
     Literal.Text(_) => KT(k, FType.List(FType.Fixnum)),
     Literal.Symbol(_) => KT(k, FType.Symbol),
@@ -1125,20 +1135,17 @@ fn call_operator(k: K, e: Expr, op: Fixnum, name: String, target_type: FType, ar
 /// The type of an operation with one operand.
 fn check_unary(k: K, op: UnaryOp, operand: Expr, e: Expr, expected: FType?) -> KT = match op {
     UnaryOp.Negate => {
-        if is_integer_literal(operand) {
-            // `-n` is one literal: the width check sees its sign (rule 10).
-            match operand.kind {
-                ExprKind.Literal(l) => match l {
-                    Literal.Integer(magnitude, negative) =>
-                        KT(note_type(check_fixnum(k, magnitude, !negative, e.range), operand.id, FType.Fixnum), FType.Fixnum),
-                    _ => KT(k, FType.Fixnum),
-                },
-                _ => KT(k, FType.Fixnum),
-            }
-        } else {
-            let r = check_deciding_operand(k, operand)
-            if teq(r.ty, FType.Fixnum) || is_error(r.ty) { r }
-            else { call_operator(r.k, e, op_minus, "negated", r.ty, [], expected) }
+        match negated_number(operand) {
+            undef => {
+                let r = check_deciding_operand(k, operand)
+                if teq(r.ty, FType.Fixnum) || is_error(r.ty) { r }
+                else { call_operator(r.k, e, op_minus, "negated", r.ty, [], expected) }
+            },
+            l => {
+                // `-n` is one literal: the width check sees its sign (rule 10).
+                let r = check_literal(k, l, operand.id, e.range)
+                KT(note_type(r.k, operand.id, r.ty), r.ty)
+            },
         }
     },
     UnaryOp.Complement => KT(check_expr(k, operand, FType.Fixnum).k, FType.Fixnum),
@@ -2201,7 +2208,7 @@ fn infer_pattern(k: K, p: Pattern, t: FType) -> KT = match p.kind {
         id => KT(note_symbol_type(k, id, t), t),
     },
     PatternKind.Literal(l) => {
-        let r = check_literal(k, l, p.range)
+        let r = check_literal(k, l, p.id, p.range)
         if !can_match(r.k.model, r.ty, t) {
             return KT(kerr(r.k, join(["a pattern of type '", kdescribe(r.k, r.ty), "' never matches a value of type '",
                                       kdescribe(r.k, t), "'"], ""), p.range), r.ty)

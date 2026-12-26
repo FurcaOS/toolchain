@@ -312,6 +312,7 @@ export class Types {
             case 'literal':
                 switch (e.literal) {
                     case 'integer': case 'character': return builtin('Fixnum')
+                    case 'fixed': return this.fixedType(module)
                     case 'string literal': return builtin('String')
                     case 'symbol': return builtin('Symbol')
                     case 'true': case 'false': return builtin('Bool')
@@ -369,6 +370,13 @@ export class Types {
             case 'lambda': return { kind: 'function', params: e.params.map(p => p.type && this.typeOfExpr(module, p.type)), result: this.lambdaResult(module, e) }
             case 'behavior': case 'error': return undefined
         }
+    }
+
+    // The type of a number with a point: the record of the standard library,
+    // which such a number needs without an import.
+    private fixedType(module: Analysis): Type | undefined {
+        const sym = this.exportsOf('std.fixed', module.uri).find(s => s.kind === 'record' && s.name === 'Fixed')
+        return sym && this.typeOfSymbol(sym)
     }
 
     // The type of an operation whose left operand is `target`: a `Fixnum`, or

@@ -1,0 +1,72 @@
+Module 0..<347
+  items:
+    - TopItem
+      decl: Decl.const 90..<108
+        name: small @96..<101
+        value: Expr.literal 104..<108 0.05
+    - TopItem
+      decl: Decl.const 109..<130
+        name: large @115..<120
+        value: Expr.literal 123..<130 1000.5
+    - TopItem
+      decl: Decl.const 131..<151
+        name: zeros @137..<142
+        value: Expr.literal 145..<151 2.5
+    - TopItem
+      decl: Decl.const 152..<168
+        name: zero @158..<162
+        value: Expr.literal 165..<168 0.0
+    - TopItem
+      decl: Decl.fn 169..<286
+        FnDecl 169..<286
+          name: f @172..<173
+          params:
+            - Param 174..<180
+              binding: plain
+              name: x @174..<175
+              type: TypeExpr.named 177..<180
+                NamedType 177..<180
+                  name: Any @177..<180
+          returnType: TypeExpr.named 185..<188
+            NamedType 185..<188
+              name: Any @185..<188
+          body: expr
+            Expr.match 191..<286
+              Expr.name 197..<198 x
+              arms:
+                - MatchArm 201..<221
+                  pattern: Pattern.literal 201..<206 12.99
+                  body: Expr.call 210..<221
+                    Expr.member 210..<219
+                      Expr.literal 210..<213 2.5
+                      round @214..<219
+                - MatchArm 223..<240
+                  pattern: Pattern.or 223..<233
+                    - Pattern.literal 223..<227 -0.5
+                    - Pattern.literal 230..<233 3.0
+                  body: Expr.unary 237..<240
+                    '-'
+                    Expr.error 238..<240
+    - TopItem
+      decl: Decl.fn 287..<346
+        FnDecl 287..<346
+          name: g @290..<291
+          returnType: TypeExpr.named 297..<303
+            NamedType 297..<303
+              name: Fixnum @297..<303
+          body: block
+            Block 304..<346
+              statements:
+                - Stmt.let 310..<321
+                  Pattern.binding 314..<315 a
+                  value: Expr.literal 318..<321 1.5
+                - Stmt.let 326..<338
+                  Pattern.binding 330..<331 b
+                  value: Expr.unary 334..<338
+                    '-'
+                    Expr.literal 335..<338 2.5
+                - Stmt.expr 343..<344
+                  Expr.literal 343..<344 7
+compile/tests/errors/js/pattern_fixed_number.furca:7:72: error: leading zeros are not allowed in an integer literal
+fn f(x: Any) -> Any = match x { 12.99 => 2.5.round(), -0.5 | 3.0 => -x.0001, [1.25, ...rest] => rest, _ => 1.max(2) }
+                                                                       ^~~~

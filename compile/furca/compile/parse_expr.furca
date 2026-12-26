@@ -6,7 +6,7 @@
 // a lambda or a behavior, a block statements and local functions — and
 // Furca rejects import cycles, so they share this module.
 import { join } from furca.link.text
-import { Token, U64, t_lower, t_upper, t_quoted, t_integer, kw_actor, kw_as, kw_await, kw_become, kw_abort,
+import { Token, U64, t_lower, t_upper, t_quoted, t_integer, t_fixed, kw_actor, kw_as, kw_await, kw_become, kw_abort,
          kw_assert, kw_break, kw_continue, kw_create, kw_else, kw_emit, kw_fn, kw_for, kw_if, kw_in, kw_is, kw_let,
          kw_match, kw_on, kw_return, kw_self, kw_send, kw_to, kw_var, kw_via, kw_while, op_minus, op_bang, op_tilde,
          op_bar, op_assign, op_shift_right_unsigned_assign, op_or, op_and, op_equal, op_not_equal, op_less,
@@ -559,11 +559,12 @@ fn parse_primary_pattern(p0: P) -> RPat {
         // `-1`: the sign belongs to the literal.
         p = advance(p)
         let n = current(p)
-        if n.tag != t_integer {
-            return pattern_node(id, start, error_expected(p, "an integer after '-' in a pattern"), PatternKind.Error)
+        if n.tag != t_integer && n.tag != t_fixed {
+            return pattern_node(id, start, error_expected(p, "a number after '-' in a pattern"), PatternKind.Error)
         }
         if let magnitude is U64 = n.value {
-            return pattern_node(id, start, advance(p), PatternKind.Literal(Literal.Integer(magnitude, true)))
+            let negated = if n.tag == t_fixed { Literal.Fixed(magnitude, true) } else { Literal.Integer(magnitude, true) }
+            return pattern_node(id, start, advance(p), PatternKind.Literal(negated))
         }
         return pattern_node(id, start, advance(p), PatternKind.Error)
     }

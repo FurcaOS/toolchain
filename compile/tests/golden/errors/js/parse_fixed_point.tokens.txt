@@ -1,0 +1,26 @@
+41..<46 keyword const nl
+47..<53 lower before
+54..<55 op =
+56..<57 punct .
+57..<58 integer 5
+58..<58 punct ; inserted
+59..<64 keyword const nl
+65..<70 lower twice
+71..<72 op =
+73..<76 fixed 15000
+76..<77 punct .
+77..<78 integer 2
+78..<78 punct ; inserted
+79..<84 keyword const nl
+85..<90 lower radix
+91..<92 op =
+93..<98 integer 255
+98..<99 punct .
+99..<100 integer 5
+100..<100 punct ; inserted
+101..<106 keyword const nl
+107..<112 lower after
+113..<114 op =
+115..<116 integer 1
+116..<117 punct .
+118..<118 eof nl

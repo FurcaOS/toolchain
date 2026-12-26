@@ -27,7 +27,7 @@ boot(caps) {
     let bytes = match read { undef => [], b => to_list(b) }
     let src = source_of("examples/hello.furca", bytes)
     let parsed = parse(src, report_issues(engine(), src), 0, false)
-    let loaded = await importer.load(parsed.module, src, corpus_search("os-debug", "link/tests"), parsed.diag)
+    let loaded = await importer.load(parsed.module, "", src, corpus_search("os-debug", "link/tests"), parsed.diag)
     match debug_object(parsed.module, src, loaded, "examples.hello", "os") {
         undef => { await console.print("examples.hello has errors") },
         made => match made.whole {

@@ -15,7 +15,7 @@ import { engine, report_issues } from furca.compile.diag
 import { parse_request } from furca.compile.request
 import { Importer } from furca.compile.imports
 import { parse } from furca.compile.parse_module
-import { Compiled, compile } from furca.compile.driver
+import { Compiled, compile, module_name } from furca.compile.driver
 
 /// Reads the request, compiles, and writes the outputs and the diagnostics.
 boot(caps) {
@@ -42,7 +42,7 @@ boot(caps) {
                     let src = source_of(r.file, to_list(bytes))
                     let parsed = parse(src, report_issues(engine(), src), 0, false)
                     let importer = create Importer(files)
-                    let loaded = await importer.load(parsed.module, src, r.search, parsed.diag)
+                    let loaded = await importer.load(parsed.module, module_name(r), src, r.search, parsed.diag)
                     match compile(r, src, parsed.module, loaded) {
                         Compiled.Failed(diagnostics) => {
                             for c in diagnostics { await io(c) }

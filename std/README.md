@@ -67,6 +67,7 @@ The example of each module stands in a handler or in `boot`, with the names impo
 | `std.dict` | assembly | operations on dicts | `let ages = set(["Ada": 36], "Ada", 37)` |
 | `std.equal` | assembly | equality of contents | `let same = deep_equal([1, 2], [1, 2])` |
 | `std.error` | assembly | the error codes of the machine | `let out_of_memory = E_MEM_LIM` |
+| `std.fixed` | Furca | numbers with four decimal places | `let total = 12.99 * whole(count)` |
 | `std.fork` | assembly | two services at the same time | `let two = create both(service, service)` |
 | `std.future` | assembly | a value that is set once | `let later = create future()` |
 | `std.line` | assembly | lines from and to the I/O device | `let lines = create line_writer(io)` |
@@ -85,6 +86,7 @@ What to know when using them:
 - **Behaviors.** A wrapper of a behavior is a function whose result goes to `create` or `become`. When a type occurs only in the result, name it first: `let pausing: Behavior<Requestor<Any, Any>> = delay(10, timer)`, then `create pausing`.
 - **Equality.** `==` compares lists, tuples and texts by identity, and records and enums too, unless they have a method `equals`. Use `equal` of `std.text` or `deep_equal` of `std.equal` for their contents.
 - **Counting.** `nth` of `std.list` counts from 1, as in uFork; `xs[i]` counts from 0.
+- **Numbers with a point.** `12.99` has the type `Fixed` of `std.fixed`, without an import. Whole numbers are not converted: write `price * 3.0`, or `price * whole(count)` for a `Fixnum`.
 - **Characters on `fpga`.** Characters from U+4000 do not fit its fixnums.
 
 ## Assembly modules without a wrapper

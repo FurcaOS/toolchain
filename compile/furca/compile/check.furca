@@ -6,7 +6,7 @@
 // furca.compile.check_expr, whose rules call each other.
 import { join, concat, equal } from furca.link.text
 import { IntMap, int_empty, int_lookup, int_insert, int_contains } from furca.compile.intmap
-import { U64 } from furca.compile.token
+import { U64, fixed_decimal } from furca.compile.token
 import { Source } from furca.compile.source
 import { Engine, error } from furca.compile.diag
 import { Range, Ident, Literal, TypeExpr, NamedType, Param, FnDecl, FnBody, DeclKind, HandlerHead, Block, Stmt,
@@ -176,18 +176,29 @@ export fn require_effects(k: K, what: String, range: Range) -> K =
     if effects_allowed(k.ctx) { k }
     else { kerr(k, concat(what, " is an effect; effects are allowed only in actors, 'boot' and 'test'"), range) }
 
-/// Rule 10: a literal fits the fixnums of the target.
-export fn check_fixnum(k: K, magnitude: U64, negative: Bool, range: Range) -> K {
+/// Whether a number fits the fixnums of the target.
+fn fits_fixnum(k: K, magnitude: U64, negative: Bool) -> Bool {
     let shift = k.bits - 1
     let limit_hi = if shift >= 32 { 1 << (shift - 32) } else { 0 }
     let limit_lo = if shift >= 32 { 0 } else { 1 << shift }
     let below = magnitude.hi < limit_hi || (magnitude.hi == limit_hi && magnitude.lo < limit_lo)
     let equal_limit = magnitude.hi == limit_hi && magnitude.lo == limit_lo
-    let fits = if negative { below || equal_limit } else { below }
-    if fits { k } else {
+    below || (negative && equal_limit)
+}
+
+/// Rule 10: a literal fits the fixnums of the target.
+export fn check_fixnum(k: K, magnitude: U64, negative: Bool, range: Range) -> K =
+    if fits_fixnum(k, magnitude, negative) { k } else {
         kerr(k, join(["the literal does not fit a ", decimal_of(k.bits), "-bit fixnum (rule 10)"], ""), range)
     }
-}
+
+/// Rule 10 for a number with a point, whose value is `magnitude`.
+export fn check_fixed(k: K, magnitude: U64, negative: Bool, range: Range) -> K =
+    if fits_fixnum(k, magnitude, negative) { k } else {
+        kerr(k, join(["the number ", if negative { "-" } else { "" }, fixed_decimal(magnitude),
+                      " does not fit the target: a 'Fixed' is a ", decimal_of(k.bits),
+                      "-bit fixnum that holds the number times 10000 (rule 10)"], ""), range)
+    }
 
 /// `n` in decimal.
 fn decimal_of(n: Fixnum) -> String = if n == 15 { "15" } else if n == 31 { "31" } else if n == 63 { "63" } else {

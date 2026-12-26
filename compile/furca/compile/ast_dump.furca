@@ -13,7 +13,7 @@
 // without a range shows its fields in place of its parent's kind; `nil`s,
 // empty lists and `false` are left out.
 import { concat, decimal, join, reverse_onto } from furca.link.text
-import { U64, spelling } from furca.compile.token
+import { U64, fixed_decimal, spelling, u64_decimal } from furca.compile.token
 import { Range, Ident, Literal, TypeExpr, TypeKind, NamedType, Pattern, PatternKind, PatternArg, Expr, ExprKind,
          UnaryOp, Argument, DictEntry, MatchArm, AwaitElse, Block, Stmt, StmtKind, Condition, Module, ImportDecl,
          ImportKind, ImportItem, ModuleRef, PackagePath, TopItem, Decl, DeclKind, ConstDecl, TypeAliasDecl,
@@ -257,24 +257,10 @@ fn debug_description(s: String) -> String {
     reverse_onto(['"', ...out], "")
 }
 
-/// An unsigned 64-bit number in decimal.
-fn u64_decimal(v: U64) -> String {
-    var hi = v.hi
-    var lo = v.lo
-    if hi == 0 && lo == 0 { return "0" }
-    var digits = ""
-    while hi > 0 || lo > 0 {
-        let x = (hi % 10) * 16#1_0000_0000 + lo
-        hi = hi / 10
-        lo = x / 10
-        digits = ['0' + x % 10, ...digits]
-    }
-    digits
-}
-
 /// A literal as the dump shows it.
 fn literal_text(l: Literal) -> String = match l {
     Literal.Integer(magnitude, negative) => if negative { concat("-", u64_decimal(magnitude)) } else { u64_decimal(magnitude) },
+    Literal.Fixed(magnitude, negative) => concat(if negative { "-" } else { "" }, fixed_decimal(magnitude)),
     Literal.Character(c) => join(["'", escaped_ascii(c), "'"], ""),
     Literal.Text(s) => {
         var out = ['"']  // reversed

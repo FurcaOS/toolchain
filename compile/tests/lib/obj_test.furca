@@ -77,7 +77,7 @@ boot(caps) {
                                 _ => {
                                     total += 1
                                     let parsed = parse(src, report_issues(engine(), src), 0, false)
-                                    let loaded = await importer.load(parsed.module, src, corpus_search(dir_name, root), parsed.diag)
+                                    let loaded = await importer.load(parsed.module, "", src, corpus_search(dir_name, root), parsed.diag)
                                     let a = analyze(parsed.module, src, imported_of(loaded.imports), bits_of(target), loaded.diag)
                                     if has_errors(a.diag) {
                                         await stages.note(join(["FAIL semantic errors in ", c.path, " for ", target], ""))

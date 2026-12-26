@@ -1,0 +1,5 @@
+// A point without a number on one side.
+const before = .5
+const twice = 1.5.2
+const radix = 16#FF.5
+const after = 1.

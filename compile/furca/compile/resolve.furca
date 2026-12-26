@@ -11,7 +11,8 @@ import { Engine, error, note } from furca.compile.diag
 import { Range, Ident, Module, ImportDecl, ImportKind, ImportItem, ModuleRef, PackagePath, TopItem, Decl, DeclKind,
          TypeParam, Param, Binding, FnDecl, FnBody, ActorBody, ActorMember, Handler, HandlerHead, ProtocolMember,
          TypeExpr, TypeKind, NamedType, Block, Stmt, StmtKind, Condition, Expr, ExprKind, Argument, DictEntry,
-         MatchArm, Pattern, PatternKind, PatternArg } from furca.compile.ast
+         MatchArm, Pattern, PatternKind, PatternArg, Literal } from furca.compile.ast
+import { fixed_module } from furca.compile.token
 import { Imported } from furca.compile.interface_read
 import { Model, Effects, ef_assigned, ef_called, ef_self, ef_range, effects_of, set_effects_of, is_state,
          self_symbol, Symbol, SymbolDecl, Added, sym, add_symbol, set_exported, set_overload, declare as model_declare, declared_of,
@@ -62,7 +63,7 @@ export record Resolved(model: Model, diag: Engine)
 export fn resolve_module(m: Module, src: Source, imported: Map<Imported>, diag: Engine) -> Resolved {
     let interfaces: Map<Map<[Fixnum]>> = map_empty()
     let r0 = R(install_prelude(empty_model()), diag, src, [], 0, [], undef, interfaces, [], imported)
-    var r = push(r_depth(r_scopes(r0, [prelude_scope(r0.model)]), 1))
+    var r = push(declare_fixed(r_depth(r_scopes(r0, [prelude_scope(r0.model)]), 1), m))
     for i in m.imports { r = resolve_import(r, i) }
     let d = declare_top_level(r, m)
     r = d.r
@@ -78,6 +79,36 @@ fn prelude_scope(m: Model) -> Map<[Fixnum]> {
         match map_lookup(m.prelude, name) { undef => {}, id => { scope = map_insert(scope, name, [id]) } }
     }
     scope
+}
+
+/// The name under which the outermost scope holds the record `Fixed` of
+/// `std.fixed`. No source can write it, so numbers with a point mean that
+/// record whatever a module declares, and it is not declared anywhere.
+const fixed_name: String = "1.0"
+
+/// Puts the type of numbers with a point into the innermost scope, if the
+/// module has such a number. The importer has reported a missing module.
+fn declare_fixed(r: R, m: Module) -> R {
+    let range = match m.first_fixed { undef => { return r }, x => x }
+    if map_lookup(r.imported, fixed_module) == undef { return r }
+    let e = exports_of(r, fixed_module, range)
+    let exports = match e.exports { undef => { return e.r }, x => x }
+    match map_lookup(exports, "Fixed") {
+        [id, ..._] => if sym(e.r.model, id).kind == k_record {
+            return set_top(e.r, map_insert(top_scope(e.r), fixed_name, [id]))
+        },
+        _ => {},
+    }
+    err(e.r, "the module 'std.fixed' exports no record 'Fixed', the type of numbers with a point", range)
+}
+
+/// Makes the node of a number with a point refer to its type.
+fn resolve_literal(r: R, l: Literal, node: Fixnum) -> R = match l {
+    Literal.Fixed(_, _) => match lookup(r, fixed_name) {
+        undef => r,
+        found => r_model(r, refer(r.model, node, found.ids)),
+    },
+    _ => r,
 }
 
 // MARK: Scopes
@@ -474,7 +505,7 @@ fn exports_of(r: R, name: String, range: Range) -> RExports {
     let saved = r
     var s = r_in_progress(r, [name, ...r.in_progress])
     s = r_src(r_origin(r_boundaries(r_depth(r_scopes(s, [prelude_scope(s.model)]), 1), []), name), imported.src)
-    s = push(s)
+    s = push(declare_fixed(s, imported.module))
     for i in imported.module.imports { s = resolve_import(s, i) }
     let d = declare_top_level(s, imported.module)
     s = resolve_bodies(d.r, imported.module, d.symbols)
@@ -1044,7 +1075,7 @@ fn resolve_condition(r: R, c: Condition) -> R = match c {
 
 /// Resolves the names in an expression.
 fn resolve_expr(r: R, e: Expr) -> R = match e.kind {
-    ExprKind.Literal(_) => r,
+    ExprKind.Literal(l) => resolve_literal(r, l, e.id),
     ExprKind.SelfRef => resolve_self(r),
     ExprKind.Error => r,
     ExprKind.Name(name) => resolve(r, name, e.id, false),
@@ -1118,7 +1149,7 @@ fn resolve_expr(r: R, e: Expr) -> R = match e.kind {
 /// names it refers to.
 fn declare_pattern(r: R, p: Pattern) -> R = match p.kind {
     PatternKind.Wildcard => r,
-    PatternKind.Literal(_) => r,
+    PatternKind.Literal(l) => resolve_literal(r, l, p.id),
     PatternKind.Error => r,
     PatternKind.Binding(name) => declare_in(r, name, k_local, p.id, SymbolDecl.OfPattern(p)),
     PatternKind.TagPath(path) => match path { [first, ..._] => resolve(r, first, p.id, false), _ => r },

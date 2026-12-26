@@ -1,0 +1,9 @@
+// Numbers with a point that are none.
+const places = 3.14159
+const zeros = 007.5
+const exponent = 1.5e3
+const separator = 1.5_0
+const end = 1_.5
+const digit = 12ab.5
+const large = 99999999999999999999.5
+const larger = 1844674407370955162.5

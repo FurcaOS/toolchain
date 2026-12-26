@@ -3,18 +3,63 @@
 // kinds below 100, then the keywords from 100, the operators from 200 and
 // the punctuators from 300, each in the order of the Swift enums.
 
+import { join } from furca.link.text
+
 /// The code-point range of a token is `start..<end`. `nl` tells whether a
 /// line break, or a block comment that spans one, comes before it, for
 /// semicolon insertion (grammar §3.3). `text` is the name of an identifier
 /// (for a quoted one, the text between the backticks) or of a symbol
 /// (after `#`), and empty for other tokens. `value` is a `U64` for an
-/// integer, the code point of a character and the code points of a string,
-/// and `nil` for other tokens.
+/// integer and for a number with a point, the code point of a character and
+/// the code points of a string, and `nil` for other tokens.
 export record Token(tag: Fixnum, start: Fixnum, end: Fixnum, nl: Bool, text: String, value: Any)
 
 /// An integer literal's value, which may exceed a fixnum: its high and low
 /// 32 bits.
 export record U64(hi: Fixnum, lo: Fixnum)
+
+/// An unsigned 64-bit number in decimal.
+export fn u64_decimal(v: U64) -> String {
+    var hi = v.hi
+    var lo = v.lo
+    if hi == 0 && lo == 0 { return "0" }
+    var digits = ""
+    while hi > 0 || lo > 0 {
+        let x = (hi % 10) * 16#1_0000_0000 + lo
+        hi = hi / 10
+        lo = x / 10
+        digits = ['0' + x % 10, ...digits]
+    }
+    digits
+}
+
+/// The module whose record `Fixed` is the type of numbers with a point.
+export const fixed_module: String = "std.fixed"
+/// The decimal places of a number with a point, and what its value is
+/// multiplied with: those of `Fixed` in the module `std.fixed`.
+export const fixed_places: Fixnum = 4
+/// Ten to the power of `fixed_places`.
+export const fixed_scale: Fixnum = 10_000
+
+/// The number with a point that has the value `v`, such as `12.99`: without
+/// zeros at its end, but with a digit after the point.
+export fn fixed_decimal(v: U64) -> String {
+    let rest = (v.hi % fixed_scale) * 16#1_0000_0000 + v.lo
+    let before = u64_decimal(U64(v.hi / fixed_scale, rest / fixed_scale))
+    var after = rest % fixed_scale
+    var places = fixed_places
+    while places > 1 && after % 10 == 0 {
+        after = after / 10
+        places -= 1
+    }
+    var fraction = ""
+    while places > 0 {
+        fraction = ['0' + after % 10, ...fraction]
+        after = after / 10
+        places -= 1
+    }
+    join([before, fraction], ".")
+}
 
 /// `[a-z_][A-Za-z0-9_]*`, not a keyword and not `_` alone.
 export const t_lower: Fixnum = 1
@@ -35,6 +80,9 @@ export const t_symbol: Fixnum = 7
 export const t_eof: Fixnum = 8
 /// Text that is no token; the lexer has reported an error for it.
 export const t_invalid: Fixnum = 9
+/// A number with a point, such as `12.99`; its value is the number times
+/// `fixed_scale`.
+export const t_fixed: Fixnum = 10
 
 // Keywords.
 /// The keyword `abort`.

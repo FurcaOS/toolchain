@@ -1,0 +1,95 @@
+90..<95 keyword const nl
+96..<101 lower small
+102..<103 op =
+104..<108 fixed 500
+108..<108 punct ; inserted
+109..<114 keyword const nl
+115..<120 lower large
+121..<122 op =
+123..<130 fixed 10005000
+130..<130 punct ; inserted
+131..<136 keyword const nl
+137..<142 lower zeros
+143..<144 op =
+145..<151 fixed 25000
+151..<151 punct ; inserted
+152..<157 keyword const nl
+158..<162 lower zero
+163..<164 op =
+165..<168 fixed 0
+168..<168 punct ; inserted
+169..<171 keyword fn nl
+172..<173 lower f
+173..<174 punct (
+174..<175 lower x
+175..<176 punct :
+177..<180 upper Any
+180..<181 punct )
+182..<184 punct ->
+185..<188 upper Any
+189..<190 op =
+191..<196 keyword match
+197..<198 lower x
+199..<200 punct {
+201..<206 fixed 129900
+207..<209 punct =>
+210..<213 fixed 25000
+213..<214 punct .
+214..<219 lower round
+219..<220 punct (
+220..<221 punct )
+221..<222 punct ,
+223..<224 op -
+224..<227 fixed 5000
+228..<229 op |
+230..<233 fixed 30000
+234..<236 punct =>
+237..<238 op -
+238..<239 lower x
+239..<240 punct .
+240..<244 invalid
+244..<245 punct ,
+246..<247 punct [
+247..<251 fixed 12500
+251..<252 punct ,
+253..<256 punct ...
+256..<260 lower rest
+260..<261 punct ]
+262..<264 punct =>
+265..<269 lower rest
+269..<270 punct ,
+271..<272 punct _
+273..<275 punct =>
+276..<277 integer 1
+277..<278 punct .
+278..<281 lower max
+281..<282 punct (
+282..<283 integer 2
+283..<284 punct )
+285..<286 punct }
+286..<286 punct ; inserted
+287..<289 keyword fn nl
+290..<291 lower g
+291..<292 punct (
+292..<293 punct )
+294..<296 punct ->
+297..<303 upper Fixnum
+304..<305 punct {
+310..<313 keyword let nl
+314..<315 lower a
+316..<317 op =
+318..<321 fixed 15000
+321..<321 punct ; inserted
+326..<329 keyword let nl
+330..<331 lower b
+332..<333 op =
+334..<335 op -
+335..<338 fixed 25000
+338..<338 punct ; inserted
+343..<344 integer 7 nl
+345..<346 punct } nl
+346..<346 punct ; inserted
+347..<347 eof nl
+compile/tests/errors/js/pattern_fixed_number.furca:7:72: error: leading zeros are not allowed in an integer literal
+fn f(x: Any) -> Any = match x { 12.99 => 2.5.round(), -0.5 | 3.0 => -x.0001, [1.25, ...rest] => rest, _ => 1.max(2) }
+                                                                       ^~~~

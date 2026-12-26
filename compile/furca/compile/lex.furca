@@ -15,7 +15,7 @@ import { Token, keyword_names, t_lower, t_upper, t_quoted, t_eof, t_invalid, p_u
          op_shift_left_assign, op_shift_right_assign, op_shift_right_unsigned_assign,
          p_left_paren, p_right_paren, p_left_bracket, p_right_bracket, p_left_brace, p_right_brace, p_comma,
          p_semicolon, p_colon, p_dot, p_ellipsis, p_arrow, p_fat_arrow, p_question, p_dollar } from furca.compile.token
-import { State, Scan, Taken, peek, peek1, advance, fail, invalid, is_ident_char, take_while, lex_integer,
+import { State, Scan, Taken, peek, peek1, advance, fail, invalid, is_ident_char, take_while, lex_number,
          lex_character, lex_string, lex_symbol } from furca.compile.lex_lit
 
 /// The tokens of a source, ending with an `eof` token, and the engine with
@@ -72,7 +72,7 @@ fn next(st: State, c: Fixnum, cx: Context) -> Scan {
         return Scan(t_upper, taken.text, nil, taken.st)
     }
     if c == '`' { return lex_quoted_identifier(st) }
-    if c >= '0' && c <= '9' { return lex_integer(st) }
+    if c >= '0' && c <= '9' { return lex_number(st) }
     if c == '\'' { return lex_character(st) }
     if c == '"' { return lex_string(st) }
     if c == '#' { return lex_symbol(st, fn (name: String) -> Bool => lookup(cx.keywords, name) != undef) }

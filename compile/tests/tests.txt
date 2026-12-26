@@ -104,6 +104,9 @@ check narrowing
 check const_behavior
 check fields
 check constructors
+# Numbers with a point without the module std.fixed, and in it.
+check number_without_module
+check number_in_std_fixed
 # Programs of several modules, through their interfaces.
 script modules
 # The assembler for that language, and compile/furca-assemble with it.

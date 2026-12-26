@@ -1,0 +1,4 @@
+../src/number.furca:2:24: error: the module 'std.fixed' itself has no numbers with a point; write 'Fixed(raw: …)'
+export const largest = 1.6383
+                       ^~~~~~
+exit status 1

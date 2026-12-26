@@ -109,19 +109,19 @@ boot(caps) {
     let t = create Report(io)
     let zero = whole(0)
     let one = whole(1)
-    let half = Fixed(raw: 5000)
-    let vat = Fixed(raw: 1900)
+    let half = 0.5
+    let vat = 0.19
 
     // Arithmetic.
     await t.check("scale", scale, 10000)
     await t.check("whole", raws([whole(3), whole(-3), zero]), [30000, -30000, 0])
-    await t.check("a chain", (whole(3) * Fixed(raw: 31416) + half).raw, 99248)
-    await t.check("a rate", (whole(100) * vat).raw, 190000)
+    await t.check("a chain", (3.0 * 3.1416 + 0.5).raw, 99248)
+    await t.check("a rate", (100.0 * 0.19).raw, 190000)
     let count = 3
-    await t.check("a count", (Fixed(raw: 129900) * whole(count)).raw, 389700)
+    await t.check("a count", (12.99 * whole(count)).raw, 389700)
     await t.check("ratio", raws([ratio(1, 3), ratio(2, 3), ratio(-2, 3), ratio(2, -3), ratio(-2, -3)]),
         [3333, 6667, -6667, -6667, 6667])
-    await t.check("the smallest product", raws([Fixed(raw: 1) * half, Fixed(raw: -1) * half]), [1, -1])
+    await t.check("the smallest product", raws([0.0001 * half, -0.0001 * half]), [1, -1])
     let million = whole(1_000_000)
     let two_million = whole(2_000_000)
     await t.check("large factors", raws([million * two_million, million * two_million / two_million]),
@@ -132,12 +132,12 @@ boot(caps) {
     await t.check("ratios", wrong(quotients, fn (a: Fixed, b: Fixed) => ratio(a.raw, b.raw)), [])
     await t.check("sum and difference", raws([one + vat, one - vat, vat - one, -vat, -zero]),
         [11900, 8100, -8100, -1900, 0])
-    let last = Fixed(raw: 1)
+    let last = 0.0001
     await t.check("wrapping around", raws([Fixed(raw: largest) + last, Fixed(raw: smallest) - last]), [smallest,
         largest])
 
     // Whole numbers.
-    let numbers = [Fixed(raw: 25000), Fixed(raw: -25000), Fixed(raw: 24999), Fixed(raw: -24999), whole(7), zero]
+    let numbers = [2.5, -2.5, 2.4999, -2.4999, 7.0, 0.0]
     await t.check("round", map(numbers, fn (x: Fixed) => x.round()), [3, -3, 2, -2, 7, 0])
     await t.check("floor", map(numbers, fn (x: Fixed) => x.floor()), [2, -3, 2, -3, 7, 0])
     await t.check("round the largest", Fixed(raw: largest).round(), 461168601842739)

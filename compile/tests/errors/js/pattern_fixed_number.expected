@@ -1,0 +1,10 @@
+compile/tests/errors/js/pattern_fixed_number.furca:7:72: error: leading zeros are not allowed in an integer literal
+fn f(x: Any) -> Any = match x { 12.99 => 2.5.round(), -0.5 | 3.0 => -x.0001, [1.25, ...rest] => rest, _ => 1.max(2) }
+                                                                       ^~~~
+compile/tests/errors/js/pattern_fixed_number.furca:3:15: error: the module 'std.fixed' was not found: no 'std/fixed.o' in compile/build/errors
+const small = 0.05
+              ^~~~
+compile/tests/errors/js/pattern_fixed_number.furca:7:29: error: the match does not cover every value of type 'Any'; add an arm such as '_' (rule 20)
+fn f(x: Any) -> Any = match x { 12.99 => 2.5.round(), -0.5 | 3.0 => -x.0001, [1.25, ...rest] => rest, _ => 1.max(2) }
+                            ^
+exit status 1

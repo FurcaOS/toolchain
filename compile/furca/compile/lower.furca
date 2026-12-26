@@ -10,6 +10,7 @@ import { IntMap, int_empty, int_insert, int_lookup, int_fold } from furca.compil
 import { Dbg, BodyKind, BodyParam, ParamPlace, empty_dbg, enter_body, leave_body, set_params, mark_stmt, mark_bind,
     mark_stop, mark_prologue, mark_fault, mark_await, fault_kind } from furca.compile.debug
 import { Range, Module, ImportDecl, ImportKind, ImportItem, ModuleRef, Ident, FnDecl } from furca.compile.ast
+import { fixed_module } from furca.compile.token
 import { Model, Symbol, SymbolDecl, sym, declared_of, member_order_of, self_symbol, k_imported, k_case,
     k_function, k_module } from furca.compile.symbols
 import { IRValue, IRRef, IRModule, Op, Link, ImportEntry, empty_module, add_import, imports_of, instr_at, put_instr,
@@ -217,16 +218,37 @@ fn record_import(l: L, d: ImportDecl, key: String) -> L {
     return out
 }
 
+/// The lowering and an import key.
+record LK(l: L, key: String)
+
 /// Whether an import has the key already.
 fn key_taken(entries: [ImportEntry], key: String) -> Bool = match entries {
     [] => false,
     [e, ...rest] => equal(e.name, key) || key_taken(rest, key)
 }
 
-/// Adds the imports of a module and chooses their keys.
-export fn lower_imports(l0: L, imports: [ImportDecl]) -> L {
+/// The import key of the module `src`; adds an import of it, with the key
+/// `key` or one that begins with it, unless the module is imported already.
+fn add_module(l: L, src: String, key: String) -> LK = match map_lookup(l.import_keys, src) {
+    undef => {
+        let taken = l.b.module.imports_rev
+        var unique = key
+        var n = 1
+        while key_taken(taken, unique) {
+            unique = concat(key, decimal(n))
+            n = n + 1
+        }
+        let l1 = lw_import_keys(l, map_insert(l.import_keys, src, unique))
+        LK(lw_b(l1, set_b_module(l1.b, add_import(l1.b.module, unique, src))), unique)
+    },
+    known => LK(l, known)
+}
+
+/// Adds the imports of a module and chooses their keys. A module with a
+/// number with a point imports `std.fixed`, whether it says so or not.
+export fn lower_imports(l0: L, m: Module) -> L {
     var l = l0
-    for d in imports {
+    for d in m.imports {
         let src = match d.kind {
             ImportKind.Whole(_, r) => match r { ModuleRef.Url(s, _) => s, ModuleRef.Package(p) => path_name(p.segments) },
             ImportKind.Items(_, r) => match r { ModuleRef.Url(s, _) => s, ModuleRef.Package(p) => path_name(p.segments) },
@@ -240,23 +262,10 @@ export fn lower_imports(l0: L, imports: [ImportDecl]) -> L {
             },
             ImportKind.Package(p) => last_segment(p.segments, src)
         }
-        match map_lookup(l.import_keys, src) {
-            undef => {
-                let taken = l.b.module.imports_rev
-                var unique = key
-                var n = 1
-                while key_taken(taken, unique) {
-                    unique = concat(key, decimal(n))
-                    n = n + 1
-                }
-                l = lw_import_keys(l, map_insert(l.import_keys, src, unique))
-                l = lw_b(l, set_b_module(l.b, add_import(l.b.module, unique, src)))
-                l = record_import(l, d, unique)
-            },
-            known => { l = record_import(l, d, known) }
-        }
+        let added = add_module(l, src, key)
+        l = record_import(added.l, d, added.key)
     }
-    return l
+    return if m.first_fixed == undef { l } else { add_module(l, fixed_module, "fixed").l }
 }
 
 /// `b` with the module `m`.

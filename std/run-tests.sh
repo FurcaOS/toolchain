@@ -14,7 +14,8 @@
 # - pay: a program that uses `length` links for every target; for os it
 #   sends the length to the debug device, its image holds none of the other
 #   functions of the library, and it runs at most 10 instructions more than
-#   with the procedure of uFork's list.asm;
+#   with the procedure of uFork's list.asm; the image of a program that only
+#   adds numbers with a point holds nothing of std.text;
 # - each program tests/NAME_test.furca, and ufork_tests, which runs the
 #   tests that uFork's modules have for themselves. A program compares
 #   values and prints `N passed, 0 failed` as its last line; when there is a
@@ -150,6 +151,7 @@ if is_wanted pay; then
                 { linked=no; echo "$target, $profile:"; cat "$build/pay.log"; }
         done
     done
+    pay_program pay_fixed os debug > "$build/pay.log" 2>&1 || { linked=no; cat "$build/pay.log"; }
     pay_program pay_direct os debug > "$build/pay.log" 2>&1 || { linked=no; cat "$build/pay.log"; }
     if [ $linked = yes ]; then ok "pay: links for all targets"; else fail "pay: links for all targets"; fi
     if [ $linked = yes ]; then
@@ -157,6 +159,13 @@ if is_wanted pay; then
         if [ "$printed" = +3 ]; then ok "pay: the debug device shows +3"; else fail "pay: printed '$printed'"; fi
         kept=$("$FURCA_EMU" info "$build/pay/os-debug/pay_std.elf" | sed -n 's/.* \(std\.[a-z_]*::.*\)/\1/p')
         if [ "$kept" = "std.list::length" ]; then ok "pay: only length"; else fail "pay: the image holds $kept"; fi
+        printed=$("$FURCA_EMU" run "$build/pay/os-debug/pay_fixed.elf" --deterministic 2>&1 > /dev/null < /dev/null)
+        kept=$("$FURCA_EMU" info "$build/pay/os-debug/pay_fixed.elf")
+        case $printed:$kept in
+        +179900:*std.text*) fail "pay: a sum of numbers with a point holds std.text" ;;
+        +179900:*std.fixed::*) ok "pay: a sum of numbers with a point holds nothing of std.text" ;;
+        *) fail "pay: a sum of numbers with a point: printed '$printed', the image holds $kept" ;;
+        esac
         through=$(instructions pay_std)
         directly=$(instructions pay_direct)
         if [ $((through - directly)) -le 10 ]; then

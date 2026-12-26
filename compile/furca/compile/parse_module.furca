@@ -2,7 +2,7 @@
 // the parser's entry point.
 import { Engine } from furca.compile.diag
 import { Source } from furca.compile.source
-import { Token, t_lower, t_string, kw_as, kw_boot, kw_export, kw_from, kw_import, kw_test, p_left_brace,
+import { Token, t_fixed, t_lower, t_string, kw_as, kw_boot, kw_export, kw_from, kw_import, kw_test, p_left_brace,
          p_right_brace, p_comma, p_colon, p_dot } from furca.compile.token
 import { tokenize } from furca.compile.lex
 import { insert_semicolons } from furca.compile.semicolons
@@ -24,7 +24,15 @@ export record Parsed(module: Module, diag: Engine)
 export fn parse(src: Source, diag: Engine, node_id_base: Fixnum, bodies_optional: Bool) -> Parsed {
     let lexed = tokenize(src, diag)
     let p = start_parse(insert_semicolons(lexed.tokens), src, lexed.diag, node_id_base, bodies_optional)
-    parse_module(p)
+    parse_module(p, first_fixed(lexed.tokens))
+}
+
+/// The place of the first number with a point, or `undef`.
+fn first_fixed(tokens: [Token]) -> Range? {
+    for t in tokens {
+        if t.tag == t_fixed { return Range(t.start, t.end) }
+    }
+    undef
 }
 
 /// The result of parsing an import.
@@ -41,7 +49,7 @@ record RPath(value: PackagePath?, p: P)
 record RTop(value: TopItem?, p: P)
 
 /// `Module ::= ';'* ( ImportDecl ';'* )* ( TopItem ';'* )*`
-fn parse_module(p0: P) -> Parsed {
+fn parse_module(p0: P, fixed: Range?) -> Parsed {
     let id = p0.next_id
     var p = skip_semicolons(bump(p0))
     var imports: [ImportDecl] = []
@@ -72,7 +80,7 @@ fn parse_module(p0: P) -> Parsed {
         // the parse from reaching the end.
         if p.index == before { p = advance(p) }
     }
-    Parsed(Module(id, Range(0, p.src.count), rev(imports), rev(items)), p.diag)
+    Parsed(Module(id, Range(0, p.src.count), rev(imports), rev(items), fixed), p.diag)
 }
 
 // MARK: Imports

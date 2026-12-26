@@ -97,7 +97,7 @@ boot(caps) {
                         else { corpus_search(root_of(c.path)) }
                     let src = source_of(c.path, bytes)
                     let parsed = parse(src, report_issues(engine(), src), 0, false)
-                    let loaded = await importer.load(parsed.module, src, search, parsed.diag)
+                    let loaded = await importer.load(parsed.module, "", src, search, parsed.diag)
                     let a = analyze(parsed.module, src, imported_of(loaded.imports), bits_of(target), loaded.diag)
                     let text = concat(rendered(a.diag, loaded.sources), if has_errors(a.diag) { "exit status 1\n" } else { "" })
                     // An error of the object writer, after sema, has no position.

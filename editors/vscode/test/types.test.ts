@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import * as path from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { analyze } from '../src/server/resolver.ts'
@@ -7,10 +8,11 @@ import { Workspace } from '../src/server/workspace.ts'
 import { read, repository, validFiles } from './files.ts'
 
 // The type of the constant or function that is declared as `name`, as
-// hovers show it.
-function typeIn(source: string, name: string): string | undefined {
+// hovers show it. `modules` are the sources of the modules that are found.
+function typeIn(source: string, name: string, modules: Record<string, string> = {}): string | undefined {
     const analysis = analyze('file:///test.furca', source)
-    const types = new Types(() => undefined)
+    const found = new Map(Object.entries(modules).map(([m, text]) => [m, analyze(`file:///${m}.furca`, text)]))
+    const types = new Types(m => found.get(m))
     const type = types.valueType(analysis.top.get(name)![0])
     return types.describe(type?.kind === 'function' ? type.result : type)
 }
@@ -53,6 +55,26 @@ test('operators on records and enums have the type of their method', () => {
     // The overloads differ, or there is no such method.
     assert.equal(type('a / b'), undefined)
     assert.equal(type('a % b'), undefined)
+})
+
+test('numbers with a point have the type of the standard library', () => {
+    const modules = { 'std.fixed': read(path.join(repository, 'std/fixed.furca')) }
+    // The module does not import the record, and may have one of that name.
+    const type = (operation: string) => typeIn(`
+        record Fixed(other: Bool)
+        record Item(price: Fixnum)
+        fn result(item: Item) = ${operation}
+    `, 'result', modules)
+    assert.equal(type('12.99'), 'Fixed')
+    assert.equal(type('-0.5'), 'Fixed')
+    assert.equal(type('(12.99 * 3.0 + 1.5) / 2.0'), 'Fixed')
+    assert.equal(type('12.99.raw'), 'Fixnum')
+    assert.equal(type('12.99.round()'), 'Fixnum')
+    assert.equal(type('1.5 < 2.5'), 'Bool')
+    assert.equal(type('[1.5, 2.5]'), 'List<Fixed>')
+    assert.equal(type('item.price * 3'), 'Fixnum')
+    // The compiler reports the missing module; the type is not known.
+    assert.equal(typeIn('const price = 12.99', 'price'), undefined)
 })
 
 // The files are valid, so every member that is looked up exists. A type

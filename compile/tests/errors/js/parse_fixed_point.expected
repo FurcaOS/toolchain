@@ -1,0 +1,19 @@
+compile/tests/errors/js/parse_fixed_point.furca:2:16: error: expected an expression, found '.'
+const before = .5
+               ^
+compile/tests/errors/js/parse_fixed_point.furca:2:17: error: expected a member name after '.', found integer literal
+const before = .5
+                ^
+compile/tests/errors/js/parse_fixed_point.furca:3:19: error: expected a member name after '.', found integer literal
+const twice = 1.5.2
+                  ^
+compile/tests/errors/js/parse_fixed_point.furca:4:21: error: expected a member name after '.', found integer literal
+const radix = 16#FF.5
+                    ^
+compile/tests/errors/js/parse_fixed_point.furca:6:1: error: expected a member name after '.', found end of file
+
+^
+compile/tests/errors/js/parse_fixed_point.furca:3:15: error: the module 'std.fixed' was not found: no 'std/fixed.o' in compile/build/errors
+const twice = 1.5.2
+              ^~~
+exit status 1

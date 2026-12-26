@@ -1,0 +1,18 @@
+// Uses of numbers with a point that do not compile.
+import { vat, own } from rates
+import { Fixed } from std.fixed
+
+fn whole_literal() { let total: Fixed = 5 }
+fn whole_factor(price: Fixed) = price * 3
+fn whole_on_the_left(price: Fixed) = 3 * price
+fn whole_variable(count: Fixnum) = 12.99 * count
+fn no_method() = 0.5 % 0.5
+fn number_for_whole(xs: [Fixnum]) = xs[1.0]
+fn pattern(x: Fixnum) = match x { 1.5 => 1, _ => 2 }
+fn cover(x: Fixed) = match x { 1.5 => 1, 2.0 | -1.0 => 2 }
+const calculated = -vat
+const sum = 1.5 + 0.5
+const too_large = 461168601842738.7904
+const smallest = -461168601842738.7904
+const too_small = -461168601842738.7905
+fn too_large_pattern(x: Fixed) = match x { 461168601842738.7904 => 1, -461168601842738.7905 => 2, _ => 3 }

@@ -1,0 +1,20 @@
+// Exports numbers with a point. It does not import std.fixed, which it uses
+// for them.
+export const vat = 0.19
+export const rates = [0.07, -0.5]
+export const named = [#low: 0.07, #high: 1.5]
+export const smallest = -461_168_601_842_738.7904
+
+// Another record of this name does not change what a number with a point is.
+record Fixed(a: Fixnum)
+export fn own() -> Fixnum = Fixed(7).a + 0.5.raw
+
+export fn kind(x: Any) -> Fixnum = match x {
+    12.99 => 1,
+    -0.5 | 0.25 => 2,
+    [0.07, ..._] => 3,
+    (1, 0.0) => 4,
+    [_, (2, 2.5)] => 6,
+    other is Fixnum => other,
+    _ => 5,
+}

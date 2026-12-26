@@ -32,7 +32,7 @@ import { L, LI, LIf, Local, FrameKind, Loop, Pending, lowering, lw_b, lw_scopes,
     l_resume, l_merge, l_link, l_link_value, l_next_id, l_define, l_begin, l_begin_return, l_state, l_restore, l_pack,
     l_unpack, l_enter, l_leave, l_params, l_stmt, l_prologue, l_await } from furca.compile.lower
 import { BodyKind, BodyParam, ParamPlace } from furca.compile.debug
-import { has_id, ids_length, params_length, index_of_param, literal, constant, build_pairs, build_quad, select_field,
+import { has_id, ids_length, params_length, index_of_param, literal, signed_value, constant, build_pairs, build_quad, select_field,
     constructor_params, case_has_no_fields, FieldIndex, field_index, emit_binary_operator, lower_abort, lower_return,
     lower_list_walk, is_trivial_test, lower_type_test, reversed_flows, check_parameter_type, takes_receiver,
     lifted_captures, fn_params, tag_value, handler_tags, selector_params, has_reply, declare_tag_blocks,
@@ -154,7 +154,7 @@ fn fresh_scopes(l: L) -> L {
 fn lower_expr(l: L, e: Expr) -> L {
     let range = e.range
     return match e.kind {
-        ExprKind.Literal(lit) => em(l, Op.Push(literal(lit)), range),
+        ExprKind.Literal(lit) => em(l, Op.Push(literal(l, lit, e.id)), range),
         ExprKind.Name(_) => lower_name(l, e),
         ExprKind.SelfRef => match l.receiver {
             undef => match l.self_slot {
@@ -243,7 +243,9 @@ fn lower_unary(l: L, e: Expr, op: UnaryOp, operand: Expr) -> L {
     return match op {
         UnaryOp.Negate => match operand.kind {
             ExprKind.Literal(lit) => match lit {
-                Literal.Integer(m, negative) => em(l, Op.Push(literal(Literal.Integer(m, !negative))), range),
+                Literal.Integer(m, negative) => em(l, Op.Push(IRValue.Fix(signed_value(m, !negative))), range),
+                Literal.Fixed(m, negative) =>
+                    em(l, Op.Push(literal(l, Literal.Fixed(m, !negative), operand.id)), range),
                 _ => em(em(lower_expr(l, operand), Op.Push(IRValue.Fix(-1)), range), Op.Alu(AluOp.Mul), range)
             },
             _ => em(em(lower_expr(l, operand), Op.Push(IRValue.Fix(-1)), range), Op.Alu(AluOp.Mul), range)
@@ -1154,7 +1156,10 @@ fn match_one(l0: L, p: Pattern, subject: Fixnum, pm0: PM) -> LM {
             undef => LM(l0, pm0),
             id => LM(bind(l0, id, Local.Stack(subject)), pm0)
         },
-        PatternKind.Literal(lit) => test_top(em(load_subject(l0, subject, range), Op.Eq(literal(lit)), range), pm0, false, range),
+        PatternKind.Literal(lit) => match lit {
+            Literal.Fixed(m, negative) => match_fixed(l0, p, signed_value(m, negative), subject, pm0),
+            _ => test_top(em(load_subject(l0, subject, range), Op.Eq(literal(l0, lit, p.id)), range), pm0, false, range),
+        },
         PatternKind.TagPath(_) => test_top(em(lower_tag_pattern_value(load_subject(l0, subject, range), p), Op.Cmp(CmpOp.Eq), range), pm0, false, range),
         PatternKind.TagExpr(_) => test_top(em(lower_tag_pattern_value(load_subject(l0, subject, range), p), Op.Cmp(CmpOp.Eq), range), pm0, false, range),
         PatternKind.Constructor(_, args) => match target_of(l0.model, p.id) {
@@ -1179,6 +1184,18 @@ fn match_one(l0: L, p: Pattern, subject: Fixnum, pm0: PM) -> LM {
             }
             match_one(r.l, inner, subject, r.pm)
         }
+    }
+}
+
+/// Lowers the test against a number with a point, as `Fixed(raw: n)`: quads
+/// are compared by identity.
+fn match_fixed(l0: L, p: Pattern, raw: Fixnum, subject: Fixnum, pm0: PM) -> LM = match first_ref(l0.model, p.id) {
+    undef => LM(l0, pm0),  // semantic analysis reported it
+    id => {
+        let range = p.range
+        let r = test_top(em(load_subject(l0, subject, range), Op.Typeq(type_ref(l0, id)), range), pm0, false, range)
+        let l = select_field(load_subject(r.l, subject, range), 0, 1, range)
+        test_top(em(l, Op.Eq(IRValue.Fix(raw)), range), r.pm, false, range)
     }
 }
 
@@ -2005,7 +2022,7 @@ export fn lower(module: Module, model: Model, source: String) -> IRModule = lowe
 /// for the debug information `dbg`.
 export fn lower_module(module: Module, model: Model, source: String) -> L {
     var l = lowering(model, source)
-    l = lower_imports(l, module.imports)
+    l = lower_imports(l, module)
     l = assign_names(l, module)
     l = declare_tag_blocks(l, module)
     for item in module.items {

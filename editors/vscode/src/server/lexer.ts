@@ -13,7 +13,7 @@ export interface SyntaxError extends Range {
 
 // The kind of a keyword, operator or punctuator is its spelling.
 export type TokenKind =
-    | 'lower' | 'upper' | 'quoted' | 'integer' | 'character' | 'string literal' | 'symbol' | 'eof' | 'invalid'
+    | 'lower' | 'upper' | 'quoted' | 'integer' | 'fixed' | 'character' | 'string literal' | 'symbol' | 'eof' | 'invalid'
     | (string & {})
 
 export interface Token extends Range {
@@ -55,13 +55,16 @@ export const isInsertedSemicolon = (t: Token) => t.kind === ';' && t.start === t
 
 const literalKeywords = ['true', 'false', 'nil', 'undef']
 const endingKinds = new Set<TokenKind>([
-    'lower', 'upper', 'quoted', 'integer', 'character', 'string literal', 'symbol', ...literalKeywords, 'self',
+    'lower', 'upper', 'quoted', 'integer', 'fixed', 'character', 'string literal', 'symbol', ...literalKeywords, 'self',
     'return', 'break', 'continue', 'abort', '_', ')', ']', '}', '?', '>', '>>', '>>>',
 ])
 const continuingKinds = new Set<TokenKind>([
     ...operators.filter(op => !['-', '~', '!'].includes(op)), '.', ',', '=>', '->', ')', ']', '}', 'else', 'is',
     'as', 'at', 'to', 'via', 'in', 'from', 'with',
 ])
+
+// How many digits stand after the point of a number at most.
+const fixedPlaces = 4
 
 const identifierRun = /[A-Za-z0-9_]*/y
 const quotedRun = /[ -_a-~]*/y
@@ -211,7 +214,7 @@ class Lexer {
         }
         if (/[A-Z]/.test(c)) return { kind: 'upper', text: this.take(identifierRun) }
         if (c === '`') return this.quotedIdentifier()
-        if (/[0-9]/.test(c)) return this.integer()
+        if (/[0-9]/.test(c)) return this.number()
         if (c === "'") return this.characterLiteral()
         if (c === '"') return { kind: this.quoted('"', 'string literal') ? 'string literal' : 'invalid', text: '' }
         if (c === '#') return this.symbol()
@@ -246,15 +249,40 @@ class Lexer {
     }
 
     // The whole run of letters, digits and `_` is one token, so `12ab` is one
-    // bad literal.
-    private integer() {
+    // bad literal. A point belongs to the number when a digit follows it.
+    private number() {
         const start = this.pos
         const run = this.take(identifierRun)
         if (this.text[this.pos] === '#' && /^[0-9]+$/.test(run)) return this.radixInteger(run, start)
+        if (/^\.[0-9]/.test(this.text.slice(this.pos, this.pos + 2))) return this.fixed(run, start)
         if (run[0] === '0' && run.length > 1) {
             return this.error('leading zeros are not allowed in an integer literal', start, this.pos)
         }
         return this.integerValue(run, start, 10)
+    }
+
+    // A number with a point, a value of the record `Fixed` of `std.fixed`.
+    // `whole` is what stands before the point.
+    private fixed(whole: string, start: number) {
+        const first = ++this.pos
+        const places = this.take(identifierRun)
+        if (whole[0] === '0' && whole.length > 1) {
+            return this.error('leading zeros are not allowed in a number', start, this.pos)
+        }
+        const before = this.integerValue(whole, start, 10)
+        if (before.kind === 'invalid') return before
+        const wrong = places.search(/[^0-9]/)
+        if (wrong >= 0) {
+            const message = `'${places[wrong]}' is not valid after the point of a number, where only decimal digits stand`
+            return this.error(message, first + wrong, first + wrong + 1)
+        }
+        if (places.length > fixedPlaces) {
+            return this.error('a number has at most four places after the point', start, this.pos)
+        }
+        if (BigInt(whole.replaceAll('_', '') + places.padEnd(fixedPlaces, '0')) >= 1n << 64n) {
+            return this.error('the number is too large', start, this.pos)
+        }
+        return { kind: 'fixed', text: '' }
     }
 
     private radixInteger(prefix: string, start: number) {

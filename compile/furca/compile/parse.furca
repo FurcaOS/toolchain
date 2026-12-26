@@ -11,7 +11,7 @@
 import { concat, join } from furca.link.text
 import { Engine, error } from furca.compile.diag
 import { Source } from furca.compile.source
-import { Token, U64, t_lower, t_upper, t_quoted, t_integer, t_character, t_string, t_symbol, t_eof, t_invalid, kw_true,
+import { Token, U64, t_lower, t_upper, t_quoted, t_integer, t_fixed, t_character, t_string, t_symbol, t_eof, t_invalid, kw_true,
          kw_false, kw_nil, kw_undef, p_semicolon, p_left_paren, p_right_paren, p_left_bracket, p_right_bracket,
          p_left_brace, p_right_brace, is_keyword, is_operator, is_inserted, spelling } from furca.compile.token
 import { Range, Ident, Literal } from furca.compile.ast
@@ -164,6 +164,10 @@ export fn literal_of(t: Token) -> Literal? {
         if let v is U64 = t.value { return Literal.Integer(v, false) }
         return undef
     }
+    if tag == t_fixed {
+        if let v is U64 = t.value { return Literal.Fixed(v, false) }
+        return undef
+    }
     if tag == t_character {
         if let c is Fixnum = t.value { return Literal.Character(c) }
         return undef
@@ -213,6 +217,7 @@ export fn describe(t: Token) -> String {
     if is_identifier(tag) { return join(["name '", t.text, "'"], "") }
     if is_keyword(tag) { return join(["keyword '", spelling(tag), "'"], "") }
     if tag == t_integer { return "integer literal" }
+    if tag == t_fixed { return "number with a point" }
     if tag == t_character { return "character literal" }
     if tag == t_string { return "string literal" }
     if tag == t_symbol { return join(["symbol '#", t.text, "'"], "") }

@@ -3,7 +3,8 @@
 import { concat, decimal, join } from furca.link.text
 import { Source, code_point_notation } from furca.compile.source
 import { Engine, error } from furca.compile.diag
-import { U64, t_integer, t_character, t_string, t_symbol, t_invalid } from furca.compile.token
+import { U64, fixed_places, fixed_scale, t_integer, t_fixed, t_character, t_string, t_symbol,
+         t_invalid } from furca.compile.token
 
 /// The lexer at code point `pos`, with `rest` the code points from there.
 export record State(rest: [Fixnum], pos: Fixnum, diag: Engine, src: Source)
@@ -72,11 +73,12 @@ export fn take_while(st: State, ok: fn(Fixnum) -> Bool) -> Taken {
 /// The strings of `parts`, one after the other.
 fn cat(parts: [String]) -> String = join(parts, "")
 
-// MARK: Integers
+// MARK: Numbers
 
-/// `DecimalLiteral` or `RadixLiteral`. The whole run of letters, digits and
-/// `_` is one token, so `12ab` is one bad literal, not `12` `ab`.
-export fn lex_integer(st0: State) -> Scan {
+/// `DecimalLiteral`, `RadixLiteral` or `FixedLiteral`. The whole run of
+/// letters, digits and `_` is one token, so `12ab` is one bad literal, not
+/// `12` `ab`. A point belongs to the number when a digit follows it.
+export fn lex_number(st0: State) -> Scan {
     let start = st0.pos
     let taken = take_while(st0, is_ident_char)
     let st = taken.st
@@ -87,10 +89,51 @@ export fn lex_integer(st0: State) -> Scan {
     if peek(st) == '#' && all_decimal {
         return lex_radix_integer(taken.text, start, st)
     }
+    if peek(st) == '.' && is_decimal_digit(peek1(st)) { return lex_fixed(taken, start) }
     if taken.text[0] == '0' && taken.count > 1 {
         return invalid(fail(st, "leading zeros are not allowed in an integer literal", start, st.pos))
     }
     integer_value(taken.text, start, 10, st)
+}
+
+/// `FixedLiteral ::= DecimalLiteral '.' [0-9]+`, with at most four digits
+/// after the point. `whole` is what stands before it. The value is the number
+/// times `fixed_scale`.
+fn lex_fixed(whole: Taken, start: Fixnum) -> Scan {
+    let point = whole.st.pos
+    let taken = take_while(advance(whole.st, 1), is_ident_char)
+    let st = taken.st
+    if whole.text[0] == '0' && whole.count > 1 {
+        return invalid(fail(st, "leading zeros are not allowed in a number", start, st.pos))
+    }
+    let before = integer_value(whole.text, start, 10, st)
+    match before.value {
+        magnitude is U64 => {
+            var fraction = 0
+            var offset = point + 1
+            for c in taken.text {
+                if !is_decimal_digit(c) {
+                    let message = cat(["'", [c], "' is not valid after the point of a number, where only decimal digits stand"])
+                    return invalid(fail(st, message, offset, offset + 1))
+                }
+                if offset <= point + fixed_places { fraction = fraction * 10 + (c - '0') }
+                offset += 1
+            }
+            if taken.count > fixed_places {
+                return invalid(fail(st, "a number has at most four places after the point", start, st.pos))
+            }
+            var missing = fixed_places - taken.count
+            while missing > 0 {
+                fraction = fraction * 10
+                missing -= 1
+            }
+            let l = magnitude.lo * fixed_scale + fraction
+            let h = magnitude.hi * fixed_scale + (l >> 32)
+            if h > 16#FFFF_FFFF { return invalid(fail(st, "the number is too large", start, st.pos)) }
+            Scan(t_fixed, "", U64(h, l & 16#FFFF_FFFF), st)
+        },
+        _ => before,  // what stands before the point has an error
+    }
 }
 
 /// `radix#digits` with a radix from 2 to 36, as in uFork assembly.

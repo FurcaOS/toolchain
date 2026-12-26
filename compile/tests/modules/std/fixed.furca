@@ -1,0 +1,13 @@
+// Stands in for the library's std.fixed in the tests of numbers with a
+// point: the compiler knows the names of the module, of the record and of
+// nothing else.
+export const scale: Fixnum = 10_000
+
+export record Fixed(raw: Fixnum) {
+    fn plus(other: Fixed) -> Fixed = Fixed(raw: raw + other.raw)
+    fn times(other: Fixed) -> Fixed = Fixed(raw: raw * other.raw / scale)
+    fn negated() -> Fixed = Fixed(raw: -raw)
+    fn compare(other: Fixed) -> Fixnum = raw - other.raw
+    fn equals(other: Fixed) -> Bool = raw == other.raw
+    fn round() -> Fixnum = (raw + scale / 2) / scale
+}

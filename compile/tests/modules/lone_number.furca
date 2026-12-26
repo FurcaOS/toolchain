@@ -1,0 +1,7 @@
+// The only module of its program that uses std.fixed, without naming it.
+boot(caps) {
+    let debug is Actor = caps[0]
+    // 129900, 13
+    send 12.99.raw to debug
+    send 12.99.round() to debug
+}

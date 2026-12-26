@@ -1,0 +1,42 @@
+wrong_numbers.furca:5:41: error: cannot use a value of type 'Fixnum' where 'Fixed' is expected
+fn whole_literal() { let total: Fixed = 5 }
+                                        ^
+wrong_numbers.furca:6:41: error: cannot use a value of type 'Fixnum' where 'Fixed' is expected
+fn whole_factor(price: Fixed) = price * 3
+                                        ^
+wrong_numbers.furca:7:42: error: cannot use a value of type 'Fixed' where 'Fixnum' is expected
+fn whole_on_the_left(price: Fixed) = 3 * price
+                                         ^~~~~
+wrong_numbers.furca:8:44: error: cannot use a value of type 'Fixnum' where 'Fixed' is expected
+fn whole_variable(count: Fixnum) = 12.99 * count
+                                           ^~~~~
+wrong_numbers.furca:9:18: error: a value of type 'Fixed' has no method 'remainder', which '%' calls
+fn no_method() = 0.5 % 0.5
+                 ^~~~~~~~~
+wrong_numbers.furca:10:40: error: cannot use a value of type 'Fixed' where 'Fixnum' is expected
+fn number_for_whole(xs: [Fixnum]) = xs[1.0]
+                                       ^~~
+wrong_numbers.furca:11:35: error: a pattern of type 'Fixed' never matches a value of type 'Fixnum'
+fn pattern(x: Fixnum) = match x { 1.5 => 1, _ => 2 }
+                                  ^~~
+wrong_numbers.furca:12:28: error: the match does not cover every value of type 'Fixed'; add an arm such as '_' (rule 20)
+fn cover(x: Fixed) = match x { 1.5 => 1, 2.0 | -1.0 => 2 }
+                           ^
+wrong_numbers.furca:15:19: error: the number 461168601842738.7904 does not fit the target: a 'Fixed' is a 63-bit fixnum that holds the number times 10000 (rule 10)
+const too_large = 461168601842738.7904
+                  ^~~~~~~~~~~~~~~~~~~~
+wrong_numbers.furca:17:19: error: the number -461168601842738.7905 does not fit the target: a 'Fixed' is a 63-bit fixnum that holds the number times 10000 (rule 10)
+const too_small = -461168601842738.7905
+                  ^~~~~~~~~~~~~~~~~~~~~
+wrong_numbers.furca:18:44: error: the number 461168601842738.7904 does not fit the target: a 'Fixed' is a 63-bit fixnum that holds the number times 10000 (rule 10)
+fn too_large_pattern(x: Fixed) = match x { 461168601842738.7904 => 1, -461168601842738.7905 => 2, _ => 3 }
+                                           ^~~~~~~~~~~~~~~~~~~~
+wrong_numbers.furca:18:71: error: the number -461168601842738.7905 does not fit the target: a 'Fixed' is a 63-bit fixnum that holds the number times 10000 (rule 10)
+fn too_large_pattern(x: Fixed) = match x { 461168601842738.7904 => 1, -461168601842738.7905 => 2, _ => 3 }
+                                                                      ^~~~~~~~~~~~~~~~~~~~~
+wrong_numbers.furca:13:20: error: the value of a constant is known when the module is compiled: literals, collections and records of constants, and references to constants, functions and behaviors (rule 2)
+const calculated = -vat
+                   ^~~~
+wrong_numbers.furca:14:13: error: the value of a constant is known when the module is compiled: literals, collections and records of constants, and references to constants, functions and behaviors (rule 2)
+const sum = 1.5 + 0.5
+            ^~~~~~~~~

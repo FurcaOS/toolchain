@@ -25,7 +25,7 @@ Furca compiles to the uFork IR, as uFork's own assembly, Scheme and Humus front 
 | uFork fact | Consequence for Furca's syntax |
 |---|---|
 | A program is a set of IR modules, each with `import`, `define` and `export` sections ([ir.md]). | One source file is one module. `import`, `export` and module-level `const` map onto the three sections (§4.1). |
-| Values are fixnums, the literals `#?` `#nil` `#t` `#f`, pairs, dicts, types, quads and capabilities. There are no strings and no floating-point numbers ([ir.md], [vm.md]). | Numbers are integer and character literals only. Strings are lists of code points. The literal keywords `undef`, `nil`, `true`, `false` use the IR names (§3.5). |
+| Values are fixnums, the literals `#?` `#nil` `#t` `#f`, pairs, dicts, types, quads and capabilities. There are no strings and no floating-point numbers ([ir.md], [vm.md]). | The numbers of the machine are integer and character literals. A number with a point, such as `12.99`, is a record of the standard library. Strings are lists of code points. The literal keywords `undef`, `nil`, `true`, `false` use the IR names (§3.5). |
 | A pair is written `a,b,c`, meaning `a,(b,c)` ([proto.md], [style.md]). | A tuple `(a, b, c)` denotes exactly that pair chain; a list `[a, b]` adds the `#nil` terminator (§4.8). |
 | `#f`, `#?`, `#nil` and `0` are falsy ([asm.md]). | Conditions use the same rule (§4.8). |
 | Operations are total: wrong operand types yield `#?`, and only an abort stops a computation ([errors.md]). | There are no exceptions. `abort` and `assert` are the failure statements (§4.7). Because a wrong type does not stop a computation, values that arrive in messages are checked against their declared types (§4.10). |
@@ -92,8 +92,8 @@ A source file is Unicode text encoded as UTF-8. The lexer splits it into tokens 
 
 ```ebnf
 Input          ::= ( Token | Whitespace | LineBreak | Comment )*
-Token          ::= Identifier | Keyword | IntegerLiteral | CharLiteral
-                 | StringLiteral | SymbolLiteral | Operator | Punctuator
+Token          ::= Identifier | Keyword | IntegerLiteral | FixedLiteral
+                 | CharLiteral | StringLiteral | SymbolLiteral | Operator | Punctuator
 SourceChar     ::= ( [#x9#xA#xD#x20-#x7E] | [#xA0-#xD7FF] | [#xE000-#xFFFD]
                    | [#x10000-#x10FFFF] ) - BidiControl
 BidiControl    ::= [#x61C#x200E#x200F#x202A-#x202E#x2066-#x2069]
@@ -173,6 +173,7 @@ Keyword        ::= 'abort' | 'actor' | 'as' | 'assert' | 'at' | 'await'
 IntegerLiteral ::= DecimalLiteral | RadixLiteral
 DecimalLiteral ::= '0' | [1-9] ( '_'? [0-9] )*
 RadixLiteral   ::= Radix '#' RadixDigit ( '_'? RadixDigit )*
+FixedLiteral   ::= DecimalLiteral '.' [0-9]+
 Radix          ::= [2-9] | [12] [0-9] | '3' [0-6]
 RadixDigit     ::= [0-9A-Za-z]
 CharLiteral    ::= "'" ( ( SourceChar - [#x27#x5C#xA#xD] ) | Escape ) "'"
@@ -183,6 +184,7 @@ SymbolLiteral  ::= '#' ( ( LowerId | UpperId ) - ( 't' | 'f' ) )
 ```
 
 - An integer literal denotes a fixnum. Radix literals use the assembly notation `radix#digits` (`16#F0a1`, `2#1010_0101`) for radixes from 2 to 36, and every digit must be smaller than the radix. `_` may separate digits. Decimal literals and radixes have no leading zeros, as in assembly (`007` and `08#7` are rejected); the digits after `#` may have them, so that bit patterns keep their width (`2#0000_1111`). Negative values are written with unary minus (`-17`), which the compiler folds into a constant. A literal must fit the fixnum width of the target (31-bit two's complement on the Rust/WASM virtual machine, 63-bit on the virtual machine of the operating system, less on 16-bit FPGA cores), otherwise compilation fails.
+- A number with a point, such as `12.99` or `0.05`, denotes a value of the record `Fixed` of the module `std.fixed`: `Fixed(raw: n)`, where `n` is the number times 10000. It has one to four digits after the point, without `_`. A point that no digit follows does not belong to the number, so `2.5.round()` calls a method of 2.5, while `.5` and `1.` are errors; there are no exponents. A `-` directly before the number belongs to its value. The module needs no import for such a number, and an own declaration with the name `Fixed` does not change its meaning, but the compiler must find `std.fixed` on the import search path (§4.1), and the type is only written after an import. In `std.fixed` itself, such a number is an error. `n` must fit the fixnum width of the target. The compiler converts no fixnum to a `Fixed`: where a `Fixed` is expected, `5` is an error, and `5.0` is written instead.
 - A character literal denotes the fixnum of one code point (`'A'` is 65), as in assembly. The escapes are `\b \t \n \r \0 \" \' \\` and `\u{…}` with 1 to 6 hexadecimal digits naming a Unicode scalar value.
 - A string literal denotes the list of its code points, ending in `nil`: `"hi"` equals `['h', 'i']`. uFork's Scheme compiler represents strings the same way. A string cannot span lines; `\n` writes a line break.
 - A symbol literal `#name` denotes an interned atom that is compared by identity. Symbols serve as message labels, such as `#audit`, and as abort reasons; message selectors are fixnum tags instead (§4.4). `#` followed by a keyword is not a symbol, and neither are `#t` and `#f`, so the uFork assembly spellings `#?`, `#nil`, `#t` and `#f` are rejected instead of silently meaning something else. Furca writes `undef`, `nil`, `true` and `false`.
@@ -405,7 +407,7 @@ MemberSuffix   ::= '.' Identifier
 IndexSuffix    ::= '[' Expression ']'
 PrimaryExpr    ::= LiteralExpr | Identifier | 'self' | ParenExpr | CollectionExpr
                  | Block | IfExpr | MatchExpr | BehaviorExpr
-LiteralExpr    ::= IntegerLiteral | CharLiteral | StringLiteral | SymbolLiteral
+LiteralExpr    ::= IntegerLiteral | FixedLiteral | CharLiteral | StringLiteral | SymbolLiteral
                  | 'true' | 'false' | 'nil' | 'undef'
 ParenExpr      ::= '(' Expression ( ( ',' Expression )+ ','? )? ')'
 CollectionExpr ::= '[' ( ':' | CollectionBody )? ']'
@@ -454,7 +456,7 @@ Bitwise operators bind tighter than comparisons, as in Rust and Go, so `flags & 
   | `a < b`, `a <= b`, `a > b`, `a >= b` | `a.compare(b)`, a `Fixnum` that is compared with 0 | `Bool` |
   | `a == b`, `a != b` | `a.equals(b)`, a `Bool` that `!=` negates | `Bool` |
 
-  The rules for method calls apply (§4.10), those for overloaded methods included, so `price * 3` can work, while `3 * price` is an error: `3` is a `Fixnum`, and the left operand decides. An operator whose method is missing is an error. An optional left operand is an error too, except for `==` and `!=`. `x += y` means `x = x + y` for these types as well. The other operators call no methods.
+  The rules for method calls apply (§4.10), those for overloaded methods included, so `price * 3` can work when `times` takes a `Fixnum`, while `3 * price` is an error: `3` is a `Fixnum`, and the left operand decides. An operator whose method is missing is an error. An optional left operand is an error too, except for `==` and `!=`. `x += y` means `x = x + y` for these types as well. The other operators call no methods.
 - `==` and `!=` call `equals` when both operands have the same record or enum type, with or without `?`, and that type has a method `equals`. `undef` equals only `undef`, and `equals` is not called for it. The compiler goes by the static types: values of type `Any`, of a protocol or of a type parameter are compared by identity, and so are the keys of a dict. A type with `equals`, but none that takes the other operand and returns a `Bool`, cannot be compared with `==`. Inside `equals`, `self == other` calls `equals` again and does not end; it compares the fields instead. `equals` and `compare` should agree, but the compiler does not check that.
 - `>>` shifts arithmetically and `>>>` logically, as in Java and JavaScript. The uFork instruction table writes them the other way round; Furca follows the more common convention.
 - `x |> f(a)` means `f(x, a)`, and `x |> f` means `f(x)`. The right operand of `|>` is a function, a member that names one, or a call; any other `BitOrExpr` there is an error.
@@ -478,7 +480,7 @@ PrimaryPattern ::= '_'
                  | ConstructorRef ( '(' ( PatternArg ( ',' PatternArg )* ','? )? ')' )?
                  | '(' Pattern ( ( ',' Pattern )+ ','? )? ')'
                  | '[' ( Pattern ( ',' Pattern )* ( ',' '...' Pattern )? ','? )? ']'
-LiteralPattern ::= '-'? IntegerLiteral | CharLiteral | StringLiteral | SymbolLiteral
+LiteralPattern ::= '-'? ( IntegerLiteral | FixedLiteral ) | CharLiteral | StringLiteral | SymbolLiteral
                  | 'true' | 'false' | 'nil' | 'undef'
 ConstructorRef ::= ( LowerId '.' )* UpperId ( '.' UpperId )*
 PatternArg     ::= ( LowerId ':' )? Pattern
@@ -489,6 +491,7 @@ PatternArg     ::= ( LowerId ':' )? Pattern
 | `_` | any value |
 | `n` | any value, and binds it to `n` |
 | `42`, `-1`, `'a'`, `#ok`, `nil` | an equal value; a string pattern compares the code points |
+| `12.99`, `-0.5` | the `Fixed` of `std.fixed` with that value (§3.5) |
 | `$x`, `$cfg.limit`, `$Cell.read`, `$(n + 1)` | the value of an existing name or expression (Humus `$x`) |
 | `Empty`, `std.E_OK` | that constant or enum case |
 | `Circle(r)`, `Rect(width: w)` | a record or enum case, by position or by field name |
@@ -548,7 +551,7 @@ The compiler enforces these rules after parsing.
 7. Only local `var`s and the `var` fields of the current actor can be assigned, and the target of an assignment is a name: `a.b = 1` is an error. `var` and `let` mark only the state parameters of actors (§4.5), not the parameters of functions, records, lambdas or handlers. A closure copies the variables it captures when it is created, so it cannot assign the fields of the actor, nor call a function of the actor that does; such a function is only called, not used as a value. A function declared in an actor that assigns fields changes them for its caller. Guards and the initial values of fields do not assign fields, and an initial value uses only the state parameters and the fields before it.
 8. The alternatives of an or-pattern bind the same names. A pattern that does not match in `let`, `for`, `boot` or `test` aborts the transaction.
 9. A name is declared once per scope, except that functions of one name in one scope form an overload set (rule 27). Several handlers may use the same selector; they are tried in order (§4.5).
-10. Literals must fit the target (§3.5).
+10. Literals must fit the target, numbers with a point times 10000 (§3.5).
 11. The `else` block of an `await` does not complete normally: it ends with `return` or `abort`.
 12. The source of an event handler is an immutable state parameter or `let` field, and its protocol declares the event, unless the event is one of the implicit events `refused` and `ended` (§4.4). No protocol declares an event of either name.
 13. The tag blocks of a program's protocols do not overlap. The linker places the blocks of protocols without `at` and rejects a program whose fixed blocks overlap.
@@ -581,6 +584,7 @@ uFork's `ir.md` does not give the stack effect of every instruction. The compile
 | `const` | an entry of `"define"` |
 | `undef`, `nil`, `true`, `false` | `#?`, `#nil`, `#t`, `#f` |
 | integer and character literals | fixnums |
+| number with a point | a constant quad of the type `Fixed` of `std.fixed`, which the module then imports |
 | string literal | pair-list of code points ending in `#nil` |
 | symbol `#name` | a quad `[symbol_t, name]` whose name is a pair-list of code points, as in uFork Scheme; the linker makes one quad per name for the whole program, so that `==` compares symbols from different modules |
 | selector of a handler or event | a fixnum tag: the base of the protocol's tag block plus the member's position; the linker chooses the bases unless `at` fixes one. A handler that implements members of several protocols matches each of their tags |
@@ -1118,6 +1122,7 @@ The open questions of drafts 0.1 and 0.2 were decided on 2026-12-15, those of dr
 | Standard library | `std` comes with the build tool and needs no dependency | §4.1 |
 | Type argument brackets | `List<T>` stays, with the `>>` splitting rule and `>` as an ending token | §3.3, §3.6 |
 | Leading zeros | Not in decimal literals and radixes; allowed in the digits after `#`, as the EBNF has always permitted, so that `2#0000_1111` keeps its width | §3.5 |
+| Fractional numbers | Fixed-point numbers with four decimal places, the record `Fixed` of the standard library; only literals with a point have this type, and fixnums are not converted | §3.5, §4.9, §7 |
 
 ## Appendix A. Complete grammar
 
@@ -1132,8 +1137,8 @@ The start symbol is `Input`. The productions describe code points.
 ```ebnf
 /* 3.1 Source text */
 Input          ::= ( Token | Whitespace | LineBreak | Comment )*
-Token          ::= Identifier | Keyword | IntegerLiteral | CharLiteral
-                 | StringLiteral | SymbolLiteral | Operator | Punctuator
+Token          ::= Identifier | Keyword | IntegerLiteral | FixedLiteral
+                 | CharLiteral | StringLiteral | SymbolLiteral | Operator | Punctuator
 SourceChar     ::= ( [#x9#xA#xD#x20-#x7E] | [#xA0-#xD7FF] | [#xE000-#xFFFD]
                    | [#x10000-#x10FFFF] ) - BidiControl
 BidiControl    ::= [#x61C#x200E#x200F#x202A-#x202E#x2066-#x2069]
@@ -1166,6 +1171,7 @@ Keyword        ::= 'abort' | 'actor' | 'as' | 'assert' | 'at' | 'await'
 IntegerLiteral ::= DecimalLiteral | RadixLiteral
 DecimalLiteral ::= '0' | [1-9] ( '_'? [0-9] )*
 RadixLiteral   ::= Radix '#' RadixDigit ( '_'? RadixDigit )*
+FixedLiteral   ::= DecimalLiteral '.' [0-9]+
 Radix          ::= [2-9] | [12] [0-9] | '3' [0-6]
 RadixDigit     ::= [0-9A-Za-z]
 CharLiteral    ::= "'" ( ( SourceChar - [#x27#x5C#xA#xD] ) | Escape ) "'"
@@ -1186,7 +1192,7 @@ Punctuator     ::= '(' | ')' | '[' | ']' | '{' | '}' | ',' | ';' | ':' | '.'
 
 ### A.2 Syntactic grammar
 
-The start symbol is `Module`. The productions describe tokens: a quoted string stands for the token with that spelling, and the lexical symbols `LowerId`, `UpperId`, `Identifier`, `IntegerLiteral`, `CharLiteral`, `StringLiteral` and `SymbolLiteral` stand for tokens of that kind.
+The start symbol is `Module`. The productions describe tokens: a quoted string stands for the token with that spelling, and the lexical symbols `LowerId`, `UpperId`, `Identifier`, `IntegerLiteral`, `FixedLiteral`, `CharLiteral`, `StringLiteral` and `SymbolLiteral` stand for tokens of that kind.
 
 ```ebnf
 /* 4.1 Modules, imports and exports */
@@ -1299,7 +1305,7 @@ MemberSuffix   ::= '.' Identifier
 IndexSuffix    ::= '[' Expression ']'
 PrimaryExpr    ::= LiteralExpr | Identifier | 'self' | ParenExpr | CollectionExpr
                  | Block | IfExpr | MatchExpr | BehaviorExpr
-LiteralExpr    ::= IntegerLiteral | CharLiteral | StringLiteral | SymbolLiteral
+LiteralExpr    ::= IntegerLiteral | FixedLiteral | CharLiteral | StringLiteral | SymbolLiteral
                  | 'true' | 'false' | 'nil' | 'undef'
 ParenExpr      ::= '(' Expression ( ( ',' Expression )+ ','? )? ')'
 CollectionExpr ::= '[' ( ':' | CollectionBody )? ']'
@@ -1322,7 +1328,7 @@ PrimaryPattern ::= '_'
                  | ConstructorRef ( '(' ( PatternArg ( ',' PatternArg )* ','? )? ')' )?
                  | '(' Pattern ( ( ',' Pattern )+ ','? )? ')'
                  | '[' ( Pattern ( ',' Pattern )* ( ',' '...' Pattern )? ','? )? ']'
-LiteralPattern ::= '-'? IntegerLiteral | CharLiteral | StringLiteral | SymbolLiteral
+LiteralPattern ::= '-'? ( IntegerLiteral | FixedLiteral ) | CharLiteral | StringLiteral | SymbolLiteral
                  | 'true' | 'false' | 'nil' | 'undef'
 ConstructorRef ::= ( LowerId '.' )* UpperId ( '.' UpperId )*
 PatternArg     ::= ( LowerId ':' )? Pattern

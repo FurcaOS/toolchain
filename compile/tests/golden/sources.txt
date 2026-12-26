@@ -62,6 +62,7 @@ compile/tests/errors/js/lex_cd52a917d46dfb25.furca compile/build/fixtures/errors
 compile/tests/errors/js/lex_ceb0ae86a9c2c408.furca compile/build/fixtures/errors/js/lex_ceb0ae86a9c2c408.
 compile/tests/errors/js/lex_e2cc0f93d9e6d839.furca compile/build/fixtures/errors/js/lex_e2cc0f93d9e6d839.
 compile/tests/errors/js/lex_edf2aa6b38fc416d.furca compile/build/fixtures/errors/js/lex_edf2aa6b38fc416d.
+compile/tests/errors/js/lex_fixed_places.furca compile/build/fixtures/errors/js/lex_fixed_places.
 compile/tests/errors/js/parse_0104ecb0ceafe5c0.furca compile/build/fixtures/errors/js/parse_0104ecb0ceafe5c0.
 compile/tests/errors/js/parse_04483bdb0e89adc5.furca compile/build/fixtures/errors/js/parse_04483bdb0e89adc5.
 compile/tests/errors/js/parse_07ee7e07b4b19223.furca compile/build/fixtures/errors/js/parse_07ee7e07b4b19223.
@@ -136,6 +137,7 @@ compile/tests/errors/js/parse_fdb3fec6cd12c74a.furca compile/build/fixtures/erro
 compile/tests/errors/js/parse_fdd56e5334709347.furca compile/build/fixtures/errors/js/parse_fdd56e5334709347.
 compile/tests/errors/js/parse_ffbe48ba8ed5542e.furca compile/build/fixtures/errors/js/parse_ffbe48ba8ed5542e.
 compile/tests/errors/js/parse_ffdcf693a93c1af5.furca compile/build/fixtures/errors/js/parse_ffdcf693a93c1af5.
+compile/tests/errors/js/parse_fixed_point.furca compile/build/fixtures/errors/js/parse_fixed_point.
 compile/tests/errors/js/pattern_100c519d8b34aed8.furca compile/build/fixtures/errors/js/pattern_100c519d8b34aed8.
 compile/tests/errors/js/pattern_390416647bd024cb.furca compile/build/fixtures/errors/js/pattern_390416647bd024cb.
 compile/tests/errors/js/pattern_69ccc5025d6b187f.furca compile/build/fixtures/errors/js/pattern_69ccc5025d6b187f.
@@ -146,6 +148,7 @@ compile/tests/errors/js/pattern_bae1c9b0e7b11c30.furca compile/build/fixtures/er
 compile/tests/errors/js/pattern_d3e85b41f3885038.furca compile/build/fixtures/errors/js/pattern_d3e85b41f3885038.
 compile/tests/errors/js/pattern_f07acd5bb7a0fa54.furca compile/build/fixtures/errors/js/pattern_f07acd5bb7a0fa54.
 compile/tests/errors/js/pattern_f8d61d877ed125e5.furca compile/build/fixtures/errors/js/pattern_f8d61d877ed125e5.
+compile/tests/errors/js/pattern_fixed_number.furca compile/build/fixtures/errors/js/pattern_fixed_number.
 compile/tests/errors/js/sema_079dc249385e2bce.furca compile/build/fixtures/errors/js/sema_079dc249385e2bce.
 compile/tests/errors/js/sema_09512359f5d26892.furca compile/build/fixtures/errors/js/sema_09512359f5d26892.
 compile/tests/errors/js/sema_09eb115008f04916.furca compile/build/fixtures/errors/js/sema_09eb115008f04916.

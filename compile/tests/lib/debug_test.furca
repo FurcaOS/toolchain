@@ -170,7 +170,7 @@ boot(caps) {
                         if object {
                             total += 1
                             let parsed = parse(src, report_issues(engine(), src), 0, false)
-                            let loaded = await importer.load(parsed.module, src, corpus_search(dir_name, root), parsed.diag)
+                            let loaded = await importer.load(parsed.module, "", src, corpus_search(dir_name, root), parsed.diag)
                             let fault = match debug_object(parsed.module, src, loaded, dotted(path), target) {
                                 undef => "semantic errors",
                                 made => fault_of(made, src, target),

@@ -22,6 +22,9 @@ export record Ident(name: String, range: Range)
 /// set only in patterns such as `-1`.
 export enum Literal {
     case Integer(magnitude: U64, negative: Bool)
+    /// A number with a point, times `fixed_scale`: a `Fixed` of `std.fixed`.
+    /// Name resolution makes its node refer to that record.
+    case Fixed(magnitude: U64, negative: Bool)
     case Character(c: Fixnum)
     case Text(s: [Fixnum])
     case Symbol(name: String)
@@ -189,8 +192,10 @@ export enum Condition {
 
 // MARK: Modules and imports (§4.1)
 
-/// A module: its imports, then its declarations.
-export record Module(id: Fixnum, range: Range, imports: [ImportDecl], items: [TopItem])
+/// A module: its imports, then its declarations. `first_fixed` is the place
+/// of its first number with a point; a module that has one uses the module
+/// `std.fixed`.
+export record Module(id: Fixnum, range: Range, imports: [ImportDecl], items: [TopItem], first_fixed: Range?)
 
 /// An import.
 export record ImportDecl(id: Fixnum, range: Range, kind: ImportKind)

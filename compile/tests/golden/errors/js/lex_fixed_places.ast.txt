@@ -1,0 +1,30 @@
+Module 0..<241
+  items:
+    - TopItem
+      decl: Decl.const 39..<53
+        name: places @45..<51
+        value: Expr.error 54..<54
+compile/tests/errors/js/lex_fixed_places.furca:2:16: error: a number has at most four places after the point
+const places = 3.14159
+               ^~~~~~~
+compile/tests/errors/js/lex_fixed_places.furca:3:15: error: leading zeros are not allowed in a number
+const zeros = 007.5
+              ^~~~~
+compile/tests/errors/js/lex_fixed_places.furca:4:21: error: 'e' is not valid after the point of a number, where only decimal digits stand
+const exponent = 1.5e3
+                    ^
+compile/tests/errors/js/lex_fixed_places.furca:5:22: error: '_' is not valid after the point of a number, where only decimal digits stand
+const separator = 1.5_0
+                     ^
+compile/tests/errors/js/lex_fixed_places.furca:6:14: error: '_' must stand between two digits
+const end = 1_.5
+             ^
+compile/tests/errors/js/lex_fixed_places.furca:7:17: error: the digit 'a' is not valid in a decimal literal
+const digit = 12ab.5
+                ^
+compile/tests/errors/js/lex_fixed_places.furca:8:15: error: integer literal is too large
+const large = 99999999999999999999.5
+              ^~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/lex_fixed_places.furca:9:16: error: the number is too large
+const larger = 1844674407370955162.5
+               ^~~~~~~~~~~~~~~~~~~~~

@@ -16,7 +16,7 @@ const syntaxMessage = new RegExp([
     'without .export.', '^only the state parameters', '^only a variable is assigned', '^a lambda is never',
     'do not chain', '^the right operand of', '^there is no (empty|one-element) tuple', "needs an element before '...'", "^'await' begins",
     '^a mixin has no state', "^a case starts with 'case'", '^an event handler lists', 'is not a symbol',
-    '^leading zeros', 'must stand between two digits', '^radix ', '^the digit ', 'literal is too large',
+    '^leading zeros', 'is not valid after the point', 'at most four places', 'number is too large$', 'must stand between two digits', '^radix ', '^the digit ', 'literal is too large',
     '^empty ', '^a character literal holds', 'is not a Unicode scalar value', 'takes 1 to 6 hex',
     'is not allowed in Furca source', "^'#\\?' is not Furca",
 ].join('|'))

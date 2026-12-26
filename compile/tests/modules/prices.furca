@@ -1,0 +1,18 @@
+// Numbers with a point as default values, which other modules fill in, and in
+// types that this module names.
+import { Fixed } from std.fixed
+
+export record Item(count: Fixnum, price: Fixed = 12.99) {
+    fn cost(factor: Fixed = -1.5) -> Fixed = price * factor
+}
+
+export fn sum(xs: [Fixed], start: Fixed = 0.0) -> Fixed = match xs {
+    [] => start,
+    [x, ...rest] => sum(rest, start + x),
+}
+
+export fn name(x: Fixed) -> String = match x {
+    1.0 => "one",
+    -1.0 => "minus one",
+    _ => "other",
+}

@@ -13,7 +13,7 @@ import { U64, op_plus, op_minus, op_star, op_slash, op_percent, op_ampersand, op
     op_shift_right } from furca.compile.token
 import { FType } from furca.compile.types
 import { ConstValue } from furca.compile.const_value
-import { Model, Symbol, SymbolDecl, sym, declared_of, member_order_of, captures_of, symbol_type, actor_method,
+import { Model, Symbol, SymbolDecl, sym, declared_of, first_ref, member_order_of, captures_of, symbol_type, actor_method,
     k_actor, k_mixin, k_imported, k_function, k_record, k_enum, k_case, k_protocol, k_handler, k_event, k_state_param,
     k_actor_field } from furca.compile.symbols
 import { declared_supertypes } from furca.compile.type_system
@@ -124,9 +124,17 @@ export fn packed_fields(fields: [IRValue]) -> [IRValue] = match fields {
     _ => fields
 }
 
-/// The IR value of a literal.
-export fn literal(lit: Literal) -> IRValue = match lit {
-    Literal.Integer(m, negative) => IRValue.Fix(if negative { (0 - m.hi) * 4294967296 - m.lo } else { u64_value(m) }),
+/// A 64-bit number with a sign as a fixnum.
+export fn signed_value(m: U64, negative: Bool) -> Fixnum =
+    if negative { (0 - m.hi) * 4294967296 - m.lo } else { u64_value(m) }
+
+/// The IR value of the literal at `node`.
+export fn literal(l: L, lit: Literal, node: Fixnum) -> IRValue = match lit {
+    Literal.Integer(m, negative) => IRValue.Fix(signed_value(m, negative)),
+    Literal.Fixed(m, negative) => match first_ref(l.model, node) {
+        undef => v_undef,  // semantic analysis reported it
+        id => IRValue.Quad(type_ref(l, id), [IRValue.Fix(signed_value(m, negative))]),
+    },
     Literal.Character(c) => IRValue.Fix(c),
     Literal.Text(s) => v_string(s),
     Literal.Symbol(name) => IRValue.Atom(name),

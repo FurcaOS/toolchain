@@ -3,12 +3,13 @@
 // Driver.findObject of the Swift compiler: the search path in order, and
 // the messages for a missing module and for an object that cannot be read.
 import { byte_count } from furca.link.bytes
-import { concat, join } from furca.link.text
+import { concat, equal, join } from furca.link.text
 import { Map, empty, insert, lookup, contains, size } from furca.link.map
 import { Files } from furca.link.io
 import { Engine, error } from furca.compile.diag
 import { Source } from furca.compile.source
-import { Module, ImportKind, ModuleRef, PackagePath } from furca.compile.ast
+import { Ident, Module, ImportKind, ModuleRef, PackagePath } from furca.compile.ast
+import { fixed_module } from furca.compile.token
 import { Search } from furca.compile.request
 import { Imported, ImportedParse, ReadInterface, read_interface, imported_module,
     head_size, section_table, interface_place, read_section } from furca.compile.interface_read
@@ -30,7 +31,8 @@ fn reversed<T>(xs: [T]) -> [T] {
     r
 }
 
-/// The package paths that a module imports, in order.
+/// The package paths that a module imports, in order; the last is that of
+/// `std.fixed` when the module has a number with a point.
 fn package_paths(m: Module) -> [PackagePath] {
     var paths: [PackagePath] = []  // reversed
     for decl in m.imports {
@@ -41,6 +43,10 @@ fn package_paths(m: Module) -> [PackagePath] {
             _ => undef,
         }
         match path { undef => {}, p => { paths = [p, ...paths] } }
+    }
+    match m.first_fixed {
+        undef => {},
+        range => { paths = [PackagePath(range, [Ident("std", range), Ident("fixed", range)]), ...paths] },
     }
     reversed(paths)
 }
@@ -100,11 +106,19 @@ export actor Importer(files: Files) {
         match whole { undef => undef, b => read_interface(b) }
     }
 
-    /// Loads the imports of `m`, the module of `src`, from the directories
-    /// of `search`; new nodes take ids from `1 << 24` on, a block of 2^24
-    /// per interface.
-    on load(m: Module, src: Source, search: [Search], diag0: Engine) -> Loaded {
+    /// Loads the imports of `m`, the module `own_name` of `src`, from the
+    /// directories of `search`; new nodes take ids from `1 << 24` on, a
+    /// block of 2^24 per interface.
+    on load(m: Module, own_name: String, src: Source, search: [Search], diag0: Engine) -> Loaded {
         var diag = diag0
+        match m.first_fixed {
+            undef => {},
+            range => if equal(own_name, fixed_module) {
+                // It would need its own object to know the type of the number.
+                let message = "the module 'std.fixed' itself has no numbers with a point; write 'Fixed(raw: …)'"
+                return Loaded(empty(), [src], error(diag, message, src, range.start, range.end))
+            },
+        }
         var loaded: Map<LoadedImport> = empty()
         var sources = [src]  // reversed
         var stack = [Frame(src, package_paths(m))]

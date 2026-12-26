@@ -1,0 +1,58 @@
+// Numbers with a point, in this module and in others.
+import { vat, rates, named, smallest, own, kind } from rates
+import { Item, sum, name } from prices
+import { Fixed, scale } from std.fixed
+
+const chain = [1.5, -0.5, [vat, 100.0]]
+
+/// The first character of `s`.
+fn first(s: String) -> Fixnum = match s { [c, ..._] => c, [] => 0 }
+
+/// Adds amounts until it is asked for the sum.
+actor Till(var total: Fixed = 0.0001) {
+    on add(price: Fixed) -> Fixnum {
+        total += price * 2.0
+        total.raw
+    }
+}
+
+boot(caps) {
+    let debug is Actor = caps[0]
+    // The values: 129900, 10000 = scale, -5000, 500, 10005000
+    send 12.99.raw to debug
+    send (1.0.raw, scale) to debug
+    send (-0.5).raw to debug
+    send 0.05.raw to debug
+    send 1_000.5.raw to debug
+    // A method of a number, and a sign before a call: 3, -3
+    send 2.5.round() to debug
+    send -(2.5.round()) to debug
+    // Of other modules: 1900, 700, -5000, 15000, the smallest fixnum
+    send vat.raw to debug
+    match rates { [a, b] => { send (a.raw, b.raw) to debug }, _ => {} }
+    if let high = named[#high] { send high.raw to debug }
+    send smallest.raw to debug
+    send own() to debug
+    // Default values: 129900, -194850, 20000, 40000
+    let item = Item(1)
+    send item.price.raw to debug
+    send item.cost().raw to debug
+    send sum([0.5, 1.5]).raw to debug
+    send sum([0.5, 1.5], start: 2.0).raw to debug
+    // Patterns, on values that are calculated: 1, 2, 2, 3, 4, 6, 129900, 5, 5
+    for x in [6.0 + 6.99, 0.5 * -1.0, 0.5 * 0.5, [0.05 + 0.02, 1.0], (1, vat * 0.0), [1, (2, 2.0 + 0.5)], 129900, vat, nil] {
+        send kind(x) to debug
+    }
+    // 'o', 'm', 'o'
+    send (first(name(0.5 + 0.5)), first(name(-1.0)), first(name(3.0))) to debug
+    // true, false, true, false
+    send (0.5 == 0.25 + 0.25, 0.5 != 0.5, -1.0 < 0.5, 0.5 >= 0.5001) to debug
+    // 1.5 and -0.5 of a constant: 15000, -5000, 1000000
+    match chain { [a is Fixed, b is Fixed, [_, c is Fixed]] => { send (a.raw, b.raw, c.raw) to debug }, _ => {} }
+    // 259801, 269801
+    let till = create Till()
+    let one = await till.add(12.99)
+    send one to debug
+    let two = await till.add(0.5)
+    send two to debug
+}

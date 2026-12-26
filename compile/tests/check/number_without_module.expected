@@ -1,0 +1,7 @@
+../src/number.furca:2:24: error: the module 'std.fixed' was not found: no 'std/fixed.o' in ../src/lib
+export const largest = 1.6383
+                       ^~~~~~
+../src/number.furca:3:22: error: the number 12.99 does not fit the target: a 'Fixed' is a 15-bit fixnum that holds the number times 10000 (rule 10)
+export const price = 12.99
+                     ^~~~~
+exit status 1

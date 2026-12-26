@@ -33,7 +33,7 @@ const binaryLevels = new Map<TokenKind, number>([
     ['*', 10], ['/', 10], ['%', 10],
 ])
 
-const literalKinds = new Set<TokenKind>(['integer', 'character', 'string literal', 'symbol', 'true', 'false', 'nil', 'undef'])
+const literalKinds = new Set<TokenKind>(['integer', 'fixed', 'character', 'string literal', 'symbol', 'true', 'false', 'nil', 'undef'])
 const identifierKinds = new Set<TokenKind>(['lower', 'upper', 'quoted'])
 const lambdaOperandMessage =
     "a lambda is never an operand or a callee; put it in parentheses, as in '(fn (x) => x)(1)'"
@@ -47,6 +47,7 @@ function describe(t: Token): string {
         case 'eof': return 'end of file'
         case 'lower': case 'upper': case 'quoted': return `name '${t.text}'`
         case 'integer': return 'integer literal'
+        case 'fixed': return 'number with a point'
         case 'character': return 'character literal'
         case 'string literal': return 'string literal'
         case 'symbol': return `symbol '#${t.text}'`
@@ -947,7 +948,7 @@ class Parser {
         }
         if (this.accept('_')) return { kind: 'wildcard', ...this.range(start) }
         if (this.accept('-')) {
-            const ok = this.expect('integer', "an integer after '-' in a pattern")
+            const ok = this.accept('fixed') || this.expect('integer', "a number after '-' in a pattern")
             return ok ? { kind: 'literal', ...this.range(start) } : this.brokenPattern(start)
         }
         if (this.accept('$')) return this.tagPattern(start)

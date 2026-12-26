@@ -4,9 +4,11 @@
 # profiles, without and with --optimize, links them with `furca link`, runs
 # the image in furca-emu and compares what it prints with the .expected
 # file of the program. LLVM's tools read the debug images
-# (verify_dwarf.sh). wrong.furca and wrong_operators.furca must fail to
-# compile with the messages of their .expected files, and the release IR of
-# same_operators.furca must equal that of same_calls.furca.
+# (verify_dwarf.sh). wrong.furca, wrong_operators.furca and
+# wrong_numbers.furca must fail to compile with the messages of their
+# .expected files, and the release IR of same_operators.furca must equal that
+# of same_calls.furca. std/fixed.furca stands in for the module std.fixed of
+# the standard library.
 #
 #   modules.sh IMAGE BUILD
 #
@@ -28,14 +30,16 @@ export FURCA_EMU
 rm -rf "$build"
 mkdir -p "$build"
 
-# compile_module PROFILE OUT MODULE [OPTION]: one module, into OUT.
+# compile_module PROFILE OUT MODULE [OPTION]: one module, into OUT or, for
+# std.fixed, into OUT/std.
 compile_module() {
     profile=$1
     out=$2
     module=$3
     shift 3
-    (cd "$here/tests/modules" && "$here/furca-compile" --compiler "$image" "$module.furca" --target os \
-        --profile "$profile" --module "$module" --output "$out" -I "$out" "$@")
+    path=$(echo "$module" | tr . /)
+    (cd "$here/tests/modules" && "$here/furca-compile" --compiler "$image" "$path.furca" --target os \
+        --profile "$profile" --module "$module" --output "$(dirname "$out/$path")" -I "$out" "$@")
 }
 
 # program PROFILE OUT ROOT: links, runs and checks the program ROOT.
@@ -89,15 +93,16 @@ variant() {
     variant_profile=$1
     variant_out=$build/$1-$2
     shift 2
-    mkdir -p "$variant_out"
+    mkdir -p "$variant_out/std"
     # Each module after those that it imports.
-    for name in parts main values colors shapes uses hides money operators amounts overloads offers defaults; do
+    for name in parts main values colors shapes uses hides money operators amounts overloads offers defaults \
+        std.fixed rates prices numbers lone_number; do
         compile_module "$variant_profile" "$variant_out" $name "$@" || return 1
     done
-    for name in main values uses operators overloads defaults; do
+    for name in main values uses operators overloads defaults numbers lone_number; do
         program "$variant_profile" "$variant_out" $name || return 1
     done
-    for name in wrong wrong_operators; do
+    for name in wrong wrong_operators wrong_numbers; do
         fails "$variant_profile" "$variant_out" $name "$@" || return 1
     done
     [ "$variant_profile" = debug ] || same_code "$variant_profile" "$variant_out" "$@"
@@ -118,4 +123,4 @@ if [ -f "$build/failed.txt" ]; then
     echo "modules: failed: $(tr '\n' ';' < "$build/failed.txt")"
     exit 1
 fi
-echo "6 programs and 2 error cases in 4 variants"
+echo "8 programs and 3 error cases in 4 variants"

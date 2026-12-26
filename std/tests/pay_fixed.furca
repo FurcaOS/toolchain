@@ -1,0 +1,8 @@
+// A sum of numbers with a point, sent to the debug device. The step `pay` of
+// run-tests.sh checks that its image holds nothing of std.text.
+import { debug_key } from std.dev
+
+boot(caps) {
+    let debug is Actor = caps[debug_key]
+    send (12.99 + 5.0).raw to debug
+}

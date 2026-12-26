@@ -5,6 +5,7 @@ Language support for `.furca` files: syntax highlighting and a language server.
 ## Features
 
 - **Highlighting**, bracket matching, auto-closing, indentation, comment toggling, documentation comments that go on in the next line, and folding by indentation and `// region` … `// endregion`.
+- **File icon** for `.furca` files, in file icon themes that show the icons of languages. `assets/icon.png` is a square, smaller copy of `assets/furca-logo.png`.
 - **Errors while you type**: every syntax error, with the messages of the Furca compiler, and names, types and modules that are not declared.
 - **Outline**, breadcrumbs and *Go to Symbol in Editor*.
 - **Go to definition** and **hover** for names, types, imports, module paths, enum cases, handlers, labels and members (`x.name`), in the file and in the modules of the workspace that it imports. A hover shows the declaration, the inferred type of a variable, and the documentation of the declaration: its [documentation comments](https://github.com/FurcaOS/toolchain/blob/main/docc/README.md), `///` or `/** … */`, or else the `//` lines above it. Tags such as `@param` and `@return` are shown as titles and lists.

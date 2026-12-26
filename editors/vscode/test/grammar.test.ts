@@ -72,6 +72,9 @@ const cases: [source: string, text: string, scope: string][] = [
     ['const limit = 16#FFFF_FFFF', 'limit', 'variable.other.constant'],
     ['const limit = 16#FFFF_FFFF', '16#FFFF_FFFF', 'constant.numeric.radix'],
     ['x = 1_000', '1_000', 'constant.numeric.decimal'],
+    ['x = 1_000.25', '1_000.25', 'constant.numeric.fixed'],
+    ['x = -0.0001', '0.0001', 'constant.numeric.fixed'],
+    ['x = 12.negated()', '12', 'constant.numeric.decimal'],
     ['send (#wake, 1) to timer', 'wake', 'constant.other.symbol'],
     ['send (#wake, 1) to timer', 'to', 'keyword.other.actor'],
     ['x |> sum()', '|>', 'keyword.operator'],
@@ -144,6 +147,7 @@ test('the grammar agrees with the lexer on all valid files', t => {
                 check(token.start, /^string/)
                 check(token.end - 1, /^string/)
             } else if (token.kind === 'integer') check(token.start, /^constant\.numeric/)
+            else if (token.kind === 'fixed') check(token.end - 1, /^constant\.numeric\.fixed/)
             else if (token.kind === 'symbol') check(token.start, /^constant\.other\.symbol/)
             else if (keywords.includes(token.kind)) check(token.start, /^(keyword|storage|constant\.language|variable\.language)/)
             else if (token.kind === 'lower' || token.kind === 'upper') check(token.start, /^(variable|entity|support)/)

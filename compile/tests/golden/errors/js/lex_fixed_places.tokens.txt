@@ -1,0 +1,57 @@
+39..<44 keyword const nl
+45..<51 lower places
+52..<53 op =
+54..<61 invalid
+62..<67 keyword const nl
+68..<73 lower zeros
+74..<75 op =
+76..<81 invalid
+82..<87 keyword const nl
+88..<96 lower exponent
+97..<98 op =
+99..<104 invalid
+105..<110 keyword const nl
+111..<120 lower separator
+121..<122 op =
+123..<128 invalid
+129..<134 keyword const nl
+135..<138 lower end
+139..<140 op =
+141..<145 invalid
+146..<151 keyword const nl
+152..<157 lower digit
+158..<159 op =
+160..<166 invalid
+167..<172 keyword const nl
+173..<178 lower large
+179..<180 op =
+181..<203 invalid
+204..<209 keyword const nl
+210..<216 lower larger
+217..<218 op =
+219..<240 invalid
+241..<241 eof nl
+compile/tests/errors/js/lex_fixed_places.furca:2:16: error: a number has at most four places after the point
+const places = 3.14159
+               ^~~~~~~
+compile/tests/errors/js/lex_fixed_places.furca:3:15: error: leading zeros are not allowed in a number
+const zeros = 007.5
+              ^~~~~
+compile/tests/errors/js/lex_fixed_places.furca:4:21: error: 'e' is not valid after the point of a number, where only decimal digits stand
+const exponent = 1.5e3
+                    ^
+compile/tests/errors/js/lex_fixed_places.furca:5:22: error: '_' is not valid after the point of a number, where only decimal digits stand
+const separator = 1.5_0
+                     ^
+compile/tests/errors/js/lex_fixed_places.furca:6:14: error: '_' must stand between two digits
+const end = 1_.5
+             ^
+compile/tests/errors/js/lex_fixed_places.furca:7:17: error: the digit 'a' is not valid in a decimal literal
+const digit = 12ab.5
+                ^
+compile/tests/errors/js/lex_fixed_places.furca:8:15: error: integer literal is too large
+const large = 99999999999999999999.5
+              ^~~~~~~~~~~~~~~~~~~~
+compile/tests/errors/js/lex_fixed_places.furca:9:16: error: the number is too large
+const larger = 1844674407370955162.5
+               ^~~~~~~~~~~~~~~~~~~~~

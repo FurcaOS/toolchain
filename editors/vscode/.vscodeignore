@@ -4,5 +4,6 @@
 !LICENSE
 !language-configuration.json
 !syntaxes/**
+!assets/icon.png
 !dist/extension.js
 !dist/server.js

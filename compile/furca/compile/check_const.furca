@@ -85,10 +85,17 @@ fn evaluate_all(k0: K, es: [Expr]) -> KCs {
     KCs(k, out, complete)
 }
 
+/// The value of the number with a point at `node`: the record `Fixed`.
+fn fixed(k: K, magnitude: U64, negative: Bool, node: Fixnum) -> KC = match first_ref(k.model, node) {
+    undef => KC(k, undef),
+    id => KC(k, ConstValue.Record(id, [fixnum(magnitude, negative)])),
+}
+
 /// The value of a constant expression.
 fn evaluate(k: K, e: Expr) -> KC = match e.kind {
     ExprKind.Literal(l) => KC(k, match l {
         Literal.Integer(magnitude, negative) => fixnum(magnitude, negative),
+        Literal.Fixed(magnitude, negative) => { return fixed(k, magnitude, negative, e.id) },
         Literal.Character(c) => ConstValue.Fix(c),
         Literal.Text(s) => ConstValue.Text(s),
         Literal.Symbol(name) => ConstValue.Sym(name),
@@ -102,6 +109,7 @@ fn evaluate(k: K, e: Expr) -> KC = match e.kind {
             match operand.kind {
                 ExprKind.Literal(l) => match l {
                     Literal.Integer(magnitude, negative) => { return KC(k, fixnum(magnitude, !negative)) },
+                    Literal.Fixed(magnitude, negative) => { return fixed(k, magnitude, !negative, operand.id) },
                     _ => {},
                 },
                 _ => {},
