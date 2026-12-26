@@ -7,7 +7,7 @@ Language support for `.furca` files: syntax highlighting and a language server.
 - **Highlighting**, bracket matching, auto-closing, indentation, comment toggling, documentation comments that go on in the next line, and folding by indentation and `// region` … `// endregion`.
 - **Errors while you type**: every syntax error, with the messages of the Furca compiler, and names, types and modules that are not declared.
 - **Outline**, breadcrumbs and *Go to Symbol in Editor*.
-- **Go to definition** and **hover** for names, types, imports, module paths, enum cases, handlers, labels and members (`x.name`), in the file and in the modules of the workspace that it imports. A hover shows the declaration, the inferred type of a variable, and the documentation of the declaration: its [documentation comments](../../docc/README.md), `///` or `/** … */`, or else the `//` lines above it. Tags such as `@param` and `@return` are shown as titles and lists.
+- **Go to definition** and **hover** for names, types, imports, module paths, enum cases, handlers, labels and members (`x.name`), in the file and in the modules of the workspace that it imports. A hover shows the declaration, the inferred type of a variable, and the documentation of the declaration: its [documentation comments](https://github.com/FurcaOS/toolchain/blob/main/docc/README.md), `///` or `/** … */`, or else the `//` lines above it. Tags such as `@param` and `@return` are shown as titles and lists.
 - **Completion** of keywords, names in scope, members after `.`, module paths, and the names that a module exports.
 - **Compiler diagnostics on save**, such as type errors. This is off until you name a compiler (see below).
 
