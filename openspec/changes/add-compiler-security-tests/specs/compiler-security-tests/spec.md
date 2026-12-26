@@ -37,6 +37,43 @@ The tests SHALL give the compiler changed sources, random bytes, and modules tha
 - **WHEN** a module imports an object whose interface section has changed bytes
 - **THEN** the compiler reports the import as an error or compiles the module, and does not end with an internal error
 
+### Requirement: Huge sources
+The tests SHALL compile generated sources that repeat one kind of declaration, statement, expression, pattern, type, literal or comment, and a mixture of them. When the size of a source doubles, the instructions and the memory that the compiler needs SHALL grow by a factor of at most 2.5. A valid source of 1 MB of each shape SHALL compile within the limits that `furca-compile` sets by default, in both profiles, with and without `--optimize`, and its object SHALL link.
+
+#### Scenario: Chain of variables
+- **WHEN** a function with 1,000 local variables, each computed from the one before, is compiled, and then one with 2,000
+- **THEN** the second compile needs at most 2.5 times the instructions of the first
+
+#### Scenario: Slow machine
+- **WHEN** the growth is measured on a fast and on a slow machine
+- **THEN** both give the same result, because instructions are counted and not seconds
+
+#### Scenario: Large table
+- **WHEN** a module with a list literal of 1 MB is compiled and linked, and its program prints the sum of the elements
+- **THEN** the program prints the computed sum
+
+### Requirement: Cycles between declarations
+The tests SHALL contain cases in which declarations refer to themselves and to each other, for type aliases, constants, default values, functions, records, enums, protocols, actors, fields, type parameters and imports. Each case SHALL either compile or give an error at a declaration of the cycle, within the limit for its size.
+
+#### Scenario: Unused cycle
+- **WHEN** the declarations of a forbidden cycle are not used anywhere
+- **THEN** the compiler reports the cycle all the same
+
+#### Scenario: Allowed cycle
+- **WHEN** two records contain each other as optional fields, and a function compares two values of them
+- **THEN** the module compiles, and the program prints the right result
+
+### Requirement: Import cycles
+The tests SHALL contain import cycles of one, two, three and four modules, for the compiler and for the linker, and a cycle behind a module that does not belong to it. For each, they SHALL compile every module of the cycle as the one that closes it. They SHALL import functions, type aliases, records, protocols and constants through the cycle.
+
+#### Scenario: Chain of three modules
+- **WHEN** `a` imports `b`, `b` imports `c`, and `c` is changed to import `a`
+- **THEN** the test expects the error when `c` is compiled, and again from the linker for objects that form the cycle
+
+#### Scenario: Diamond
+- **WHEN** `a` imports `b` and `c`, and both import `d`
+- **THEN** the test expects that all four compile and link
+
 ### Requirement: Defenses of compiled programs
 The tests SHALL attack compiled programs with forged messages, values and indexes. In every variant of the differential tests, an attack SHALL end in an aborted transaction without any effect that another actor or a device can see.
 

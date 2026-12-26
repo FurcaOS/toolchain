@@ -5,16 +5,33 @@ The compiler is a Furca program that runs in `furca-emu`. This already limits th
 What exists:
 - `compile/tests/errors` and `compile/tests/check` hold cases written by hand;
 - `matrix.sh` compares the compiler with stage 0, and `opt_runs.sh` unoptimized with optimized runs, both on a fixed corpus;
+- `check_decl` rejects cyclic conformances between actors, `check_const` cyclic constants, and the linker cyclic imports;
 - the optimizer verifies the IR that it writes;
 - `emu/fuzz` fuzzes the loader, the interpreter, the JIT compiler and its cache, but no Furca source.
 
 Probes with the current compiler on 21 hostile inputs gave the first and the last error of the proposal, four small programs the others. The remaining inputs ended properly, among them 5,000 nested parentheses, 2,000 nested blocks, a number of 100,000 digits, invalid UTF-8, and control and bidirectional characters, which the messages do not repeat. A small module compiles in 0.07 seconds, so that thousands of programs a minute are possible.
+
+The largest source of the repository has 2,677 lines. Probes with larger generated ones, for `os` in the debug profile, needed these numbers of instructions, in millions:
+
+| Shape | Smaller size | Larger size | Growth at 4 times the size |
+|---|---|---|---|
+| chain of local variables, each used by the next | 250: 296 | 1,000: 4,846 | 16.4 |
+| list literal | 1,000: 327 | 4,000: 3,656 | 11.2 |
+| cases of an enum | 1,000: 647 | 4,000: 5,665 | 8.8 |
+| functions | 1,000: 1,017 | 4,000: 5,102 | 5.0 |
+| assignments in one function | 1,000: 325 | 4,000: 1,453 | 4.5 |
+| operands of one sum | 1,000: 109 | 4,000: 475 | 4.4 |
+| nested parentheses | 5,000: 55 | 20,000: 225 | 4.1 |
+| lines of comment | 10,000: 1,499 | 40,000: 6,135 | 4.1 |
+
+The first three grow much faster than the source. The chain of 4,000 variables, 100 KB, did not end within 25 seconds.
 
 ## Goals / Non-Goals
 
 **Goals:**
 - Find wrong code, crashes and endless compiles without a person writing the case.
 - Every finding can be repeated from a seed, and becomes a small regression case.
+- Keep the cost of a compile near proportional to the size of the source.
 - Show that the checks which the compiler puts into programs work in every kind of build.
 
 **Non-Goals:**
@@ -86,18 +103,75 @@ The attackers are assembly modules, because the type checker refuses such messag
 
 ### D8: Fixes known now
 
-- Aliases: the checker follows each alias once and reports a cycle at its first declaration, as a rule in §6 of the grammar.
+- Aliases, default values and conformances of protocols: the checker follows each once and reports a cycle at its first declaration, as rules in §6 of the grammar (D11).
+- Imports: the compiler reports the whole cycle (D12).
+- Chains of local variables, lists and enums: the cost grows with the square of the size (D10).
 - String patterns, protocol methods on type parameters and default methods: corrected to what the grammar says.
 - Diagnostics: after 100 errors the compiler prints how many more there are and ends. Lines of more than 200 columns are shown around the error only.
 
 ### D9: Where the tests run
 
-`compile/fuzz/fuzz.sh --quick` checks the regression cases and the attacks, then a fixed list of seeds, in about three minutes with the JIT compiler. It becomes the part `compiler-fuzz` of the compiler workflow, with the files of `compiler` and its images. Fixed seeds keep a run from failing without a change. `--minutes N` searches with new seeds, by hand.
+`compile/fuzz/fuzz.sh --quick` checks the regression cases, the cycles, the attacks and the growth of each shape of D10 at small sizes, then a fixed list of seeds, in about three minutes with the JIT compiler. It becomes the part `compiler-fuzz` of the compiler workflow, with the files of `compiler` and its images. Fixed seeds keep a run from failing without a change. `--minutes N` searches with new seeds, by hand.
+
+### D10: Huge sources
+
+`compile/fuzz/huge.sh` has the generator write valid sources of one shape and a given size. A shape repeats one thing: declarations (functions, records, cases of an enum, handlers of an actor, constants, imported names), statements and local variables of one function, arms of a `match`, elements of a list and a dict, operands, arguments and parameters, characters of a string, a name and a comment, and levels of nesting of blocks, types, patterns and `else if`. One more shape mixes all of them. The sources avoid what the grammar leaves open, and small programs of each shape also run and must print the computed value.
+
+Two checks:
+- *Growth*: each shape is compiled at a size and at twice that size, large enough that the fixed cost of a compile does not hide the growth. The number of instructions may grow by a factor of at most 2.5: 2 is proportional, 4 is the square, and the rest leaves room for sorted tables. Instructions are the same on every machine, so this check also runs in the workflow. The same factor holds for the memory in use after garbage collection.
+- *Size*: each shape is compiled at 1 MB, about seven times the largest source of the repository, in both profiles, with and without `--optimize`, within the limits that the wrapper sets by default. The object is linked, so that tables with more entries than any present module has are tested in the linker's reader too. This takes minutes and runs by hand and in the last search.
+
+When a source is too large for a limit of the target, such as the width of a relocation or of a fixnum, the compiler reports an error; an object that is wrong without a message is a finding.
+
+A maximum size of sources was considered and rejected: it would hide the square growth, which hits at 24 KB already, and refuse generated tables that compile well.
+
+### D11: Cycles between declarations
+
+A cycle is an error only where the compiler has to follow it to the end. Probes of the present compiler gave:
+
+| Cycle | Now | Expected |
+|---|---|---|
+| type aliases: itself, two, in a list, in a function type, generic, growing (`type A<T> = A<[T]>`), never used | runs forever | error, new rule |
+| default values of functions and of records that need each other | runs forever | error, new rule |
+| conformance of a protocol to itself or in a circle | accepted | error, new rule |
+| conformance between actors | error | error (rule 26) |
+| constants, also in records | error | error; the message names the cycle |
+| functions without a declared return type | error | error (rule 15) |
+| initial values of fields | error | error (rule 7) |
+| bounds of type parameters | error | error (rule 17) |
+| imports | depends on the objects that exist | error (D12) |
+| records and enums that contain each other, also generic and growing | compiles | compiles, `==` and `is` included |
+| alias to a record that uses the alias in a field | compiles | compiles |
+| functions with declared return types that call each other | not probed | compiles |
+| actors that take or create each other | compiles | compiles |
+| projections and mixins | not supported yet | no endless run; an error once they are supported |
+
+A default value is part of a cycle when filling it in needs itself: `fn f(a: Fixnum = g())` with `fn g(a: Fixnum = f())`. A default value that calls a function whose body calls back is no cycle, because the body runs later.
+
+The cases are written by hand in `compile/tests/errors` and `compile/tests/check`, since there are few kinds. Each error case exists with one, two and three declarations, in both orders, with and without a use, because the probe hung for unused aliases as well. In addition, the changes of D4 get one that replaces a name in a declaration by the name of another declaration of the same kind, which makes cycles that nobody thought of.
+
+### D12: Import cycles
+
+`L -> R` means that L imports R. The compiler reads one source and the objects of the modules that it imports, so it sees a cycle only through objects of earlier compiles. A probe with `a -> c -> b -> a`, where `a` got its import last, gave:
+
+| Step | Now | Expected |
+|---|---|---|
+| no objects exist, any module of the cycle | error: no `c.o` | the same |
+| compile `a`, which closes the cycle | compiles | error with the cycle |
+| compile `b` afterwards | "the module 'a' imports itself", at a position in the interface of `b`, and "undeclared type 'A'" | error with the cycle only |
+| link objects that form a cycle | error with the cycle | the same |
+
+The compiler already follows the imports in the interfaces of imported modules. When it meets the module that it compiles, or a module on the path that led there, it reports `import cycle: a -> c -> b -> a`, in the linker's words, at the import of its own source that begins the path, and reports nothing else about these modules. For a cycle that does not contain the compiled module, as in `m -> a -> b -> a`, the message names the cycle only.
+
+An object of an earlier compile can show a cycle that the sources no longer have. The message therefore appears only when an interface that is read names the import; compiling the changed module again removes it. The linker stays the last check, because an interface need not name each import.
+
+The tests cover cycles of one to four modules, each with functions, aliases, records, protocols and constants as what is imported, with each module of the cycle compiled last, and a cycle behind a module that is not part of it. A diamond, `a -> b -> d` with `a -> c -> d`, is no cycle and compiles.
 
 ## Risks / Trade-offs
 
 - [The number of findings is unknown, and all are to be fixed] → The constructs come in the steps of D2, and each step ends clean before the next begins. If one finding needs a redesign, that is a decision for the owner of the project.
 - [The generator misreads the grammar] → A difference is first checked against the grammar; errors of the generator cost time but do no harm.
 - [An error in both the generator and the compiler] → They share no code, but the same person may read the grammar wrongly twice.
+- [Square growth may lie in a data structure that the whole compiler uses] → Before anything is changed, the instructions are counted per phase and per function, from `furca-emu --trace` of a small source. A shape whose fix needs a redesign is a decision for the owner of the project.
 - [Fixes change the objects that the compiler writes] → `compile/bootstrap.sh` reports the difference from stage 0 and looks for the new fixed point.
 - [Fixed seeds stop finding errors] → They guard against new ones in later changes; the search with new seeds is a matter of one command.

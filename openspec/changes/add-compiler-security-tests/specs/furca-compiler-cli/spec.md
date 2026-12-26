@@ -21,3 +21,14 @@ The compiler SHALL end for every source text, with an object or with diagnostics
 #### Scenario: Caller's limit
 - **WHEN** a caller sets a limit on instructions that a large module exceeds
 - **THEN** the compile ends with a status other than 0 and 1, and the output directory holds no object
+
+### Requirement: Cost of large sources
+The instructions and the memory that a compile needs SHALL grow about in proportion to the size of the source. When a source exceeds a limit of the target or of the object format, the tool SHALL report an error and write no object.
+
+#### Scenario: Large module
+- **WHEN** a valid module of 1 MB is compiled without any option on limits
+- **THEN** the tool writes its object and exits with status 0
+
+#### Scenario: Limit of the format
+- **WHEN** a module has more entries than a field of the object format can hold
+- **THEN** the tool reports the limit as an error and exits with status 1
