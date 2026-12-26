@@ -57,4 +57,4 @@ Each group is a chunk of at most ten minutes of work, without the time of builds
 - [x] 10.1 `compile/run-tests.sh` and `compile/bootstrap.sh` pass; objects of unchanged sources agree with stage 0
 - [x] 10.2 `std/run-tests.sh` and the tests of `docc/` and `editors/vscode/` pass
 - [x] 10.3 `openspec validate add-operator-overloading --strict`
-- [ ] 10.4 After a push, the workflows pass on Linux
+- [x] 10.4 After a push, the workflows pass on Linux
