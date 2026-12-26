@@ -1,8 +1,11 @@
-// One request at a time, from uFork's lib/serial.asm.
 import { beh as serial_beh } from "https://ufork.org/lib/serial.asm"
 import { behavior } from std.assembly
 
-/// Sends requests on to `service`, each only after the reply to the one
-/// before, in the order in which they came. For services that must not get
-/// a second request while they work on one.
+/// One request at a time: sends requests on to `service`, each only after the
+/// reply to the one before, in the order in which they came. It is for services
+/// that must not get a second request while they work on one, and comes from
+/// uFork's lib/serial.asm.
+///
+/// @param service the service that does the work
+/// @return the behavior of a service that answers in its place
 export fn serializer<A, R>(service: Service<A, R>) -> Behavior<Service<A, R>> = behavior(serial_beh, service)

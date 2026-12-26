@@ -1,7 +1,3 @@
-// Functions on lists. `length`, `nth`, `drop`, `reverse` and
-// `reverse_onto` come from uFork's lib/list.asm, the others are written in
-// Furca. None of them recurses with the length of a list, so lists of any
-// length that fits the memory work.
 import {
     len as asm_len: fn(Any) -> Fixnum,
     nth as asm_nth: fn(Any, Fixnum) -> Any,
@@ -10,10 +6,22 @@ import {
 } from "https://ufork.org/lib/list.asm"
 
 /// The number of elements.
+///
+/// The module has functions on lists. `length`, `nth`, `drop`, `reverse` and
+/// `reverse_onto` come from uFork's lib/list.asm, the others are written in
+/// Furca. None of them recurses with the length of a list, so lists of any
+/// length that fits the memory work.
+///
+/// @param xs the list
+/// @return how many elements it has
 export fn length<T>(xs: [T]) -> Fixnum = asm_len(xs)
 
-/// The element at `n`, counted from 1 as in uFork; `undef` when there is
-/// none. `xs[i]` counts from 0 and aborts instead.
+/// The element at a place, counted from 1 as in uFork. `xs[i]` counts from 0
+/// and aborts when there is none.
+///
+/// @param xs the list
+/// @param n the place of the element, from 1
+/// @return the element, or `undef` when there is none
 export fn nth<T>(xs: [T], n: Fixnum) -> T? {
     if n < 1 { return undef }
     let r = asm_nth(xs, n)
@@ -22,21 +30,41 @@ export fn nth<T>(xs: [T], n: Fixnum) -> T? {
 }
 
 /// The elements in reverse order.
+///
+/// @param xs the list
+/// @return the reversed list
 export fn reverse<T>(xs: [T]) -> [T] = checked(asm_rev(xs))
 
 /// The elements of `xs` in reverse order, in front of `rest`.
+///
+/// @param xs the elements to reverse
+/// @param rest the list behind them
+/// @return the joined list
+/// @see append
 export fn reverse_onto<T>(xs: [T], rest: [T]) -> [T] = checked(asm_rev_onto(xs, rest))
 
 /// `xs` as a list; aborts when the assembly module gave something else.
+///
+/// @param xs what the assembly module gave
+/// @return the same value with its type
 fn checked<T>(xs: Any) -> [T] {
     if xs is [T] { return xs }
     abort #bad_result
 }
 
 /// The elements of `xs`, then those of `ys`.
+///
+/// @param xs the first elements
+/// @param ys the elements after them
+/// @return the joined list
 export fn append<T>(xs: [T], ys: [T]) -> [T] = reverse_onto(reverse(xs), ys)
 
 /// The first `n` elements, or all when there are fewer.
+///
+/// @param xs the list
+/// @param n how many elements to take
+/// @return the start of the list
+/// @see drop
 export fn take<T>(xs: [T], n: Fixnum) -> [T] {
     var taken: [T] = []
     var left = n
@@ -49,6 +77,11 @@ export fn take<T>(xs: [T], n: Fixnum) -> [T] {
 }
 
 /// What follows the first `n` elements.
+///
+/// @param xs the list
+/// @param n how many elements to leave out
+/// @return the rest of the list, empty when there are no more than `n`
+/// @see take
 export fn drop<T>(xs: [T], n: Fixnum) -> [T] {
     if n < 1 { return xs }
     let r = asm_nth(xs, -n)
@@ -57,6 +90,10 @@ export fn drop<T>(xs: [T], n: Fixnum) -> [T] {
 }
 
 /// `f` of each element.
+///
+/// @param xs the list
+/// @param f what to do with an element
+/// @return the results, in the order of the elements
 export fn map<T, U>(xs: [T], f: fn(T) -> U) -> [U] {
     var r: [U] = []
     for x in xs { r = [f(x), ...r] }
@@ -64,6 +101,11 @@ export fn map<T, U>(xs: [T], f: fn(T) -> U) -> [U] {
 }
 
 /// The elements that `keep` accepts.
+///
+/// @param xs the list
+/// @param keep tells whether an element stays
+/// @return the accepted elements, in their order
+/// @see find
 export fn filter<T>(xs: [T], keep: fn(T) -> Bool) -> [T] {
     var r: [T] = []
     for x in xs {
@@ -73,6 +115,11 @@ export fn filter<T>(xs: [T], keep: fn(T) -> Bool) -> [T] {
 }
 
 /// `f(…f(f(initial, x1), x2)…, xn)`.
+///
+/// @param xs the list
+/// @param initial the result for an empty list
+/// @param f makes the next result of the one so far and an element
+/// @return the last result
 export fn fold<T, A>(xs: [T], initial: A, f: fn(A, T) -> A) -> A {
     var a = initial
     for x in xs { a = f(a, x) }
@@ -80,6 +127,11 @@ export fn fold<T, A>(xs: [T], initial: A, f: fn(A, T) -> A) -> A {
 }
 
 /// Whether `accept` accepts at least one element.
+///
+/// @param xs the list
+/// @param accept tells whether an element counts
+/// @return `false` for an empty list
+/// @see all
 export fn any<T>(xs: [T], accept: fn(T) -> Bool) -> Bool {
     for x in xs {
         if accept(x) { return true }
@@ -88,6 +140,11 @@ export fn any<T>(xs: [T], accept: fn(T) -> Bool) -> Bool {
 }
 
 /// Whether `accept` accepts every element.
+///
+/// @param xs the list
+/// @param accept tells whether an element counts
+/// @return `true` for an empty list
+/// @see any
 export fn all<T>(xs: [T], accept: fn(T) -> Bool) -> Bool {
     for x in xs {
         if !accept(x) { return false }
@@ -96,6 +153,11 @@ export fn all<T>(xs: [T], accept: fn(T) -> Bool) -> Bool {
 }
 
 /// The first element that `accept` accepts, or `undef`.
+///
+/// @param xs the list
+/// @param accept tells whether an element is the one
+/// @return the element, or `undef` when there is none
+/// @see filter
 export fn find<T>(xs: [T], accept: fn(T) -> Bool) -> T? {
     for x in xs {
         if accept(x) { return x }
@@ -105,6 +167,10 @@ export fn find<T>(xs: [T], accept: fn(T) -> Bool) -> T? {
 
 /// Pairs of the elements at the same places, as many as the shorter list
 /// has.
+///
+/// @param xs the first elements of the pairs
+/// @param ys the second elements of the pairs
+/// @return the pairs
 export fn zip<T, U>(xs: [T], ys: [U]) -> [(T, U)] {
     var r: [(T, U)] = []
     var rest = ys
@@ -121,6 +187,11 @@ export fn zip<T, U>(xs: [T], ys: [U]) -> [(T, U)] {
 }
 
 /// The numbers from `first` up to the one before `end`.
+///
+/// @param first the first number
+/// @param end the number after the last one
+/// @return the numbers in ascending order; none when `first` is not less than
+///     `end`
 export fn range(first: Fixnum, end: Fixnum) -> [Fixnum] {
     var r: [Fixnum] = []
     var n = end
@@ -131,10 +202,13 @@ export fn range(first: Fixnum, end: Fixnum) -> [Fixnum] {
     r
 }
 
-/// The elements in order, where `before(a, b)` tells whether `a` belongs in
-/// front of `b`. Elements of which neither belongs in front of the other
-/// keep their order. A merge sort that starts from the runs that are in
+/// The elements in order. Elements of which neither belongs in front of the
+/// other keep their order. A merge sort that starts from the runs that are in
 /// order already.
+///
+/// @param xs the list
+/// @param before `before(a, b)` tells whether `a` belongs in front of `b`
+/// @return the sorted list
 export fn sort<T>(xs: [T], before: fn(T, T) -> Bool) -> [T] {
     var parts = runs(xs, before)
     while let [first, ...others] = parts {
@@ -150,6 +224,10 @@ export fn sort<T>(xs: [T], before: fn(T, T) -> Bool) -> [T] {
 }
 
 /// The runs of `xs` that are in order.
+///
+/// @param xs the list
+/// @param before the order, as for `sort`
+/// @return the runs, one after the other the same list
 fn runs<T>(xs: [T], before: fn(T, T) -> Bool) -> [[T]] {
     var parts: [[T]] = []
     var run: [T] = []  // the current run, reversed
@@ -167,6 +245,11 @@ fn runs<T>(xs: [T], before: fn(T, T) -> Bool) -> [[T]] {
 }
 
 /// Two lists in order as one; the elements of `a` come first among equals.
+///
+/// @param a a list in order
+/// @param b another one
+/// @param before the order, as for `sort`
+/// @return all elements in order
 fn merge<T>(a: [T], b: [T], before: fn(T, T) -> Bool) -> [T] {
     var x = a
     var y = b

@@ -1,15 +1,24 @@
-// Two services at the same time, from uFork's lib/fork.asm.
 import { beh as fork_beh } from "https://ufork.org/lib/fork.asm"
 import { behavior } from std.assembly
 
-/// Gets one message, the pair of a request for `first` and one for
-/// `second`, and sends the pair of their replies to `customer`. An actor
-/// with this behavior does its work once.
+/// Asks two services at the same time. An actor with this behavior gets one
+/// message, the pair of a request for `first` and one for `second`, and does
+/// its work once. It comes from uFork's lib/fork.asm.
+///
+/// @param customer the actor that gets the pair of the replies
+/// @param first the service for the first request
+/// @param second the service for the second request
+/// @return the behavior of the actor
+/// @see both
 export fn fork(customer: Actor, first: Actor, second: Actor) -> Behavior<Actor> =
     behavior(fork_beh, (customer, first, second))
 
 /// Sends each request to `first` and `second` at the same time, through a
 /// new fork, which answers the customer.
+///
+/// @param first the service for the first request of each pair
+/// @param second the service for the second one
+/// @see fork
 actor Both(first: Actor, second: Actor) {
     on (customer is Actor, requests) {
         let work = create fork(customer, first, second)
@@ -20,6 +29,11 @@ actor Both(first: Actor, second: Actor) {
 /// A service that asks both services at the same time. With
 /// `let work = create both(f, g)`, `let (a, b) = await work(1, 2)` gives the
 /// replies of `f` to 1 and of `g` to 2.
+///
+/// @param first the service for the first request of each pair
+/// @param second the service for the second one
+/// @return the behavior of the service
+/// @see fork
 export fn both<A, B, R, S>(first: Service<A, R>, second: Service<B, S>) -> Behavior<Service<(A, B), (R, S)>> {
     let b: Any = Both(first, second)
     if b is Behavior<Service<(A, B), (R, S)>> { return b }

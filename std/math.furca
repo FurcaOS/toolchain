@@ -1,24 +1,52 @@
-// Arithmetic on fixnums. Results that do not fit a fixnum wrap around, as
-// those of `+` and `*` do.
-
 /// The smaller of two numbers.
+///
+/// @param a a number
+/// @param b another one
+/// @return `a` or `b`
+/// @see max
 export fn min(a: Fixnum, b: Fixnum) -> Fixnum = if a < b { a } else { b }
 
 /// The larger of two numbers.
+///
+/// @param a a number
+/// @param b another one
+/// @return `a` or `b`
+/// @see min
 export fn max(a: Fixnum, b: Fixnum) -> Fixnum = if a > b { a } else { b }
 
 /// The absolute value of `n`. That of the smallest fixnum does not fit and
 /// wraps around.
+///
+/// @param n the number
+/// @return `n` without its sign
 export fn abs(n: Fixnum) -> Fixnum = if n < 0 { -n } else { n }
 
 /// The number from `low` to `high` that is nearest to `n`.
+///
+/// @param n the number
+/// @param low the smallest result
+/// @param high the largest result
+/// @return `n`, `low` or `high`
 export fn clamp(n: Fixnum, low: Fixnum, high: Fixnum) -> Fixnum = max(low, min(n, high))
 
 /// `-1`, `0` or `1` as `a` is less than, equal to or greater than `b`.
+///
+/// @param a a number
+/// @param b the number to compare it with
+/// @return the order of the two, as `std.map` and others expect it
+/// @see std.map.Map
 export fn compare(a: Fixnum, b: Fixnum) -> Fixnum =
     if a < b { -1 } else if a > b { 1 } else { 0 }
 
-/// `base` to the power of `exponent`, which is not negative.
+/// `base` to the power of `exponent`.
+///
+/// The module has arithmetic on fixnums. Results that do not fit a fixnum wrap
+/// around, as those of `+` and `*` do.
+///
+/// @param base the number to multiply
+/// @param exponent how often; the function aborts with `#negative_exponent`
+///     when it is negative
+/// @return the power, 1 when `exponent` is 0
 export fn pow(base: Fixnum, exponent: Fixnum) -> Fixnum {
     if exponent < 0 { abort #negative_exponent }
     var result = 1
@@ -33,6 +61,10 @@ export fn pow(base: Fixnum, exponent: Fixnum) -> Fixnum {
 }
 
 /// The greatest number that divides both, or 0 when both are 0.
+///
+/// @param a a number
+/// @param b another one
+/// @return the divisor, which is not negative
 export fn gcd(a: Fixnum, b: Fixnum) -> Fixnum {
     var x = a
     var y = b

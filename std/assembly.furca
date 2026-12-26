@@ -1,12 +1,17 @@
-// For modules that use uFork's assembly language directly.
-
 /// The behavior of `code`, an instruction that an assembly module exports as
-/// a behavior, with `state`. `P` is what the actor accepts; nothing checks
-/// that the code agrees. The state of a behavior that uFork documents as
-/// `a,b,c <- message` is the tuple `(a, b, c)`.
+/// a behavior, with `state`. It is for modules that use uFork's assembly
+/// language directly:
 ///
-///     import { fwd_beh } from "https://ufork.org/lib/lib.asm"
-///     let b: Behavior<Actor> = behavior(fwd_beh, target)
+/// ```furca
+/// import { fwd_beh } from "https://ufork.org/lib/lib.asm"
+/// let b: Behavior<Actor> = behavior(fwd_beh, target)
+/// ```
+///
+/// @param <P> what the actor accepts; nothing checks that the code agrees
+/// @param code the instruction where the behavior starts
+/// @param state the state of the actor: for a behavior that uFork documents as
+///     `a,b,c <- message`, the tuple `(a, b, c)`
+/// @return the behavior, for `create` or `become`
 export fn behavior<P>(code: Any, state: Any) -> Behavior<P> {
     let b: Any = (code, state)
     if b is Behavior<P> { return b }

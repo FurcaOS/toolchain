@@ -1,10 +1,3 @@
-// Patterns that match the bytes of blobs, from uFork's lib/blob_peg.asm:
-// the parts of a parsing expression grammar.
-//
-//     let digit = create pred_in([digit_range])
-//     let one = create match_one(digit)
-//     let number = one_or_more(one)
-//     let (base, length, _) = await number(0, blob)
 import {
     digit_rng as asm_digit: Any,
     upper_rng as asm_upper: Any,
@@ -29,14 +22,34 @@ import { behavior } from std.assembly
 import { Blob } from std.blob
 
 /// Tells whether a byte is one of a set.
+///
+/// @see pred_in
+/// @see match_one
 export type Predicate = Service<Fixnum?, Bool>
 
 /// The base and the length of what matched, and its blob; the base is
 /// `undef` when nothing matched, and in place of the length comes the offset
 /// that was tried.
+///
+/// @see Pattern
 export type Match = (Fixnum?, Fixnum, Blob)
 
-/// `await p(offset, blob)` matches from `offset` on.
+/// A pattern that matches the bytes of a blob: `await p(offset, blob)` matches
+/// from `offset` on.
+///
+/// ```furca
+/// let digit = create pred_in([digit_range])
+/// let one = create match_one(digit)
+/// let number = one_or_more(one)
+/// let (base, length, _) = await number(0, blob)
+/// ```
+///
+/// The module has the parts of a parsing expression grammar, from uFork's
+/// lib/blob_peg.asm.
+///
+/// @see Predicate
+/// @see Match
+/// @see std.blob
 export type Pattern = Service<(Fixnum, Blob), Match>
 
 // Ranges of bytes for `pred_in`: the first and the last one.
@@ -64,32 +77,60 @@ export const crlf = asm_crlf
 export const newline = asm_nl
 
 /// Accepts every byte, also the `undef` past the end of a blob.
+///
+/// @return the behavior of the predicate
 export fn pred_any() -> Behavior<Predicate> = behavior(any_beh, undef)
 
 /// Accepts no byte.
+///
+/// @return the behavior of the predicate
 export fn pred_none() -> Behavior<Predicate> = behavior(none_beh, undef)
 
 /// Accepts `byte`.
+///
+/// @param byte the byte to accept
+/// @return the behavior of the predicate
 export fn pred_equal(byte: Fixnum) -> Behavior<Predicate> = behavior(eq_beh, byte)
 
 /// Accepts what `predicate` does not.
+///
+/// @param predicate the predicate to turn around
+/// @return the behavior of the predicate
 export fn pred_not(predicate: Predicate) -> Behavior<Predicate> = behavior(not_beh, predicate)
 
-/// Accepts the bytes in `set`, a list of bytes and of ranges such as
-/// `(48, 57)`.
+/// Accepts the bytes of a set.
+///
+/// @param set a list of bytes and of ranges such as `(48, 57)`
+/// @return the behavior of the predicate
+/// @see digit_range
+/// @see space_or_tab
 export fn pred_in(set: Any) -> Behavior<Predicate> = behavior(in_beh, set)
 
 /// Matches one byte that `predicate` accepts.
+///
+/// @param predicate tells whether a byte matches
+/// @return the behavior of the pattern
 export fn match_one(predicate: Predicate) -> Behavior<Pattern> = behavior(one_beh, predicate)
 
 /// Matches the `patterns` one after the other.
+///
+/// @param patterns the patterns, in order
+/// @return the behavior of the pattern
 export fn match_all(patterns: [Pattern]) -> Behavior<Pattern> = behavior(seq_beh, patterns)
 
 /// Matches `pattern` as often as it can, which may be never.
+///
+/// @param pattern the pattern to repeat
+/// @return the behavior of the pattern
+/// @see one_or_more
 export fn zero_or_more(pattern: Pattern) -> Behavior<Pattern> = behavior(star_beh, pattern)
 
 /// Matches `pattern` as often as it can, at least once. Unlike the others,
 /// this gives the actor and not its behavior.
+///
+/// @param pattern the pattern to repeat
+/// @return the new pattern
+/// @see zero_or_more
 export fn one_or_more(pattern: Pattern) -> Pattern {
     let p = new_plus_ptrn(pattern)
     if p is Pattern { return p }

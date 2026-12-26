@@ -1,8 +1,14 @@
-// Equality of the contents of values, from uFork's lib/eq.asm. `==`
-// compares lists, tuples and texts by identity.
 import { proc as asm_eq: fn(Any, Any) -> Bool } from "https://ufork.org/lib/eq.asm"
 
-/// Whether `a` and `b` are equal, where lists and tuples are equal when
-/// their elements are. Other compound values, among them records, enum
-/// cases with fields and dicts, are equal only when they are the same one.
+/// Whether two values have equal contents, where `==` compares lists, tuples
+/// and texts by identity. Lists and tuples are equal when their elements are.
+/// Other compound values, among them records, enum cases with fields and
+/// dicts, are equal only when they are the same one.
+///
+/// The function comes from uFork's lib/eq.asm.
+///
+/// @param a a value
+/// @param b the value to compare it with
+/// @return `true` when they are equal
+/// @see std.text.equal
 export fn deep_equal(a: Any, b: Any) -> Bool = asm_eq(a, b)

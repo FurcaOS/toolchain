@@ -1,6 +1,3 @@
-// Small actors that pass messages on, from uFork's lib/lib.asm. Each
-// function gives a behavior for `create` or `become`:
-// `let f = create forward(target)`.
 import {
     sink_beh, const_beh, fwd_beh, init_fwd_beh, once_beh, label_beh, tag_beh, once_tag_beh, relay_beh, tee_beh,
     broadcast_beh, race_beh,
@@ -8,39 +5,93 @@ import {
 import { behavior } from std.assembly
 
 /// Ignores every message.
+///
+/// @return the behavior of an actor that does nothing
 export fn sink() -> Behavior<Actor> = behavior(sink_beh, undef)
 
 /// Answers every request with `value`.
+///
+/// @param value the answer
+/// @return the behavior of a service that always answers `value`
 export fn constant<T>(value: T) -> Behavior<Service<Any, T>> = behavior(const_beh, value)
 
 /// Sends every message on to `target`.
+///
+/// The module has small actors that pass messages on, from uFork's lib/lib.asm.
+/// Each of its functions gives a behavior for `create` or `become`:
+///
+/// ```furca
+/// let f = create forward(target)
+/// ```
+///
+/// @param target the actor that gets the messages
+/// @return the behavior of an actor that accepts what `target` accepts
+/// @see init_forward
+/// @see tee
 export fn forward<P>(target: P) -> Behavior<P> = behavior(fwd_beh, target)
 
 /// Waits for an actor as its first message, and from then on sends every
 /// message to that actor.
+///
+/// @return the behavior of an actor that still waits for its target
+/// @see forward
 export fn init_forward() -> Behavior<Actor> = behavior(init_fwd_beh, undef)
 
 /// Sends the first message on to `target` and ignores all others.
+///
+/// @param target the actor that gets the first message
+/// @return the behavior of an actor that forwards once
+/// @see once_tag
 export fn once<P>(target: P) -> Behavior<P> = behavior(once_beh, target)
 
 /// Sends `(name, message)` to `target` for every message.
+///
+/// @param target the actor that gets the pairs
+/// @param name what stands in front of each message
+/// @return the behavior of an actor that labels messages
+/// @see tag
 export fn label(target: Actor, name: Any) -> Behavior<Actor> = behavior(label_beh, (target, name))
 
 /// Sends `(self, message)` to `target` for every message, where `self` is
 /// the actor with this behavior.
+///
+/// @param target the actor that gets the pairs
+/// @return the behavior of an actor that labels messages with itself
+/// @see label
 export fn tag(target: Actor) -> Behavior<Actor> = behavior(tag_beh, target)
 
 /// Like `tag`, for the first message only.
+///
+/// @param target the actor that gets the pair
+/// @return the behavior of an actor that labels one message with itself
+/// @see tag
 export fn once_tag(target: Actor) -> Behavior<Actor> = behavior(once_tag_beh, target)
 
 /// Sends `message` to `target` for every message, whatever that says.
+///
+/// @param target the actor that gets `message`
+/// @param message what to send, each time
+/// @return the behavior of an actor that any message triggers
 export fn relay(target: Actor, message: Any) -> Behavior<Actor> = behavior(relay_beh, (target, message))
 
 /// Sends every message to both actors.
+///
+/// @param first an actor that gets every message
+/// @param second another one
+/// @return the behavior of an actor that accepts what both accept
+/// @see broadcast
 export fn tee<P>(first: P, second: P) -> Behavior<P> = behavior(tee_beh, (first, second))
 
 /// Gets a list of actors as its message, and sends `value` to each.
+///
+/// @param value what each of the actors gets
+/// @return the behavior of an actor that accepts lists of actors
+/// @see tee
 export fn broadcast(value: Any) -> Behavior<Actor> = behavior(broadcast_beh, value)
 
 /// Sends each request to all `services`; the first reply is the answer.
+///
+/// @param services the services to ask
+/// @return the behavior of a service that is as fast as the fastest of them
+/// @see std.requestor.race
 export fn race<A, R>(services: [Service<A, R>]) -> Behavior<Service<A, R>> = behavior(race_beh, services)

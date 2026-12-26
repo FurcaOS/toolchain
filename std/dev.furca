@@ -1,17 +1,25 @@
-// The keys and request tags of uFork's devices, from uFork's lib/dev.asm.
-// `caps[io_key]` in `boot(caps)` is the I/O device. The numbers stand here
-// again because dev.asm does not fit the target fpga; a test compares them.
-
-// The keys of the devices in the dict that `boot` gets.
+// The keys of the devices in the dict that `boot` gets. The numbers stand
+// here again because dev.asm does not fit the target fpga; a test compares
+// them.
 /// The debug device, which prints each message it gets.
 export const debug_key: Fixnum = 0
 /// The clock device, which gives the time.
 export const clock_key: Fixnum = 1
 /// The timer device, which sends a message after a delay.
+///
+/// @see std.requestor.delay
 export const timer_key: Fixnum = 2
 /// The I/O device: characters from standard input and to standard output.
+///
+/// The module has the keys and request tags of uFork's devices, from uFork's
+/// lib/dev.asm. The dict that `boot` gets has the devices under these keys: in
+/// `boot(caps)`, `caps[io_key]` is the I/O device.
+///
+/// @see std.line
 export const io_key: Fixnum = 3
 /// The blob device, which makes blobs.
+///
+/// @see std.blob
 export const blob_key: Fixnum = 4
 /// The random number device.
 export const random_key: Fixnum = 5

@@ -1,16 +1,26 @@
-// Lines from and to the I/O device, from uFork's lib/line_buffer.asm. A
-// line is a `Deque` of its characters, the line break included.
 import { in_beh, out_beh } from "https://ufork.org/lib/line_buffer.asm"
 import { behavior } from std.assembly
 import { Deque, empty } from std.deque
 import { append, reverse } from std.list
 
 /// The characters of a line, with its line break.
+///
+/// The module has lines from and to the I/O device, from uFork's
+/// lib/line_buffer.asm.
+///
+/// @see line_reader
+/// @see line_writer
+/// @see text_of
+/// @see std.deque
 export type Line = Deque<Char>
 
-/// Collects characters and sends each line to `customer` when it is
-/// complete. It is the callback of the request that starts it:
-/// `send (undef, reader, undef) to io`, where `io` is the I/O device.
+/// Collects characters and sends on each line when it is complete. It is the
+/// callback of the request that starts it: `send (undef, reader, undef) to io`.
+///
+/// @param customer the actor that gets the lines
+/// @param io the I/O device, `caps[io_key]`
+/// @return the behavior of the callback
+/// @see text_of
 export fn line_reader(customer: Actor, io: Actor) -> Behavior<Actor> {
     let none: Line = empty()
     behavior(in_beh, (customer, io, none))
@@ -18,12 +28,24 @@ export fn line_reader(customer: Actor, io: Actor) -> Behavior<Actor> {
 
 /// Writes each line that it gets to `io`, one after the other, however fast
 /// they come.
+///
+/// @param io the I/O device, `caps[io_key]`
+/// @return the behavior of an actor that accepts values of type `Line`
+/// @see line_of
 export fn line_writer(io: Actor) -> Behavior<Actor> = behavior(out_beh, io)
 
 /// `text` and a line break.
+///
+/// @param text the characters before the line break
+/// @return the line
+/// @see text_of
 export fn line_of(text: String) -> Line = (append(text, "\n"), [])
 
 /// The characters of `line` without a line break at the end.
+///
+/// @param line the line
+/// @return its text
+/// @see line_of
 export fn text_of(line: Line) -> String {
     let (front, back) = line
     match back {

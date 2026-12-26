@@ -1,5 +1,3 @@
-// Streams from and to blobs, from uFork's lib/blob_io.asm. The streams are
-// requestors like the I/O device, which gives a stream of characters.
 import {
     reader_factory, writer_factory, stream_copy, blobstr, strsource,
 } from "https://ufork.org/lib/blob_io.asm"
@@ -7,34 +5,65 @@ import { behavior } from std.assembly
 import { Blob } from std.blob
 
 /// A stream to read: `await s()` gives the next value, or `nil` at the end.
+///
+/// The module has streams from and to blobs, from uFork's lib/blob_io.asm. They
+/// are requestors like the I/O device, which gives a stream of characters.
+///
+/// @see Output
+/// @see reader
+/// @see std.blob
 export type Input = Requestor<Undef, Any>
 
 /// A stream of bytes to write: `await s(byte)` adds a byte, and `await s()`
 /// gives the blob of all bytes so far.
+///
+/// @see Input
+/// @see writer
 export type Output = Requestor<Fixnum?, Blob?>
 
 /// A service that gives the bytes of a blob as a stream.
+///
+/// @return the behavior of the service
+/// @see parts
 export fn reader() -> Behavior<Service<Blob, Input>> = behavior(reader_factory, undef)
 
 /// A service that makes a stream to write to a new blob. It gets the number
-/// of bytes by which the blob grows, and answers `undef` when the blob
-/// device `blobs` has no room.
+/// of bytes by which the blob grows, and answers `undef` when the blob device
+/// has no room.
+///
+/// @param blobs the blob device, `caps[blob_key]`
+/// @return the behavior of the service
 export fn writer(blobs: Actor) -> Behavior<Service<Fixnum, Output?>> = behavior(writer_factory, blobs)
 
 /// Copies `input` to `output` up to the end. It starts with the message
-/// `(true, undef)`, and `callback` gets the result: `(true, nil)`, or
-/// `(false, error)` when a stream fails.
+/// `(true, undef)`.
+///
+/// @param callback the actor that gets the result: `(true, nil)`, or
+///     `(false, error)` when a stream fails
+/// @param output the stream to write to
+/// @param input the stream to read
+/// @return the behavior of an actor that copies once it is started
 export fn copy(callback: Actor, output: Requestor<Fixnum?, Any>, input: Input) -> Behavior<Actor> =
     behavior(stream_copy, (callback, output, input))
 
-/// A blob that grows with the blobs that the stream `input` gives, behind
-/// `first` if there is one. It is the callback of a request that starts it:
-/// `send (undef, b, undef) to input`. `watcher` gets `undef` whenever the blob
-/// has grown, and the last result of the stream.
+/// A blob that grows with the blobs that a stream gives. It is the callback of
+/// a request that starts it: `send (undef, b, undef) to input`.
+///
+/// @param first the blob at the start, or `undef`
+/// @param input the stream, which gives blobs
+/// @param watcher an actor that gets `undef` whenever the blob has grown, and
+///     the last result of the stream; or `undef`
+/// @return the behavior of the blob
+/// @see parts
 export fn from_stream(first: Blob?, input: Input, watcher: Actor?) -> Behavior<Blob> =
     behavior(blobstr, (first, input, watcher))
 
-/// A stream of the parts of `blob` from `offset` on, each a blob of at most
-/// `length` bytes.
+/// A stream of the parts of a blob, each a blob itself.
+///
+/// @param offset where the first part starts, counted from 0
+/// @param length the number of bytes in a part; the last one may be shorter
+/// @param blob the blob to read
+/// @return the behavior of the stream
+/// @see from_stream
 export fn parts(offset: Fixnum, length: Fixnum, blob: Blob) -> Behavior<Input> =
     behavior(strsource, (offset, length, blob))

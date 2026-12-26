@@ -1,5 +1,3 @@
-// The error codes of the uFork machine, from uFork's lib/std.asm. A
-// sponsor gets one when a computation fails or reaches a limit.
 import {
     E_OK as asm_E_OK: Fixnum,
     E_FAIL as asm_E_FAIL: Fixnum,
@@ -20,6 +18,9 @@ import {
 } from "https://ufork.org/lib/std.asm"
 
 /// Not an error.
+///
+/// The module has the error codes of the uFork machine, from uFork's
+/// lib/std.asm. A sponsor gets one when a computation fails or reaches a limit.
 export const E_OK: Fixnum = asm_E_OK            // not an error
 /// A general failure.
 export const E_FAIL: Fixnum = asm_E_FAIL        // general failure

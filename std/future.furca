@@ -1,12 +1,3 @@
-// A value that is set once and can be asked for before, from uFork's
-// lib/future.asm.
-//
-//     let f = create future()
-//     let reading: Behavior<Service<Undef, Fixnum>> = reader(f)
-//     let value = create reading
-//     let set = create setter(f)
-//     send 42 to set
-//     let n = await value()
 import { beh as future_beh } from "https://ufork.org/lib/future.asm"
 import { label_beh } from "https://ufork.org/lib/lib.asm"
 import { label } from std.actors
@@ -18,14 +9,37 @@ const read_tag = 0
 /// The tag of a request that sets the value.
 const write_tag = 1
 
-/// A future without a value. Actors use it through a `reader` and a
-/// `setter`, so that one that may only read cannot set it.
+/// A value that is set once and can be asked for before. Actors use it through
+/// a `reader` and a `setter`, so that one that may only read cannot set it:
+///
+/// ```furca
+/// let f = create future()
+/// let reading: Behavior<Service<Undef, Fixnum>> = reader(f)
+/// let value = create reading
+/// let set = create setter(f)
+/// send 42 to set
+/// let n = await value()
+/// ```
+///
+/// The module comes from uFork's lib/future.asm.
+///
+/// @return the behavior of a future without a value
+/// @see reader
+/// @see setter
 export fn future() -> Behavior<Actor> = behavior(future_beh, (read_tag, write_tag))
 
 /// Answers with the value of `f`, as soon as it has one. The type of the
 /// value comes from the declared type of the result.
+///
+/// @param f the future
+/// @return the behavior of a service that gives the value
+/// @see setter
 export fn reader<T>(f: Actor) -> Behavior<Service<Undef, T>> = behavior(label_beh, (f, read_tag))
 
 /// Takes the value of `f` as its first message. A second one is refused:
 /// the future aborts and keeps the first.
+///
+/// @param f the future
+/// @return the behavior of an actor that accepts the value
+/// @see reader
 export fn setter(f: Actor) -> Behavior<Actor> = label(f, write_tag)
