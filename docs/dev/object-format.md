@@ -382,7 +382,7 @@ The linker works in these steps:
 8. **Check.** As uFork's loader does, the linker checks that the T field of every quad of a custom type is a type, that each quad has the fields of its type's arity, and that the data that instructions walk contain no cycles ([loader.js]). For an imported name with a type (§5.6), a constant must have that type (grammar §4.1, §6 rule 19): a fixnum for `Fixnum`, a list of fixnums for `[Fixnum]`, and so on; instructions and behaviors are taken on trust.
 9. **Write.** It writes the image (§7), in a debug build with the symbols and the DWARF of the kept sections, at their addresses in `.rom`.
 
-The linker never merges equal quads, although ROM is immutable: neither sections with the flag `SHF_MERGE` nor identical code. `==` compares pairs, dicts and records by identity (grammar §4.8), so a merge would make constants equal that the program sees as different, and would do so only in the builds that merge.
+The linker never merges equal quads, although ROM is immutable: neither sections with the flag `SHF_MERGE` nor identical code. `==` compares pairs, dicts and most records by identity (grammar §4.8), so a merge would make constants equal that the program sees as different, and would do so only in the builds that merge.
 
 The linker reports these errors: an object for another target, a cycle of imports, an object that is out of date, an undefined or doubly defined symbol, fixed tag blocks that overlap, a value out of range, a constant of the wrong type, an image too large for the ROM of the target, and a missing `boot`.
 

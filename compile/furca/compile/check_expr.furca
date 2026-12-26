@@ -6,6 +6,7 @@
 // and check_const. Every rule takes the checker state and gives it back
 // with its result, in the order of Swift's visits.
 import { join, concat, equal, decimal } from furca.link.text
+import { Map, keys as map_keys, lookup as map_lookup } from furca.link.map
 import { IntMap, int_empty, int_lookup, int_insert, int_contains, int_fold } from furca.compile.intmap
 import { Range, Ident, Literal, UnaryOp, TypeExpr, NamedType, Param, FnDecl, FnBody, Module, Decl, DeclKind,
          ConstDecl, FieldDecl, ActorBody, ActorMember, Handler, HandlerHead, ProtocolMember, Block, Stmt, StmtKind,
@@ -13,7 +14,7 @@ import { Range, Ident, Literal, UnaryOp, TypeExpr, NamedType, Param, FnDecl, FnB
          furca.compile.ast
 import { U64, op_plus, op_minus, op_star, op_slash, op_percent, op_ampersand, op_bar, op_caret, op_shift_left,
          op_shift_right, op_shift_right_unsigned, op_and, op_or, op_pipe, op_equal, op_not_equal, op_less,
-         op_less_equal, op_greater, op_greater_equal, op_assign } from furca.compile.token
+         op_less_equal, op_greater, op_greater_equal, op_assign, compound_operator, spelling } from furca.compile.token
 import { FType, Subst, teq, teq_all, tin, optional_of, unwrapped, substitute, substitute_all, zip_bindings,
     lookup_binding } from furca.compile.types
 import { Model, Symbol, SymbolDecl, AwaitKind, await_reply, await_can_fail, sym, declared_of, refs, first_ref,
@@ -26,7 +27,7 @@ import { describe, type_of, type_params, bounds, is_subtype, type_join, subject 
 import { K, KT, KB, KTO, KTs, Ctx, ParamInfo, Ctor, KCtor, Method, Narrowing, LocalName, context, effects_allowed,
          returns_in_order, kd_pure, kd_actor_fn, kd_handler, kd_boot, kd_test, cx_kind, cx_reply, cx_actor_id,
          cx_record_self, cx_return_type, cx_returns_value, cx_returns, cx_loop_depth, cx_closure, cx_narrowed,
-         cx_awaited, ck_model, ck_ctx, ck_in_progress, ck_pending, kerr, kdescribe, require, requires, require_effects,
+         cx_awaited, ck_model, ck_src, ck_ctx, ck_in_progress, ck_pending, kerr, kdescribe, require, requires, require_effects,
          check_fixnum, type_expr, type_named, opt_type_expr, declared_type, declared_types, fn_decl_of, own_type,
          function_context, first_of_kind, tag_member, is_capability_type, can_match, case_value_type, errors_for,
          param_types, infos_length, constructor, methods_of, selector_handlers, contains_never, mentions_set,
@@ -35,6 +36,7 @@ import { K, KT, KB, KTO, KTs, Ctx, ParamInfo, Ctor, KCtor, Method, Narrowing, Lo
 import { check_type_params, check_conformances } from furca.compile.check_decl
 import { Space, space, check_exhaustive } from furca.compile.check_pat
 import { evaluate_constants } from furca.compile.check_const
+import { Imported } from furca.compile.interface_read
 
 // MARK: Small helpers
 
@@ -251,16 +253,7 @@ fn check_function_body(k0: K, f: FnDecl, owner: Fixnum) -> KT {
     var k = ck_ctx(k0, cx_closure(function_context(k0, owner), f.id))
     let declared = opt_type_expr(k, f.return_type)
     k = ck_ctx(declared.k, cx_returns_value(cx_return_type(declared.k.ctx, declared.ty), true))
-    for p in f.params {
-        k = declared_type(k, p, "parameter").k
-        match p.default_value {
-            undef => {},
-            v => {
-                let expected = match declared_of(k.model, p.id) { undef => undef, id => symbol_type(k.model, id) }
-                k = check_expr(k, v, expected).k
-            },
-        }
-    }
+    k = check_params(k, f.params, "parameter")
     var result = FType.Undef
     match f.body {
         undef => { result = match declared.ty { undef => FType.Error, d => d } },
@@ -303,6 +296,92 @@ fn check_function_body(k0: K, f: FnDecl, owner: Fixnum) -> KT {
 
 // MARK: Declarations
 
+/// Checks the types of parameters or fields, and their default values;
+/// `what` names them in messages.
+fn check_params(k0: K, ps: [Param], what: String) -> K {
+    var k = k0
+    for p in ps {
+        let d = declared_type(k, p, what)
+        k = d.k
+        match p.default_value { undef => {}, v => { k = check_expr(k, v, d.ty).k } }
+    }
+    k
+}
+
+/// Checks the default values in the interfaces of imported modules. A call
+/// that leaves out an argument computes the default value in the module of
+/// the call, which must know what its names, calls and operators mean.
+export fn check_imported_defaults(k0: K, imports: Map<Imported>) -> K {
+    var k = k0
+    for name in map_keys(imports) {
+        match map_lookup(imports, name) {
+            undef => {},
+            imported => {
+                k = ck_src(k, imported.src)
+                for item in imported.module.items {
+                    if declared_of(k.model, item.decl.id) != undef { k = check_defaults_of(k, item.decl) }
+                }
+            },
+        }
+    }
+    ck_src(k, k0.src)
+}
+
+/// Checks the default values in an imported declaration.
+fn check_defaults_of(k0: K, decl: Decl) -> K {
+    var k = k0
+    match decl.kind {
+        DeclKind.Fn(f) => { k = check_function_defaults(k, f) },
+        DeclKind.Record(r) => {
+            k = check_field_defaults(k, r.fields)
+            for method in r.methods { k = check_function_defaults(k, method) }
+        },
+        DeclKind.Enum(e) => {
+            for c in e.cases { k = check_field_defaults(k, c.fields) }
+            for method in e.methods { k = check_function_defaults(k, method) }
+        },
+        DeclKind.Actor(a) => {
+            k = check_field_defaults(k, a.state_params)
+            for member in a.body.members {
+                match member { ActorMember.Handler(h) => { k = check_handler_defaults(k, h) }, _ => {} }
+            }
+        },
+        DeclKind.Protocol(p) => {
+            for member in p.members {
+                match member {
+                    ProtocolMember.Method(method) => { k = check_function_defaults(k, method) },
+                    ProtocolMember.Handler(h) => { k = check_handler_defaults(k, h) },
+                    ProtocolMember.Event(_) => {},
+                }
+            }
+        },
+        _ => {},
+    }
+    k
+}
+
+/// Checks the default values of the parameters of an imported function.
+fn check_function_defaults(k: K, f: FnDecl) -> K = match declared_of(k.model, f.id) {
+    undef => k,
+    id => ck_ctx(check_field_defaults(ck_ctx(k, function_context(k, id)), f.params), k.ctx),
+}
+
+/// Checks the default values of the parameters of an imported handler.
+fn check_handler_defaults(k: K, h: Handler) -> K = match h.head {
+    HandlerHead.Selector(_, params, _) => check_field_defaults(k, params),
+    _ => k,
+}
+
+/// Checks the default values of imported parameters or fields.
+fn check_field_defaults(k0: K, ps: [Param]?) -> K {
+    var k = k0
+    match ps {
+        undef => {},
+        params => { for p in params { if p.default_value != undef { k = check_params(k, [p], "parameter") } } },
+    }
+    k
+}
+
 /// Checks all declarations of a module.
 export fn check_module(k0: K, m: Module) -> K {
     var k = k0
@@ -316,31 +395,14 @@ export fn check_module(k0: K, m: Module) -> K {
                 DeclKind.Fn(f) => { k = check_function(check_type_params(k, f.type_params), f, id) },
                 DeclKind.Record(r) => {
                     k = check_type_params(k, r.type_params)
-                    match r.fields {
-                        undef => {},
-                        fields => {
-                            for field in fields {
-                                k = declared_type(k, field, "field").k
-                                match field.default_value {
-                                    undef => {},
-                                    v => {
-                                        let expected = match declared_of(k.model, field.id) {
-                                            undef => undef,
-                                            fid => symbol_type(k.model, fid),
-                                        }
-                                        k = check_expr(k, v, expected).k
-                                    },
-                                }
-                            }
-                        },
-                    }
+                    match r.fields { undef => {}, fields => { k = check_params(k, fields, "field") } }
                     for conformance in r.conformances { k = type_named(k, conformance).k }
                     for method in r.methods { k = check_declared_function(k, method) }
                 },
                 DeclKind.Enum(e) => {
                     k = check_type_params(k, e.type_params)
                     for c in e.cases {
-                        match c.fields { undef => {}, fields => { k = declared_types(k, fields, "field").k } }
+                        match c.fields { undef => {}, fields => { k = check_params(k, fields, "field") } }
                     }
                     for conformance in e.conformances { k = type_named(k, conformance).k }
                     for method in e.methods { k = check_declared_function(k, method) }
@@ -353,7 +415,9 @@ export fn check_module(k0: K, m: Module) -> K {
                             ProtocolMember.Method(method) => match declared_of(k.model, method.id) {
                                 undef => {},
                                 mid => {
-                                    k = if method.body == undef { function_type(k, mid).k } else { check_function(k, method, mid) }
+                                    k = if method.body == undef {
+                                        check_params(function_type(k, mid).k, method.params, "parameter")
+                                    } else { check_function(k, method, mid) }
                                 },
                             },
                             ProtocolMember.Handler(h) => { k = check_handler(k, h, undef, true) },
@@ -363,16 +427,7 @@ export fn check_module(k0: K, m: Module) -> K {
                 },
                 DeclKind.Actor(a) => {
                     k = check_type_params(k, a.type_params)
-                    match a.state_params {
-                        undef => {},
-                        params => {
-                            for p in params {
-                                let d = declared_type(k, p, "parameter")
-                                k = d.k
-                                match p.default_value { undef => {}, v => { k = check_expr(k, v, d.ty).k } }
-                            }
-                        },
-                    }
+                    match a.state_params { undef => {}, params => { k = check_params(k, params, "parameter") } }
                     for conformance in a.conformances { k = type_named(k, conformance).k }
                     k = check_actor_body(k, a.body, id)
                 },
@@ -608,8 +663,25 @@ fn check_assignment(k0: K, s: Stmt, target: Ident, op: Fixnum, value: Expr) -> K
             },
         },
     }
+    // `x += y` reads `x` with the type that a test gave it.
+    let read_type = match int_lookup(k.ctx.narrowed, id) { undef => target_type, t => t }
     k = set_narrowed(k, without_key(k.ctx.narrowed, id))
     if op == op_assign { return check_expr(k, value, target_type).k }
+    let operand_type = unwrapped(read_type)
+    if !is_error(target_type) && has_operators(k.model, operand_type) {
+        let binary = compound_operator(op)
+        match operator_method(binary) {
+            undef => {},
+            method => {
+                // The statement takes the place of the operation `x + y`.
+                k = requires(k, read_type, operand_type, target.range)
+                let operation = Expr(s.id, s.range, ExprKind.Error)
+                let r = call_operator(k, operation, binary, method, operand_type, [Argument(value.range, undef, value)],
+                                      target_type)
+                return requires(r.k, r.ty, target_type, s.range)
+            },
+        }
+    }
     if !is_error(target_type) { k = requires(k, target_type, FType.Fixnum, target.range) }
     check_expr(k, value, FType.Fixnum).k
 }
@@ -757,7 +829,7 @@ fn check_handler(k0: K, h: Handler, act: Fixnum?, protocol_member: Bool) -> K {
     var k = ck_ctx(k0, context(if protocol_member { kd_actor_fn } else { kd_handler }, act))
     match h.head {
         HandlerHead.Selector(_, params, return_type) => {
-            k = declared_types(k, params, "parameter").k
+            k = check_params(k, params, "parameter")
             let reply = opt_type_expr(k, return_type)
             k = reply.k
             if !protocol_member { k = ck_ctx(k, cx_reply(cx_kind(k.ctx, kd_handler), reply.ty)) }
@@ -830,8 +902,8 @@ fn infer(k: K, e: Expr, expected: FType?) -> KT = match e.kind {
     ExprKind.Literal(l) => check_literal(k, l, e.range),
     ExprKind.Name(name) => check_name(k, e, name, expected),
     ExprKind.SelfRef => check_self(k, e.range),
-    ExprKind.Unary(op, operand) => check_unary(k, op, operand, e),
-    ExprKind.Binary(op, left, right) => check_binary(k, op, left, right, e),
+    ExprKind.Unary(op, operand) => check_unary(k, op, operand, e, expected),
+    ExprKind.Binary(op, left, right) => check_binary(k, op, left, right, e, expected),
     ExprKind.Is(value, t) => {
         let r = check_expr(k, value, undef)
         KT(type_expr(r.k, t).k, FType.Bool)
@@ -985,8 +1057,73 @@ fn constructor_value(k: K, id: Fixnum, range: Range) -> KT {
 
 // MARK: Operators
 
+/// The method that an operator with two operands calls when the left one is
+/// a record or an enum value (§4.8), or `undef` if it calls none. `==` and
+/// `!=` have rules of their own.
+fn operator_method(op: Fixnum) -> String? {
+    if op == op_plus { return "plus" }
+    if op == op_minus { return "minus" }
+    if op == op_star { return "times" }
+    if op == op_slash { return "over" }
+    if op == op_percent { return "remainder" }
+    if is_order(op) { return "compare" }
+    undef
+}
+
+/// Whether the operator compares the order of its operands.
+fn is_order(op: Fixnum) -> Bool = op == op_less || op == op_less_equal || op == op_greater || op == op_greater_equal
+
+/// Whether operators call methods of a value of type `t`: of a record or
+/// an enum.
+fn has_operators(m: Model, t: FType) -> Bool = match t {
+    FType.Nominal(id, _) => sym(m, id).kind == k_record || sym(m, id).kind == k_enum,
+    _ => false,
+}
+
+/// Whether an expression is an operation, in parentheses or not.
+fn is_operation(e: Expr) -> Bool = match e.kind {
+    ExprKind.Unary(_, _) => true,
+    ExprKind.Binary(_, _, _) => true,
+    ExprKind.Paren(inner) => is_operation(inner),
+    _ => false,
+}
+
+/// Checks the operand that decides what an arithmetic operator means, and
+/// gives its type: that of a record or an enum, `Error` for an operation
+/// with an error, or else `Fixnum`, after an error where it is no number.
+fn check_deciding_operand(k: K, operand: Expr) -> KT {
+    let r = check_expr(k, operand, undef)
+    let ty = unwrapped(r.ty)
+    if teq(r.ty, FType.Fixnum) { return r }
+    // `undef` has no methods.
+    if has_operators(r.k.model, ty) { return KT(requires(r.k, r.ty, ty, operand.range), ty) }
+    // An operation with an error is not checked again: a chain of them would
+    // take twice as long for each.
+    if is_error(r.ty) && is_operation(operand) { return r }
+    // That a number is expected can decide between overloads, and the place
+    // of the error.
+    KT(check_expr(k, operand, FType.Fixnum).k, FType.Fixnum)
+}
+
+/// The type of the operation `e` that calls the method `name` of a value of
+/// type `target_type`, with the other operand, if there is one, in `args`.
+fn call_operator(k: K, e: Expr, op: Fixnum, name: String, target_type: FType, args: [Argument], expected: FType?) -> KT {
+    let candidates = methods_of(k.model, target_type, name)
+    match candidates {
+        [] => {
+            let k1 = check_each(k, args)
+            KT(kerr(k1, join(["a value of type '", kdescribe(k1, target_type), "' has no method '", name, "', which '",
+                              spelling(op), "' calls"], ""), e.range), FType.Error)
+        },
+        [first, ..._] => {
+            // The operation takes the place of the name of the function too.
+            call_functions(k, e, e, method_ids(candidates), args, first.map, expected)
+        },
+    }
+}
+
 /// The type of an operation with one operand.
-fn check_unary(k: K, op: UnaryOp, operand: Expr, e: Expr) -> KT = match op {
+fn check_unary(k: K, op: UnaryOp, operand: Expr, e: Expr, expected: FType?) -> KT = match op {
     UnaryOp.Negate => {
         if is_integer_literal(operand) {
             // `-n` is one literal: the width check sees its sign (rule 10).
@@ -998,7 +1135,11 @@ fn check_unary(k: K, op: UnaryOp, operand: Expr, e: Expr) -> KT = match op {
                 },
                 _ => KT(k, FType.Fixnum),
             }
-        } else { KT(check_expr(k, operand, FType.Fixnum).k, FType.Fixnum) }
+        } else {
+            let r = check_deciding_operand(k, operand)
+            if teq(r.ty, FType.Fixnum) || is_error(r.ty) { r }
+            else { call_operator(r.k, e, op_minus, "negated", r.ty, [], expected) }
+        }
     },
     UnaryOp.Complement => KT(check_expr(k, operand, FType.Fixnum).k, FType.Fixnum),
     UnaryOp.Not => KT(check_expr(k, operand, FType.Bool).k, FType.Bool),
@@ -1014,13 +1155,23 @@ fn check_unary(k: K, op: UnaryOp, operand: Expr, e: Expr) -> KT = match op {
 }
 
 /// The type of an operation with two operands.
-fn check_binary(k: K, op: Fixnum, left: Expr, right: Expr, e: Expr) -> KT {
-    if op == op_plus || op == op_minus || op == op_star || op == op_slash || op == op_percent || op == op_ampersand
-        || op == op_bar || op == op_caret || op == op_shift_left || op == op_shift_right || op == op_shift_right_unsigned {
-        return KT(check_expr(check_expr(k, left, FType.Fixnum).k, right, FType.Fixnum).k, FType.Fixnum)
+fn check_binary(k: K, op: Fixnum, left: Expr, right: Expr, e: Expr, expected: FType?) -> KT {
+    match operator_method(op) {
+        undef => {},
+        method => {
+            let l = check_deciding_operand(k, left)
+            if teq(l.ty, FType.Fixnum) {
+                return KT(check_expr(l.k, right, FType.Fixnum).k, if is_order(op) { FType.Bool } else { FType.Fixnum })
+            }
+            if is_error(l.ty) { return KT(check_expr(l.k, right, undef).k, if is_order(op) { FType.Bool } else { l.ty }) }
+            let args = [Argument(right.range, undef, right)]
+            return if is_order(op) { check_order(l.k, e, op, method, l.ty, args) }
+                   else { call_operator(l.k, e, op, method, l.ty, args, expected) }
+        },
     }
-    if op == op_less || op == op_less_equal || op == op_greater || op == op_greater_equal {
-        return KT(check_expr(check_expr(k, left, FType.Fixnum).k, right, FType.Fixnum).k, FType.Bool)
+    if op == op_ampersand || op == op_bar || op == op_caret || op == op_shift_left || op == op_shift_right
+        || op == op_shift_right_unsigned {
+        return KT(check_expr(check_expr(k, left, FType.Fixnum).k, right, FType.Fixnum).k, FType.Fixnum)
     }
     if op == op_equal || op == op_not_equal {
         let a = check_expr(k, left, undef)
@@ -1029,7 +1180,7 @@ fn check_binary(k: K, op: Fixnum, left: Expr, right: Expr, e: Expr) -> KT {
             return KT(kerr(b.k, join(["a value of type '", kdescribe(b.k, a.ty), "' is never equal to a value of type '",
                                       kdescribe(b.k, b.ty), "'"], ""), e.range), FType.Bool)
         }
-        return KT(b.k, FType.Bool)
+        return KT(check_equality(b.k, e, op, a.ty, b.ty), FType.Bool)
     }
     if op == op_and || op == op_or {
         let a = check_expr(k, left, undef)
@@ -1038,6 +1189,52 @@ fn check_binary(k: K, op: Fixnum, left: Expr, right: Expr, e: Expr) -> KT {
     }
     if op == op_pipe { return check_pipe(k, left, right, e) }
     KT(k, FType.Error)
+}
+
+/// The type of a comparison of the order of two values, which calls the
+/// method `name`: a negative number, zero or a positive number.
+fn check_order(k: K, e: Expr, op: Fixnum, name: String, target_type: FType, args: [Argument]) -> KT {
+    let r = call_operator(k, e, op, name, target_type, args, FType.Fixnum)
+    if is_subtype(r.k.model, r.ty, FType.Fixnum) { return KT(r.k, FType.Bool) }
+    KT(kerr(r.k, join(["'", spelling(op), "' needs a method '", name, "' that returns a 'Fixnum', not a '",
+                       kdescribe(r.k, r.ty), "'"], ""), e.range), FType.Bool)
+}
+
+/// Notes the method `equals` that `==` and `!=` call: for two values of the
+/// same record or enum, optional or not, whose type has such a method. All
+/// other values are compared by identity, and need none.
+fn check_equality(k0: K, e: Expr, op: Fixnum, left: FType, right: FType) -> K {
+    let a = unwrapped(left)
+    let b = unwrapped(right)
+    if !has_operators(k0.model, a) || !has_operators(k0.model, b) { return k0 }
+    // Of `Maybe<Never>` and `Maybe<Fixnum>`, the type of both.
+    let both = if is_subtype(k0.model, a, b) { b } else { a }
+    let candidates = methods_of(k0.model, both, "equals")
+    if candidates == [] { return k0 }
+    var k = k0
+    var chosen: Fixnum? = undef
+    for method in candidates {
+        let ps = params_of(k, method.id, Params(false, method.map))
+        let ft = function_type(ps.k, method.id)
+        k = ft.k
+        let returns_bool = match ft.ty { FType.Function(_, r) => teq(r, FType.Bool), _ => false }
+        if chosen == undef && returns_bool && takes_one(k.model, ps.infos, both) { chosen = method.id }
+    }
+    match chosen {
+        undef => kerr(k, join(["'", spelling(op), "' needs a method 'equals' of '", kdescribe(k, both), "' that takes a '",
+                               kdescribe(k, both), "' and returns a 'Bool'"], ""), e.range),
+        id => note_target(k, e.id, id),
+    }
+}
+
+/// Whether a function with these parameters can be called with one argument
+/// of type `t`.
+fn takes_one(m: Model, infos: [ParamInfo], t: FType) -> Bool = match infos {
+    [first, ...rest] => {
+        for info in rest { if !info.has_default { return false } }
+        is_subtype(m, t, first.ty)
+    },
+    _ => false,
 }
 
 /// `x |> f(a)` is `f(x, a)` and `x |> f` is `f(x)` (§4.8).

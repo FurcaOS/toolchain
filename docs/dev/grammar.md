@@ -1,6 +1,6 @@
 # Furca grammar
 
-Status: draft 1.4 (2026-12-22). Draft 1.2 resolves the gaps that the first compiler found (§9); draft 1.3 those that running compiled code found; draft 1.4 adds what an optimizer may change (§7). Written against the uFork documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>.
+Status: draft 1.5 (2026-12-26). Draft 1.2 resolves the gaps that the first compiler found (§9); draft 1.3 those that running compiled code found; draft 1.4 adds what an optimizer may change (§7); draft 1.5 lets operators call methods of records and enums (§4.8). Written against the uFork documentation at commit `9401339` (2026-12-09) of <https://github.com/organix/uFork>.
 
 This document defines the concrete syntax of Furca in EBNF: how characters form tokens (§3) and how tokens form a module (§4). It explains semantics only where they motivate the syntax; §7 summarises how each construct maps to the uFork intermediate representation (IR). Type checking, the standard library, the package manifest and the binary format are out of scope, apart from the decisions about them that shape the language (§4.10, §8.8, §9). §9 records the design decisions taken so far.
 
@@ -266,6 +266,7 @@ EnumCase       ::= UpperId FieldList?
 - An enum is a closed set of cases, each with its own fields, that is, an algebraic data type.
 - Every record and every enum case becomes a uFork custom type whose arity is its number of fields, and its values are quads tagged with that type. This makes `is` and constructor patterns cheap: they compile to `typeq`.
 - The name of a record, of an enum case with fields or of an actor is its constructor, and can be used as a function value: `let f = Shape.Circle`, then `f(2)`. The constructor of a generic type is only called; a lambda takes its place as a value. The name of a record without a field list, or of a case without fields, is its one value.
+- Operators call methods of records and enums by their names: `a + b` calls `plus`, `a < b` calls `compare` and `a == b` calls `equals`, if the type has such methods (§4.8).
 - There is no class inheritance. Records and enums share code through protocols with default methods, and actors through mixins and delegation to other actors (§4.5).
 
 ### 4.4 Protocols
@@ -438,8 +439,23 @@ Operator precedence, from the tightest binding to the loosest:
 Bitwise operators bind tighter than comparisons, as in Rust and Go, so `flags & mask == 0` means `(flags & mask) == 0`.
 
 - `false`, `undef`, `nil` and `0` are falsy and every other value is truthy, which is the rule of uFork's `if` instruction. `!`, `&&`, `||`, `if`, `while` and guards use it. `&&` and `||` evaluate their right operand only when needed and return the operand that decided the result.
-- `==` and `!=` compare raw values (`cmp eq`): numbers and symbols by value, and pairs, dicts, records and actors by identity. Structural comparison is a library function.
-- Arithmetic is fixnum arithmetic. It wraps around on overflow and yields `undef` for operands that are not fixnums ([errors.md]). `/` and `%` are Euclidean division and remainder (`-17 / 5 == -4`, `-17 % 5 == 3`), because that is what `alu div` computes ([vm.md]).
+- `==` and `!=` compare raw values (`cmp eq`): numbers and symbols by value, and pairs, dicts, records and actors by identity. Structural comparison is a library function. Records and enums with a method `equals` are the exception, as described below.
+- Arithmetic is fixnum arithmetic, unless the left operand is a record or enum value. It wraps around on overflow and yields `undef` for operands that are not fixnums ([errors.md]). `/` and `%` are Euclidean division and remainder (`-17 / 5 == -4`, `-17 % 5 == 3`), because that is what `alu div` computes ([vm.md]).
+- When the static type of the left operand is a record or an enum, these operators are calls of its methods:
+
+  | Operator | Call | Type |
+  |---|---|---|
+  | `a + b` | `a.plus(b)` | what the method returns |
+  | `a - b` | `a.minus(b)` | what the method returns |
+  | `a * b` | `a.times(b)` | what the method returns |
+  | `a / b` | `a.over(b)` | what the method returns |
+  | `a % b` | `a.remainder(b)` | what the method returns |
+  | `-a` | `a.negated()` | what the method returns |
+  | `a < b`, `a <= b`, `a > b`, `a >= b` | `a.compare(b)`, a `Fixnum` that is compared with 0 | `Bool` |
+  | `a == b`, `a != b` | `a.equals(b)`, a `Bool` that `!=` negates | `Bool` |
+
+  The rules for method calls apply (§4.10), those for overloaded methods included, so `price * 3` can work, while `3 * price` is an error: `3` is a `Fixnum`, and the left operand decides. An operator whose method is missing is an error. An optional left operand is an error too, except for `==` and `!=`. `x += y` means `x = x + y` for these types as well. The other operators call no methods.
+- `==` and `!=` call `equals` when both operands have the same record or enum type, with or without `?`, and that type has a method `equals`. `undef` equals only `undef`, and `equals` is not called for it. The compiler goes by the static types: values of type `Any`, of a protocol or of a type parameter are compared by identity, and so are the keys of a dict. A type with `equals`, but none that takes the other operand and returns a `Bool`, cannot be compared with `==`. Inside `equals`, `self == other` calls `equals` again and does not end; it compares the fields instead. `equals` and `compare` should agree, but the compiler does not check that.
 - `>>` shifts arithmetically and `>>>` logically, as in Java and JavaScript. The uFork instruction table writes them the other way round; Furca follows the more common convention.
 - `x |> f(a)` means `f(x, a)`, and `x |> f` means `f(x)`. The right operand of `|>` is a function, a member that names one, or a call; any other `BitOrExpr` there is an error.
 - `x is T` tests the type of `x` (`typeq`); for a list, tuple or dict type it also tests the elements (§4.10).
@@ -573,7 +589,7 @@ uFork's `ir.md` does not give the stack effect of every instruction. The compile
 | `x[k]` | `dict get` on a dict. On a list, the tail after `k` elements, taken with `nth -k` for a constant `k` and by a walk otherwise: its head is the element, and when it is not a pair, `end abort`. `nth k` alone cannot tell the end of the list from an element that is `undef` |
 | record, enum case | a custom type `{"kind": "type", "arity": n}` and quads of that type; beyond three fields, the third field holds a pair-list of the rest, from which `nth` reads a field |
 | `fn`, lambda | code plus captured variables. A call pushes the return address and enters the code, with `jump` when the function is a value; the function returns with `jump` to that address |
-| operators | `alu`, `cmp`, `typeq` and `if` (table in §4.8) |
+| operators | `alu`, `cmp`, `typeq` and `if` (table in §4.8); for records and enums with the method of an operator, the call of that method |
 | `actor` declaration | a behavior, which is an instruction graph that dispatches on the message; the state holds the fields as a pair-list |
 | `mixin` | no code of its own: its fields, functions and handlers are compiled into every actor that uses it |
 | event handler | a listen request `#?,callback,tag,label,self` to each source when the actor is created or becomes a behavior with the handler, where `label` is a private tag of the behavior that its dispatch matches like a selector; the actor keeps the callback actor in a hidden field. The callback actor keeps the `stop` of a `#t,stop` reply, and a `become` that drops the handler asks it to send to `stop`, at once or when the reply arrives. It passes a `#f,error` reply on to the actor as the event `refused`, and a later `#f,reason` from the source as the event `ended`, each under a private tag of its own |
@@ -762,6 +778,8 @@ export fn total_area<T: HasArea>(items: List<T>) -> Fixnum =
         |> map(fn (s) => s.area())
         |> sum()
 ```
+
+The method `plus` of `Point` also makes `+` work for points (§4.8): `Point(1, 2) + Point(3, 4)` is `Point(1, 2).plus(Point(3, 4))`, the point `(4, 6)`. As `Point` has no method `equals`, `==` tells whether two points are the same value in memory, not whether their coordinates are the same.
 
 ### 8.5 Actor state, behavior values and sponsors
 
@@ -1044,7 +1062,7 @@ export fn package(env: BuildEnv) -> Package {
 
 ## 9. Decisions
 
-The open questions of drafts 0.1 and 0.2 were decided on 2026-12-15, those of drafts 0.3 to 0.6 on 2026-12-17, those of drafts 0.7 to 0.10 on 2026-12-18, the gaps that the first compiler found on 2026-12-20 (draft 1.2), and those that running compiled code found on 2026-12-22 (draft 1.3); the sections above follow the decisions. Details that the decisions leave open are proposals and are marked "proposed" where they appear.
+The open questions of drafts 0.1 and 0.2 were decided on 2026-12-15, those of drafts 0.3 to 0.6 on 2026-12-17, those of drafts 0.7 to 0.10 on 2026-12-18, the gaps that the first compiler found on 2026-12-20 (draft 1.2), those that running compiled code found on 2026-12-22 (draft 1.3), and operators on records and enums on 2026-12-26 (draft 1.5); the sections above follow the decisions. Details that the decisions leave open are proposals and are marked "proposed" where they appear.
 
 | Question | Decision | Where |
 |---|---|---|
@@ -1055,6 +1073,9 @@ The open questions of drafts 0.1 and 0.2 were decided on 2026-12-15, those of dr
 | Overloads and rule 9 (draft 1.2) | Functions of one name in one scope form an overload set | §6 rules 9, 27 |
 | Stack effects assumed of uFork (draft 1.2) | As §7 lists them; `alu div` leaves two results (draft 1.3) | §7 |
 | Cases without fields of generic enums (draft 1.3) | Values of every instance of the enum | §4.10 |
+| Operators on records and enums (draft 1.5) | Calls of methods that are found by name, such as `plus` for `+`; the static type of the left operand decides. No declaration of operators, and none in generic code | §4.3, §4.8 |
+| Order (draft 1.5) | One method `compare` for `<`, `<=`, `>` and `>=`, whose result is negative, zero or positive, as in the standard library | §4.8 |
+| Equality of records and enums (draft 1.5) | `==` calls `equals` when the type has such a method, and compares identities otherwise | §4.8 |
 | Type annotations | Parameters and the fields of records and enum cases carry types; other fields, local variables, lambda parameters and return values are inferred | §4.2, §4.10, §6 |
 | Type inference | Local and bidirectional: signatures flow into bodies and expected types into lambdas; type arguments are inferred from the arguments, from left to right | §4.10 |
 | Subtyping | Nominal: only a declared conformance makes a subtype, and the type of an actor includes the protocols of its mixins' own handlers; every capability type is an `Actor`, and every type an `Any` | §4.10, §6 |

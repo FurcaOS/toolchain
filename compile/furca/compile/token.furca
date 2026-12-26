@@ -358,6 +358,21 @@ export fn is_operator(tag: Fixnum) -> Bool = tag >= 200 && tag < 300
 /// Whether the tag is that of a punctuator.
 export fn is_punctuator(tag: Fixnum) -> Bool = tag >= 300 && tag < 400
 
+/// The operator of a compound assignment.
+export fn compound_operator(op: Fixnum) -> Fixnum {
+    if op == op_plus_assign { return op_plus }
+    if op == op_minus_assign { return op_minus }
+    if op == op_star_assign { return op_star }
+    if op == op_slash_assign { return op_slash }
+    if op == op_percent_assign { return op_percent }
+    if op == op_ampersand_assign { return op_ampersand }
+    if op == op_bar_assign { return op_bar }
+    if op == op_caret_assign { return op_caret }
+    if op == op_shift_left_assign { return op_shift_left }
+    if op == op_shift_right_assign { return op_shift_right }
+    return op_shift_right_unsigned
+}
+
 /// The spelling of a keyword, operator or punctuator; empty for other tags.
 export fn spelling(tag: Fixnum) -> String {
     if is_keyword(tag) { return nth(keyword_names(), tag - 100) }

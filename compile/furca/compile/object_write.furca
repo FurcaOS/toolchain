@@ -859,10 +859,17 @@ fn section_of(p: Placed, loc: Loc) -> Fixnum = match int_lookup(if loc.text { p.
 }
 
 /// Whether the interface lists the declaration, or the one whose member it
-/// is, as hidden.
+/// is, as hidden. It lists the overloads of a function by their common name.
 fn hidden(o: O, name: String) -> Bool {
     let names = o.opts.interface.hidden
-    return contains_string(names, name) || contains_string(names, declaration_name(name))
+    return contains_string(names, name) || contains_string(names, without_number(declaration_name(name)))
+}
+
+/// The name of a function without its overload number: `half` for `half#1`.
+fn without_number(name: String) -> String = match name {
+    ['#', c, ..._] => if c >= '0' && c <= '9' { [] } else { name },
+    [c, ...rest] => [c, ...without_number(rest)],
+    _ => []
 }
 
 /// The ELF object, or the message of the first error.

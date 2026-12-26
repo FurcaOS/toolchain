@@ -30,6 +30,10 @@ const isBuiltin = (t: Type | undefined, name: string): t is Type & { kind: 'nomi
 
 const comparisons = ['==', '!=', '<', '<=', '>', '>=']
 
+// The methods that operators call when the left operand is a record or an
+// enum value (grammar §4.8), as far as they decide the type of the result.
+const operatorMethods = new Map([['+', 'plus'], ['-', 'minus'], ['*', 'times'], ['/', 'over'], ['%', 'remainder']])
+
 // Answers for the workspace as it is: a change of a file calls for a new
 // instance.
 export class Types {
@@ -325,6 +329,7 @@ export class Types {
             case 'paren': return of(e.inner)
             case 'is': return builtin('Bool')
             case 'unary': {
+                if (e.op === '-') return this.operationType(module, e.operand, 'negated', [])
                 if (e.op !== 'create') return builtin(e.op === '!' ? 'Bool' : 'Fixnum')
                 const behavior = of(e.operand)
                 return isBuiltin(behavior, 'Behavior') ? behavior.args[0] : undefined
@@ -332,6 +337,9 @@ export class Types {
             case 'binary':
                 if (comparisons.includes(e.op)) return builtin('Bool')
                 if (e.op === '&&' || e.op === '||') return this.join([of(e.left), of(e.right)])
+                if (operatorMethods.has(e.op)) {
+                    return this.operationType(module, e.left, operatorMethods.get(e.op)!, [{ value: e.right }])
+                }
                 if (e.op !== '|>') return builtin('Fixnum')
                 return e.right.kind === 'call' ? this.callType(module, e.right.callee, [{ value: e.left }, ...e.right.args])
                     : this.callType(module, e.right, [{ value: e.left }])
@@ -361,6 +369,17 @@ export class Types {
             case 'lambda': return { kind: 'function', params: e.params.map(p => p.type && this.typeOfExpr(module, p.type)), result: this.lambdaResult(module, e) }
             case 'behavior': case 'error': return undefined
         }
+    }
+
+    // The type of an operation whose left operand is `target`: a `Fixnum`, or
+    // what the method returns that the operator calls.
+    private operationType(module: Analysis, target: Expr, method: string, args: Argument[]): Type | undefined {
+        const t = this.unwrapped(this.typeOf(module, target))
+        if (!t) return undefined
+        if (t.kind !== 'nominal' || (t.sym.kind !== 'record' && t.sym.kind !== 'enum')) return builtin('Fixnum')
+        const { start, end } = target
+        const callee: Expr = { kind: 'member', target, dot: end, name: { name: method, start, end }, start, end }
+        return this.callType(module, callee, args)
     }
 
     private lambdaResult(module: Analysis, e: { returnType?: TypeExpr; body: FnBody }): Type | undefined {

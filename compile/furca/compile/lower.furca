@@ -274,21 +274,14 @@ export fn import_key_of(l: L, id: Fixnum) -> String? = match sym(l.model, id).de
 /// Assigns the names of the declarations of a module.
 export fn assign_names(l0: L, m: Module) -> L {
     var l = l0
-    var used: Map<Fixnum> = map_empty()
     for item in m.items {
         match declared_of(l.model, item.decl.id) {
             undef => {},
             id => {
-                let u = unique_name(used, sym(l.model, id).name)
-                used = u.used
-                l = set_name(l, id, u.name)
+                l = set_name(l, id, object_name(l.model, id))
                 for member in member_order_of(l.model, id) {
                     let k = sym(l.model, member).kind
-                    if k == k_function || k == k_case {
-                        let v = unique_name(used, join([sym(l.model, id).name, ".", sym(l.model, member).name], ""))
-                        used = v.used
-                        l = set_name(l, member, v.name)
-                    }
+                    if k == k_function || k == k_case { l = set_name(l, member, object_name(l.model, member)) }
                 }
             }
         }
@@ -296,14 +289,19 @@ export fn assign_names(l0: L, m: Module) -> L {
     return l
 }
 
-/// A name that was not used yet, with the names used so far.
-record Unique(used: Map<Fixnum>, name: String)
-
-/// `name`, or `name` with `#` and a number if it was used already.
-fn unique_name(used: Map<Fixnum>, name: String) -> Unique {
-    let count = match map_lookup(used, name) { undef => 0, n => n }
-    let next = map_insert(used, name, count + 1)
-    return Unique(next, if count == 0 { name } else { join([name, "#", decimal(count)], "") })
+/// The name of a declaration in the object file of its module: that of a
+/// method or case follows the name of its type, and that of a further
+/// overload ends with its number, as in `Money.over#1`.
+fn object_name(m: Model, id: Fixnum) -> String {
+    let s = sym(m, id)
+    var name = s.name
+    if s.kind == k_case || s.kind == k_function {
+        match s.parent {
+            undef => {},
+            parent => { if sym(m, parent).kind != k_module { name = join([sym(m, parent).name, ".", name], "") } }
+        }
+    }
+    return if s.overload == 0 { name } else { join([name, "#", decimal(s.overload)], "") }
 }
 
 /// The import key of the Furca module that declares `id`, or `undef` for
@@ -339,18 +337,7 @@ export fn ref(l: L, id: Fixnum) -> IRValue {
     }
     match origin_key(l, id) {
         undef => {},
-        key => {
-            var name = s.name
-            if s.kind == k_case || s.kind == k_function {
-                match s.parent {
-                    undef => {},
-                    parent => {
-                        if sym(l.model, parent).kind != k_module { name = join([sym(l.model, parent).name, ".", name], "") }
-                    }
-                }
-            }
-            return IRValue.Ref(IRRef(key, name))
-        }
+        key => { return IRValue.Ref(IRRef(key, object_name(l.model, id))) }
     }
     return IRValue.Ref(IRRef(undef, name_of(l, id)))
 }

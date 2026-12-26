@@ -1,0 +1,23 @@
+// Overloaded functions and methods for the program `overloads`. The
+// overloads that are not exported come first: importing modules cannot see
+// them, and must find the others all the same.
+export record Amount(n: Fixnum) {
+    fn over(d: Fixnum) -> Amount = Amount(n / d)
+    fn over(other: Amount) -> Fixnum = n / other.n
+    fn over(d: Fixnum, rest: Fixnum) -> Fixnum = n / d + rest
+}
+export enum Size {
+    case Small
+    case Large(n: Fixnum)
+    fn grown(by: Fixnum) -> Size = Size.Large(number() + by)
+    fn grown(by: Amount) -> Size = Size.Large(number() * by.n)
+    fn number() -> Fixnum = match self { Size.Small => 1, Size.Large(n) => n }
+}
+
+fn half(b: Bool) -> Fixnum = if b { 100 } else { 200 }
+export fn half(n: Fixnum) -> Fixnum = n / 2
+fn half(s: Size) -> Fixnum = 300 + s.number()
+export fn half(a: Amount) -> Fixnum = a.n / 2 + 1000
+
+/// Every overload, called in the module itself.
+export fn halves() -> Fixnum = half(true) + half(8) + half(Size.Small) + half(Amount(8))

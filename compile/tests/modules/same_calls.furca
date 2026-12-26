@@ -1,0 +1,13 @@
+// The same as same_operators.furca, with calls of the methods.
+import { Money } from money
+
+export fn sum(a: Money, b: Money) -> Money = a.plus(b)
+export fn total(a: Money, n: Fixnum) -> Money = a.times(n).minus(a).negated()
+export fn share(a: Money, b: Money) -> Fixnum = a.plus(b).over(b)
+export fn is_less(a: Money, b: Money) -> Bool = a.compare(b) < 0
+export fn is_equal(a: Money, b: Money) -> Bool = a.equals(b)
+export fn add(a: Money, b: Money) -> Money {
+    var x = a
+    x = x.plus(b)
+    x
+}

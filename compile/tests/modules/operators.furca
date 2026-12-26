@@ -1,0 +1,103 @@
+// Operators that call methods of records and enums.
+import { Money, Level, Maybe, Box, Point, zero } from money
+
+protocol Priced { fn price() -> Fixnum }
+record Item(cost: Money): Priced {
+    fn price() -> Fixnum = cost.cents
+    fn equals(other: Item) -> Bool = cost == other.cost
+}
+
+/// 1 for `true`, 0 for `false`.
+fn bit(b: Bool) -> Fixnum = if b { 1 } else { 0 }
+
+/// The digits of the answers, the first one in front.
+fn bits(bs: [Bool]) -> Fixnum {
+    var n = 1
+    for b in bs { n = n * 10 + bit(b) }
+    n
+}
+
+fn sum(xs: [Money]) -> Money = match xs { [] => zero, [x, ...rest] => x + sum(rest) }
+fn same<T>(a: T, b: T) -> Bool = a == b
+fn same_price(a: Priced, b: Priced) -> Bool = a == b
+fn cents_of(m: Money?) -> Fixnum = if m != undef { m.cents } else { -1 }
+fn raised(m: Money?) -> Fixnum { if m != undef { (m + Money(1)).cents } else { 0 } }
+
+actor Till(var total: Money) {
+    var calls = 0
+    fn next() -> Money { calls = calls + 1; Money(calls) }
+    on add(price: Money) -> Fixnum {
+        total += price
+        total *= 2
+        total.cents
+    }
+    on order() -> Fixnum { bits([next() < next(), next() >= next(), next() == next()]) * 100 + calls }
+    on difference() -> Fixnum { (next() - next()).cents }
+}
+
+boot(caps) {
+    let debug is Actor = caps[0]
+    let price = Money(250)
+    // Arithmetic, with the precedence of the operators.
+    send (price * 3 + Money(100)).cents to debug  // 850
+    send (Money(100) + price * 3 - Money(50)).cents to debug  // 800
+    send (Money(600) / 2).cents to debug  // 300
+    send Money(600) / Money(200) + 1 to debug  // 4
+    send (Money(7) % Money(4)).cents to debug  // 3
+    send (-price).cents to debug  // -250
+    send (- -price + -(price * 2)).cents to debug  // -250
+    send sum([price, price, Money(1)]).cents to debug  // 501
+    send (if price.cents > 0 { price } else { zero } + Money(1)).cents to debug  // 251
+    // Order.
+    let small = Money(1)
+    let large = Money(2)
+    send bits([small < large, large < small, small < small]) to debug  // 1100
+    send bits([small <= large, large <= small, small <= small]) to debug  // 1101
+    send bits([small > large, large > small, small > small]) to debug  // 1010
+    send bits([small >= large, large >= small, small >= small]) to debug  // 1011
+    // Enums and generic records.
+    send (Level.Low + 1).rank() to debug  // 1
+    send bits([Level.Low < Level.High, Level.Low + 2 <= Level.Middle]) to debug  // 110
+    send (Box(5) + Box(6))[1] to debug  // 6
+    let (n, text) = (Box(7) * Box("a")).value
+    send n + text[0] to debug  // 104
+    // Equality.
+    send bits([Money(5) == Money(5), Money(5) != Money(5), Money(5) == Money(6), Money(5) != Money(6)]) to debug  // 11001
+    send bits([Item(price) == Item(Money(250)), Item(price) == Item(zero)]) to debug  // 110
+    send bits([Maybe.None == Maybe.Some(1), Maybe.Some(1) == Maybe.None, Maybe.Some(1) == Maybe.Some(2)]) to debug  // 1001
+    // With `undef` on either side.
+    let prices: [Symbol: Money] = [#tea: Money(5), #milk: Money(5)]
+    send bits([prices[#tea] == Money(5), prices[#salt] == Money(5), prices[#salt] != Money(5)]) to debug  // 1101
+    send bits([Money(5) == prices[#tea], Money(5) == prices[#salt], Money(6) == prices[#tea]]) to debug  // 1100
+    send bits([prices[#tea] == prices[#milk], prices[#tea] == prices[#salt], prices[#salt] == prices[#oil]]) to debug  // 1101
+    send bits([prices[#salt] == undef, prices[#tea] == undef, undef != prices[#tea]]) to debug  // 1101
+    send cents_of(prices[#tea]) + cents_of(prices[#salt]) to debug  // 4
+    send raised(prices[#tea]) to debug  // 6
+    // Identity: no method, `Any`, a protocol, a type parameter.
+    let p = Point(1)
+    send bits([p == p, p == Point(1), p != Point(1)]) to debug  // 1101
+    let any: Any = Money(5)
+    let other: Any = Money(5)
+    send bits([any == other, any == any, Money(5) == other]) to debug  // 1010
+    let item = Item(price)
+    send bits([same_price(item, Item(price)), same_price(item, item)]) to debug  // 101
+    send bits([same(Money(5), Money(5)), same(price, price)]) to debug  // 101
+    // Assignments.
+    var total = Money(10)
+    total += price
+    total -= Money(60)
+    total *= 3
+    total /= 4
+    total %= Money(100)
+    send total.cents to debug  // 50
+    var level = Level.Low
+    level += 2
+    send level.rank() to debug  // 2
+    let till = create Till(Money(1))
+    let added = await till.add(Money(4))
+    send added to debug  // 10
+    let ordered = await till.order()
+    send ordered to debug  // 110006
+    let difference = await till.difference()
+    send difference to debug  // -1
+}

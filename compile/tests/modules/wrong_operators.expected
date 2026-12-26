@@ -1,0 +1,102 @@
+wrong_operators.furca:13:34: error: a value of type 'Point' has no method 'plus', which '+' calls
+fn missing(a: Point, b: Point) = a + b
+                                 ^~~~~
+wrong_operators.furca:14:48: error: a value of type 'Point' has no method 'compare', which '<=' calls
+fn missing_order(a: Point, b: Point) -> Bool = a <= b
+                                               ^~~~~~
+wrong_operators.furca:15:29: error: a value of type 'Point' has no method 'negated', which '-' calls
+fn missing_sign(a: Point) = -a
+                            ^~
+wrong_operators.furca:16:32: error: a value of type 'Level' has no method 'times', which '*' calls
+fn missing_in_enum(a: Level) = a * 2
+                               ^~~~~
+wrong_operators.furca:17:22: error: a value of type 'Named' has no method 'plus', which '+' calls
+fn field(a: Named) = a + a
+                     ^~~~~
+wrong_operators.furca:18:34: error: cannot use a value of type 'Fixnum' where 'Money' is expected
+fn wrong_operand(a: Money) = a + 1
+                                 ^
+wrong_operators.furca:19:31: error: no 'over' takes arguments of the types (Bool)
+fn wrong_operands(a: Money) = a / true
+                              ^~~~~~~~
+wrong_operators.furca:20:38: error: cannot use a value of type 'Money' where 'Fixnum' is expected
+fn whole_on_the_left(a: Money) = 3 * a
+                                     ^
+wrong_operators.furca:21:41: error: a value of type 'Money?' may be undef; test it before it is used as 'Money'
+fn optional_left(a: Money?, b: Money) = a + b
+                                        ^
+wrong_operators.furca:22:46: error: a value of type 'Money?' may be undef; test it before it is used as 'Money'
+fn optional_right(a: Money, b: Money?) = a + b
+                                             ^
+wrong_operators.furca:23:32: error: a value of type 'Money?' may be undef; test it before it is used as 'Money'
+fn optional_sign(a: Money?) = -a
+                               ^
+wrong_operators.furca:24:50: error: a value of type 'Money?' may be undef; test it before it is used as 'Money'
+fn optional_order(a: Money?, b: Money) -> Bool = a < b
+                                                 ^
+wrong_operators.furca:25:46: error: '<' needs a method 'compare' that returns a 'Fixnum', not a 'Bool'
+fn wrong_order(a: Loose, b: Loose) -> Bool = a < b
+                                             ^~~~~
+wrong_operators.furca:26:49: error: '==' needs a method 'equals' of 'Loose' that takes a 'Loose' and returns a 'Bool'
+fn wrong_equality(a: Loose, b: Loose) -> Bool = a == b
+                                                ^~~~~~
+wrong_operators.furca:27:48: error: '!=' needs a method 'equals' of 'Named' that takes a 'Named' and returns a 'Bool'
+fn other_operand(a: Named, b: Named) -> Bool = a != b
+                                               ^~~~~~
+wrong_operators.furca:28:36: error: a value of type 'Money' is never equal to a value of type 'Fixnum'
+fn never_equal(a: Money) -> Bool = a == 5
+                                   ^~~~~~
+wrong_operators.furca:29:36: error: a value of type 'Money' is never equal to a value of type 'Undef'
+fn never_undef(a: Money) -> Bool = a == undef
+                                   ^~~~~~~~~~
+wrong_operators.furca:30:31: error: cannot use a value of type 'Money' where 'Fixnum' is expected
+fn bits(a: Money, b: Money) = a & b
+                              ^
+wrong_operators.furca:30:35: error: cannot use a value of type 'Money' where 'Fixnum' is expected
+fn bits(a: Money, b: Money) = a & b
+                                  ^
+wrong_operators.furca:31:43: error: cannot use a value of type 'Money' where 'Fixnum' is expected
+fn result(a: Money, b: Money) -> Fixnum = a + b
+                                          ^~~~~
+wrong_operators.furca:32:32: error: a value of type 'Point' has no method 'plus', which '+' calls
+fn chain(a: Point, b: Point) = a + b + a + b
+                               ^~~~~
+wrong_operators.furca:33:29: error: cannot use a value of type 'T' where 'Fixnum' is expected
+fn generic<T>(a: T, b: T) = a + b
+                            ^
+wrong_operators.furca:33:33: error: cannot use a value of type 'T' where 'Fixnum' is expected
+fn generic<T>(a: T, b: T) = a + b
+                                ^
+wrong_operators.furca:37:5: error: cannot use a value of type 'Fixnum' where 'Loose' is expected
+    x += a
+    ^~~~~~
+wrong_operators.furca:39:5: error: a value of type 'Point' has no method 'plus', which '+' calls
+    y += b
+    ^~~~~~
+wrong_operators.furca:41:5: error: a value of type 'Money?' may be undef; test it before it is used as 'Money'
+    z += Money(1)
+    ^
+wrong_operators.furca:43:10: error: cannot use a value of type 'Money' where 'Fixnum' is expected
+    n += Money(1)
+         ^~~~~~~~
+wrong_operators.furca:46:29: error: cannot use a value of type 'Money' where 'Fixnum' is expected
+    case Number(n: Fixnum = Money(1) + Money(2))
+                            ^~~~~~~~~~~~~~~~~~~
+wrong_operators.furca:47:43: error: cannot use a value of type 'Fixnum' where 'Money' is expected
+    case Amount(price: Money = Money(1) + 2)
+                                          ^
+wrong_operators.furca:50:28: error: cannot use a value of type 'Fixnum' where 'Money' is expected
+    on sell(price: Money = 5) {}
+                           ^
+wrong_operators.furca:53:29: error: a value of type 'Point' has no method 'plus', which '+' calls
+    fn offer(price: Money = Point(1) + Point(2)) -> Fixnum
+                            ^~~~~~~~~~~~~~~~~~~
+wrong_operators.furca:54:31: error: cannot use a value of type 'Money' where 'Fixnum' is expected
+    on buy(price: Money = 3 * Money(1))
+                              ^~~~~~~~
+wrong_operators.furca:54:27: error: cannot use a value of type 'Fixnum' where 'Money' is expected
+    on buy(price: Money = 3 * Money(1))
+                          ^~~~~~~~~~~~
+wrong_operators.furca:34:20: error: the value of a constant is known when the module is compiled: literals, collections and records of constants, and references to constants, functions and behaviors (rule 2)
+const calculated = Money(1) + Money(2)
+                   ^~~~~~~~~~~~~~~~~~~

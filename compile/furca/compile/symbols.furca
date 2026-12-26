@@ -135,9 +135,11 @@ export enum SymbolDecl {
 /// `builtin` is the predefined type of a `k_builtin`, -1 otherwise.
 /// `range` is undef for the prelude; `parent` is the record, enum,
 /// protocol, actor or mixin of a member; `origin` the module that declares
-/// the symbol, undef for the module being compiled and the prelude.
+/// the symbol, undef for the module being compiled and the prelude;
+/// `overload` the number of an overload, which its name in the object file
+/// ends with: 0 for the first function with the name, and for other symbols.
 export record Symbol(id: Fixnum, name: String, kind: Fixnum, builtin: Fixnum, range: Range?, decl: SymbolDecl?,
-                     parent: Fixnum?, is_mutable: Bool, is_exported: Bool, origin: String?)
+                     parent: Fixnum?, is_mutable: Bool, is_exported: Bool, origin: String?, overload: Fixnum)
 
 /// The request that an `await` sends, which the static type of its callee
 /// decides (grammar §4.7), and the type of the reply.
@@ -279,11 +281,28 @@ export fn put_symbol(m: Model, s: Symbol) -> Model = set_syms(m, int_insert(m.sy
 /// A model with a new symbol, and the id of the symbol.
 export record Added(model: Model, id: Fixnum)
 
-/// Adds a symbol; a member also goes into the tables of its parent.
+/// The overload number of a new member: the functions and cases of its
+/// parent that have the name already.
+fn next_overload(m: Model, name: String, kind: Fixnum, parent: Fixnum?) -> Fixnum {
+    if kind != k_function && kind != k_case { return 0 }
+    var n = 0
+    match parent {
+        undef => {},
+        p => { for id in members_named(m, p, name) {
+            let other = sym(m, id).kind
+            if other == k_function || other == k_case { n = n + 1 }
+        } },
+    }
+    n
+}
+
+/// Adds a symbol; a member also goes into the tables of its parent, which
+/// give a method its overload number.
 export fn add_symbol(m: Model, name: String, kind: Fixnum, builtin: Fixnum, range: Range?, decl: SymbolDecl?,
                      parent: Fixnum?, is_mutable: Bool, origin: String?) -> Added {
     let id = m.count
-    let s = Symbol(id, name, kind, builtin, range, decl, parent, is_mutable, false, origin)
+    let s = Symbol(id, name, kind, builtin, range, decl, parent, is_mutable, false, origin,
+                   next_overload(m, name, kind, parent))
     var next = set_syms(m, int_insert(m.syms, id, s), id + 1)
     match parent {
         undef => {},
@@ -307,7 +326,15 @@ fn append(xs: [Fixnum], x: Fixnum) -> [Fixnum] = match xs {
 /// `m` with the symbol `id` marked as exported.
 export fn set_exported(m: Model, id: Fixnum) -> Model {
     let s = sym(m, id)
-    put_symbol(m, Symbol(s.id, s.name, s.kind, s.builtin, s.range, s.decl, s.parent, s.is_mutable, true, s.origin))
+    put_symbol(m, Symbol(s.id, s.name, s.kind, s.builtin, s.range, s.decl, s.parent, s.is_mutable, true, s.origin,
+                         s.overload))
+}
+
+/// `m` with the overload number of the symbol `id` set to `n`.
+export fn set_overload(m: Model, id: Fixnum, n: Fixnum) -> Model {
+    let s = sym(m, id)
+    put_symbol(m, Symbol(s.id, s.name, s.kind, s.builtin, s.range, s.decl, s.parent, s.is_mutable, s.is_exported,
+                         s.origin, n))
 }
 
 /// The members of `owner` with the given name.

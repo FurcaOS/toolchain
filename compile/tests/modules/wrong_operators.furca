@@ -1,0 +1,55 @@
+// Operators on records and enums that do not compile.
+import { Money, Level, Point } from money
+
+record Loose(n: Fixnum) {
+    fn compare(other: Loose) -> Bool = n < other.n
+    fn equals(other: Loose) -> Fixnum = n - other.n
+    fn plus(other: Loose) -> Fixnum = n + other.n
+}
+record Named(plus: Fixnum) {
+    fn equals(other: Fixnum) -> Bool = plus == other
+}
+
+fn missing(a: Point, b: Point) = a + b
+fn missing_order(a: Point, b: Point) -> Bool = a <= b
+fn missing_sign(a: Point) = -a
+fn missing_in_enum(a: Level) = a * 2
+fn field(a: Named) = a + a
+fn wrong_operand(a: Money) = a + 1
+fn wrong_operands(a: Money) = a / true
+fn whole_on_the_left(a: Money) = 3 * a
+fn optional_left(a: Money?, b: Money) = a + b
+fn optional_right(a: Money, b: Money?) = a + b
+fn optional_sign(a: Money?) = -a
+fn optional_order(a: Money?, b: Money) -> Bool = a < b
+fn wrong_order(a: Loose, b: Loose) -> Bool = a < b
+fn wrong_equality(a: Loose, b: Loose) -> Bool = a == b
+fn other_operand(a: Named, b: Named) -> Bool = a != b
+fn never_equal(a: Money) -> Bool = a == 5
+fn never_undef(a: Money) -> Bool = a == undef
+fn bits(a: Money, b: Money) = a & b
+fn result(a: Money, b: Money) -> Fixnum = a + b
+fn chain(a: Point, b: Point) = a + b + a + b
+fn generic<T>(a: T, b: T) = a + b
+const calculated = Money(1) + Money(2)
+fn assigned(a: Loose, b: Point, c: Money?) {
+    var x = a
+    x += a
+    var y = b
+    y += b
+    var z = c
+    z += Money(1)
+    var n = 1
+    n += Money(1)
+}
+enum Defaults {
+    case Number(n: Fixnum = Money(1) + Money(2))
+    case Amount(price: Money = Money(1) + 2)
+}
+actor Seller() {
+    on sell(price: Money = 5) {}
+}
+protocol Buyer {
+    fn offer(price: Money = Point(1) + Point(2)) -> Fixnum
+    on buy(price: Money = 3 * Money(1))
+}

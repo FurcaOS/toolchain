@@ -13,9 +13,7 @@ import { Range, Ident, Literal, UnaryOp, TypeExpr, Param, FnDecl, FnBody, Module
     MatchArm, AwaitElse, Pattern, PatternKind, PatternArg, EnumCase } from furca.compile.ast
 import { U64, op_and, op_or, op_pipe, op_plus, op_minus, op_star, op_slash, op_percent, op_ampersand, op_bar,
     op_caret, op_shift_left, op_shift_right, op_shift_right_unsigned, op_equal, op_not_equal, op_less, op_less_equal,
-    op_greater, op_greater_equal, op_assign, op_plus_assign, op_minus_assign, op_star_assign, op_slash_assign,
-    op_percent_assign, op_ampersand_assign, op_bar_assign, op_caret_assign, op_shift_left_assign,
-    op_shift_right_assign } from furca.compile.token
+    op_greater, op_greater_equal, op_assign, compound_operator } from furca.compile.token
 import { FType, unwrapped } from furca.compile.types
 import { Model, Symbol, SymbolDecl, AwaitKind, await_reply, sym, declared_of, first_ref, target_of, node_type,
     symbol_type, is_selector_message, is_unwrapping, constant_value, await_of, captures_of, state_assigned,
@@ -238,6 +236,10 @@ fn lower_name(l: L, e: Expr) -> L {
 /// Lowers a unary operator.
 fn lower_unary(l: L, e: Expr, op: UnaryOp, operand: Expr) -> L {
     let range = e.range
+    match target_of(l.model, e.id) {
+        undef => {},
+        method => { return call_method(lower_expr(l, operand), e, method, []) }
+    }
     return match op {
         UnaryOp.Negate => match operand.kind {
             ExprKind.Literal(lit) => match lit {
@@ -273,8 +275,21 @@ fn lower_binary(l0: L, e: Expr, op: Fixnum, left: Expr, right: Expr) -> L {
         return l_merge(l, [l_flow(l), if op == op_and { f.no } else { f.yes }])
     }
     if op == op_pipe { return lower_pipe(l0, e, left, right) }
+    match target_of(l0.model, e.id) {
+        undef => {},
+        method => {
+            if op == op_equal || op == op_not_equal { return lower_equality(l0, e, op, method, left, right) }
+            let l = call_method(lower_expr(l0, left), e, method, [Argument(right.range, undef, right)])
+            // The result of `compare` has the order of the operands to 0.
+            return if is_arithmetic(op) { l } else { emit_comparison(em(l, Op.Push(IRValue.Fix(0)), range), op, range) }
+        }
+    }
     let l = lower_expr(lower_expr(l0, left), right)
-    if is_arithmetic(op) { return emit_binary_operator(l, op, range) }
+    return if is_arithmetic(op) { emit_binary_operator(l, op, range) } else { emit_comparison(l, op, range) }
+}
+
+/// Compares the two values on top of the stack.
+fn emit_comparison(l: L, op: Fixnum, range: Range) -> L {
     if op == op_equal { return em(l, Op.Cmp(CmpOp.Eq), range) }
     if op == op_not_equal { return em(l, Op.Cmp(CmpOp.Ne), range) }
     if op == op_less { return em(l, Op.Cmp(CmpOp.Lt), range) }
@@ -282,6 +297,46 @@ fn lower_binary(l0: L, e: Expr, op: Fixnum, left: Expr, right: Expr) -> L {
     if op == op_greater { return em(l, Op.Cmp(CmpOp.Gt), range) }
     if op == op_greater_equal { return em(l, Op.Cmp(CmpOp.Ge), range) }
     return em(l, Op.Drop(1), range)
+}
+
+/// Lowers `==` and `!=` of two values whose type has the method `equals`,
+/// `method`. It is called when neither is `undef`; otherwise they are equal
+/// when both are.
+fn lower_equality(l0: L, e: Expr, op: Fixnum, method: Fixnum, left: Expr, right: Expr) -> L {
+    let range = e.range
+    var l = lower_expr(lower_expr(l0, left), right)
+    var with_undef: [Flow] = []
+    if is_optional(l, left) {
+        let f = l_if(em(em(l, Op.Pick(2), range), Op.Eq(v_undef), range), range)
+        with_undef = [f.yes]
+        l = l_resume(f.l, f.no)
+    }
+    if is_optional(l, right) {
+        let f = l_if(em(em(l, Op.Dup(1), range), Op.Eq(v_undef), range), range)
+        with_undef = [f.yes, ...with_undef]
+        l = l_resume(f.l, f.no)
+    }
+    let params = fn_params(l.model, method)
+    match params { [_, ...others] => { l = lower_defaults(l, others, range) }, [] => {} }
+    l = enter_function(l, method, params, range)
+    if with_undef != [] {
+        let called = l_flow(l)
+        l = em(l_merge(l, with_undef), Op.Cmp(CmpOp.Eq), range)
+        l = l_merge(l, [called, l_flow(l)])
+    }
+    return if op == op_not_equal { em(l, Op.Eq(v_false), range) } else { l }
+}
+
+/// Whether the value of an expression can be `undef`, by its type.
+fn is_optional(l: L, e: Expr) -> Bool = match node_type(l.model, e.id) {
+    undef => false,
+    t => match t { FType.Optional(_) => true, _ => false }
+}
+
+/// Pushes the default values of the parameters.
+fn lower_defaults(l: L, params: [Param], range: Range) -> L = match params {
+    [] => l,
+    [p, ...rest] => lower_defaults(lower_opt(l, p.default_value, range), rest, range)
 }
 
 /// Lowers the access to a member.
@@ -512,21 +567,6 @@ fn lower_statement(l0: L, s: Stmt) -> L {
     }
 }
 
-/// The operator of a compound assignment.
-fn compound_operator(op: Fixnum) -> Fixnum {
-    if op == op_plus_assign { return op_plus }
-    if op == op_minus_assign { return op_minus }
-    if op == op_star_assign { return op_star }
-    if op == op_slash_assign { return op_slash }
-    if op == op_percent_assign { return op_percent }
-    if op == op_ampersand_assign { return op_ampersand }
-    if op == op_bar_assign { return op_bar }
-    if op == op_caret_assign { return op_caret }
-    if op == op_shift_left_assign { return op_shift_left }
-    if op == op_shift_right_assign { return op_shift_right }
-    return op_shift_right_unsigned
-}
-
 /// Lowers an assignment.
 fn lower_assignment(l0: L, s: Stmt, op: Fixnum, value: Expr) -> L {
     let range = s.range
@@ -538,7 +578,13 @@ fn lower_assignment(l0: L, s: Stmt, op: Fixnum, value: Expr) -> L {
                 let l = if op == op_assign {
                     lower_expr(l0, value)
                 } else {
-                    emit_binary_operator(lower_expr(load(l0, target, range), value), compound_operator(op), range)
+                    let read = load(l0, target, range)
+                    match target_of(l0.model, s.id) {
+                        undef => emit_binary_operator(lower_expr(read, value), compound_operator(op), range),
+                        // The statement takes the place of the operation.
+                        method => call_method(read, Expr(s.id, range, ExprKind.Error), method,
+                                              [Argument(value.range, undef, value)])
+                    }
                 }
                 store_local(l, id, target, range)
             }
@@ -774,14 +820,7 @@ fn lower_call(l0: L, e: Expr, callee: Expr, args: [Argument]) -> L {
                     x => { l = lower_expr(l, x) }
                 }
                 let params = fn_params(l.model, target)
-                l = lower_arguments(l, e, args, params)
-                let captured = lifted_captures(l.model, target)
-                l = push_captures(l, captured, e.range)
-                let pushed = em_id(l, Op.Push(v_undef), e.range)
-                l = pushed.l
-                let d = ldepth(l) - 1 - params_length(params) - (if receives { 1 } else { 0 }) - ids_length(captured)
-                l = l_link_value(l, ref(l, target))
-                return store_assigned(l_begin_return(l, d + 1, [pushed.id]), assigned_fields(l.model, target), e.range)
+                return enter_function(lower_arguments(l, e, args, params), target, params, e.range)
             }
         }
     }
@@ -797,6 +836,25 @@ fn lower_call(l0: L, e: Expr, callee: Expr, args: [Argument]) -> L {
     }
     // A function value: a closure `code,env`.
     return lower_closure_call(l, callee, args_length(args), e.range)
+}
+
+/// Calls the method `target` of the value on top of the stack, for the call
+/// or operation `e`.
+fn call_method(l: L, e: Expr, target: Fixnum, args: [Argument]) -> L {
+    let params = fn_params(l.model, target)
+    return enter_function(lower_arguments(l, e, args, params), target, params, e.range)
+}
+
+/// Calls the function `target` with its receiver, if it takes one, and the
+/// arguments for `params` on the stack.
+fn enter_function(l0: L, target: Fixnum, params: [Param], range: Range) -> L {
+    let captured = lifted_captures(l0.model, target)
+    let pushed = em_id(push_captures(l0, captured, range), Op.Push(v_undef), range)
+    var l = pushed.l
+    let received = if takes_receiver(l.model, target) { 1 } else { 0 }
+    let d = ldepth(l) - 1 - params_length(params) - received - ids_length(captured)
+    l = l_link_value(l, ref(l, target))
+    return store_assigned(l_begin_return(l, d + 1, [pushed.id]), assigned_fields(l.model, target), range)
 }
 
 /// With the tuple that a method returned on top, stores the new values of

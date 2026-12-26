@@ -4,8 +4,9 @@
 # profiles, without and with --optimize, links them with `furca link`, runs
 # the image in furca-emu and compares what it prints with the .expected
 # file of the program. LLVM's tools read the debug images
-# (verify_dwarf.sh). Last, tests/modules/wrong.furca must fail to compile
-# with the messages of wrong.expected.
+# (verify_dwarf.sh). wrong.furca and wrong_operators.furca must fail to
+# compile with the messages of their .expected files, and the release IR of
+# same_operators.furca must equal that of same_calls.furca.
 #
 #   modules.sh IMAGE BUILD
 #
@@ -60,6 +61,29 @@ program() {
     [ "$profile" = release ] || "$here/tests/verify_dwarf.sh" "$out/$root_module.elf"
 }
 
+# fails PROFILE OUT MODULE [OPTION]: a module with errors.
+fails() {
+    if compile_module "$@" 2> "$2/$3.out"; then
+        echo "$3.furca compiles"
+        return 1
+    fi
+    diff -u "$here/tests/modules/$3.expected" "$2/$3.out"
+}
+
+# same_code PROFILE OUT [OPTION]: operators give the IR of the calls that
+# they stand for. The IR for debugging also holds the places in the source.
+same_code() {
+    profile=$1
+    out=$2
+    shift 2
+    for name in operators calls; do
+        mkdir -p "$out/$name"
+        (cd "$here/tests/modules" && "$here/furca-compile" --compiler "$image" same_$name.furca --target os \
+            --profile "$profile" --module same --output "$out/$name" -I "$out" --emit-ir "$@") || return 1
+    done
+    cmp "$out/operators/same.ir.json" "$out/calls/same.ir.json"
+}
+
 # variant PROFILE NAME [OPTION]: every program, in BUILD/PROFILE-NAME.
 variant() {
     variant_profile=$1
@@ -67,17 +91,16 @@ variant() {
     shift 2
     mkdir -p "$variant_out"
     # Each module after those that it imports.
-    for name in parts main values colors shapes uses hides; do
+    for name in parts main values colors shapes uses hides money operators amounts overloads offers defaults; do
         compile_module "$variant_profile" "$variant_out" $name "$@" || return 1
     done
-    for name in main values uses; do
+    for name in main values uses operators overloads defaults; do
         program "$variant_profile" "$variant_out" $name || return 1
     done
-    if compile_module "$variant_profile" "$variant_out" wrong "$@" 2> "$variant_out/wrong.out"; then
-        echo "wrong.furca compiles"
-        return 1
-    fi
-    diff -u "$here/tests/modules/wrong.expected" "$variant_out/wrong.out"
+    for name in wrong wrong_operators; do
+        fails "$variant_profile" "$variant_out" $name "$@" || return 1
+    done
+    [ "$variant_profile" = debug ] || same_code "$variant_profile" "$variant_out" "$@"
 }
 
 for profile in debug release; do
@@ -95,4 +118,4 @@ if [ -f "$build/failed.txt" ]; then
     echo "modules: failed: $(tr '\n' ';' < "$build/failed.txt")"
     exit 1
 fi
-echo "3 programs and 1 error case in 4 variants"
+echo "6 programs and 2 error cases in 4 variants"

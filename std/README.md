@@ -83,7 +83,7 @@ The example of each module stands in a handler or in `boot`, with the names impo
 What to know when using them:
 
 - **Behaviors.** A wrapper of a behavior is a function whose result goes to `create` or `become`. When a type occurs only in the result, name it first: `let pausing: Behavior<Requestor<Any, Any>> = delay(10, timer)`, then `create pausing`.
-- **Equality.** `==` compares lists, tuples and texts by identity. Use `equal` of `std.text` or `deep_equal` of `std.equal` for their contents.
+- **Equality.** `==` compares lists, tuples and texts by identity, and records and enums too, unless they have a method `equals`. Use `equal` of `std.text` or `deep_equal` of `std.equal` for their contents.
 - **Counting.** `nth` of `std.list` counts from 1, as in uFork; `xs[i]` counts from 0.
 - **Characters on `fpga`.** Characters from U+4000 do not fit its fixnums.
 

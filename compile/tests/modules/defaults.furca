@@ -1,0 +1,23 @@
+// Leaves out arguments whose default values another module declares.
+import { Pair, Offer, Till, Register, total, same, differs, less, method, swapped, hidden, applied } from offers
+
+const constant = Pair(5)
+
+boot(caps) {
+    let debug is Actor = caps[0]
+    send Pair(1).digits() to debug
+    send constant.digits() to debug
+    send (Pair(1, 1) + Pair(2, 2)).digits() to debug
+    send Offer.Fixed().cents() to debug
+    send Offer.Free.cents() to debug
+    send total() to debug
+    send same() to debug
+    send differs() to debug
+    send less() to debug
+    send method() to debug
+    send swapped() to debug
+    send hidden() to debug
+    send applied(7) to debug
+    let till: Till = create Register(debug)
+    send till.pay()
+}

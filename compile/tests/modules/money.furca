@@ -1,0 +1,39 @@
+// What modules/operators.furca imports: records and enums whose methods
+// the operators call.
+export record Money(cents: Fixnum) {
+    fn plus(other: Money) -> Money = Money(cents + other.cents)
+    fn minus(other: Money) = Money(cents - other.cents)
+    fn times(n: Fixnum) -> Money = Money(cents * n)
+    fn over(n: Fixnum) -> Money = Money(cents / n)
+    fn over(other: Money) -> Fixnum = cents / other.cents
+    fn remainder(other: Money, more: Fixnum = 0) -> Money = Money(cents % other.cents + more)
+    fn negated() -> Money = Money(0 - cents)
+    fn compare(other: Money) -> Fixnum = cents - other.cents
+    fn equals(other: Money) -> Bool = cents == other.cents
+}
+
+export enum Level {
+    case Low
+    case Middle
+    case High
+    fn rank() -> Fixnum = match self { Level.Low => 0, Level.Middle => 1, Level.High => 2 }
+    fn plus(steps: Fixnum) -> Level = match rank() + steps { 0 => Level.Low, 1 => Level.Middle, _ => Level.High }
+    fn compare(other: Level) = rank() - other.rank()
+}
+
+export enum Maybe<T> {
+    case None
+    case Some(value: T)
+    fn is_none() -> Bool = match self { Maybe.None => true, _ => false }
+    fn equals(other: Maybe<T>) -> Bool = is_none() == other.is_none()
+}
+
+export record Box<T>(value: T) {
+    fn plus(other: Box<T>) -> [T] = [value, other.value]
+    fn times<U>(other: Box<U>) -> Box<(T, U)> = Box((value, other.value))
+}
+
+/// Has no method `equals`: `==` compares its identity.
+export record Point(x: Fixnum)
+
+export const zero = Money(0)

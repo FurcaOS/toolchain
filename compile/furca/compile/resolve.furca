@@ -14,7 +14,7 @@ import { Range, Ident, Module, ImportDecl, ImportKind, ImportItem, ModuleRef, Pa
          MatchArm, Pattern, PatternKind, PatternArg } from furca.compile.ast
 import { Imported } from furca.compile.interface_read
 import { Model, Effects, ef_assigned, ef_called, ef_self, ef_range, effects_of, set_effects_of, is_state,
-         self_symbol, Symbol, SymbolDecl, Added, sym, add_symbol, set_exported, declare as model_declare, declared_of,
+         self_symbol, Symbol, SymbolDecl, Added, sym, add_symbol, set_exported, set_overload, declare as model_declare, declared_of,
          refer, first_ref, captures_of, set_capture_list, set_members, set_top_level, set_declared, member_order_of,
          is_type_kind, is_capturable, empty_model, k_constant, k_function, k_record, k_enum, k_case, k_protocol,
          k_projection, k_actor, k_mixin, k_alias, k_type_param, k_parameter, k_local, k_record_field,
@@ -685,7 +685,31 @@ fn declare_top_level(r0: R, m: Module) -> RSymbols {
     }
     var ordered: [Fixnum?] = []
     for s in rev { ordered = [s, ...ordered] }
-    RSymbols(r, ordered)
+    RSymbols(r_model(r, number_overloads(r.model, ordered)), ordered)
+}
+
+/// Numbers the functions of a module that share a name, the exported ones
+/// first: an interface leaves out the others, and the modules that import
+/// it must come to the same numbers.
+fn number_overloads(m0: Model, symbols: [Fixnum?]) -> Model {
+    var m = m0
+    var counts: Map<Fixnum> = map_empty()
+    for exported in [true, false] {
+        for symbol in symbols {
+            match symbol {
+                undef => {},
+                id => {
+                    let s = sym(m, id)
+                    if s.kind == k_function && s.is_exported == exported {
+                        let n = match map_lookup(counts, s.name) { undef => 0, x => x }
+                        counts = map_insert(counts, s.name, n + 1)
+                        if n > 0 { m = set_overload(m, id, n) }
+                    }
+                },
+            }
+        }
+    }
+    m
 }
 
 /// Declares the fields, methods and handlers of an actor or a mixin.

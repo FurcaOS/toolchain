@@ -1,0 +1,24 @@
+// Calls the overloaded functions and methods of another module.
+import { Amount, Size, half, halves } from amounts
+import amounts
+
+/// `f` of `x`.
+fn apply<T>(f: fn(T) -> Fixnum, x: T) -> Fixnum = f(x)
+
+boot(caps) {
+    let debug is Actor = caps[0]
+    send Amount(600).over(2).n to debug
+    send Amount(600).over(Amount(200)) to debug
+    send Amount(600).over(200, 40) to debug
+    send Size.Small.grown(4).number() to debug
+    send Size.Large(3).grown(Amount(4)).number() to debug
+    send half(8) to debug
+    send half(Amount(8)) to debug
+    send amounts.half(6) to debug
+    send amounts.half(Amount(6)) to debug
+    let whole: fn(Fixnum) -> Fixnum = half
+    let amount: fn(Amount) -> Fixnum = half
+    send apply(whole, 20) to debug
+    send apply(amount, Amount(20)) to debug
+    send halves() to debug
+}
