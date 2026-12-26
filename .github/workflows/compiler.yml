@@ -7,6 +7,11 @@
 # which shares modules with compile/. It keeps the stage images. The
 # linker's bootstrap runs here too because compile/ shares modules with
 # link/. Forgejo and Gitea Actions read this directory too.
+#
+# Nothing is compiled when no source changed: the path filters start no run
+# for texts and other folders, and the job "sources" ends a run whose sources
+# passed before, on any branch (.github/sources-tested.sh). This file is no
+# source either, so start the workflow by hand after changing it.
 name: compiler
 
 on:
@@ -18,7 +23,8 @@ on:
       - "std/**"
       - "docc/**"
       - "emu/**"
-      - ".github/workflows/compiler.yml"
+      - "!**/*.md"
+      - "!**/LICENSE"
   pull_request:
     paths:
       - "compile/**"
@@ -27,7 +33,8 @@ on:
       - "std/**"
       - "docc/**"
       - "emu/**"
-      - ".github/workflows/compiler.yml"
+      - "!**/*.md"
+      - "!**/LICENSE"
   workflow_dispatch:
 
 concurrency:
@@ -35,8 +42,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  sources:
+    name: Look for changed sources
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      tested: ${{ steps.look.outputs.tested }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/sources-tested.sh compiler.yml compile link seed std docc emu
+
   compiler:
     name: Linux
+    needs: sources
+    if: needs.sources.outputs.tested != 'true'
     # Ubuntu 24.04 has GCC 13, above the GCC 12 that furca-emu needs.
     runs-on: ubuntu-24.04-arm
     # The tests and the bootstrap run the compiler in the emulator for

@@ -9,7 +9,7 @@
 The emulator workflow SHALL check the Linux platforms. macOS SHALL be checked by hand, and the result SHALL be recorded with the date, the macOS release and the compiler version.
 
 #### Scenario: CI is green
-- **WHEN** a commit that changes `emu/` or the emulator workflow is pushed
+- **WHEN** a commit with sources in `emu/` that no earlier run has passed with is pushed, or the emulator workflow is started by hand
 - **THEN** every platform job of `.github/workflows/emulator.yml` builds `emu/` and passes all tests
 
 #### Scenario: Check on macOS

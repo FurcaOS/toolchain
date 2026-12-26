@@ -1,16 +1,23 @@
 # Builds and tests the Furca emulator (emu/) on Linux on 64-bit ARM.
 # Forgejo and Gitea Actions read this directory too.
+#
+# Nothing is compiled when no source changed: the path filters start no run
+# for texts and other folders, and the job "sources" ends a run whose sources
+# passed before, on any branch (.github/sources-tested.sh). This file is no
+# source either, so start the workflow by hand after changing it.
 name: emulator
 
 on:
   push:
     paths:
       - "emu/**"
-      - ".github/workflows/emulator.yml"
+      - "!**/*.md"
+      - "!**/LICENSE"
   pull_request:
     paths:
       - "emu/**"
-      - ".github/workflows/emulator.yml"
+      - "!**/*.md"
+      - "!**/LICENSE"
   workflow_dispatch:
 
 concurrency:
@@ -22,8 +29,28 @@ defaults:
     working-directory: emu
 
 jobs:
+  sources:
+    name: Look for changed sources
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      tested: ${{ steps.look.outputs.tested }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github
+      - id: look
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/sources-tested.sh emulator.yml emu
+
   linux:
     name: Linux (${{ matrix.compiler }})
+    needs: sources
+    if: needs.sources.outputs.tested != 'true'
     runs-on: ubuntu-24.04-arm
     strategy:
       fail-fast: false
@@ -52,6 +79,8 @@ jobs:
 
   fuzz:
     name: Fuzzing (one minute per target)
+    needs: sources
+    if: needs.sources.outputs.tested != 'true'
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v5
@@ -69,6 +98,8 @@ jobs:
 
   lint:
     name: Format and clang-tidy
+    needs: sources
+    if: needs.sources.outputs.tested != 'true'
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v5
