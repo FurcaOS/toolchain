@@ -28,7 +28,7 @@ The compiler workflow SHALL consist of the parts emulator program, linker image,
 
 #### Scenario: Tests of another folder
 - **WHEN** a push changes only files in `compile/tests/`
-- **THEN** both parts of the compiler run, and `furca-docc` is skipped
+- **THEN** both parts of the compiler run and the standard library is tested with the new images, while the emulator program, the linker and `furca-docc` are skipped
 
 #### Scenario: Fix after a failure
 - **WHEN** the test of the standard library failed in a run in which the compiler passed, and the next push changes only `std/`

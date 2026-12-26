@@ -54,7 +54,7 @@ An artifact with the name exists exactly when the part passed, so the search is 
 
 ### D3: One table in a script
 
-`.github/parts.sh` holds the table as patterns in the notation of `.gitignore`, such as `/link/` and `!/link/tests/`. The job `sources` runs it once and passes on, for each part, its key, the run that has its result (empty if there is none) and its patterns. The conditions of the jobs, the names of the artifacts and the checkouts all use these outputs, so the table exists once.
+`.github/parts.sh` holds the table as patterns in the notation of `.gitignore`, such as `/link/` and `!/link/tests/`. The job `sources` runs it once and passes on, for each part, its key, the run that has its result (empty if there is none) and its patterns. They are one JSON object in a single output, which the workflow reads with `fromJSON`. The conditions of the jobs, the names of the artifacts and the checkouts all use it, so the table exists once.
 
 ### D4: Jobs see only their files
 
@@ -68,7 +68,7 @@ Images come from `actions/download-artifact`, with the run that `sources` found 
 
 ### D6: Trusted results
 
-The images are programs that later jobs run. The search accepts only artifacts that have not expired and whose run belongs to this repository (`head_repository_id` equals `repository_id`), since a pull request from a fork can upload artifacts with any name. Within its own run, such a pull request uses what it built itself.
+The images are programs that later jobs run. The search with `gh` accepts only artifacts that have not expired and whose run belongs to this repository (`head_repository_id` equals `repository_id`), since a pull request from a fork can upload artifacts with any name. Within its own run, such a pull request uses what it built itself.
 
 The workflow file is not part of the keys, as decided for `.github/sources-tested.sh`: changing it compiles nothing. Whoever can push to this repository could thus store a result without testing; the same person can push to `main`.
 
@@ -78,7 +78,7 @@ A run started by hand, and one whose search fails, builds all parts. The script 
 
 ## Risks / Trade-offs
 
-- [A result expires after 90 days] → The next run that needs the part builds it again. It costs time but no correctness.
+- [A result expires after 90 days] → The next run builds the part again, even if its change does not concern it, since a missing result looks like sources that never passed. It costs time but no correctness.
 - [The runner image gets a new compiler or library, and an old `furca-emu` runs there] → The name of the image, `ubuntu-24.04-arm`, is part of the key of `emulator`. Updates within that image do not count, as today.
 - [A flaky test passes once and is not repeated] → As today; a run by hand repeats it.
 - [Six jobs prepare a runner each] → About half a minute each, side by side. Only `emulator` needs CMake and GCC, and only the compiler's parts need LLVM.

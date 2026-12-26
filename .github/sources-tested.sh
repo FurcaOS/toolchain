@@ -3,11 +3,12 @@
 # successful run of the same workflow, on any branch, had the same sources.
 # The workflow then has nothing to compile.
 #
-#   .github/sources-tested.sh WORKFLOW FOLDER...
+#   .github/sources-tested.sh WORKFLOW PATH...
 #
-# WORKFLOW is the file name of the workflow, such as compiler.yml. The
-# FOLDERs hold its sources: all files in them but *.md and LICENSE, which the
-# path filters of the workflows leave out too.
+# WORKFLOW is the file name of the workflow, such as linker.yml. The PATHs
+# are the folders and files with its sources; *.md and LICENSE in them do not
+# count, and the path filters of the workflows leave them out too. The
+# compiler workflow does this for each of its parts, with parts.sh.
 #
 # The path filters keep a push without changed sources from starting a run,
 # but they compare with the last push to the same branch only. A merge of a
@@ -27,15 +28,15 @@
 set -eu
 
 if [ $# -lt 2 ] || [ -z "${GITHUB_OUTPUT:-}" ]; then
-    echo "usage, in a workflow: sources-tested.sh WORKFLOW FOLDER..." >&2
+    echo "usage, in a workflow: sources-tested.sh WORKFLOW PATH..." >&2
     exit 2
 fi
 workflow=$1
 shift
-for folder in "$@"; do
+for path in "$@"; do
     # Without this check, a typing error would hide the changes of a folder.
-    git rev-parse --quiet --verify "HEAD:$folder" > /dev/null ||
-        { echo "sources-tested: no folder $folder" >&2; exit 2; }
+    git rev-parse --quiet --verify "HEAD:$path" > /dev/null ||
+        { echo "sources-tested: the commit has no $path" >&2; exit 2; }
 done
 
 answer() {

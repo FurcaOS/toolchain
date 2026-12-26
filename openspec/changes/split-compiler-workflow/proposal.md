@@ -45,6 +45,6 @@ None.
 - `.github/workflows/compiler.yml`: rewritten into jobs for the parts.
 - `.github/parts.sh`: new, with the table of the parts and the search for earlier results.
 - `.github/workflows/linker.yml`: one more path.
-- Artifacts: names change from `furca-compile-Linux` to one name for each part and its sources. GitHub deletes them after 90 days; a part is then built again when a change needs it.
+- Artifacts: names change from `furca-compile-Linux` to one name for each part and its sources. GitHub deletes them after 90 days; a part is then built again in the next run.
 - Forgejo and Gitea Actions: a run there builds every part, and needs an artifact service that works with GitHub's actions.
 - No change to the toolchain itself.

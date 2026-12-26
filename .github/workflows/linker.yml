@@ -13,6 +13,7 @@ on:
     paths:
       - "link/**"
       - "seed/**"
+      - "compile/furca-compile"
       - "emu/**"
       - "!**/*.md"
       - "!**/LICENSE"
@@ -20,6 +21,7 @@ on:
     paths:
       - "link/**"
       - "seed/**"
+      - "compile/furca-compile"
       - "emu/**"
       - "!**/*.md"
       - "!**/LICENSE"
@@ -45,7 +47,7 @@ jobs:
       - id: look
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .github/sources-tested.sh linker.yml link seed emu
+        run: .github/sources-tested.sh linker.yml link seed emu compile/furca-compile
 
   linker:
     name: Linux

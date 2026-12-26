@@ -1,17 +1,25 @@
-# Builds furca-emu, then checks the Furca compiler (compile/), starting from
-# the compiler and linker images in seed/: the linker's bootstrap, which
-# makes the linker image that the compiler's bootstrap links with,
-# compile/run-tests.sh, and compile/bootstrap.sh with --optimize-check, the
-# last with the emulator's JIT compiler. Then the images build and test the
-# standard library (std/), and stage 0 builds and tests furca-docc (docc/),
-# which shares modules with compile/. It keeps the stage images. The
-# linker's bootstrap runs here too because compile/ shares modules with
-# link/. Forgejo and Gitea Actions read this directory too.
+# Checks the Furca toolchain in parts, starting from the compiler and linker
+# images in seed/:
+#
+#   emulator        builds furca-emu, which runs all the others
+#   linker          the linker's bootstrap, link/bootstrap.sh
+#   compiler-tests  compile/run-tests.sh
+#   compiler        compile/bootstrap.sh with --optimize-check
+#   library         builds and tests the standard library (std/) with the
+#                   images of linker and compiler
+#   docc            builds furca-docc (docc/) with stage 0 and tests it
 #
 # Nothing is compiled when no source changed: the path filters start no run
-# for texts and other folders, and the job "sources" ends a run whose sources
-# passed before, on any branch (.github/sources-tested.sh). This file is no
-# source either, so start the workflow by hand after changing it.
+# for texts and other folders, and a part runs only when no earlier run, on
+# any branch, passed with the same files and the same parts that it uses. The
+# job "sources" finds this out with .github/parts.sh, which has the table of
+# the files. Each job sees only its files. A part that passes keeps its
+# programs, or a note, as an artifact for later parts and runs; it overwrites
+# that of an earlier attempt of the same run.
+#
+# This file is no source, so start the workflow by hand after changing it: a
+# run started by hand runs all parts. The linker's tests are in linker.yml.
+# Forgejo and Gitea Actions read this directory too.
 name: compiler
 
 on:
@@ -23,6 +31,8 @@ on:
       - "std/**"
       - "docc/**"
       - "emu/**"
+      - "!emu/tests/**"
+      - "!emu/fuzz/**"
       - "!**/*.md"
       - "!**/LICENSE"
   pull_request:
@@ -33,9 +43,15 @@ on:
       - "std/**"
       - "docc/**"
       - "emu/**"
+      - "!emu/tests/**"
+      - "!emu/fuzz/**"
       - "!**/*.md"
       - "!**/LICENSE"
   workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
 
 concurrency:
   group: compiler-${{ github.ref }}
@@ -45,11 +61,8 @@ jobs:
   sources:
     name: Look for changed sources
     runs-on: ubuntu-24.04-arm
-    permissions:
-      actions: read
-      contents: read
     outputs:
-      tested: ${{ steps.look.outputs.tested }}
+      parts: ${{ steps.look.outputs.parts }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -57,37 +70,187 @@ jobs:
       - id: look
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .github/sources-tested.sh compiler.yml compile link seed std docc emu
+        run: .github/parts.sh
 
-  compiler:
-    name: Linux
-    needs: sources
-    if: needs.sources.outputs.tested != 'true'
-    # Ubuntu 24.04 has GCC 13, above the GCC 12 that furca-emu needs.
+  emulator:
+    name: Emulator
+    needs: [sources]
+    if: ${{ !cancelled() && !failure() && fromJSON(needs.sources.outputs.parts).emulator.run == '' }}
+    # Ubuntu 24.04 has GCC 13, above the GCC 12 that furca-emu needs. The name
+    # of the runner is in .github/parts.sh too.
     runs-on: ubuntu-24.04-arm
-    # The tests and the bootstrap run the compiler in the emulator for
-    # hours.
-    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v5
-      - name: Install CMake, Ninja, GCC and LLVM
-        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++ llvm
+        with:
+          sparse-checkout: ${{ fromJSON(needs.sources.outputs.parts).emulator.files }}
+          sparse-checkout-cone-mode: false
+      - name: Install CMake, Ninja and GCC
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build g++
       # The release build: the dev build runs Furca programs about 70 times
-      # slower.
+      # slower. emulator.yml builds and runs the tests.
       - name: Build furca-emu
         working-directory: emu
-        run: cmake --preset release && cmake --build --preset release
+        run: cmake --preset release -DFURCA_EMU_TESTS=OFF && cmake --build --preset release
+      - name: Keep the result
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ fromJSON(needs.sources.outputs.parts).emulator.name }}
+          path: emu/build/release/furca-emu
+          overwrite: true
+          if-no-files-found: error
+
+  linker:
+    name: Linker
+    needs: [sources, emulator]
+    if: ${{ !cancelled() && !failure() && fromJSON(needs.sources.outputs.parts).linker.run == '' }}
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: ${{ fromJSON(needs.sources.outputs.parts).linker.files }}
+          sparse-checkout-cone-mode: false
+      - name: Get furca-emu
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ fromJSON(needs.sources.outputs.parts).emulator.name }}
+          run-id: ${{ fromJSON(needs.sources.outputs.parts).emulator.run || github.run_id }}
+          github-token: ${{ github.token }}
+          path: emu/build/release
+      # Artifacts lose the modes of files.
+      - run: chmod +x emu/build/release/furca-emu
       - name: Bootstrap the linker
         run: link/bootstrap.sh
+      - name: Keep the result
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ fromJSON(needs.sources.outputs.parts).linker.name }}
+          path: link/build/furca-link.elf
+          overwrite: true
+          if-no-files-found: error
+
+  compiler-tests:
+    name: Compiler tests
+    needs: [sources, emulator]
+    if: ${{ !cancelled() && !failure() && fromJSON(needs.sources.outputs.parts).compiler-tests.run == '' }}
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: ${{ fromJSON(needs.sources.outputs.parts).compiler-tests.files }}
+          sparse-checkout-cone-mode: false
+      - name: Get furca-emu
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ fromJSON(needs.sources.outputs.parts).emulator.name }}
+          run-id: ${{ fromJSON(needs.sources.outputs.parts).emulator.run || github.run_id }}
+          github-token: ${{ github.token }}
+          path: emu/build/release
+      # Artifacts lose the modes of files.
+      - run: chmod +x emu/build/release/furca-emu
+      - name: Install LLVM
+        run: sudo apt-get update && sudo apt-get install -y llvm
       - name: Test the Furca compiler
         run: compile/run-tests.sh
+      - name: Write the note
+        run: echo "Passed at $GITHUB_SHA" > passed.txt
+      - name: Keep the note
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ fromJSON(needs.sources.outputs.parts).compiler-tests.name }}
+          path: passed.txt
+          overwrite: true
+          if-no-files-found: error
+
+  compiler:
+    name: Compiler
+    needs: [sources, emulator, linker]
+    if: ${{ !cancelled() && !failure() && fromJSON(needs.sources.outputs.parts).compiler.run == '' }}
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: ${{ fromJSON(needs.sources.outputs.parts).compiler.files }}
+          sparse-checkout-cone-mode: false
+      - name: Get furca-emu
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ fromJSON(needs.sources.outputs.parts).emulator.name }}
+          run-id: ${{ fromJSON(needs.sources.outputs.parts).emulator.run || github.run_id }}
+          github-token: ${{ github.token }}
+          path: emu/build/release
+      # Artifacts lose the modes of files.
+      - run: chmod +x emu/build/release/furca-emu
+      - name: Get the linker image
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ fromJSON(needs.sources.outputs.parts).linker.name }}
+          run-id: ${{ fromJSON(needs.sources.outputs.parts).linker.run || github.run_id }}
+          github-token: ${{ github.token }}
+          path: link/build
+      - name: Install LLVM
+        run: sudo apt-get update && sudo apt-get install -y llvm
       # With the JIT compiler: the interpreter needs three to five hours for
-      # this step. The steps above run without it, so both stay covered.
+      # this step. The jobs linker and compiler-tests run without it, so both
+      # stay covered.
       - name: Bootstrap the Furca compiler
         env:
           FURCA_COMPILE_OPTIONS: --jit on
           FURCA_LINK_OPTIONS: --jit on
         run: compile/bootstrap.sh --optimize-check
+      - name: Keep the stage images of a failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: compiler-stages
+          path: |
+            compile/build/bootstrap/stage1.elf
+            compile/build/bootstrap/stage1-opt.elf
+            compile/build/bootstrap/stage2.elf
+          overwrite: true
+          if-no-files-found: ignore
+      - name: Keep the result
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ fromJSON(needs.sources.outputs.parts).compiler.name }}
+          path: |
+            compile/build/furca-compile.elf
+            compile/build/furca-assemble.elf
+          overwrite: true
+          if-no-files-found: error
+
+  library:
+    name: Standard library
+    needs: [sources, emulator, linker, compiler]
+    if: ${{ !cancelled() && !failure() && fromJSON(needs.sources.outputs.parts).library.run == '' }}
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: ${{ fromJSON(needs.sources.outputs.parts).library.files }}
+          sparse-checkout-cone-mode: false
+      - name: Get furca-emu
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ fromJSON(needs.sources.outputs.parts).emulator.name }}
+          run-id: ${{ fromJSON(needs.sources.outputs.parts).emulator.run || github.run_id }}
+          github-token: ${{ github.token }}
+          path: emu/build/release
+      # Artifacts lose the modes of files.
+      - run: chmod +x emu/build/release/furca-emu
+      - name: Get the linker image
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ fromJSON(needs.sources.outputs.parts).linker.name }}
+          run-id: ${{ fromJSON(needs.sources.outputs.parts).linker.run || github.run_id }}
+          github-token: ${{ github.token }}
+          path: link/build
+      - name: Get the compiler images
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ fromJSON(needs.sources.outputs.parts).compiler.name }}
+          run-id: ${{ fromJSON(needs.sources.outputs.parts).compiler.run || github.run_id }}
+          github-token: ${{ github.token }}
+          path: compile/build
       - name: Build the standard library
         env:
           FURCA_COMPILE_OPTIONS: --jit on
@@ -99,18 +262,46 @@ jobs:
           FURCA_ASSEMBLE_OPTIONS: --jit on
           FURCA_LINK_OPTIONS: --jit on
         run: std/run-tests.sh
+      - name: Write the note
+        run: echo "Passed at $GITHUB_SHA" > passed.txt
+      - name: Keep the note
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ fromJSON(needs.sources.outputs.parts).library.name }}
+          path: passed.txt
+          overwrite: true
+          if-no-files-found: error
+
+  docc:
+    name: furca-docc
+    needs: [sources, emulator]
+    if: ${{ !cancelled() && !failure() && fromJSON(needs.sources.outputs.parts).docc.run == '' }}
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: ${{ fromJSON(needs.sources.outputs.parts).docc.files }}
+          sparse-checkout-cone-mode: false
+      - name: Get furca-emu
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ fromJSON(needs.sources.outputs.parts).emulator.name }}
+          run-id: ${{ fromJSON(needs.sources.outputs.parts).emulator.run || github.run_id }}
+          github-token: ${{ github.token }}
+          path: emu/build/release
+      # Artifacts lose the modes of files.
+      - run: chmod +x emu/build/release/furca-emu
       - name: Test furca-docc
         env:
           FURCA_COMPILE_OPTIONS: --jit on
           FURCA_LINK_OPTIONS: --jit on
         run: docc/run-tests.sh
-      - name: Keep the stage images
-        if: always()
-        uses: actions/upload-artifact@v4
+      - name: Write the note
+        run: echo "Passed at $GITHUB_SHA" > passed.txt
+      - name: Keep the note
+        uses: actions/upload-artifact@v7
         with:
-          name: furca-compile-Linux
-          path: |
-            compile/build/bootstrap/stage1.elf
-            compile/build/bootstrap/stage1-opt.elf
-            compile/build/bootstrap/stage2.elf
-          if-no-files-found: ignore
+          name: ${{ fromJSON(needs.sources.outputs.parts).docc.name }}
+          path: passed.txt
+          overwrite: true
+          if-no-files-found: error

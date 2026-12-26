@@ -2,20 +2,20 @@ Each group is a chunk of at most ten minutes of work, without the time of workfl
 
 ## 1. Table of the parts (D1, D3)
 
-- [ ] 1.1 Write `.github/parts.sh` with the table: files as patterns and used parts
-- [ ] 1.2 Report a pattern that matches nothing in the commit as an error
-- [ ] 1.3 Compute the key of a part from its files, the runner image and the keys of the parts that it uses
+- [x] 1.1 Write `.github/parts.sh` with the table: files as patterns and used parts
+- [x] 1.2 Report a pattern that matches nothing in the commit as an error
+- [x] 1.3 Compute the key of a part from its files, the runner image and the keys of the parts that it uses
 
 ## 2. Search for results (D2, D6, D7)
 
-- [ ] 2.1 Look up each part's artifact by name; accept only one that has not expired and comes from this repository
-- [ ] 2.2 Write key, run and patterns of each part to the outputs, and name the runs that are used
-- [ ] 2.3 Build all parts for a run started by hand and when the search fails
+- [x] 2.1 Look up each part's artifact by name; accept only one that has not expired and comes from this repository
+- [x] 2.2 Write key, run and patterns of each part to the outputs, and name the runs that are used
+- [x] 2.3 Build all parts for a run started by hand and when the search fails
 
 ## 3. Tests of the script
 
-- [ ] 3.1 In a clone made like the workflow's checkout, change one file for each row of the table and compare the keys that change with those expected
-- [ ] 3.2 Check texts, a removed file, a changed mode, a wrong pattern, no `gh`, and a run started by hand
+- [x] 3.1 In a clone made like the workflow's checkout, change one file for each row of the table and compare the keys that change with those expected
+- [x] 3.2 Check texts, a removed file, a changed mode, a wrong pattern, no `gh`, and a run started by hand
 
 ## 4. Lists of the remaining parts (D1, D4)
 
@@ -25,20 +25,20 @@ Each group is a chunk of at most ten minutes of work, without the time of workfl
 
 ## 5. Jobs for programs and images (D4, D5)
 
-- [ ] 5.1 Write the jobs `sources` and `emulator`, with sparse checkout and artifact
-- [ ] 5.2 Write the job `linker`
-- [ ] 5.3 Write the jobs `compiler-tests` and `compiler`, with the options for the JIT compiler as today
+- [x] 5.1 Write the jobs `sources` and `emulator`, with sparse checkout and artifact
+- [x] 5.2 Write the job `linker`
+- [x] 5.3 Write the jobs `compiler-tests` and `compiler`, with the options for the JIT compiler as today
 
 ## 6. Jobs for the library and furca-docc (D5)
 
-- [ ] 6.1 Write the job `library`, with the images from this or an earlier run
-- [ ] 6.2 Write the job `docc`
-- [ ] 6.3 Leave `emu/tests/**` and `emu/fuzz/**` out of the path filter, and update the comment at the top of the file
-- [ ] 6.4 Check the workflow with `actionlint`
+- [x] 6.1 Write the job `library`, with the images from this or an earlier run
+- [x] 6.2 Write the job `docc`
+- [x] 6.3 Leave `emu/tests/**` and `emu/fuzz/**` out of the path filter, and update the comment at the top of the file
+- [x] 6.4 Check the workflow with `actionlint`
 
 ## 7. Linker workflow
 
-- [ ] 7.1 Add `compile/furca-compile` to the path filters and to the call of `.github/sources-tested.sh` in `linker.yml`
+- [x] 7.1 Add `compile/furca-compile` to the path filters and to the call of `.github/sources-tested.sh` in `linker.yml`
 
 ## 8. Trial on GitHub
 
