@@ -1,0 +1,173 @@
+// The tags of documentation, such as `@param`. A tag starts a line outside
+// fenced code, and its text goes on up to the next tag. Other words after
+// an `@` are text like any other.
+import { concat, equal, join } from furca.link.text
+import { Map, lookup } from furca.link.map
+import { rev } from furca.compile.parse
+import { trim_start, text_lines } from furca.docc.doc_text
+import { element, escape, link } from furca.docc.html
+import { is_fence, is_space, render, run_of } from furca.docc.markdown
+
+/// A tag without its `@`, and the text after it.
+record Tag(name: String, text: String)
+
+/// The text before the first tag, and the tags in the order of the source.
+record Tagged(text: String, tags: [Tag])
+
+/// Where the names after `@see` lead: `targets` has the address of each
+/// module and declaration by its full name, such as `std.list.reverse`. A
+/// name is looked up after each of the `scopes`, the innermost first.
+export record Links(targets: Map<String>, scopes: [String])
+
+/// A text up to its first space or line break, and what follows.
+record Word(word: String, rest: String)
+
+/// `s` without the spaces and line breaks at its start.
+fn trim(s: String) -> String {
+    var rest = s
+    while let [c, ...more] = rest {
+        if !is_space(c) { break }
+        rest = more
+    }
+    rest
+}
+
+/// The first word of `s`, which starts with it.
+fn first_word(s: String) -> Word {
+    var word = ""  // reversed
+    var rest = s
+    while let [c, ...more] = rest {
+        if is_space(c) { break }
+        word = [c, ...word]
+        rest = more
+    }
+    Word(rev(word), trim(rest))
+}
+
+/// Whether `name` is that of a tag.
+fn is_tag(name: String) -> Bool {
+    for known in ["param", "return", "see", "since", "deprecated", "author", "version"] {
+        if equal(name, known) { return true }
+    }
+    false
+}
+
+/// The tag that starts on a line, with the text on this line, if one does.
+fn tag_of(line: String) -> Tag? = match trim_start(line) {
+    ['@', ...after] => {
+        let first = first_word(after)
+        if is_tag(first.word) { Tag(first.word, first.rest) } else { undef }
+    },
+    _ => undef,
+}
+
+/// Splits a text at its tags.
+fn split_tags(text: String) -> Tagged {
+    var before = ""
+    var tags: [Tag] = []     // reversed
+    var name = ""            // of the current tag; empty before the first
+    var taken: [String] = [] // reversed, the lines since then
+    var fence = 0            // the backticks of the open fence, or 0
+    for line in text_lines(text) {
+        let tag = if fence > 0 { undef } else { tag_of(line) }
+        match tag {
+            undef => {
+                let run = run_of(trim_start(line), '`')
+                if fence == 0 {
+                    if is_fence(trim_start(line)) { fence = run.count }
+                } else if run.count >= fence && trim_start(run.rest) == [] {
+                    fence = 0
+                }
+                taken = [line, ...taken]
+            },
+            t => {
+                let ended = join(rev(taken), "\n")
+                if name == [] { before = ended } else { tags = [Tag(name, trim(ended)), ...tags] }
+                name = t.name
+                taken = [t.text]
+            },
+        }
+    }
+    let ended = join(rev(taken), "\n")
+    if name == [] { Tagged(ended, []) } else { Tagged(before, rev([Tag(name, trim(ended)), ...tags])) }
+}
+
+/// The texts of the tags with one name.
+fn texts_of(tags: [Tag], name: String) -> [String] {
+    var out: [String] = []  // reversed
+    for t in tags {
+        if equal(t.name, name) { out = [t.text, ...out] }
+    }
+    rev(out)
+}
+
+/// The text after `@see`: a link when it is the name of a module or
+/// declaration on the pages.
+fn reference(text: String, level: Fixnum, links: Links) -> String {
+    let first = first_word(text)
+    if first.rest == [] {
+        for scope in links.scopes {
+            match lookup(links.targets, concat(scope, first.word)) {
+                undef => {},
+                target => { return link(target, element("code", escape(first.word))) },
+            }
+        }
+    }
+    render(text, level)
+}
+
+/// A parameter and its description.
+fn parameter(text: String, level: Fixnum) -> String {
+    let first = first_word(text)
+    join([element("dt", element("code", escape(first.word))), element("dd", render(first.rest, level))], "\n")
+}
+
+/// The descriptions under one title; nothing without any.
+fn titled(title: String, descriptions: [String]) -> String {
+    if descriptions == [] { return "" }
+    var parts = ["\n", element("dt", title)]  // reversed
+    for d in descriptions { parts = ["\n", element("dd", d), ...parts] }
+    join(rev(parts), "")
+}
+
+/// A list of `parts`, or nothing when they are empty.
+fn definitions(class: String, parts: String) -> String =
+    if parts == [] { "" } else { join(["<dl class=\"", class, "\">\n", parts, "</dl>\n"], "") }
+
+/// The HTML of documentation with its tags, under a heading of `level`.
+/// `@deprecated` comes before the text and the other tags after it. Tags
+/// without a text are left out, except for `@deprecated`.
+export fn render_documentation(text: String, level: Fixnum, links: Links) -> String {
+    let split = split_tags(text)
+    // The descriptions of the tags `name`.
+    let described = fn (name: String) -> [String] {
+        var out: [String] = []  // reversed
+        for t in texts_of(split.tags, name) {
+            if t != [] { out = [render(t, level), ...out] }
+        }
+        rev(out)
+    }
+    var notes: [String] = []  // reversed
+    for t in texts_of(split.tags, "deprecated") { notes = [render(t, level), ...notes] }
+    var parameters: [String] = []  // reversed
+    for t in texts_of(split.tags, "param") {
+        if t != [] { parameters = ["\n", parameter(t, level), ...parameters] }
+    }
+    var references: [String] = []  // reversed
+    for t in texts_of(split.tags, "see") {
+        if t != [] { references = [reference(t, level, links), ...references] }
+    }
+    let list = definitions("parameters", join(rev(parameters), ""))
+    join([
+        definitions("deprecated", titled("Deprecated", rev(notes))),
+        render(split.text, level),
+        definitions("tags", join([
+            titled("Parameters", if list == [] { [] } else { [concat("\n", list)] }),
+            titled("Returns", described("return")),
+            titled("See also", rev(references)),
+            titled("Since", described("since")),
+            titled("Version", described("version")),
+            titled("Author", described("author")),
+        ], "")),
+    ], "")
+}

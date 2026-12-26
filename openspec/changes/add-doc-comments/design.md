@@ -96,6 +96,14 @@ doc/modules/std.list.html   one page for each module
 
 The result is a subset of Markdown: paragraphs, `#` headings, lists with `-`, `*` or numbers, fenced code, `code`, `*emphasis*`, `**strong**` and `[text](target)`. Anything else is shown as written, never an error. Nested lists, tables and reference links are left out until someone needs them.
 
+### D8a: Tags
+
+`@param`, `@return`, `@see`, `@since`, `@deprecated`, `@author` and `@version` start a line outside fenced code, as in Javadoc. The text of a tag goes on up to the next one and is Markdown too. The page shows `@deprecated` before the description and the others after it, grouped by tag.
+
+- `@see` followed by one name links to the declaration or module when the pages of the run show it. The name is looked up from the inside out: in the declaration, those around it, the module, then as a full name. Any other text is shown as text.
+- Nothing about a tag is an error, as for all other markup. Unknown tags are shown as written, which keeps an `@` in ordinary text harmless. Tags without a text are left out, except for `@deprecated`, which says enough alone.
+- Rejected: checking `@param` against the signature. It would make text an error for the first time; it can be added when it is missed.
+
 ### D9: Safe output
 
 All text from the source is escaped, also inside code and attributes, and HTML in a comment is shown as text. Link targets are limited to `http:`, `https:`, `mailto:`, relative paths and `#`; others are shown as text. Documentation of foreign modules thus cannot put a script into a page.

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>demo.tags</title>
+<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<nav><a href="../index.html">All modules</a></nav>
+<main>
+<h1>Module <code>demo.tags</code></h1>
+<section>
+<h2>Constants</h2>
+<ul class="names">
+<li><a href="#const-old"><code>old</code></a></li>
+</ul>
+<article id="const-old">
+<h3><a href="#const-old"><code>const old = 1</code></a></h3>
+<dl class="deprecated">
+<dt>Deprecated</dt>
+<dd></dd>
+</dl>
+</article>
+</section>
+<section>
+<h2>Functions</h2>
+<ul class="names">
+<li><a href="#fn-quotient"><code>quotient</code></a></li>
+<li><a href="#fn-remainder"><code>remainder</code></a></li>
+<li><a href="#fn-empty_tags"><code>empty_tags</code></a></li>
+<li><a href="#fn-not_tags"><code>not_tags</code></a></li>
+</ul>
+<article id="fn-quotient">
+<h3><a href="#fn-quotient"><code>fn quotient(dividend: Fixnum, divisor: Fixnum) -&gt; Fixnum</code></a></h3>
+<p>Divides two numbers.</p>
+<dl class="tags">
+<dt>Parameters</dt>
+<dd>
+<dl class="parameters">
+<dt><code>dividend</code></dt>
+<dd><p>the number that is divided,
+over two lines</p>
+</dd>
+<dt><code>divisor</code></dt>
+<dd><p>what it is divided by:</p>
+<ul>
+<li>not <code>0</code></li>
+<li><em>never</em> negative</li>
+</ul>
+</dd>
+</dl>
+</dd>
+<dt>Returns</dt>
+<dd><p>the quotient, without its fraction</p>
+</dd>
+<dt>See also</dt>
+<dd><a href="demo.tags.html#fn-remainder"><code>remainder</code></a></dd>
+<dd><a href="demo.kinds.html#record-Point.fn-plus"><code>demo.kinds.Point.plus</code></a></dd>
+<dd><a href="demo.kinds.html"><code>demo.kinds</code></a></dd>
+<dd><p><a href="https://ufork.org">uFork</a> and its manual</p>
+</dd>
+<dd><p>secret</p>
+</dd>
+<dt>Since</dt>
+<dd><p>1.0</p>
+</dd>
+<dt>Version</dt>
+<dd><p>1.2</p>
+</dd>
+<dt>Author</dt>
+<dd><p>Ada &lt;ada@example.org&gt;</p>
+</dd>
+<dd><p>Grace</p>
+</dd>
+</dl>
+</article>
+<article id="fn-remainder">
+<h3><a href="#fn-remainder"><code>fn remainder(a: Fixnum, b: Fixnum) -&gt; Fixnum</code></a></h3>
+<dl class="deprecated">
+<dt>Deprecated</dt>
+<dd><p>Use <code>quotient</code>.</p>
+<p>It is slow.</p>
+</dd>
+</dl>
+<p>The rest of a division.</p>
+<dl class="tags">
+<dt>Parameters</dt>
+<dd>
+<dl class="parameters">
+<dt><code>a</code></dt>
+<dd></dd>
+</dl>
+</dd>
+<dt>See also</dt>
+<dd><a href="demo.tags.html#fn-quotient"><code>quotient</code></a></dd>
+</dl>
+</article>
+<article id="fn-empty_tags">
+<h3><a href="#fn-empty_tags"><code>fn empty_tags() -&gt; Fixnum</code></a></h3>
+</article>
+<article id="fn-not_tags">
+<h3><a href="#fn-not_tags"><code>fn not_tags&lt;T&gt;(xs: [T]) -&gt; [T]</code></a></h3>
+<p>Written as they are: @param in a line,
+@unknown at its start, @params, @ return and \@see.</p>
+<pre><code>@param in code
+</code></pre>
+<dl class="tags">
+<dt>Parameters</dt>
+<dd>
+<dl class="parameters">
+<dt><code>&lt;T&gt;</code></dt>
+<dd><p>the type of the items</p>
+</dd>
+</dl>
+</dd>
+<dt>Returns</dt>
+<dd><p>code with a tag in it:</p>
+<pre><code>@since 1.0
+</code></pre>
+</dd>
+<dt>Since</dt>
+<dd><p><code>2.0</code></p>
+</dd>
+</dl>
+</article>
+</section>
+<section>
+<h2>Records</h2>
+<ul class="names">
+<li><a href="#record-Store"><code>Store</code></a></li>
+</ul>
+<article id="record-Store">
+<h3><a href="#record-Store"><code>record Store(value: Fixnum)</code></a></h3>
+<dl class="tags">
+<dt>See also</dt>
+<dd><a href="demo.tags.html#record-Store.fn-get"><code>get</code></a></dd>
+<dd><a href="demo.tags.html#record-Store.fn-get"><code>Store.get</code></a></dd>
+</dl>
+<article id="record-Store.fn-get">
+<h4><a href="#record-Store.fn-get"><code>fn get() -&gt; Fixnum</code></a></h4>
+<dl class="tags">
+<dt>See also</dt>
+<dd><a href="demo.tags.html#record-Store.fn-twice"><code>twice</code></a></dd>
+</dl>
+</article>
+<article id="record-Store.fn-twice">
+<h4><a href="#record-Store.fn-twice"><code>fn twice() -&gt; Fixnum</code></a></h4>
+<dl class="tags">
+<dt>See also</dt>
+<dd><a href="demo.tags.html#record-Store.fn-get"><code>get</code></a></dd>
+<dd><a href="demo.tags.html#fn-quotient"><code>quotient</code></a></dd>
+</dl>
+</article>
+</article>
+</section>
+</main>
+</body>
+</html>

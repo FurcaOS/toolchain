@@ -31,7 +31,7 @@ mkdir -p "$build"
         parse_module intmap; do
         echo "$root/compile furca.compile.$module"
     done
-    for module in request comments doc_text html markdown signature decls pages main; do
+    for module in request comments doc_text html markdown tags signature decls pages main; do
         echo "$here furca.docc.$module"
     done
 } | "$root/seed/compile-all" "$build/objects" --profile release

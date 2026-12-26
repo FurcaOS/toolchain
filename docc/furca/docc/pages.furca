@@ -4,7 +4,7 @@ import { Map, empty, insert, contains } from furca.link.map
 import { rev } from furca.compile.parse
 import { Item, g_member, g_entry } from furca.docc.decls
 import { anchor_text, element, escape, link, url_segment } from furca.docc.html
-import { render } from furca.docc.markdown
+import { Links, render_documentation } from furca.docc.tags
 
 /// A module with its declarations.
 export record ModuleDoc(name: String, items: [Item])
@@ -49,6 +49,32 @@ fn anchored(items: [Item], prefix: String, used0: Map<Bool>, with_private: Bool)
 /// The items of a module that its page shows.
 fn shown_items(m: ModuleDoc, with_private: Bool) -> [Shown] = anchored(m.items, "", empty(), with_private).shown
 
+/// `targets` with the addresses of the items on `page` by their full names,
+/// which start with `prefix`. Of several items with one name, the first
+/// counts.
+fn add_targets(targets: Map<String>, shown: [Shown], page: String, prefix: String) -> Map<String> {
+    var out = targets
+    for s in shown {
+        if s.item.name != [] {
+            let name = concat(prefix, s.item.name)
+            if !contains(out, name) { out = insert(out, name, cat([page, "#", s.anchor])) }
+            out = add_targets(out, s.members, page, concat(name, "."))
+        }
+    }
+    out
+}
+
+/// The addresses of all modules and of the declarations that their pages
+/// show, by their full names, for links between these pages.
+export fn link_targets(modules: [ModuleDoc], with_private: Bool) -> Map<String> {
+    var out: Map<String> = empty()
+    for m in modules { out = insert(out, m.name, concat(url_segment(m.name), ".html")) }
+    for m in modules {
+        out = add_targets(out, shown_items(m, with_private), concat(url_segment(m.name), ".html"), concat(m.name, "."))
+    }
+    out
+}
+
 /// The headings of the groups, by the numbers `g_constant` and so on.
 fn group_titles() -> [String] = [
     "Constants", "Type aliases", "Functions", "Records", "Enums", "Protocols", "Mixins", "Actors", "Entry points",
@@ -72,15 +98,20 @@ fn page(title: String, root: String, body: [String]) -> String = cat([
 ])
 
 /// A declaration under a heading of `level`; its members are one level
-/// below.
-fn article(s: Shown, level: Fixnum) -> String {
+/// below. `outer` finds the names in the declaration or module around it.
+fn article(s: Shown, level: Fixnum, outer: Links) -> String {
     let i = s.item
+    let around = match outer.scopes {
+        [scope, ..._] => scope,
+        [] => "",
+    }
+    let links = Links(outer.targets, [cat([around, i.name, "."]), ...outer.scopes])
     let heading = ['h', '0' + level]
-    var parts = [if i.doc == [] { "" } else { render(i.doc, level) },
+    var parts = [if i.doc == [] { "" } else { render_documentation(i.doc, level, links) },
                  if i.hidden && i.group != g_member && i.group != g_entry { "<p class=\"private\">Not exported</p>\n" } else { "" },
                  "\n", element(heading, link(concat("#", s.anchor), element("code", escape(i.signature)))), "\">\n",
                  s.anchor, "<article id=\""]  // reversed
-    for m in s.members { parts = [article(m, level + 1), ...parts] }
+    for m in s.members { parts = [article(m, level + 1, links), ...parts] }
     cat(rev(["</article>\n", ...parts]))
 }
 
@@ -102,8 +133,9 @@ fn contents(shown: [Shown], target: String) -> String {
     cat(["<ul class=\"names\">\n", cat(rev(parts)), "</ul>\n"])
 }
 
-/// The page of a module.
-export fn module_page(m: ModuleDoc, with_private: Bool) -> String {
+/// The page of a module; `targets` are the `link_targets` of all modules.
+export fn module_page(m: ModuleDoc, targets: Map<String>, with_private: Bool) -> String {
+    let links = Links(targets, [concat(m.name, "."), ""])
     let shown = shown_items(m, with_private)
     var body = ["<h1>Module <code>", "<main>\n", "<nav><a href=\"../index.html\">All modules</a></nav>\n"]  // reversed
     body = ["</code></h1>\n", escape(m.name), ...body]
@@ -113,7 +145,7 @@ export fn module_page(m: ModuleDoc, with_private: Bool) -> String {
         let members = of_group(shown, group)
         if members != [] {
             body = [contents(members, ""), "\n", element("h2", title), "<section>\n", ...body]
-            for s in members { body = [article(s, 3), ...body] }
+            for s in members { body = [article(s, 3, links), ...body] }
             body = ["</section>\n", ...body]
         }
         group += 1

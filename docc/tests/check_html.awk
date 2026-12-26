@@ -26,7 +26,7 @@ FNR == 1 { finish_file(); last = FILENAME; pages[FILENAME] = 1 }
             else depth--
             continue
         }
-        if (name !~ /^(html|head|title|body|nav|main|section|article|h[1-6]|p|a|ul|ol|li|code|pre|em|strong)$/)
+        if (name !~ /^(html|head|title|body|nav|main|section|article|h[1-6]|p|a|ul|ol|li|dl|dt|dd|code|pre|em|strong)$/)
             wrong("element <" name ">")
         # The attributes, without the quoted values.
         attributes = tag

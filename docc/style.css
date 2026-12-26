@@ -55,4 +55,19 @@ article:target > h3 code, article:target > h4 code { outline: 2px solid var(--ac
 
 article p, article ul, article ol { margin: 0.5rem 0; }
 
+/* Tags such as @param. */
+dl { margin: 0.5rem 0; }
+
+dt { font-weight: 600; }
+
+dd { margin: 0 0 0.25rem 1.5rem; }
+
+dd > p:first-child, dd > dl { margin-top: 0; }
+
+dd > p:last-child { margin-bottom: 0; }
+
+.parameters dt { font-weight: inherit; }
+
+.deprecated { padding: 0.5rem 0.75rem; border-left: 3px solid var(--accent); background: var(--panel); }
+
 .private { color: var(--muted); font-size: 0.875rem; }

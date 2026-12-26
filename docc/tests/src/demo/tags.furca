@@ -1,0 +1,66 @@
+// The tags of documentation, and what looks like one.
+
+/// Divides two numbers.
+///
+/// @param dividend the number that is divided,
+///     over two lines
+/// @param divisor what it is divided by:
+/// - not `0`
+/// - *never* negative
+/// @return the quotient, without its fraction
+/// @see remainder
+/// @see demo.kinds.Point.plus
+/// @see demo.kinds
+/// @see [uFork](https://ufork.org) and its manual
+/// @see secret
+/// @since 1.0
+/// @version 1.2
+/// @author Ada <ada@example.org>
+/// @author Grace
+export fn quotient(dividend: Fixnum, divisor: Fixnum) -> Fixnum = dividend / divisor
+
+/**
+ * The rest of a division.
+ *
+ * @deprecated Use `quotient`.
+ *
+ * It is slow.
+ * @param a
+ * @see quotient
+ */
+export fn remainder(a: Fixnum, b: Fixnum) -> Fixnum = a - a / b * b
+
+/// @deprecated
+export const old = 1
+
+/// @return
+/// @param
+/// @see
+export fn empty_tags() -> Fixnum = 1
+
+/// Written as they are: @param in a line,
+/// @unknown at its start, @params, @ return and \@see.
+///
+/// ```
+/// @param in code
+/// ```
+/// @param <T> the type of the items
+/// @return code with a tag in it:
+/// ```
+/// @since 1.0
+/// ```
+/// @since `2.0`
+export fn not_tags<T>(xs: [T]) -> [T] = xs
+
+/// @see get
+/// @see Store.get
+export record Store(value: Fixnum) {
+    /// @see twice
+    fn get() -> Fixnum = value
+    /// @see get
+    /// @see quotient
+    fn twice() -> Fixnum = value * 2
+}
+
+/// Shown only with `--private`.
+const secret = 1

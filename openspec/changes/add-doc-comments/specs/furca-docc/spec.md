@@ -126,8 +126,31 @@ The pages SHALL be valid UTF-8 HTML that a browser shows from disk, SHALL load n
 - **THEN** the page shows the text without the asterisks
 
 #### Scenario: Unknown markup
-- **WHEN** a documentation comment contains `@param` or an unmatched backtick
+- **WHEN** a documentation comment contains `@unknown`, `@param` inside a line, or an unmatched backtick
 - **THEN** the page shows these characters, and there is no error
+
+### Requirement: Tags
+`furca-docc` SHALL read `@param`, `@return`, `@see`, `@since`, `@deprecated`, `@author` and `@version` at the start of a line outside fenced code as tags, whose text goes on up to the next tag and is rendered like other text. The page SHALL show `@deprecated` before the description and the other tags after it, grouped by tag and in the order of the source, with the first word after `@param` as the name of the parameter. A single name after `@see` SHALL become a link when a page of the same run shows the declaration or module, looked up in the declaration, those around it, the module, and as a full name. Tags without a text SHALL be left out, except for `@deprecated`.
+
+#### Scenario: Parameters
+- **WHEN** a function has two `@param` lines and the second goes on in the next line
+- **THEN** the page lists both names, the second with the text of both lines
+
+#### Scenario: Deprecated
+- **WHEN** a declaration has a description followed by `@deprecated` without a text
+- **THEN** the page marks it as deprecated before the description
+
+#### Scenario: Reference
+- **WHEN** a method has `@see get` and its record has a method `get`
+- **THEN** the page has a link to this method
+
+#### Scenario: Reference to something not shown
+- **WHEN** `@see secret` names a function that is not exported, and `furca-docc` runs without `--private`
+- **THEN** the page shows the name without a link
+
+#### Scenario: Tag in code
+- **WHEN** fenced code has a line that starts with `@param`
+- **THEN** the line stays part of the code
 
 ### Requirement: Safe pages
 `furca-docc` SHALL escape all text that it takes from the source, and SHALL make links only for targets with `http:`, `https:` or `mailto:`, relative paths and fragments.

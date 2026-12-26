@@ -16,7 +16,7 @@ import { rev } from furca.compile.parse
 import { parse } from furca.compile.parse_module
 import { parse_request } from furca.docc.request
 import { declarations } from furca.docc.decls
-import { ModuleDoc, index_page, module_page, page_path } from furca.docc.pages
+import { ModuleDoc, index_page, link_targets, module_page, page_path } from furca.docc.pages
 
 /// The declarations of a module, or its errors as text.
 enum ReadModule {
@@ -76,7 +76,8 @@ boot(caps) {
 
     let ordered = rev(modules)
     var pages = [Page("index.html", index_page(ordered, request.with_private))]
-    for m in ordered { pages = [Page(page_path(m.name), module_page(m, request.with_private)), ...pages] }
+    let targets = link_targets(ordered, request.with_private)
+    for m in ordered { pages = [Page(page_path(m.name), module_page(m, targets, request.with_private)), ...pages] }
     for p in pages {
         let path = path_join(request.output, p.path)
         let written = await files.write(path, put_bytes(builder(), utf8(p.html)))

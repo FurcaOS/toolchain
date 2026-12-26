@@ -15,7 +15,7 @@ fn onto(s: String, reversed: String) -> String {
 }
 
 /// Whether `c` is a space, a tab or a line break.
-fn is_space(c: Fixnum) -> Bool = c == ' ' || c == '\t' || c == '\n'
+export fn is_space(c: Fixnum) -> Bool = c == ' ' || c == '\t' || c == '\n'
 
 // MARK: Inside a line
 
@@ -23,10 +23,10 @@ fn is_space(c: Fixnum) -> Bool = c == ' ' || c == '\t' || c == '\n'
 record Split(inside: String, rest: String)
 
 /// How many `c` a text starts with, and the text after them.
-record Run(count: Fixnum, rest: String)
+export record Run(count: Fixnum, rest: String)
 
 /// How often `s` repeats `c` at its start, and what follows.
-fn run_of(s: String, c: Fixnum) -> Run {
+export fn run_of(s: String, c: Fixnum) -> Run {
     var n = 0
     var rest = s
     while let [x, ...more] = rest {
@@ -317,7 +317,7 @@ fn heading_of(line: String) -> Run {
 }
 
 /// Whether a line starts or ends fenced code.
-fn is_fence(line: String) -> Bool = run_of(line, '`').count >= 3
+export fn is_fence(line: String) -> Bool = run_of(line, '`').count >= 3
 
 /// Whether the line ends the paragraph before it. A number other than 1
 /// does not, so that a line may start with a year.

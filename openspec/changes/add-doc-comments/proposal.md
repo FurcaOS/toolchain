@@ -8,6 +8,7 @@ Furca has only ordinary comments, and no way to get documentation out of the sou
 - Allow them only directly before a declaration: those at the top of a module, before their `export`, and the members of records, enums, protocols, mixins and actors.
 - Add `furca-docc`, a program written in Furca that reads modules and writes HTML files: an index, a page for each module and a style sheet. It runs in `furca-emu`, as the compiler does.
 - `furca-docc` reports a documentation comment anywhere else as an error with its position.
+- `furca-docc` reads the tags `@param`, `@return`, `@see`, `@since`, `@deprecated`, `@author` and `@version`.
 - The compiler and the assembler do not change. For them, documentation comments remain ordinary comments, wherever they stand.
 - The VS Code extension highlights documentation comments and shows their text in hovers.
 
@@ -28,7 +29,8 @@ None.
 - Documentation of assembly modules.
 - Documentation of modules as a whole, imports, parameters, the fields in the parentheses of records and enum cases, and anything inside function and handler bodies.
 - Links from the types in a signature to their declarations, a search, and syntax highlighting in the HTML.
-- Tags such as `@param`.
+- Tags other than those above, and checking the names after `@param` against the signature.
+- Tags in the hovers of the VS Code extension, which show them as written.
 - Output formats other than HTML.
 - Rewriting the comments of `std/`, `link/` and `compile/` as documentation comments.
 

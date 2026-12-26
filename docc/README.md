@@ -62,6 +62,35 @@ The text is a subset of Markdown: paragraphs, `#` headings, lists with `-`, `*` 
 
 In a block, the asterisks at the start of the lines are left out. A block without them loses the indentation that its lines have in common.
 
+### Tags
+
+A tag starts a line, and its text goes on up to the next tag. The text may be Markdown over several lines.
+
+```furca
+/// Divides two numbers.
+///
+/// @param a the number that is divided
+/// @param b what it is divided by, not `0`
+/// @return the quotient, without its fraction
+/// @see remainder
+/// @since 1.0
+export fn quotient(a: Fixnum, b: Fixnum) -> Fixnum = a / b
+```
+
+| Tag | Text |
+|---|---|
+| `@param` | The name of a parameter, then its description. For a type parameter, write `<T>`. |
+| `@return` | What a function or handler returns. |
+| `@see` | Where to read more: the name of a declaration or module, or any text. |
+| `@since` | The version that introduced the declaration. |
+| `@deprecated` | Why not to use it any more, and what to use instead. The page shows this first; the text may be missing. |
+| `@author` | Who wrote it. |
+| `@version` | Its version. |
+
+Every tag may stand before every declaration and more than once. A name after `@see` becomes a link when the pages of the same run show it. `furca-docc` looks for it in the declaration itself, in those around it and in the module, then as a full name such as `std.list.reverse`.
+
+`furca-docc` does not compare the names after `@param` with the signature. Tags without a text, except `@deprecated`, are left out. Unknown tags, and tags inside a line or in code between ` ``` ` lines, are shown as written.
+
 ## Tests
 
 ```sh

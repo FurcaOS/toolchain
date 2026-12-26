@@ -81,4 +81,11 @@ Each group is a chunk of at most ten minutes of work, without the time of long t
 
 - [x] 15.1 `docc/run-tests.sh` passes; `git diff main` shows no change in `compile/furca/`, `link/furca/` and `seed/`
 - [x] 15.2 `openspec validate add-doc-comments --strict`
-- [ ] 15.3 After a push, the compiler workflow passes on Linux
+- [x] 15.3 After a push, the compiler workflow passes on Linux
+
+## 16. Tags (D8a)
+
+- [x] 16.1 Module `furca.docc.tags`: split the text at its tags and render them
+- [x] 16.2 Links for the names after `@see`
+- [x] 16.3 Test module `demo.tags` with committed pages; style sheet and page checker
+- [x] 16.4 `docc/README.md`: the tags and their rules
